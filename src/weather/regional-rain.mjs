@@ -70,6 +70,9 @@ export async function lightRain(T,renderer,scene,terrain,id,low,track){
  m.uniforms.wxGround={value:new T.Color().setRGB(...soil)};
  if(alder)m.uniforms.alderSkyHorizon={value:new T.Color().setRGB(...alderHorizon)};
  const bank=banks[id]?.front;
+ // The mesa roads look down on the distant skyline. Keep those shallow
+ // downward rays in the same overcast radiance as the obscured terrain.
+ const groundFade=id==='desert'?'-0.22,-0.075':'-0.10,0.018';
  if(bank)m.uniforms.mesaWeatherClock=terrain.air.uniforms.mesaWeatherClock;
  const sea=terrain.sea?.material?.uniforms;
  if(id==='ginestre'&&sea?.coastShower){
@@ -91,7 +94,7 @@ export async function lightRain(T,renderer,scene,terrain,id,low,track){
    // daytime specular peaks on the shaded forest floor.
    overcast=mix(overcast,overcast.b*vec3(.59,.81,1.12),.65*step(wxSun.y,.1));
    vec3 shell=mix(wxAir*wxSun.z,overcast,smoothstep(.02,.39,h));
-   gl_FragColor=vec4(mix(wxGround,shell,smoothstep(-.10,.018,d.y)),1.);
+   gl_FragColor=vec4(mix(wxGround,shell,smoothstep(${groundFade},d.y)),1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
  }`;
@@ -113,5 +116,10 @@ export async function lightRain(T,renderer,scene,terrain,id,low,track){
   }finally{gen.dispose();}
  }
  terrain.refreshSky=bake;
+ terrain.disposeSky=()=>{
+  if(scene.environment===terrain.rainProbe?.texture)scene.environment=null;
+  terrain.rainProbe?.dispose();
+  terrain.rainProbe=null;
+ };
  bake();
 }

@@ -90,4 +90,18 @@ for(const phase of ['assets','compile','before paint','before commit']){
  assert.equal(vehicleFallbackCopy(p,svj,true),'Porsche 930 未能载入，本次使用 SVJ 的基础外观。');
  assert.equal(vehicleFallbackCopy(svj,svj,true),'SVJ 的精细车模未能载入，本次使用同车型的基础外观。');
 }
+{
+ const front=new T.Mesh(),rear=new T.Mesh(),retained=new T.Mesh();
+ const tyre=new T.MeshDepthMaterial(),shared=new T.MeshDistanceMaterial();
+ front.customDepthMaterial=rear.customDepthMaterial=tyre;
+ rear.customDistanceMaterial=retained.customDistanceMaterial=shared;
+ let tyreReleases=0,sharedReleases=0;
+ tyre.addEventListener('dispose',()=>tyreReleases++);
+ shared.addEventListener('dispose',()=>sharedReleases++);
+ retireShowroomCar(new T.Group().add(front,rear),[retained]);
+ assert.equal(tyreReleases,1,'retire a multi-wheel depth material exactly once');
+ assert.equal(sharedReleases,0,'another parked car still uses this shadow material');
+ retireShowroomCar(retained,[]);
+ assert.equal(sharedReleases,1);
+}
 console.log('PASS: one final-quality frame before play; device loss at all four gate phases, explicit draw failure, gallery races/retry/LRU=2 plus shared-resource ownership.');

@@ -61,7 +61,13 @@ try{
     assert(shader.fragmentShader.includes('mix(diffuseColor.rgb,compactBinder,.59)'),
      'retain mid-scale aerial wear through the binder');
     const course=roadCourses[circuitId];
+    assert(shader.fragmentShader.includes('max(length(dFdx(regionalWorld)),length(dFdy(regionalWorld)))'),
+     'aggregate filtering follows the projected footprint of the pavement');
+    assert(shader.fragmentShader.includes('sqrt(polished*polished+subpixelVariance)'),
+     'unresolved aggregate slopes broaden the lobe in the mip transition');
     if(course){
+     assert(shader.fragmentShader.includes('max(.70*regionalTracks,regionalCompaction.w*actualRubber)'),
+      'the two masks for the same rubber deposit only affect roughness once');
      assert(shader.fragmentShader.includes('regionalWearingCourse(regionalLocal,regionalPixel'));
      assert.deepEqual(shader.uniforms.regionalRelays.value.toArray(),
       [course.relaid[0]*track.length,course.relaid[1]*track.length,course.relaid[2]]);
@@ -147,6 +153,8 @@ try{
   if(closeGrain.has(scan))assert.equal(closeGrain.get(scan),grain);
   closeGrain.set(scan,grain);
   assert(shader.fragmentShader.includes('textureGrad(regionalGrainMap,closeA,closeAX,closeAY)'));
+  assert(shader.fragmentShader.includes('mix(roughnessFactor,regionalClose.a,.68*regionalScanNear)'),
+   'absolute roughness of the scan must not be added to already rough tarmac');
   assert(shader.fragmentShader.includes('textureGrad(regionalGrainMap,closeB,closeBX,closeBY)'));
   assert(shader.fragmentShader.indexOf('float asphaltHash(')<shader.fragmentShader.indexOf('vec4 regionalMaintenance('));
   await track.furnitureReady;

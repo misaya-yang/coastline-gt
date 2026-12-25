@@ -110,3 +110,41 @@ export function placeMesaUnderstory(T,track,ground,datum,inst){
   }
  }
 }
+
+// The road apron and its rock batches exist before the optional elevation
+// field arrives. Preserve the buried portion of each rock on the new mesh.
+// Sample the rotated footprint as well: a steepening bank may remove the
+// downhill support even where the centre height did not change.
+export function captureRockFootings(T,group,surface){
+ const matrix=new T.Matrix4(),batches=[];
+ for(const mesh of group.children){
+  if(!mesh.isInstancedMesh||!/^Verge (?:\/ embedded |boulders \/ weathered joints)/.test(mesh.name))continue;
+  const offsets=new Float32Array(mesh.count);
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,matrix);
+   const e=matrix.elements;
+   offsets[i]=e[13]-surface(e[12],e[14]);
+  }
+  batches.push({mesh,offsets});
+ }
+ return ()=>{
+  for(const {mesh,offsets} of batches){
+   let changed=false;
+   for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,matrix);
+    const e=matrix.elements,x=e[12],z=e[14],support=surface(x,z);
+    const y=support+offsets[i];
+    if(Math.abs(y-e[13])<.00001)continue;
+    const ux=e[0]*.32,uz=e[2]*.32,vx=e[8]*.32,vz=e[10]*.32;
+    const toe=Math.min(support,surface(x+ux,z+uz),surface(x-ux,z-uz),surface(x+vx,z+vz),surface(x-vx,z-vz));
+    // Keep a portion of the cap exposed, even on a sharply incised cut.
+    e[13]=Math.max(support-.19*e[5],Math.min(y,toe+.18*e[5]));
+    mesh.setMatrixAt(i,matrix);changed=true;
+   }
+   if(!changed)continue;
+   mesh.instanceMatrix.needsUpdate=true;
+   if(mesh.boundingBox)mesh.computeBoundingBox();
+   mesh.computeBoundingSphere();
+  }
+ };
+}

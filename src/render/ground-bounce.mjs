@@ -172,7 +172,7 @@ export function groundBounce(T,renderer,track,sun,light){
  }
  range.min.add(new T.Vector3(-82,-16,-82));range.max.add(new T.Vector3(82,80,82));
  const extent=range.getSize(new T.Vector3());
- const surveyGrid=track.circuitId==='bayin'||track.circuitId==='alpine';
+ const surveyGrid=['bayin','alpine','desert'].includes(track.circuitId);
  const fields=new Set();
  const target=new T.WebGLRenderTarget(across,across*layers*2,{type:surveyGrid?T.FloatType:T.HalfFloatType,
   ...(!surveyGrid||renderer.extensions.has('OES_texture_float_linear')?{}:{minFilter:T.NearestFilter,magFilter:T.NearestFilter}),depthBuffer:false});
@@ -225,7 +225,7 @@ export function groundBounce(T,renderer,track,sun,light){
     renderer.readRenderTargetPixels(target,0,0,target.width,target.height,grid);
     for(const proxy of survey.scene.children){
      const g=proxy.geometry,attr=g.attributes;
-     if(!attr.basinHorizon&&!attr.alpineSurveyWeight)continue;
+     if(!attr.basinHorizon&&!attr.alpineSurveyWeight&&!(attr.arroyos&&attr.ridgeLight))continue;
      if(!cache.has(attr.position)){
       const values=sampleIrradiance(grid,range.min,inv,attr.position,attr.normal);
       cache.set(attr.position,new T.BufferAttribute(values,3));

@@ -1,6 +1,10 @@
 // Original shotcrete lattices and hillside drainage. Reference photographs
 // and measured construction sections are recorded in haruna-slope-frame-CREDITS.md.
 const gridAreas = [
+  // Reinforce only the crumbling bands that flank the open drainage.
+  {start:1939.2, end:1955.5, side:1, toe:[20.3,19.2], rows:6, drains:[.16,.76]},
+  {start:1956.7, end:1964.4, side:1, toe:[19.7,20.3], rows:4, drains:[.26]},
+  {start:2046.2, end:2068.8, side:1, toe:[19.4,21.5], rows:6, drains:[.17,.81]},
   {start:3208, end:3223.6, side:-1, toe:[20.5,21.1], rows:4, drains:[.34]},
   {start:3227.8, end:3247.2, side:-1, toe:[21.7,20.7], rows:4, drains:[.71]},
   {start:3254.8, end:3272.3, side:-1, toe:[19.7,19.1], rows:3, drains:[.71]},
@@ -94,12 +98,22 @@ export function harunaFramePlan(track, surface, datum) {
     }
     banks.push(cells);
 
+    // Each central chute feeds a shallow open channel that follows the
+    // bank at 15.35 m from the alignment. Only the outlet tapers away.
+    if(start>1900&&end<2100){
+      for(let i=0;i<columns;i++){
+        const a=onBank(stations[i],15.35),b=onBank(stations[i+1],15.35);
+        if(clear(a[0],a[2])&&clear(b[0],b[2]))drains.push({a,b,width:.54,drain:true,through:i!==columns-1});
+      }
+    }
     for (const fraction of outlets) {
       const column = Math.round(fraction*columns);
       const s = stations[column], d = depthAt(s);
-      const a = onBank(s,d+.05), b = onBank(s,d-3.7);
+      const central=start>1900&&end<2100;
+      const drainToe=central?15.35:d-3.7;
+      const a = onBank(s,d+.05), b = onBank(s,drainToe);
       if ((canUse(column,0)||canUse(column-1,0)) && a[1]-b[1] > .69 && clear(b[0],b[2])) {
-        drains.push({a,b,width:.46,drain:true});
+        drains.push({a,b,width:.46,drain:true,through:central});
       }
     }
   }
@@ -108,30 +122,36 @@ export function harunaFramePlan(track, surface, datum) {
 
 function channelGeometry(T, parts, surface) {
   const position = [], color = [], indices = [], uv = [];
-  const concrete = new T.Color(0x948b80), damp = new T.Color(0x575a4b), tint = new T.Color();
-  for (const [id,{a,b,width,drain}] of parts.entries()) {
+  const concrete = new T.Color(0x898b89), damp = new T.Color(0x485244), tint = new T.Color();
+  for (const [id,{a,b,width,drain,through}] of parts.entries()) {
     const dx = b[0]-a[0], dz = b[2]-a[2], length = Math.hypot(dx,dz);
     if (length < .10) continue;
     const vx = -dz/length, vz = dx/length, count = Math.ceil(length/.23);
     const start = position.length/3;
     const profile = drain
       ? [[-1,-.09],[-.88,.12],[-.59,.14],[-.36,.034],[.35,.034],[.58,.14],[.88,.12],[1,-.09]]
-      : [[-1,-.14],[-.99,.042],[-.83,.182],[-.56,.229],[.51,.224],[.82,.185],[.98,.047],[1,-.14]];
+      : [[-1,-.176],[-.984,.117],[-.924,.206],[-.84,.228],[.84,.220],[.927,.204],[.98,.125],[1,-.176]];
     const stride = profile.length;
     for (let i = 0; i <= count; i++) {
       const t = i/count, x0 = a[0]+dx*t, z0 = a[2]+dz*t;
       const rise = surface(x0+vx*.21,z0+vz*.21)-surface(x0-vx*.21,z0-vz*.21);
-      const half = width*.5 / Math.hypot(1,rise/.42);
+      let half = width*.5 / Math.hypot(1,rise/.42);
+      // The two sides can cross a triangle seam. Resolve the section on
+      // its actual footprint, not on the wider survey stencil.
+      for(let pass=0;pass<2;pass++){
+        const h=surface(x0+vx*half,z0+vz*half)-surface(x0-vx*half,z0-vz*half);
+        half*=width/Math.hypot(2*half,h);
+      }
       for (const [k,height] of profile) {
         const chips = patchNoise(x0*7.1+k,z0*8.3);
         const offset = half * (k+(chips-.5)*.12) * (1+.07*Math.sin(3.1*x0+id*.83));
         const x = x0+vx*offset, z = z0+vz*offset, y = surface(x,z);
-        const chute = drain ? Math.min(1,(1-t)*8) : 1;
-        position.push(x,y+height*chute+(chips-.5)*.034,z);
+        const chute = drain&&!through ? Math.min(1,(1-t)*8) : 1;
+        position.push(x,y+height*chute+(chips-.5)*.026,z);
         uv.push((x+.28*z)/2.2,(z*.31+y)/2.2);
         const colony = patchNoise(x*.68-z*.24,y*.59+z*.32);
         const growth = Math.max(0,(colony-.43)*1.18) + (drain ? .07 : 0);
-        const side = height < .07 ? .69 : .96;
+        const side = height < .17 ? .56 : .87;
         tint.copy(concrete).lerp(damp,growth).multiplyScalar(side*(.82+.28*chips));
         color.push(tint.r,tint.g,tint.b);
       }
@@ -175,10 +195,10 @@ function shotcreteGrain(T) {
   return texture;
 }
 
-export function buildHarunaSlopeFrame(T,parent,{track,groundY,datum}) {
+export function buildHarunaSlopeFrame(T,parent,{track,groundY,datum,weather}) {
   const surface = groundY.rendered || groundY, plan = harunaFramePlan(track,surface,datum);
   const concrete = new T.MeshStandardMaterial({
-    color:0x989388, vertexColors:true, side:T.DoubleSide, roughness:.97,
+    color:weather==='rain'?0x727677:0x939697, vertexColors:true, side:T.DoubleSide, roughness:.97,
     envMapIntensity:.085, bumpMap:shotcreteGrain(T), bumpScale:.018,
   });
   // The terrain loader attaches the shoulder scan. Borrow a little of its
@@ -220,7 +240,7 @@ export function buildHarunaSlopeFrame(T,parent,{track,groundY,datum}) {
   for (const [i,[x,y,z]] of plan.anchors.entries()) {
     n.set(surface(x-.4,z)-surface(x+.4,z),.8,surface(x,z-.4)-surface(x,z+.4)).normalize();
     o.quaternion.setFromUnitVectors(up,n);
-    o.position.set(x,y+.22,z).addScaledVector(n,.03);
+    o.position.set(x,y+.216,z).addScaledVector(n,.013);
     o.updateMatrix();
     plates.setMatrixAt(i,o.matrix);
     plates.setColorAt(i,tint.setHex(seedNoise(x,z)>.72 ? 0x847867 : 0x9e9f8d));

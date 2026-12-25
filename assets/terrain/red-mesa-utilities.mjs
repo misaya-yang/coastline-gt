@@ -265,6 +265,9 @@ export function buildMesaDistribution(T,{atS,track,inst,pole,block,bar,local,gro
  const fast=new T.MeshStandardMaterial({roughness:.85,metalness:.42,envMapIntensity:.38});
  const porcelain=new T.MeshStandardMaterial({roughness:.24,metalness:0,envMapIntensity:.63});
  const wire=new T.MeshStandardMaterial({color:0x817a70,roughness:.83,metalness:.29,envMapIntensity:.32});
+ // At 6–10 m above grade these 19 mm lines are thinner than the
+ // projected solar disc. Rasterising them at 37 mm produces dashed shadows.
+ wire.userData.subpixelShadow=true;
  const tapered=new T.CylinderGeometry(.318,.50,1,low?9:13,4);
  const pin=new T.LatheGeometry([[.025,-.105],[.058,-.098],[.071,-.064],[.054,-.034],[.091,-.024],
   [.094,.004],[.063,.013],[.066,.023],[.089,.030],[.082,.064],[.047,.084],[.005,.088]]

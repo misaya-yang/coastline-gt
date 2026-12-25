@@ -1,13 +1,14 @@
 import {applyRoadScan} from '../../src/world/road-scans.mjs';
+import {coastForms} from './ginestre-biome-models.mjs';
 
 // Plot widths are narrow enough for side-by-side houses with shared walls.
 // Each front steps back, and the alley between the two rows climbs the hill.
 const HOUSES = [
-  {x:-170.0, z: 26.3, w:5.4, d:7.2, floors:2, paint:0xb68b71, roof:0x805e50},
-  {x:-168.2, z: 32.0, w:5.8, d:7.8, floors:3, paint:0xbea477, roof:0x73645a},
-  {x:-167.8, z: 38.0, w:6.0, d:8.5, floors:2, paint:0x9e746b, roof:0x7b5d4e},
+  {x:-170.0, z: 26.3, w:5.4, d:7.2, floors:2, paint:0xa98163, roof:0x805e50,roofPitch:.58,roofRise:.93},
+  {x:-168.2, z: 32.0, w:5.8, d:7.8, floors:3, paint:0xb49a67, roof:0x73645a,roofPitch:.44,roofRise:1.24},
+  {x:-167.8, z: 38.0, w:6.0, d:8.5, floors:2, paint:0xa07a69, roof:0x7b5d4e,roofPitch:.52,roofRise:1.11},
   {x:-166.5, z: 47.7, w:6.4, d:8.8, floors:3, paint:0xb2a088, roof:0x67616a},
-  {x:-165.6, z: 53.9, w:5.5, d:7.8, floors:2, paint:0xaaa78b, roof:0x845f47},
+  {x:-165.6, z: 53.9, w:5.5, d:7.8, floors:2, paint:0xada286, roof:0x845f47,roofPitch:.62,roofRise:.89},
   {x:-163.8, z: 59.7, w:5.7, d:7.4, floors:2, paint:0xb29d7b, roof:0x79634f},
   {x:-154.7, z: 29.2, w:6.6, d:6.9, floors:2, paint:0xbca58a, roof:0x7d6560},
   {x:-153.1, z: 52.2, w:5.9, d:7.4, floors:2, paint:0xb3876b, roof:0x737077},
@@ -59,7 +60,7 @@ function geometryWriter(T) {
   return {face,front,slab,mesh,setFloor};
 }
 
-function buildHouse(out,bed,p,i) {
+function buildHouse(out,bed,p,i, tileEaves = true) {
   const {face,front,slab} = out;
   const x = p.x, back = x + p.d, left = p.z - p.w / 2, right = p.z + p.w / 2;
   const base = (Math.ceil(bed(x - .20,p.z) / .17) + 1) * .17;
@@ -113,13 +114,21 @@ function buildHouse(out,bed,p,i) {
       const centre = left + p.w * k;
       const w = (floor === 0 ? 1.04 : .73) + .08 * ((i+column) % 3);
       const l = centre - w / 2, r = centre + w / 2;
-      const depth = floor ? .21 : .28;
+      const depth = floor ? .25 + .06 * ((i+column)%3) : .35;
       front(x,y0,y1,cursor,l,tint,1,1);
       front(x+depth,y0,y1,l,r,floor ? glass : dark,.88);
       face([[x,y0,l],[x+depth,y0,l],[x+depth,y1,l],[x,y1,l]],lime,.78);
       face([[x+depth,y0,r],[x,y0,r],[x,y1,r],[x+depth,y1,r]],lime,.83);
       face([[x,y1,l],[x+depth,y1,l],[x+depth,y1,r],[x,y1,r]],lime,.71);
-      slab(x-.14,x+depth,l-.08,r+.08,y0,lime);
+      slab(x-.23,x+depth,l-.12,r+.10,y0,lime,.89);
+      front(x-.226,y0-.079,y0+.024,l-.116,r+.10,lime,.83,3);
+      if (floor || column) {
+        const surround = i%3===1 ? 0xa09178 : 0xb1a18b;
+        front(x-.036,y1-.029,y1+.14,l-.112,r+.096,surround,.93,3);
+        front(x-.037,y0+.022,y1-.028,l-.086,l+.006,surround,.89,3);
+        front(x-.052,y0+.022,y1-.027,r-.005,r+.084,surround,.76,3);
+        front(x+depth-.022,y0+.09,y1-.12,centre-.021,centre+.023,0x627064,.86);
+      }
       if(!floor&&column===0){
         // Heavy leaf and stone lintel inside the recessed opening.
         const returnX=x+depth*.76;
@@ -165,9 +174,23 @@ function buildHouse(out,bed,p,i) {
   for (const side of [-1,1]) {
     const eave = side < 0 ? x-.27 : back+.26;
     const point = (t,z) => [eave+(ridge-eave)*t,top+span*t,z];
-    for (let band = 0; band < 4; band++) for (let tile = 0; tile < 5; tile++) {
-      const a = band / 4, b = (band + 1) / 4;
-      const z0 = left - .20 + (p.w + .40) * tile / 5, z1 = z0 + (p.w + .40) / 5;
+    if (tileEaves) {
+      const tileWidth = .217 + .012*(i%3), count = Math.ceil((p.w+.40)/tileWidth);
+      const direction = Math.sign(ridge-eave), length = Math.abs(ridge-eave);
+      for (let tile=0; tile<count; tile++) {
+        const centre = left-.20+(tile+.5)*(p.w+.40)/count;
+        const start = -.004 + .026*Math.sin(tile*2.87+i);
+        const origin = point(start/length,centre);
+        origin[1] += .021;
+        const tint = [p.roof,0x81604c,0x76594d,0x765e55][(tile*11+Math.floor(tile/5)+i)%4];
+        out.roofTile?.(origin,[direction*.454,span*.454/length,0],[0,0,direction*tileWidth*.50],tint);
+      }
+      const edge = side < 0 ? eave-.04 : eave+.04;
+      front(edge,top-.14,top-.07,left-.21,right+.21,0x655b50,.85);
+    }
+    for (let band = 0; band < 3; band++) for (let tile = 0; tile < 3; tile++) {
+      const a = band / 3, b = (band + 1) / 3;
+      const z0 = left - .20 + (p.w + .40) * tile / 3, z1 = z0 + (p.w + .40) / 3;
       const q = [point(a,z0),point(a,z1),point(b,z1),point(b,z0)];
       face(side < 0 ? q : q.reverse(),p.roof,.82+.23 * ((i * 3 + band * 7 + tile * 11) % 13) / 12,2);
     }
@@ -334,6 +357,32 @@ function weatherHamlet(T,material) {
   };
 }
 
+function roofTiles(T){
+  const tiles=[];
+  const roofTile=(origin,axisX,axisZ,tint)=>tiles.push({origin,axisX,axisZ,tint});
+  function attach(parent){
+    if(!tiles.length)return;
+    const {p,i}=coastForms.roofPan[1],g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+    g.setIndex(i);
+    g.computeVertexNormals();
+    const material=new T.MeshStandardMaterial({roughness:.92,side:T.DoubleSide,envMapIntensity:.29});
+    const batch=new T.InstancedMesh(g,material,tiles.length);
+    batch.name='Ginestre / curved clay roof eaves';
+    batch.receiveShadow=true;
+    const origin=new T.Vector3(),x=new T.Vector3(),y=new T.Vector3(0,.51,0),z=new T.Vector3();
+    const m=new T.Matrix4(), colour=new T.Color();
+    for(const [i,q] of tiles.entries()){
+      m.makeBasis(x.fromArray(q.axisX),y,z.fromArray(q.axisZ)).setPosition(origin.fromArray(q.origin));
+      batch.setMatrixAt(i,m);
+      batch.setColorAt(i,colour.setHex(q.tint));
+    }
+    batch.computeBoundingSphere();
+    parent.add(batch);
+  }
+  return {roofTile,attach};
+}
+
 function villageMaterial(T){
   const material = new T.MeshStandardMaterial({
     vertexColors:true, roughness:.91, side:T.DoubleSide, envMapIntensity:.30,
@@ -348,9 +397,10 @@ export function makeGinestreHamlet(T,{bed, plant}) {
   const group = new T.Group();
   group.name = 'Ginestre / Strette del Molo';
   for (const [start,end] of [[0,3],[3,6],[6,8]]) {
-    const out = geometryWriter(T);
-    for (let i = start; i < end; i++) buildHouse(out,bed,HOUSES[i],i);
+    const out = geometryWriter(T), roofs=roofTiles(T);
+    for (let i = start; i < end; i++) buildHouse({...out,roofTile:roofs.roofTile},bed,HOUSES[i],i);
     const housing=out.mesh('stepped house fronts '+start,material);
+    roofs.attach(housing);
     housing.castShadow=true;
     group.add(housing);
   }
@@ -367,9 +417,9 @@ export function makeGinestreHamlet(T,{bed, plant}) {
 
 // Preserve each occupied plot while replacing the generic cottages of the
 // upper bend with separate towers, a farmhouse and their ground-level yards.
-export function makeGinestreFieldHomes(T,{bed,sites,low=false}){
+export function makeGinestreFieldHomes(T,{bed,sites,low=false,name='Borgo delle Fasce',middleDistance=false}){
   const material=villageMaterial(T), group=new T.Group();
-  group.name='Ginestre / Borgo delle Fasce';
+  group.name='Ginestre / '+name;
   const variants=[
     [2,.81,1.02,0xb8a28c,0x806452],[3,.65,.83,0xb6917a,0x6c6360],
     [2,.98,.95,0xb9b2a0,0x85614f],[2,.76,.76,0xa88271,0x785647],
@@ -377,8 +427,9 @@ export function makeGinestreFieldHomes(T,{bed,sites,low=false}){
     [2,.87,.97,0xba9e84,0x826451],
   ];
   for(const [i,site] of sites.entries()){
-    const [floors,ws,ds,paint,roof]=variants[i%variants.length];
-    const d=site.d*ds,w=Math.min(6.8,site.w*ws);
+    const [originalFloors,ws,ds,originalPaint,originalRoof]=variants[i%variants.length];
+    const floors=site.floors??originalFloors,paint=site.paint??originalPaint,roof=site.roof??originalRoof;
+    const d=middleDistance?site.d:site.d*ds,w=middleDistance?site.w:Math.min(6.8,site.w*ws);
     const angle=site.az+(i%2?.097:-.128);
     const c=Math.cos(angle),s=Math.sin(angle);
     const world=(x,z)=>[site.x+c*x+s*z,site.z-s*x+c*z];
@@ -392,7 +443,13 @@ export function makeGinestreFieldHomes(T,{bed,sites,low=false}){
     const slab=(x0,x1,z0,z1,y,tint,shade)=>face([[x0,y,z0],[x0,y,z1],[x1,y,z1],[x1,y,z0]],tint,shade,3);
     const x=-d*.5,p={x,z:0,w,d,floors,paint,roof,roofRise:[1.16,.81,1.35,.97,.69,1.14,.71][i%7],
       roofPitch:[.49,.58,.52,.45,.49,.52,.59][i%7]};
-    buildHouse({face,front,slab,setFloor:out.setFloor},founded,p,i);
+    const roofs=roofTiles(T);
+    const roofTile=(origin,axisX,axisZ,tint)=>{
+      const [wx,wz]=world(origin[0],origin[2]);
+      const rotate=([x,y,z])=>[c*x+s*z,y,-s*x+c*z];
+      roofs.roofTile([wx,origin[1],wz],rotate(axisX),rotate(axisZ),tint);
+    };
+    buildHouse({face,front,slab,setFloor:out.setFloor,roofTile},founded,p,i,!low&&!middleDistance);
     if(!low)farmGable({face,slab},founded,p,i);
     const y=(Math.ceil(founded(x-.20,0)/.17)+1)*.17;
     const half=w*.44,reach=i%2?1.64:2.11;
@@ -414,6 +471,7 @@ export function makeGinestreFieldHomes(T,{bed,sites,low=false}){
       slab(a,b,z-.24,z+.24,cap,lime,.83);
     }
     const home=out.mesh('contour farm '+i,material);
+    roofs.attach(home);
     home.castShadow=!low;
     group.add(home);
   }

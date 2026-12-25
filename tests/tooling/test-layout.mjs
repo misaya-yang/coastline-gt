@@ -15,7 +15,11 @@ const source = resolve(root, 'src');
 for (const item of readdirSync(source, { withFileTypes: true })) {
   assert.ok(item.isDirectory() || !/\.[cm]?js$/.test(item.name), `Put src/${item.name} in its domain (app, race, world, …).`);
 }
-const queue = [resolve(source, 'app/main.mjs'), resolve(source, 'app/garage.mjs')];
+const queue = ['index.html','garage.html'].map(entry=>{
+  const match=readFileSync(resolve(root,entry),'utf8').match(/<script type="module" src="(\.\/src\/app\/[a-z-]+\.mjs)"/);
+  assert.ok(match,'No module entry for '+entry);
+  return resolve(root,match[1]);
+});
 const seen = new Set();
 while (queue.length) {
   const path = queue.pop();
@@ -30,4 +34,5 @@ while (queue.length) {
     if (['.mjs', '.js', '.cjs'].includes(extname(target))) queue.push(target);
   }
 }
+assert.ok(seen.has(resolve(source,'app/main.mjs'))&&seen.has(resolve(source,'app/garage.mjs')));
 console.log(`Repository layout: clean root, domain-owned modules, no QA/tool imports from ${seen.size} reachable relative modules.`);

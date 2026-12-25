@@ -1,0 +1,168 @@
+{
+  "benches": [
+    {"name":"Ice-margin larch terrace", "range":[595,972],"side":1,"width":83,"floor":-2.6,"lift":5.1,"cut":5,"seed":686,"runoff":[[690,18,-0.2],[754,13,0.34],[803,25,-0.33],[878,18,0.21]]},
+    {"name":"First dry valley fragment apron", "range":[955,1438],"side":1,"width":64,"floor":1.6,"lift":9.8,"cut":7,"seed":741,"runoff":[[1041,24,0.34],[1104,21,-0.23],[1154,14,0.16],[1222,23,-0.32],[1293,16,0.64],[1339,31,-0.34]]},
+    {"name":"Eastward woodland scar and gravel lip", "range":[2910,3814],"side":-1,"width":78,"floor":-1.5,"lift":9,"cut":6.2,"seed":837,"runoff":[[2981,28,0.28],[3070,33,0.51],[3186,54,-0.36],[3347,39,-0.27],[3467,42,0.29],[3585,38,-0.43],[3698,53,0.65]]},
+    {"name":"Lower ridge below the refuge", "range":[4882,5352],"side":1,"width":84,"floor":0.7,"lift":8.8,"cut":5.1,"seed":930,"runoff":[[4994,34,0.26],[5053,21,-0.34],[5127,25,0.41],[5247,32,-0.35]]},
+    {"name":"Late firn pockets at the break in slope", "range":[5880,6600],"side":-1,"width":76,"floor":-3,"lift":7.8,"cut":8.3,"seed":1031,"runoff":[[5969,59,-0.32],[6124,31,0.23],[6286,22,-0.23],[6426,47,0.32]]},
+    {"name":"Terminal ablation shelf below the riven western wall", "range":[7316,7710],"side":1,"width":121,"floor":-5.1,"lift":9.9,"cut":8.7,"seed":217,"runoff":[[7411,28,-0.45],[7499,33,0.6],[7568,26,-0.27],[7631,14,0.49],[7682,23,-0.15]]}
+  ],
+  "corridors": [
+    {"name":"Lower valley gravel bars", "from":52,"to":925,"side":1,"toe":24,"width":111,"lift":4.2,"type":"valley","seed":17},
+    {"name":"Lower valley reworked moraine", "from":200,"to":925,"side":-1,"toe":25,"width":120,"lift":6.0,"type":"meadow","seed":79},
+    {"name":"Windward head of the ascent", "from":812,"to":1540,"side":1,"toe":15,"width":145,"lift":9.4,"type":"ascent","seed":173},
+    {"name":"Exposed west shelves", "from":873,"to":1570,"side":-1,"toe":16,"width":143,"lift":9.9,"type":"ascent","seed":253},
+    {"name":"Upper exposed west moraine", "from":1500,"to":1815,"side":-1,"toe":24,"width":126,"lift":10.3,"type":"rib","seed":253},
+    {"name":"Saddle north snow gullies", "from":1505,"to":2015,"side":1,"toe":16,"width":145,"lift":11.7,"type":"snow","seed":313},
+    {"name":"Saddle south fractured bed", "from":1635,"to":2030,"side":-1,"toe":16,"width":126,"lift":12.0,"type":"rib","seed":418},
+    {"name":"East gallery basin", "from":2220,"to":3095,"side":-1,"toe":25,"width":157,"lift":9.1,"type":"scree","seed":187},
+    {"name":"East deposit terraces", "from":2315,"to":3145,"side":1,"toe":20,"width":147,"lift":6.8,"type":"meadow","seed":92},
+    {"name":"High pasture on the lee", "from":2940,"to":4340,"side":1,"toe":24,"width":114,"lift":7.6,"type":"meadow","seed":79},
+    {"name":"Valley alder channels", "from":3570,"to":4550,"side":-1,"toe":22,"width":86,"lift":4.1,"type":"valley","seed":327},
+    {"name":"Refuge bedrock approach", "from":4380,"to":5190,"side":-1,"toe":27,"width":122,"lift":8.8,"type":"scree","seed":345},
+    {"name":"Refuge pastures below the ridge", "from":4500,"to":4805,"side":1,"toe":54,"width":83,"lift":5.9,"type":"meadow","seed":401},
+    {"name":"The high cirque north bank", "from":5140,"to":6110,"side":1,"toe":21,"width":151,"lift":16.5,"type":"rib","seed":581},
+    {"name":"Cirque lower moraine", "from":5110,"to":5805,"side":-1,"toe":29,"width":123,"lift":9.5,"type":"scree","seed":611},
+    {"name":"Cirque below the headwall", "from":5840,"to":6490,"side":-1,"toe":22,"width":129,"lift":12.6,"type":"snow","seed":813},
+    {"name":"Low ribbons of melted firn", "from":5850,"to":6785,"side":1,"toe":28,"width":128,"lift":9.2,"type":"snow","seed":941},
+    {"name":"Return treeline talus fans", "from":6540,"to":7510,"side":-1,"toe":23,"width":126,"lift":6.9,"type":"scree","seed":347},
+    {"name":"Return talus above the firs", "from":6750,"to":7210,"side":1,"toe":41,"width":92,"lift":5.7,"type":"scree","seed":488},
+    {"name":"Return lower meadow behind the firs", "from":7110,"to":7720,"side":1,"toe":28,"width":96,"lift":4.3,"type":"meadow","seed":473},
+    {"name":"Open snow-valley river terraces", "from":7520,"to":8460,"side":-1,"toe":42,"width":145,"lift":5.1,"type":"valley","seed":221},
+    {"name":"Final lower meadow", "from":7600,"to":8440,"side":1,"toe":26,"width":131,"lift":5.5,"type":"meadow","seed":417}
+  ],
+  "mantles": [
+    {"name":"Exposed north moraine handoff", "x":19,"z":554,"span":48,"width":17,"obliquity":0.24,"thickness":1.08,"seed":313},
+    {"name":"Sheltered return woodland contact", "x":238,"z":-821,"span":18,"width":19,"obliquity":-0.18,"thickness":1.03,"seed":507}
+  ],
+  "deposits": [
+    {"name":"Lower return coalescing apron from polished exposure","path":[[115,-735],[111,-716],[106,-700],[97,-682],[74,-665],[43,-654],[11,-642]],"head":15,"foot":52,"lift":9,"incision":5.3,"seed":1347,"snow":0,"foreface":true},
+    {"name":"Western interlaced cut at the gravel sill","path":[[21,-708],[9,-697],[-19,-677],[-40,-661],[-62,-636],[-85,-607],[-103,-585]],"head":17,"foot":46,"lift":8.6,"incision":5.1,"seed":1378,"snow":0,"foreface":true},
+    {"name":"Lateral grey scree reaching the young larch stand","path":[[191,-761],[188,-729],[170,-709],[168,-690],[154,-669],[132,-652]],"head":21,"foot":42,"lift":7.8,"incision":4.9,"seed":6803,"snow":0,"foreface":true},
+    {"name":"Outwash branch at the wooded terminal moraine","path":[[-145,-524],[-145,-499],[-138,-478],[-117,-463],[-99,-447],[-88,-425]],"head":22,"foot":41,"lift":5.6,"incision":3.7,"seed":7626,"snow":0,"foreface":true},
+    {"name":"Dipping end moraine and lower larch banks","path":[[23,183],[-3,182],[-25,177],[-42,168],[-68,143],[-90,132]],"head":15,"foot":31,"lift":7.8,"incision":3.3,"seed":708,"snow":0,"foreface":true},
+    {"name":"Western spruce draw drains from the slab","path":[[-18,199],[-35,209],[-49,214],[-59,206],[-74,198]],"head":16,"foot":24,"lift":7.8,"incision":4.9,"seed":124,"snow":0,"foreface":true},
+    {"name":"Central glacial rock cleft with deep olive apron","path":[[-2,276],[-25,265],[-40,268],[-56,263],[-68,259],[-91,247]],"head":10,"foot":28,"lift":5.8,"incision":4.3,"seed":920,"snow":0,"foreface":true},
+    {"name":"Cutting fan backs behind the spruce island","path":[[-32,321],[-52,301],[-64,290],[-77,290],[-101,302]],"head":16,"foot":32,"lift":8.2,"incision":2.9,"seed":230,"snow":0,"foreface":true},
+    {"name":"West talus bands above the opposing glacial floor","path":[[-163,338],[-180,331],[-192,316],[-207,296],[-232,285],[-260,280]],"head":12,"foot":33,"lift":6.7,"incision":4.1,"seed":497,"snow":0,"foreface":true},
+    {"name":"Bifurcated granite spillway down the west bench","path":[[-240,402],[-218,389],[-217,377],[-211,360],[-202,340],[-183,324]],"head":17,"foot":36,"lift":7.4,"incision":4.0,"seed":642,"snow":0,"foreface":true},
+    {"name":"North till apron under the first cleft","path":[[-338,447],[-317,434],[-301,426],[-285,423],[-270,417]],"head":11,"foot":34,"lift":4.7,"incision":3.8,"seed":619,"snow":0,"bench":true},
+    {"name":"North moraine / displaced central tongue","path":[[-320,463],[-308,453],[-294,447],[-281,442],[-263,433]],"head":14,"foot":35,"lift":6.7,"incision":5.2,"seed":321,"snow":0,"bench":true},
+    {"name":"Broken plucked bed above the foreshore","path":[[-323,492],[-303,487],[-290,479],[-270,473],[-257,459]],"head":9,"foot":34,"lift":7.4,"incision":3.7,"seed":530,"snow":0,"bench":true},
+    {"name":"The old meltwater bend below the switchback","path":[[-305,524],[-289,523],[-278,512],[-266,497],[-252,489]],"head":8,"foot":32,"lift":8.1,"incision":3.7,"seed":748,"snow":0,"bench":true},
+    {"name":"Remnant upper moraine and the last rill","path":[[-292,554],[-278,555],[-265,547],[-251,539],[-240,529]],"head":9,"foot":24,"lift":6.7,"incision":3.0,"seed":131,"snow":0},
+    {"name":"Western cirque over the treeline","path":[[253,-1117],[275,-1077],[306,-1052],[338,-1029],[368,-1016],[389,-986]],"head":18,"foot":33,"lift":11.7,"incision":4.8,"seed":222,"snow":0.72},
+    {"name":"Windblown ribs above the terminal moraine","path":[[396,-1009],[425,-1043],[454,-1069],[482,-1084],[510,-1102],[547,-1119],[565,-1135]],"head":21,"foot":45,"lift":17.4,"incision":7.4,"seed":528,"snow":0.92},
+    {"name":"Long separated snow draw on the eastern face","path":[[470,-1023],[483,-1051],[501,-1078],[519,-1106],[533,-1138],[547,-1170],[552,-1214]],"head":12,"foot":33,"lift":12.3,"incision":5.4,"seed":915,"snow":0.79},
+    {"name":"Front face of the return moraine", "path":[[455,-1075],[472,-1055],[481,-1033],[493,-1017],[507,-998],[517,-981],[532,-966]], "head":23,"foot":49,"lift":13.3,"incision":7.15,"seed":721,"snow":0.51,"foreface":true},
+    {"name":"Depositional toe beside the returning firs", "path":[[531,-1031],[535,-1015],[544,-1003],[553,-991],[564,-978]], "head":14,"foot":32,"lift":5.9,"incision":3.3,"seed":96,"snow":0.09},
+    {"name":"An East-side landslip collects into the stream","path":[[490,-1031],[466,-1002],[449,-976],[439,-944],[429,-919]],"head":15,"foot":33,"lift":9.7,"incision":4.6,"seed":611,"snow":0.18},
+    {"name":"Mid-slope stone passing into the damp meadow","path":[[362,-957],[342,-935],[333,-911],[317,-891],[292,-875]],"head":11,"foot":33,"lift":6.1,"incision":3.8,"seed":122,"snow":0.08},
+    {"name":"Return branch outside the alder terrace","path":[[296,-907],[282,-880],[268,-861],[259,-836],[245,-802]],"head":10,"foot":28,"lift":7.1,"incision":4.1,"seed":747,"snow":0.07},
+    {"name":"Lower spring and joined colluvial tongue","path":[[211,-886],[223,-860],[231,-844],[231,-824],[244,-801]],"head":10,"foot":35,"lift":5.0,"incision":3.5,"seed":126,"snow":0.03}
+  ],
+  "arêtes": [
+    {"name":"Terminal moraine and broad rock shelf towards the lower woods","trace":[[-166,-580],[-163,-550],[-171,-519],[-158,-486],[-140,-467],[-131,-429],[-120,-399]],"front":35,"back":62,"lift":11.6,"snow":0,"seed":6781,"chutes":[[0.33,0.12],[0.56,0.067],[0.82,0.11]],"plucked":true,"foreland":true},
+    {"name":"Wooded foreland schist and bank above the first climb","trace":[[-53,169],[-51,200],[-43,228],[-34,254],[-48,279],[-59,308],[-63,334],[-50,361]],"front":37,"back":58,"lift":12.6,"snow":0,"seed":593,"foreland":true,"chutes":[[0.22,0.126],[0.53,0.081],[0.81,0.095]],"plucked":true},
+    {"name":"Jointed slabs above the moraine throat","trace":[[28,192],[14,222],[7,250],[1,272],[-18,293],[-27,321],[-39,360]],"front":34,"back":40,"lift":8.7,"snow":0.17,"seed":435,"foreland":true,"chutes":[[0.31,0.107],[0.52,0.065],[0.76,0.130]]},
+    {"name":"Buried counter-slope glacial bench and plunge","trace":[[-175,261],[-176,288],[-190,315],[-208,335],[-226,352],[-247,369],[-276,390]],"front":50,"back":44,"lift":10.1,"snow":0,"seed":820,"foreland":true,"chutes":[[0.24,0.085],[0.63,0.128]],"plucked":true},
+    {"name":"North col slate ledge","trace":[[9,613],[-23,602],[-60,602],[-97,610],[-129,627]],"front":45,"back":42,"lift":11.8,"snow":0.42,"seed":605,"chutes":[[0.27,0.083],[0.65,0.068]]},
+    {"name":"Mid-col windward schist buttress","trace":[[-112,724],[-143,710],[-168,698],[-203,691],[-227,678],[-246,672]],"front":52,"back":36,"lift":22.5,"snow":0.61,"seed":165,"chutes":[[0.26,0.089],[0.6,0.07],[0.81,0.046]]},
+    {"name":"Glacial spur above the exposed turn","trace":[[-254,727],[-279,699],[-296,671],[-319,651],[-346,628]],"front":41,"back":43,"lift":16.9,"snow":0.18,"seed":316,"chutes":[[0.37,0.09],[0.76,0.056]]},
+    {"name":"Lee moraine on the open saddle","trace":[[-139,708],[-115,698],[-83,689],[-53,680],[-26,674],[-3,663],[18,671]],"front":49,"back":60,"lift":14.2,"snow":0.89,"seed":878,"chutes":[[0.31,0.095],[0.71,0.062]]},
+    {"name":"Broken crest outside the avalanche gallery","trace":[[22,582],[40,572],[62,573],[84,584],[102,613]],"front":29,"back":39,"lift":10.1,"snow":0.35,"seed":888,"chutes":[[0.66,0.12]]},
+    {"name":"Backwall above the gallery approach","trace":[[22,668],[16,703],[11,736],[3,771],[-1,801]],"front":27,"back":49,"lift":8.4,"snow":0.51,"seed":323,"chutes":[[0.49,0.112],[0.77,0.058]]},
+    {"name":"Old exposure against the hanging cirque","trace":[[-176,750],[-171,783],[-158,811],[-131,839],[-112,860]],"front":57,"back":64,"lift":13.0,"snow":0.68,"seed":713,"chutes":[[0.32,0.115],[0.81,0.059]],"plucked":true},
+    {"name":"Cirque gneiss from snow corridor to outwash","trace":[[-89,931],[-61,953],[-23,979],[21,990],[66,1005],[113,1007],[156,999],[198,983]],"front":72,"back":50,"lift":16.1,"snow":0.53,"seed":431,"chutes":[[0.18,0.071],[0.46,0.093],[0.78,0.073]]},
+    {"name":"Long ground moraine in the lower sheltered bowl","trace":[[88,844],[113,828],[147,826],[178,833],[214,851],[251,869]],"front":45,"back":62,"lift":10.1,"snow":0.12,"seed":365,"chutes":[[0.22,0.08],[0.67,0.118]]}
+  ],
+  "headwalls": [
+    {"name":"High couloir north face", "x":951,"z":-741,"azimuth":-1.14,"length":111,"width":59,"lift":13.3,"seed":133},
+    {"name":"High couloir fractured spurs", "x":932,"z":-650,"azimuth":-0.58,"length":104,"width":61,"lift":11.6,"seed":349},
+    {"name":"High couloir upper snow basin", "x":904,"z":-819,"azimuth":-1.15,"length":132,"width":63,"lift":12.5,"seed":338},
+    {"name":"Saddle prevailing lee face", "x":-144,"z":710,"azimuth":-1.81,"length":103,"width":74,"lift":8.1,"seed":656}
+  ],
+  "firn_traverse": [
+    {"name":"Wind loaded shoulder above the first hollow","trace":[[860,-350],[873,-381],[881,-414],[892,-451],[905,-491],[907,-525]],"front":28,"back":39,"lift":8.9,"snow":0.52,"seed":308,"chutes":[[0.21,0.083],[0.48,0.064],[0.81,0.078]]},
+    {"name":"Shelved eastern headwall","trace":[[913,-479],[918,-508],[922,-545],[935,-576],[950,-607],[953,-644],[952,-669]],"front":52,"back":71,"lift":11.9,"snow":0.87,"seed":217,"chutes":[[0.18,0.095],[0.39,0.072],[0.64,0.119],[0.85,0.058]]},
+    {"name":"Meltwater ledges beneath the broken summit","trace":[[936,-531],[930,-559],[924,-590],[918,-619],[907,-647],[897,-673],[891,-701],[886,-724]],"front":32,"back":48,"lift":9.7,"snow":0.72,"seed":710,"chutes":[[0.17,0.074],[0.41,0.105],[0.64,0.084],[0.84,0.049]]},
+    {"name":"Decoupled schist and recessed snow below the visible face","trace":[[852,-793],[870,-772],[891,-750],[916,-734],[933,-715],[943,-681],[937,-651]],"front":49,"back":62,"lift":12.9,"snow":0.86,"seed":474,"chutes":[[0.17,0.063],[0.38,0.1],[0.63,0.098],[0.82,0.071]]},
+    {"name":"Draw opening west of the snow basin","trace":[[844,-701],[835,-682],[827,-661],[814,-644],[797,-621],[780,-600],[768,-578]],"front":37,"back":47,"lift":7.4,"snow":0.35,"seed":817,"chutes":[[0.21,0.082],[0.53,0.102],[0.81,0.061]]},
+    {"name":"Rock step beneath the upper fir clumps","trace":[[786,-600],[778,-573],[768,-545],[758,-517],[744,-489],[733,-457],[709,-437]],"front":31,"back":44,"lift":5.3,"snow":0.11,"seed":741,"chutes":[[0.25,0.067],[0.58,0.114],[0.86,0.055]]},
+    {"name":"Broken warm shale passing below the basin","trace":[[682,-512],[660,-515],[645,-536],[659,-572],[681,-610],[704,-649],[727,-686],[747,-726],[748,-748]],"front":48,"back":58,"lift":9.2,"snow":0.13,"seed":278,"chutes":[[0.22,0.073],[0.51,0.116],[0.73,0.082],[0.86,0.06]]}
+  ],
+  "woodline": [
+    {"name":"The weathered lower lip below the high traverse","trace":[[171,759],[178,708],[190,656],[215,616],[250,568],[294,541],[331,516],[365,490]],"front":26,"back":43,"lift":8.4,"snow":0.32,"seed":486,"chutes":[[0.17,0.055],[0.42,0.073],[0.72,0.052],[0.89,0.086]]},
+    {"name":"Dipping schist in the first roadside cutting","trace":[[385,475],[397,445],[390,417],[361,424],[327,444],[286,432]],"front":35,"back":53,"lift":12.3,"snow":0.34,"seed":288,"chutes":[[0.21,0.097],[0.49,0.068],[0.77,0.046]],"broadBed":true},
+    {"name":"Rock face wrapping the turning spur","trace":[[326,467],[294,446],[257,433],[220,418],[182,395],[169,358],[166,316]],"front":43,"back":54,"lift":15.4,"snow":0.64,"seed":915,"chutes":[[0.26,0.07],[0.44,0.092],[0.76,0.043]],"broadBed":true},
+    {"name":"Scree levels at the lower fir basin","trace":[[176,301],[213,284],[247,265],[282,243],[327,232],[369,225],[411,228]],"front":46,"back":50,"lift":13.4,"snow":0.71,"seed":733,"chutes":[[0.12,0.061],[0.33,0.093],[0.59,0.05],[0.85,0.081]],"broadBed":true},
+    {"name":"Inner draw under the upper melt elevation","trace":[[255,187],[284,180],[320,168],[362,178],[399,193],[440,201],[485,193],[526,184]],"front":62,"back":46,"lift":13.7,"snow":0.87,"seed":548,"chutes":[[0.19,0.067],[0.41,0.105],[0.64,0.071],[0.88,0.058]]},
+    {"name":"Weathered spur past the mixed stand","trace":[[391,236],[424,233],[458,227],[486,214],[512,223],[549,220],[590,230],[627,254]],"front":47,"back":58,"lift":12.1,"snow":0.54,"seed":629,"chutes":[[0.20,0.062],[0.48,0.082],[0.76,0.054]]},
+    {"name":"Remnant alluvium around the dry lake arm","trace":[[615,276],[644,301],[660,329],[668,360],[690,383],[728,391],[768,371],[800,343],[815,316],[823,282]],"front":29,"back":54,"lift":7.7,"snow":0,"seed":226,"chutes":[[0.22,0.087],[0.53,0.051],[0.79,0.063]]},
+    {"name":"Rock shelves at the far end of the lower sentinel","trace":[[681,513],[715,512],[740,502],[775,484],[816,475],[856,466],[895,441],[929,406],[944,361],[952,326],[932,294]],"front":34,"back":47,"lift":7.4,"snow":0,"seed":338,"chutes":[[0.23,0.078],[0.49,0.078],[0.81,0.073]]}
+  ],
+  "limestone": [
+    {"name":"Lower refuge fans under the folded spur","trace":[[629,221],[648,209],[665,201],[692,195],[725,217],[756,235]],"front":43,"back":30,"lift":5.3,"snow":0,"seed":589,"chutes":[[0.22,0.073],[0.68,0.105]]},
+    {"name":"Broken rock at the climbing cut","trace":[[631,92],[665,65],[713,44],[761,36],[807,37],[842,46]],"front":55,"back":45,"lift":12.7,"snow":0.11,"seed":331,"chutes":[[0.19,0.067],[0.52,0.079],[0.86,0.042]]},
+    {"name":"Upper carbonate crest above the refuge","trace":[[696,18],[749,-2],[794,-9],[849,-6],[875,14],[910,28]],"front":37,"back":58,"lift":14.5,"snow":0.26,"seed":730,"chutes":[[0.36,0.089],[0.62,0.054],[0.81,0.041]]},
+    {"name":"Outer folded window and open wash","trace":[[909,154],[934,131],[975,92],[978,51],[977,16],[974,-17],[980,-66]],"front":49,"back":62,"lift":9.3,"snow":0.18,"seed":182,"chutes":[[0.16,0.073],[0.61,0.104],[0.87,0.048]],"foldedApron":true},
+    {"name":"Middle broken schist bowl","trace":[[916,24],[896,10],[875,-10],[848,-20],[813,-28],[788,-31],[748,-29]],"front":31,"back":56,"lift":8.4,"snow":0.45,"seed":803,"chutes":[[0.26,0.083],[0.51,0.038],[0.75,0.095]]},
+    {"name":"Snow drains below the traverse ridge","trace":[[961,-151],[925,-132],[879,-136],[831,-128],[784,-122],[743,-119]],"front":51,"back":57,"lift":12.1,"snow":0.72,"seed":224,"chutes":[[0.2,0.12],[0.48,0.083],[0.75,0.061]]},
+    {"name":"Riven upper chute conserves tower and its apron","trace":[[737,-132],[735,-176],[759,-204],[808,-224],[851,-252],[863,-293],[849,-327]],"front":38,"back":51,"lift":8.9,"snow":0.59,"seed":79,"chutes":[[0.24,0.1],[0.4,0.054],[0.82,0.066]]},
+    {"name":"Dipping dolomite beyond the upper hairpin","trace":[[769,-142],[819,-138],[873,-146],[911,-169],[947,-189],[963,-241],[978,-289],[967,-328]],"front":60,"back":73,"lift":15.5,"snow":0.83,"seed":607,"chutes":[[0.27,0.053],[0.49,0.107],[0.78,0.067]]}
+  ],
+  "ascent_panels": [
+    {"name":"Schist headwall between the two ascent shelves","trace":[[-98,378],[-83,374],[-59,382],[-37,393],[-8,380],[20,369],[48,367],[70,375],[105,396]],"front":55,"back":42,"lift":23.4,"snow":0.41,"seed":2691,"chutes":[[0.24,0.091],[0.55,0.137],[0.78,0.066]],"foldedApron":true},
+    {"name":"Staggered north scarp under the upper switchback","trace":[[-341,526],[-312,537],[-284,550],[-255,561],[-228,563],[-211,570],[-196,567]],"front":39,"back":38,"lift":17.3,"snow":0.13,"seed":3951,"chutes":[[0.28,0.077],[0.64,0.13],[0.82,0.069]]}
+  ],
+  "last_valley": [
+    {"name":"Open cirque on the old rising channel wall","trace":[[-109,-174],[-131,-182],[-153,-189],[-176,-177],[-193,-181],[-219,-169],[-240,-153]],"front":57,"back":41,"lift":15.1,"stone":true,"seed":92034,"rills":[[0.26,0.092],[0.53,0.121],[0.81,0.064]]},
+    {"name":"Dipped extension from the ledge to the last hairpin","trace":[[-206,-190],[-230,-178],[-245,-170],[-268,-145],[-285,-113],[-313,-93]],"front":54,"back":39,"lift":11.8,"stone":true,"seed":21274,"rills":[[0.28,0.120],[0.67,0.095]]},
+    {"name":"Lower wooded bench facing the terminal bend","trace":[[-204,-573],[-251,-542],[-258,-503],[-276,-467],[-308,-428],[-331,-401],[-346,-356],[-361,-319],[-372,-277],[-382,-235],[-406,-190],[-437,-166]],"front":69,"back":76,"lift":18.4,"stone":false,"terrace":true,"slumped":true,"seed":90291,"rills":[[0.22,0.091],[0.41,0.101],[0.84,0.077]]},
+    {"name":"Outwash gravel and larch benches below the outer ridge","trace":[[-521,-625],[-499,-578],[-483,-528],[-449,-485],[-426,-438],[-417,-397],[-434,-338],[-451,-293],[-461,-238],[-471,-187],[-485,-122]],"front":78,"back":64,"lift":13.3,"stone":false,"seed":86251,"rills":[[0.20,0.092],[0.56,0.096],[0.81,0.074]]},
+    {"name":"Low stepped moraine from the outer valley skirt","trace":[[-581,-446],[-549,-391],[-520,-339],[-506,-285],[-474,-250],[-468,-206],[-476,-164],[-502,-119]],"front":63,"back":61,"lift":17.6,"stone":false,"terrace":true,"seed":43783,"rills":[[0.34,0.103],[0.62,0.091],[0.81,0.069]]},
+    {"name":"Inner fan joins the open basin","trace":[[-167,-475],[-194,-446],[-218,-422],[-252,-409],[-299,-394],[-341,-382],[-387,-364],[-415,-341]],"front":48,"back":51,"lift":6.7,"stone":false,"seed":25168,"rills":[[0.29,0.089],[0.63,0.110],[0.80,0.057]]}
+  ],
+  "focal_valley": {
+    "drainage": [
+      {"seed":1871,"front":69,"back":83,"height":3.6,"snow":0,"trace":[[535,1030],[521,956],[558,900],[600,851],[657,824],[742,791],[798,828],[857,891],[933,911],[1013,919],[1092,882],[1155,823],[1199,760],[1212,669],[1193,606],[1220,521],[1272,410],[1350,382],[1411,367]]},
+      {"seed":2757,"front":42,"back":49,"height":4.1,"snow":0.44,"trace":[[517,1374],[548,1323],[536,1273],[509,1229],[503,1179],[529,1114],[531,1068],[535,1030]]},
+      {"seed":4827,"front":47,"back":70,"height":4.1,"snow":0.13,"trace":[[411,891],[422,857],[425,816],[396,773],[411,744],[448,720],[513,734],[568,741],[614,750],[662,773],[707,796],[742,791]]},
+      {"seed":2701,"front":52,"back":42,"height":3.5,"snow":0,"trace":[[962,234],[978,259],[1001,273],[1041,283],[1089,302],[1151,321],[1211,329],[1280,329],[1353,351],[1384,371]]}
+    ],
+    "buttresses": [
+      {"seed":3907,"front":58,"back":75,"height":15.1,"snow":0.25,"trace":[[754,493],[788,513],[828,535],[880,562],[935,604],[950,655],[952,702],[972,749],[1014,772],[1061,791]]},
+      {"seed":3802,"front":58,"back":64,"height":9.4,"snow":0.68,"trace":[[458,1148],[467,1175],[493,1204],[500,1250],[521,1294],[563,1331],[586,1367]]},
+      {"seed":3901,"front":53,"back":47,"height":9.0,"snow":0.21,"trace":[[998,133],[1028,184],[1036,228],[1050,278],[1066,313],[1104,359],[1131,389]]},
+      {"seed":7043,"front":46,"back":54,"height":11.7,"snow":0.34,"trace":[[414,912],[451,873],[452,846],[455,812],[465,783],[501,761],[544,763]]}
+    ]
+  },
+  "classic": {
+    "reserved": [
+      [-274.82,-51.92,14],[-67.33,247.90,11],[-45.21,297.56,11],
+      [156.99,-200.2,13],[160.06,-240.73,13],[123.6,-293.39,15],
+      [28.24,-308.44,13],[200.02,-256.58,13]
+    ],
+    "corridors": [
+      {"name":"Low bench beyond the quarry lip","from":-110,"to":360,"side":1,"toe":31,"width":140,"lift":9.4,"type":"rib","seed":142},
+      {"name":"Moraine above the first house","from":29,"to":434,"side":-1,"toe":25,"width":130,"lift":7.6,"type":"ascent","seed":87},
+      {"name":"Rock buttresses behind the gallery","from":299,"to":654,"side":-1,"toe":36,"width":147,"lift":18.8,"type":"rib","seed":190},
+      {"name":"Alluvial fields below the lift","from":465,"to":966,"side":-1,"toe":20,"width":78,"lift":4.3,"type":"valley","seed":203},
+      {"name":"East-facing gravel and forest rim","from":624,"to":1000,"side":1,"toe":21,"width":121,"lift":8.9,"type":"meadow","seed":218},
+      {"name":"Shade side of the col","from":826,"to":1242,"side":-1,"toe":21,"width":137,"lift":15.5,"type":"ascent","seed":881},
+      {"name":"Side spur below the open summit","from":929,"to":1418,"side":1,"toe":19,"width":117,"lift":12.4,"type":"rib","seed":916},
+      {"name":"High chalet-facing bedrock","from":1080,"to":1510,"side":-1,"toe":32,"width":158,"lift":14.3,"type":"rib","seed":860},
+      {"name":"Spruce toe at the descending cut","from":1244,"to":1690,"side":1,"toe":24,"width":78,"lift":5.6,"type":"meadow","seed":773},
+      {"name":"Meadow landing below the east shoulder","from":1390,"to":1734,"side":-1,"toe":24,"width":119,"lift":5.3,"type":"scree","seed":704},
+      {"name":"Lower arm of the moraine fan","from":1691,"to":2190,"side":1,"toe":48,"width":187,"lift":8.2,"type":"meadow","seed":542},
+      {"name":"Down-slope terraces at the terminal moraine","from":1780,"to":2430,"side":-1,"toe":42,"width":148,"lift":10.6,"type":"scree","seed":521},
+      {"name":"Village ridge above the departure plain","from":2032,"to":2430,"side":1,"toe":24,"width":126,"lift":11.2,"type":"rib","seed":445}
+    ],
+    "benches": [
+      {"name":"Sheltered lift spur","range":[570,924],"side":-1,"width":82,"floor":-3.5,"lift":8.7,"cut":4.2,"seed":481,"runoff":[[642,25,0.23],[753,34,-0.3],[881,32,0.41]]},
+      {"name":"Dip at the larch rim","range":[1130,1460],"side":1,"width":89,"floor":-1.2,"lift":8.1,"cut":6.1,"seed":444,"runoff":[[1220,26,0.2],[1288,23,-0.12],[1375,30,0.33]]},
+      {"name":"Lower ablation shelves behind the town","range":[1605,2140],"side":1,"width":138,"floor":-13,"lift":9.1,"cut":9.1,"seed":970,"runoff":[[1740,46,0.27],[1820,27,-0.54],[1890,44,0.31],[1972,38,-0.34]]},
+      {"name":"Westward knickpoints inside the valley","range":[1835,2290],"side":-1,"width":126,"floor":-10,"lift":7.0,"cut":8.1,"seed":156,"runoff":[[1907,33,0.31],[2028,44,-0.23],[2130,24,-0.19],[2220,42,0.22]]}
+    ]
+  }
+}

@@ -12,6 +12,20 @@ export function decodeCoastalGeometry(T,buf){
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(nor,3,true));g.setAttribute('uv',new T.BufferAttribute(uv,2,true));g.setIndex(new T.BufferAttribute(new Uint16Array(buf,12+n*14,ni),1));g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
 export async function coastalTexture(T,file,color=true,repeat=false){
+  if(canLoad()&&(file==='alpine-headwall.webp'||file==='ginestre-upland-crowns.webp')){
+   // Regional art runs after the game constructs the active WebGL renderer.
+   // Read its actual extension rather than creating a separate probe context.
+   const gl=document.getElementById('world')?.getContext('webgl2');
+   if(gl?.getExtension('WEBGL_compressed_texture_astc')){
+    try{
+     const {loadTerrainKtx}=await import('./compressed/native.mjs');
+     const native=await loadTerrainKtx(T,file,color,repeat,gl);
+     if(native)return native;
+    }catch{
+     // Unsupported, absent or invalid derivatives use the existing WebP.
+    }
+   }
+  }
   const tex=await new Promise((resolve,reject)=>{let closed=false;const timer=setTimeout(()=>{closed=true;reject(Error('Texture deadline: '+file));},18000);try{new T.TextureLoader().load(here(file).href,t=>{if(closed){t.dispose();return;}closed=true;clearTimeout(timer);resolve(t);},undefined,e=>{if(closed)return;closed=true;clearTimeout(timer);reject(e);});}catch(e){clearTimeout(timer);closed=true;reject(e);}});tex.name=file;tex.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;
   if(repeat)tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;return tex;
 }

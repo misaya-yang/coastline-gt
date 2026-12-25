@@ -11,3 +11,5 @@ The construction references are conceptual and dimensional. These works sit on f
 | [Shotcrete frame dimensions and section classes](https://www.cgr.mlit.go.jp/techserv/documents/03/r06_sanshutsu.pdf#page=112) | MLIT Chugoku Regional Development Bureau | Reference for nominal 300 mm beam sections. Toe courses widen locally. The current terrain controls longitudinal spacing, footing heights and drainage falls. |
 
 The U3 reinforcement occupies the turn's outer bank ahead of the 1,138 m hood camera. The lower collars, banks and two upper works follow the rendered slope, with a gap at the upper outcrop. No roadway, barrier or vehicle collision geometry comes from this asset.
+
+The lower saddle includes three original stretches of interlocking ribs from 1939 to 2069 metres, separately modelled bearing plates and two-stage drainage following the surveyed slope. The section width is solved against the actual mesh at both edges. Coastline GT added the channel, squared the exposed ribs and embedded the sides and plate bases, retaining the same engineering references and authoring rights above.

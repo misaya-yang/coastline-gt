@@ -39,7 +39,7 @@ export function createStudioAreaShadow(T,renderer,panels,small=false) {
          p=instanceMatrix*p;
        #endif
        p=modelMatrix*p;
-       float r=light.y/max(.25,light.y-p.y+.012);
+       float r=light.y/max(.25,light.y-p.y);
        vec2 projected=light.xz+(p.xz-light.xz)*r;
        gl_Position=vec4(projected*2./span,0.,1.);
      }
@@ -60,11 +60,13 @@ export function createStudioAreaShadow(T,renderer,panels,small=false) {
   const points=studioShadowSamples(panels,small);
   const tmpColor=new T.Color();
   const active={value:0};
+  const contact={value:Array.from({length:4},()=>new T.Vector4(0,0,0,0))};
 
   function bake(root) {
     active.value=0;
     if (!root) return;
     root.updateWorldMatrix(true,true);
+    contact.value.forEach((q,i)=>q.fromArray(root.userData?.studioPatches?.[i]??[0,0,0,0]));
     root.traverseVisible(mesh=>{
       if(!mesh.isMesh || mesh.isSkinnedMesh) return;
       const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
@@ -102,5 +104,5 @@ export function createStudioAreaShadow(T,renderer,panels,small=false) {
     visibility.dispose();silhouette.dispose();quad.geometry.dispose();
     caster.dispose();composite.dispose();
   }
-  return {texture:visibility.texture,bake,active,dispose};
+  return {texture:visibility.texture,bake,active,contact,dispose};
 }

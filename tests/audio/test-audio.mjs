@@ -1,6 +1,8 @@
 // Offline contract test: no device, permission, browser or downloads involved.
 import assert from 'node:assert/strict';
 import {createAudio} from '../../src/presentation/audio.mjs';
+import {performanceFor} from '../../src/workshop/performance.mjs';
+import {BANKS} from '../../assets/audio/sound/banks.mjs';
 const observations={ctx:0}, finite=x=>Number.isFinite(x);
 class Param{
  constructor(v=0){this.v=v;this.events=[]}
@@ -82,6 +84,19 @@ assert.equal(wetSource,drySource+1,'only rainy conditions add one dedicated spra
 const wetNode=wetCtx.nodes.find(n=>n.kind==='filter'&&n.frequency.value===1700);assert(wetNode);
 for(let i=0;i<90;i++){wetCtx.currentTime+=.016;wet.update({...d,speed:44,rpm:4000,throttle:.7,roadGravelRatio:.5},.016);}
 assert.ok(wetNode.frequency.value>1800);assert.ok(wetNode.links[0].gain.value>.08,'spray layer grows with speed');
+function wheelWash(view,water,loose=0,airborne=false){
+ wet.setView(view);
+ for(let i=0;i<30;i++){
+  wetCtx.currentTime+=.016;
+  wet.update({...d,speed:28,rpm:3500,throttle:.5,roadGravelRatio:loose,airborne},.016,water);
+ }
+ return [wetNode.links[0].gain.value,wetNode.frequency.value];
+}
+const puddle=wheelWash('chase',.95),damp=wheelWash('chase',.17),cabin=wheelWash('cockpit',.95);
+assert.ok(puddle[0]>damp[0]&&puddle[1]>damp[1]);
+assert.ok(puddle[0]>cabin[0]&&puddle[1]>cabin[1]);
+assert.ok(puddle[0]>wheelWash('chase',.95,1)[0]);
+assert.equal(wheelWash('chase',.95,0,true)[0],wheelWash('chase',0)[0]);
 dry.dispose();wet.dispose();console.log('Weather sound: dedicated speed-linked wet road spray and no dry extra source PASS');
 
 const f40=createAudio({model:'f40',arcade:true});
@@ -118,3 +133,78 @@ assert.ok(economyGraph.nodes.length+5<=standardNodeCount,
 assert.equal(economyGraph.nodes.filter(n=>n.wave?.re?.length===113).length,2,'low quality keeps both engine banks');
 economy.dispose();
 console.log('Fleet audio: rpm-locked power and overrun, hood perspective, redline combustion cut, lower-cost graph PASS');
+
+
+// Upgraded cars use the selected donor bank even when the rendered car is
+// still the host. A naturally aspirated donor only borrows the packaged
+// compressor layer when an induction kit supplies the pressure signal.
+class SampleContext extends Context {
+ createBufferSource(){return this.n('source',['playbackRate']);}
+ async decodeAudioData(){
+  const sampleRate=12000,length=sampleRate*24;
+  const data=new Float32Array(length).fill(.075);
+  return {sampleRate,length,duration:length/sampleRate,numberOfChannels:1,getChannelData:()=>data};
+ }
+}
+
+const originalFetch=globalThis.fetch;
+globalThis.AudioContext=SampleContext;
+const urls=[];
+let available=true;
+globalThis.fetch=async url=>{
+ urls.push(url);
+ return {ok:available,arrayBuffer:async()=>new ArrayBuffer(1)};
+};
+const donorSetup={engine:'r8',gearbox:'race',exhaust:'race'};
+const readAudio=async build=>{
+ const performance=performanceFor('f40',build);
+ const audio=createAudio({model:'f40',recorded:true,arcade:true,build,performance});
+ const fetches=urls.length;
+ audio.update(d);
+ assert.equal(urls.length,fetches,'A saved build never prefetches sound');
+ await audio.start();
+ for(let i=0;i<6&&audio.recordingStatus==='loading';i++)await new Promise(resolve=>setImmediate(resolve));
+ return {audio,ctx:observations.c,performance,fetched:urls.slice(fetches)};
+};
+try{
+ const swapped=await readAudio(donorSetup);
+ assert.equal(swapped.audio.engineDonorId,'r8');
+ assert.equal(swapped.audio.engineStatus,'native-ready');
+ assert.deepEqual(swapped.fetched,[BANKS.r8.url]);
+ assert.equal(swapped.ctx.nodes.filter(n=>n.kind==='osc').length,2,'Only tire foley has oscillators');
+ const track={rpm:6000,redline:swapped.performance.redline,throttle:1,gear:2,speed:38,surface:'asphalt'};
+ for(let i=0;i<60;i++){swapped.ctx.currentTime+=1/60;swapped.audio.update(track);}
+ const now=swapped.ctx.currentTime+=1/60;
+ swapped.audio.update({...track,gear:3,shifting:true,shiftDirection:1});
+ const cut=swapped.ctx.nodes.find(n=>n.gain?.events.some(e=>e.op==='lin'&&e.n===.43));
+ assert.ok(cut,'The upgraded gearbox uses its own cut envelope');
+ assert.ok(Math.abs(cut.gain.events.at(-1).t-now-swapped.performance.shiftDuration)<1e-8);
+ const event=swapped.ctx.nodes.filter(n=>n.kind==='source'&&n.loop!==true).at(-1);
+ assert.equal(event.playbackRate.value,1.29);
+ swapped.audio.dispose();
+
+ const turboKit=await readAudio({...donorSetup,intake:'turbo'});
+ const beltKit=await readAudio({...donorSetup,intake:'supercharger'});
+ for(const tested of [turboKit,beltKit]){
+  assert.equal(tested.audio.engineStatus,'native-ready');
+  assert.deepEqual(tested.fetched,[BANKS.r8.url,BANKS.f40.url]);
+  const t={...track,boostPressure:.94};
+  for(let i=0;i<60;i++){tested.ctx.currentTime+=1/60;tested.audio.update(t);}
+  tested.ctx.currentTime+=1/60;
+  tested.audio.update({...t,throttle:0});
+ }
+ const shotCount=ctx=>ctx.nodes.filter(n=>n.kind==='source'&&n.loop!==true).length;
+ assert.equal(shotCount(turboKit.ctx),shotCount(beltKit.ctx)+1,'Only the turbo kit vents on a loaded lift');
+ turboKit.audio.dispose();
+ beltKit.audio.dispose();
+
+ available=false;
+ const missing=await readAudio(donorSetup);
+ assert.equal(missing.audio.engineStatus,'native-unavailable');
+ assert.equal(missing.ctx.nodes.filter(n=>n.kind==='osc').length,2,'Unavailable donor bank never produces a substitute engine');
+ missing.audio.dispose();
+}finally{
+ globalThis.AudioContext=Context;
+ globalThis.fetch=originalFetch;
+}
+console.log('Workshop audio: exact donor, lazy shared compressor, measured gearbox cut and no synthetic engine fallback PASS');

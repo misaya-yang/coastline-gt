@@ -60,7 +60,7 @@ for (const low of [false, true]) {
     const i = Math.floor((x + 440) * field.size / 920) + field.size * Math.floor((z + 370) * field.size / 920);
     return field.data.slice(i * 4, i * 4 + 4);
   }
-  for (const station of [17.99, 42.89, 3218.18, 3286.97]) {
+  for (const station of [17.99, 42.89, 921, 965, 1280, 1345, 1678, 3218.18, 3286.97]) {
     for (const d of [-track.width, 0, track.width]) {
       assert.equal(rgba(pointAt(station, d))[3], 0, 'Albedo layer never crosses the original paved envelope');
     }

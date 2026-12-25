@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#101519">
+<meta name="theme-color" content="#121313">
 <title>Coastline GT · 车库</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./assets/type/motorsport.css">
 <link rel="stylesheet" href="./garage.css">
+<link rel="stylesheet" href="./src/workshop/panel.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 </head>
 <body>
@@ -24,9 +25,9 @@
   </a>
  </div>
 </header>
-<main class="page-width garage-layout">
+<main class="garage-layout">
  <section class="model-info" aria-labelledby="garage-title">
-  <div class="model-top"><p>车库</p><p id="garage-index"></p></div>
+  <p id="garage-index" class="model-index"></p>
   <h1 id="garage-title">Coastline GT</h1>
   <p class="model-label" id="garage-label"></p>
   <strong id="garageDriveProfile" class="drive-profile"></strong>
@@ -59,19 +60,31 @@
     <span id="cam-readout" class="cam-readout">前 45°</span>
     <span id="gesture-note">拖动旋转 · 双指或滚轮缩放</span>
    </div>
+   <button id="garage-workshop" type="button" disabled aria-haspopup="dialog">
+    <span>改装工坊</span>
+    <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true"><path d="M5 15 15 5m-7 0h7v7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+   </button>
   </div>
  </section>
- <aside class="drive-settings" aria-label="车辆数据与试驾赛道">
-  <dl class="specs" aria-label="游戏车辆参数">
+ <dl class="specs" aria-label="游戏车辆参数">
    <div><dt>峰值功率</dt><dd><span id="garage-power"></span><small>kW</small></dd></div>
    <div><dt>车重</dt><dd><span id="garage-weight"></span><small>kg</small></dd></div>
    <div><dt>限转</dt><dd><span id="garage-redline"></span><small>rpm</small></dd></div>
-  </dl>
+ </dl>
+ <section class="lineup" aria-label="全部车辆">
+  <div class="lineup-top">
+   <h2>选择车辆</h2>
+   <label><select id="garage-car" aria-label="按车型名称选择"></select></label>
+  </div>
+  <div id="garage-lineup" class="lineup-list" role="group" aria-label="车辆列表"></div>
+ </section>
+ <aside class="drive-settings" aria-label="试驾赛道">
   <div class="route-block">
    <div class="route-text">
     <label for="garage-circuit">试驾赛道</label>
     <div class="select-wrap"><select id="garage-circuit"></select></div>
-    <p id="garage-route-info" class="route-caption"></p>
+    <div class="select-wrap garage-layout-picker" id="garage-layout-group" hidden><select id="garage-layout" aria-label="路线版本"></select></div>
+    <p id="garage-route-info" class="route-caption" aria-live="polite"></p>
    </div>
    <svg id="garage-route-art" class="route-art" viewBox="0 0 160 88" aria-hidden="true" hidden>
     <path id="garage-route-path" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -83,15 +96,10 @@
    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
   </a>
  </aside>
- <section class="lineup" aria-label="全部车辆">
-  <div class="lineup-top">
-   <h2>全部车辆</h2>
-   <select id="garage-car" aria-label="按车型名称选择"></select>
-  </div>
-  <div id="garage-lineup" class="lineup-list" role="group" aria-label="车辆列表"></div>
- </section>
 </main>
 <footer class="page-width garage-footer"><a href="./ASSET-CREDITS.md">素材来源</a></footer>
+<div id="workshop" hidden role="dialog" aria-modal="true" aria-label="改装工坊"></div>
+<p id="workshop-notice" role="alert" hidden></p>
 <script type="module" src="./src/app/garage.mjs"></script>
 </body>
 </html>

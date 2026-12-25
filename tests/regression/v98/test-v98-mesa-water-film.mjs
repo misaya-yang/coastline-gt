@@ -101,4 +101,18 @@ const seam=field.sample(-gridCell,.29,[]);
 for(const [channel,value] of field.sample(field.length-gridCell,.29,[]).entries()){
  assert(Math.abs(value-seam[channel])<1e-9,'water repeats continuously at start/finish');
 }
+
+const grand=createTrack(T,new T.Scene(),{circuitId:'desert',layout:'grand',quickArt:true});
+assert.equal(grand.layout,'grand');
+const grandRoad=grand.root.children.find(o=>o.userData.drivingSurface==='asphalt').material;
+for(const low of [false,true]){
+ const film=installWaterFilm(T,grand,{low,regional:true});
+ const {fragmentShader}=shaderFor(grandRoad);
+ assert.equal(fragmentShader.includes('mesaVisibleStanding,mesaContact'),!low,
+  'Red Mesa Grand traces connected standing water and wet contact near the car');
+ assert(!fragmentShader.includes('mesaLocalGrade*mesaCarriageway'),
+  'broad damp asphalt should scatter cloud light without an image of the rim');
+ assert.equal(grandRoad.customProgramCacheKey().includes('/joined-mesa-film'),!low);
+ film.dispose();
+}
 console.log('PASS Mesa drainage, contact, wetness ABI, scan composition and low-quality branch');

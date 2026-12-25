@@ -1,5 +1,14 @@
 import {createBarrierContact} from './barrier-contact.mjs';
+import {createPostContact} from './post-contact.mjs';
 import {createTyreContact} from './tyre-contact.mjs';
+import {AXLES,VEHICLE_DYNAMICS} from './vehicle-specs.mjs';
+import {performanceFor} from '../workshop/performance.mjs';
+import {advanceBoost,availableThrust,brakeForceWithBias,configureWorkshop,engineRpm,powerCut,wheelAcceleration} from './workshop-drive.mjs';
+import {createGripAssists,resolveAssists} from './grip-assists.mjs';
+import {createWheelDynamics} from './wheel-dynamics.mjs';
+import {ENGINES} from '../workshop/performance-data.mjs';
+
+export {VEHICLE_DYNAMICS} from './vehicle-specs.mjs';
 /*
   Arcadia vehicle dynamics. Distances in metres; clock in seconds; speed in m/s.
   The drivetrain, chassis heading and velocity heading are separate. This lets
@@ -8,6 +17,7 @@ import {createTyreContact} from './tyre-contact.mjs';
   No dependency on a renderer. Fixed-rate simulation / persistent state object.
 */
 const H = 1 / 120;
+const landingFade=Math.exp(-9*H),impactFade=Math.exp(-H*6.3);
 const clamp = (a, lo, hi) => Math.min(hi, Math.max(lo, a));
 const sat = a => clamp(a, 0, 1);
 const mix = (a, b, t) => a + (b-a)*t;
@@ -20,55 +30,6 @@ const approach = (a,b,n) => a + clamp(b-a,-n,n);
 const damp = (a,b,k,h) => mix(a,b,-Math.expm1(-k*h));
 const wrap = a => Math.atan2(Math.sin(a),Math.cos(a));
 const unit = n => Number.isFinite(+n) ? clamp(+n,0,1) : 0;
-// Reference: newsroom.porsche.com/en_US/products/porsche-klassik-magazine-guus-reinerink-taycan-turbo-23319.html
-// Porsche Museum 1975 930 3.0: 4-speed, boxer six, 250 km/h, 0–100 in
-// 5.5 s. These are separate game tunes; gear spacings, tyre forces and the
-// optional nitro are approximations, not a licensed telemetry reproduction.
-// Effective longitudinal force is bounded independently by tyre traction and
-// wheel power per kilogram. These are game calibrations to distinct road-car
-// archetypes, not manufacturer telemetry. Ratios give road speed (m/s) at
-// redline. Dimensions describe the conservative collision body, not mirrors.
-// Axle-load inputs for the game, not measured individual-car telemetry.
-// Static front weight and effective CG height set longitudinal weight transfer.
-// Front drive share is a *range*: the AWD clutch engages when rear rubber is
-// busy and releases when unloaded. A handbrake does not give a free yaw kick.
-const axle = (placement,frontMass,cg,frontIdle,frontLock,clutchRate,inertia,tail,spoolRise,spoolFall) =>
-  Object.freeze({placement,frontMass,cg,frontIdle,frontLock,clutchRate,inertia,tail,spoolRise,spoolFall});
-const AXLES=Object.freeze({
-  '930': axle('rear', .39,.51,0,0,0,1.03,.97,2.65,7),
-  svj:   axle('mid',  .43,.43,.16,.39,5.0,.96,.86,0,0),
-  f40:   axle('mid',  .42,.41,0,0,0,.85,1.30,2.45,5.5),
-  gt3:   axle('rear', .40,.41,0,0,0,.86,.91,0,0),
-  chiron:axle('mid',  .45,.47,.33,.46,3.2,1.20,.94,3.05,5.9),
-  r8:    axle('mid',  .43,.47,.13,.43,5.8,1.00,.94,0,0),
-  amggt: axle('front-mid',.48,.49,0,0,0,1.06,1.20,4.50,6.6),
-  gtr:   axle('front',.54,.56,.04,.48,3.4,1.14,.93,3.85,6.5)
-});
-function chassis(s) {
-  const driveShare=s.layout==='AWD'?.78:1;
-  return Object.freeze({...s, tops:Object.freeze([0,...s.tops]),
-    specificPower:s.specificPower??1000*s.kw/s.kg*(s.layout==='AWD'?.94:.96),
-    steerResponse:s.steerResponse??clamp((1.48e3/s.kg)**.40*(2.61/s.wheelbase)**.64,.82,1.17),
-    driveShare, scrub:s.scrub??(s.layout==='AWD'?1.6:1.34)});
-}
-export const VEHICLE_DYNAMICS=Object.freeze({
-  '930':chassis({layout:'RWD',kg:1140,kw:191,wheelbase:2.30,half:1.01,span:2.22,steerResponse:1,lock:.62,grip:12.45,down:1.25,downK:.00050,
-    tops:[21.6,36.4,54.4,70.9],red:6650,max:70,boostMax:81,idle:850,torque:6.30,specificPower:196,aero:.000447,brake:10.9,cut:.215,turbo:.18}),
-  svj:chassis({layout:'AWD',kg:1525,kw:566,wheelbase:2.70,half:1.075,span:2.51,steerResponse:1,lock:.56,grip:12.9,down:2.9,downK:.00072,
-    tops:[24.2,38.1,51.1,64.6,78.4,91.2,105],red:8600,max:95.8,boostMax:107.5,idle:950,torque:10.45,specificPower:391,aero:.00044,brake:13.65,cut:.136,turbo:0}),
-  f40:chassis({layout:'RWD',kg:1254,kw:352,wheelbase:2.45,half:1.005,span:2.20,lock:.61,grip:11.95,down:1.60,downK:.00055,
-    tops:[24,39,54,71,92],red:7750,max:89.3,boostMax:99.8,idle:990,torque:8.75,aero:.00037,brake:12.15,cut:.185,turbo:.29}),
-  gt3:chassis({layout:'RWD',kg:1435,kw:375,wheelbase:2.46,half:.97,span:2.30,lock:.62,grip:14.0,down:3.05,downK:.00085,
-    tops:[22.8,33,44,56,68,79,89],red:9000,max:88.2,boostMax:99,idle:900,torque:9.10,aero:.000365,brake:14.25,cut:.079,turbo:0}),
-  chiron:chassis({layout:'AWD',kg:1995,kw:1103,wheelbase:2.71,half:1.035,span:2.28,lock:.52,grip:12.4,down:2.80,downK:.00065,
-    tops:[26.5,41.5,58,74,92,108,123],red:6700,max:116.7,boostMax:126,idle:780,torque:13.1,aero:.000305,brake:13.65,cut:.094,turbo:.115}),
-  r8:chassis({layout:'AWD',kg:1595,kw:449,wheelbase:2.65,half:.99,span:2.23,lock:.59,grip:13.05,down:1.90,downK:.00061,
-    tops:[22.5,34,47.5,60.7,74,86,97],red:8700,max:91.5,boostMax:102,idle:890,torque:9.72,aero:.000340,brake:13.0,cut:.084,turbo:0}),
-  amggt:chassis({layout:'RWD',kg:1640,kw:430,wheelbase:2.63,half:1.015,span:2.30,lock:.60,grip:12.7,down:2.50,downK:.00069,
-    tops:[22,34.5,47,60.4,72.8,83,94],red:7100,max:88.3,boostMax:99,idle:760,torque:9.35,aero:.00034,brake:13.4,cut:.105,turbo:.115}),
-  gtr:chassis({layout:'AWD',kg:1750,kw:419,wheelbase:2.78,half:.985,span:2.36,lock:.57,grip:12.9,down:2.1,downK:.00064,
-    tops:[20.4,34.2,47.8,61.4,76.2,91.5],red:7100,max:87.5,boostMax:98,idle:810,torque:10.32,aero:.000335,brake:12.95,cut:.119,turbo:.095})
-});
 // Game material calibrations, not tire-compound measurements. Longitudinal
 // traction and side bite do not decline in lockstep; compacted canyon gravel
 // is firmer than the loose floodplain, while chip seal remains a hard road.
@@ -105,19 +66,37 @@ function roadMaterials(state,width,trackHalf=.83,axleHalf=1.34) {
   state.grassRatio=grass*.25;
 }
 
-export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover=true,inputTelemetry=false,weather='clear',tyreModel=null}={}) {
+export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover=true,inputTelemetry=false,
+  weather='clear',tyreModel=null,build,performance,roadsidePosts=false,assists,wheelDynamics=false,wheelSubsteps=1}={}) {
   if (!track || !(track.length>0) || !track.sample || !track.project) throw new TypeError('createVehicle needs a sampled circuit');
   const modelId=Object.hasOwn(VEHICLE_DYNAMICS,model)?model:'svj';
   const classic=modelId==='930', originalV12=modelId==='svj', fleet=!classic&&!originalV12;
   const sky=weather==='rain'||weather==='fog'?weather:'clear', wet=sky==='rain';
-  const spec=VEHICLE_DYNAMICS[modelId],tops=spec.tops,REDLINE=spec.red;
-  const {wheelbase,half,span}=spec, ax=AXLES[modelId];
+  const stockSpec=VEHICLE_DYNAMICS[modelId],stockAxle=AXLES[modelId];
+  const applied=performance?.carId===modelId?performance:build?performanceFor(modelId,build):null;
+  const workshop=applied?.stock===false?applied:null;
+  const modified=workshop?configureWorkshop(stockSpec,stockAxle,workshop):null;
+  const spec=modified?.driveSpec??stockSpec,ax=modified?.axleSpec??stockAxle;
+  const {wheelbase,half,span}=spec,tops=spec.tops,REDLINE=spec.red;
+  const driverAssists=resolveAssists(wheelDynamics?assists??{}:assists);
+  const gripAssists=driverAssists&&!wheelDynamics?
+    createGripAssists(driverAssists,{wheelbase,trackWidth:1.64*half,cg:ax.cg,diffLock:workshop?.tune.lock??.35}):null;
+  const tunedPower=workshop?.setup.powertrain,tunedBrake=workshop?.setup.effectiveBrake;
+  const tunedTraction=tunedPower||workshop&&(workshop.tune.lock!==.35||workshop.weight!=='stock');
+  const tire=workshop?.setup.tires,suspension=workshop?.setup.suspension;
+  // Tyre refinement preserves the fixed chassis and contact geometry step.
+  const wheelContact=wheelDynamics?createWheelDynamics(track,{
+    mass:spec.kg,wheelbase,trackWidth:1.64*half,cg:ax.cg,frontMass:ax.frontMass,
+    radius:ENGINES[modelId].wheelRadius,inertia:ax.inertia,suspension,tires:tire,
+    diffLock:workshop?.tune.lock??.35,assists:driverAssists,surfaceFor:roadPatch,substeps:wheelSubsteps,
+  }):null;
   // Fixed substep: response constants are not recomputed for every tyre
   // on every 120 Hz update. Prior revision retains bit-identical reference driving
   // and opt into the new tyre instrumentation only when diagnostics request it.
   const response=t=>-Math.expm1(-t*H),weightBlend=response(9.2),clutchBlend=response(ax.clutchRate),
     loadBlend=response(10),loadRise=response(3.8),loadFall=response(2.7),bodyAccelBlend=response(16),
     spinRise=response(5.5),spinFall=response(12),tailSensitivity=clamp((ax.tail-.6)/.58,.46,1.08);
+  const chassisBlend=response(suspension?10*suspension.damper:10);
 
   // Keep last round's tyre model selectable to reproduce handling A/Bs.
   // Existing public profile names and ghost storage remain unchanged.
@@ -125,20 +104,21 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   const foundation=profile!=='legacy',polished=profile==='polished'||profile==='polished-v1';
   // An explicit old profile is an actual deterministic replay, including lap records.
   const newPatch=profile==='polished'&&(tyreModel==='v96'||(handling==='grip-v96'&&tyreModel!=='v94'));
-  const tyreContact=newPatch?createTyreContact(modelId,ax,spec):null;
+  const tyreContact=newPatch&&!wheelContact?createTyreContact(modelId,ax,spec,workshop?.setup):null;
   const reportedHandling=newPatch?'grip-v96':profile;
   const shiftScale=spec.red/8600;
   const loop = s => (s%track.length+track.length)%track.length;
   const state = {};
   let v=0, velocityYaw=0, yawRate=0, pedal=0, brakePedal=0, lock=0, drift=0;
-  let acc=0, shiftTime=0, shiftHold=0, shiftDirection=0, reverseWait=0, impactHold=0, grade=0, gradeAge=0, offTime=0;
-  let previousLateral=0,spool=0,railRecovery=0,railOutward=0;
+  let acc=0, shiftTime=0, shiftHold=0, shiftDirection=0, pendingShift=0, reverseWait=0, impactHold=0, grade=0, gradeAge=0, offTime=0;
+  let previousLateral=0,spool=0,railRecovery=0,railOutward=0,brakeHeat=0;
   let frontDrive=ax.frontIdle,frontLoad=ax.frontMass,shaftLoad=0,rearUse=0,frontUse=0,wheelspin=0;
   const barrierSide=new Map();
   // Only actual end-cap neighborhoods use swept corner contact; steady rails
   // retain the existing side-brush steering and feedback. Open track, legacy
   // tracks and the optional whole-track contact experiment are unaffected.
   const terminal=track.barrierSegmentsIn?createBarrierContact(track,{halfWidth:half,halfLength:span}):null;
+  const posts=roadsidePosts?createPostContact(track,{halfWidth:half,halfLength:span,mass:spec.kg}):null;
   let driftLine=0, driftWindow=0, driftDirection=0, previousHand=0, releasedRear=1;
   let keyAge=0, keyDir=0, catchGrace=0, loadedFront=0;
   let catchKey=0,catchStart=0,catchSettled=0,catchBlend=0,brushBlend=0,relink=0,nextDrift=0;
@@ -205,9 +185,12 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     // the same station gives the same input; parked cars don't jiggle.
     const groundInput=.047*rough*(.64*Math.sin(station*patchFreq)+.36*Math.sin(station*(patchFreq*.394)+.9))*
       ramp(1,9,Math.abs(along))*(state.airborne?0:1);
-    const springA=285*(groundInput-susp)-18*suspV;suspV+=springA*h;susp+=suspV*h;
+    const springA=suspension?
+      285*suspension.spring*(groundInput*suspension.roughness-susp)-18*suspension.damper*suspV:
+      285*(groundInput-susp)-18*suspV;
+    suspV+=springA*h;susp+=suspV*h;
     state.suspensionTravel=susp;
-    state.landingImpact*=Math.exp(-9*h);afterLanding=Math.max(0,afterLanding-h);
+    state.landingImpact*=landingFade;afterLanding=Math.max(0,afterLanding-h);
     // True geometric centre profile, filtered over a wheelbase and two road
     // samples. Roughness/gutter Art never invent launch ramps on flat ground.
     const span=Math.max(3.5,wheelbase*1.6);
@@ -241,6 +224,8 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   }
   function reset(s=8,options) {
     boostBlend=0;barrierSide.clear();
+    posts?.reset();
+    if(posts){state.postHits=0;state.lastPostHit=null;}
     if(options?.refillBoost!==false) {
       boostFuel=1;boostDelay=0;boostLocked=false;
     } else if(boostFuel<1) {
@@ -258,7 +243,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       vx:0,vz:0,sideSpeed:0,yawRate:0,roadYaw:p.yaw,lateralAccel:0,longitudinalAccel:0,shifting:false,
       shiftDirection:0,frontScrub:0,rearScrub:0,tireUsage:0,shoulderRatio:0,grassRatio:0});
     v=0; velocityYaw=p.yaw; yawRate=pedal=brakePedal=lock=drift=0;
-    acc=shiftTime=shiftHold=shiftDirection=reverseWait=impactHold=gradeAge=offTime=previousLateral=spool=railRecovery=railOutward=0;grade=resetGrade;
+    acc=shiftTime=shiftHold=shiftDirection=pendingShift=reverseWait=impactHold=gradeAge=offTime=previousLateral=spool=railRecovery=railOutward=brakeHeat=0;grade=resetGrade;
     longPatch=latPatch=1;curveAge=verticalK=deckSlope=0;roadLoss=susp=suspV=airV=airYaw=afterLanding=grooveForce=grooveBank=wheelDrop=0;airY=state.y;
     Object.assign(state,{onCourse:true,roadSurface:'asphalt',roadSegment:'asphalt',roadSection:null,roadSectionName:null,roadLongGrip:1,roadLatGrip:1,roadRollingResistance:0,roadGravelRatio:0,roadRoughness:0,
       airborne:false,airTime:0,lastAirTime:0,groundClearance:0,verticalSpeed:0,normalLoad:1,suspensionTravel:0,landingImpact:0,
@@ -269,12 +254,26 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     Object.assign(state,{frontLoad,frontDriveShare:frontDrive,boostPressure:0,frontTyreWork:0,rearTyreWork:0,driveWheelspin:0,
       frontSlipAngle:0,rearSlipAngle:0,frontLateralReserve:1,rearLateralReserve:1,
       staticFrontLoad:newPatch?ax.frontMass:undefined,centreOfGravityHeight:newPatch?ax.cg:undefined});
+    if(workshop)Object.assign(state,{
+      donorId:workshop.donorId,rideHeight:modified.rideHeight,mass:spec.kg,
+      shiftDuration:workshop.shiftDuration,brakeHeat:0,
+    });
+    if(gripAssists||wheelContact){
+      gripAssists?.reset();
+      Object.assign(state,{manualTransmission:driverAssists.manual,absActive:false,tcsActive:false,espActive:false,
+        frontBrakeLock:0,rearBrakeLock:0,lateralGripReserve:1});
+    }
+    if(wheelContact){
+      wheelContact.reset(state);
+      state.wheels=wheelContact.wheels;
+    }
     driftLine=driftWindow=driftDirection=previousHand=0;releasedRear=1;
     keyAge=keyDir=catchGrace=loadedFront=0;
     catchKey=catchStart=catchSettled=catchBlend=brushBlend=relink=nextDrift=0;
     return state;
   }
-  function advance(h,gas,b,steerInput,hand,digital,gain,boostInput) {
+  function advance(gas,b,steerInput,hand,digital,gain,boostInput,shiftRequest) {
+    const h=H;
     const oldV=v, abs=Math.abs(v),preStepYaw=state.yaw;
     const splitControl=foundation&&digital&&(classic||fleet);
     const refined=polished&&digital&&(classic||fleet);
@@ -289,9 +288,15 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     // Gravel/grass is affected less than the wet asphalt. Fog is visibility
     // only and intentionally uses the identical dry player simulation.
     const wetGrip=wet?(.83-.055*ramp(19,48,abs)+.045*grass):1;
-    const grip=wet?dryGrip*wetGrip:dryGrip;
-    const driveGrip=wet?dryLong*mix(1,wetGrip,spec.layout==='AWD'?.39:.66):dryLong;
-    const longGrip=wet?dryLong*wetGrip:dryLong;
+    const baseGrip=wet?dryGrip*wetGrip:dryGrip;
+    const baseDriveGrip=wet?dryLong*mix(1,wetGrip,spec.layout==='AWD'?.39:.66):dryLong;
+    const baseLongGrip=wet?dryLong*wetGrip:dryLong;
+    const loose=workshop?clamp((state.roadGravelRatio??0)*onPavement+gravel+grass*.66,0,1):0;
+    const compound=tire?mix(wet?tire.wet:tire.dry,tire.loose,loose):1;
+    const grip=workshop?baseGrip*compound:baseGrip;
+    const longitudinal=workshop?mix(1,compound,.72)*tire.longitudinal:1;
+    const driveGrip=workshop?baseDriveGrip*longitudinal:baseDriveGrip;
+    const longGrip=workshop?baseLongGrip*longitudinal:baseLongGrip;
     pedal=damp(pedal,gas,gas>pedal?12:20,h);
     brakePedal=damp(brakePedal,b,b>brakePedal?20:25,h);
     // A quick pull should release the rear before the driver has to hold
@@ -307,31 +312,52 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     } else if (gas>.08 && v>-.32) { drive=1; state.gear=1; reverseWait=0; }
     const power=drive===1?pedal:brakePedal;
     const braking=drive===1?brakePedal:pedal;
+    const shaftSpeed=wheelContact?.transmissionSpeed(frontDrive)??abs;
     // A light pedal short-shifts. Pushing hard holds the gear to redline;
     // braking brings the next gear in sooner but never risks over-revving it.
     // A minimum dwell prevents hunting on a hill or when feathering a bend.
-    if(drive>0 && !shiftHold) {
-      const g=state.gear, r=abs/tops[g]*REDLINE;
-      const upRpm=shiftScale*(5300+2920*ramp(.12,.93,power));
+    if(drive>0&&!shiftHold&&driverAssists?.manual){
+      const next=state.gear+shiftRequest;
+      const rpmOnNewGear=Math.max(abs,shaftSpeed)/tops[next]*REDLINE;
+      if(shiftRequest&&next>=1&&next<tops.length&&(shiftRequest>0||rpmOnNewGear<=REDLINE*1.018)){
+        state.gear=next;
+        shiftDirection=shiftRequest;
+        shiftTime=shiftRequest<0?.81*spec.cut:spec.cut;
+        shiftHold=Math.max(.15,shiftTime*1.30);
+      }
+    }else if(drive>0&&!shiftHold&&!driverAssists?.manual) {
+      const g=state.gear, r=shaftSpeed/tops[g]*REDLINE;
+      const upRpm=tunedPower?mix(.57*REDLINE,workshop.upshiftRpm[g-1],ramp(.12,.93,power)):
+        shiftScale*(5300+2920*ramp(.12,.93,power));
       const downRpm=shiftScale*(4080+1580*ramp(.18,.85,power)+1840*braking);
       if(g<tops.length-1 && r>upRpm && braking<.14 && (power>.085||r>shiftScale*8370)) {
         state.gear++;shiftTime=spec.cut;shiftHold=.38;shiftDirection=1;
-      } else if(g>1 && abs/tops[g-1]*REDLINE<downRpm) {
+      } else if(g>1 && Math.max(abs,shaftSpeed)/tops[g-1]*REDLINE<downRpm) {
         state.gear--;shiftTime=.81*spec.cut;shiftHold=.32;shiftDirection=-1;
       }
     }
-    const wheelRPM=abs/(drive<0?13.5:tops[state.gear])*REDLINE;
-    const torqueScale=.94+.06*Math.sin(Math.PI*sat(wheelRPM/REDLINE));
-    const targetSpool=spec.turbo?power*ramp(1400,modelId==='f40'?4300:3600,wheelRPM):0;
-    if(spec.turbo)spool=damp(spool,targetSpool,targetSpool>spool?(fleet?ax.spoolRise:3.4):(fleet?ax.spoolFall:7.5),h);
-    const turboFactor=(1-spec.turbo)+spec.turbo*spool;
-    const motor=drive>0 ? Math.min(spec.torque,spec.specificPower/(abs+12))*torqueScale*turboFactor : 3.8*sat((10.6-abs)/2.25);
+    const wheelRPM=shaftSpeed/(drive<0?13.5:tops[state.gear])*REDLINE;
+    const runningRpm=tunedPower?engineRpm(workshop,wheelRPM,abs,power):0;
+    let motor;
+    if(tunedPower){
+      spool=advanceBoost(workshop,spool,runningRpm,drive>0?power:0,h);
+      motor=drive>0?wheelAcceleration(workshop,runningRpm,state.gear,spool):3.8*sat((10.6-abs)/2.25);
+    }else{
+      const torqueScale=.94+.06*Math.sin(Math.PI*sat(wheelRPM/REDLINE));
+      const targetSpool=spec.turbo?power*ramp(1400,modelId==='f40'?4300:3600,wheelRPM):0;
+      if(spec.turbo)spool=damp(spool,targetSpool,targetSpool>spool?(fleet?ax.spoolRise:3.4):(fleet?ax.spoolFall:7.5),h);
+      const turboFactor=(1-spec.turbo)+spec.turbo*spool;
+      motor=drive>0?Math.min(spec.torque,spec.specificPower/(abs+12))*torqueScale*turboFactor:3.8*sat((10.6-abs)/2.25);
+      if(workshop)motor*=stockSpec.kg/spec.kg;
+      if(driverAssists?.manual&&drive>0)motor*=1-ramp(.978,1.009,wheelRPM/REDLINE);
+    }
+    const engineCoupling=tunedPower?powerCut(workshop,shiftTime,shiftDirection):(shiftTime>0?.16:1);
     const slipBefore=wrap(state.yaw-velocityYaw);
     const slideLoad=Math.max(lock*.58,ramp(.070,.32,Math.abs(slipBefore))*(.52+.48*drift));
     let axleDiff=0,workCorner=0,pitchYaw=1,tailFactor=1,axleDrive=1;
     const axleForces=fleet||inputTelemetry;
     const turnSpeed=fleet?ramp(7,22,abs):0;
-    if(axleForces||tyreContact){
+    if(axleForces||tyreContact||wheelContact){
       // Springs take a short time to unload the rear axle on a lift or trail brake.
       // Negative acceleration pitches weight forward. Rear slip also commands
       // the active coupling towards its front-drive limit, not instant full AWD.
@@ -340,9 +366,9 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
         const clutchDemand=sat(.23*power+.47*slideLoad+.30*ramp(.35,.9,rearUse));
         frontDrive=mix(frontDrive,mix(ax.frontIdle,ax.frontLock,clutchDemand),clutchBlend);
       }
-      const wheelThrust=drive>0?motor*power*(shiftTime>0?.16:1):0;
+      const wheelThrust=drive>0?motor*power*engineCoupling:0;
       const friction=spec.grip*grip;
-      const brakeSplit=clamp(ax.frontMass+.20,.58,.76), stopDemand=spec.brake*braking;
+      const brakeSplit=workshop?.setup.brakeBias??clamp(ax.frontMass+.20,.58,.76),stopDemand=spec.brake*braking;
       const fxF=wheelThrust*frontDrive-stopDemand*brakeSplit;
       const fxR=wheelThrust*(1-frontDrive)-stopDemand*(1-brakeSplit);
       const fxUseF=clamp(Math.abs(fxF)/(friction*frontLoad),0,1.42);
@@ -406,8 +432,12 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const driftWork=fleet?fleetDrift:fleetDrift*ramp(26.9,33.4,abs);
     const driveTraction=classic?(1-.48*slideLoad)*(1-.10*turnLoad)*(1-.40*driftWork):
       (1-.54*spec.driveShare*driftWork)*(1-(fleet?.075:0)*turnLoad);
-    const accelPower=axleDrive*motor*power*(shiftTime>0?.16:1)*driveGrip*(1-.65*lock)
+    let accelPower=axleDrive*motor*power*engineCoupling*driveGrip*(1-.65*lock)
       *driveTraction*(1-.24*slideEnergy)*(1-.77*catchSpeed);
+    if(tunedTraction&&drive>0&&!gripAssists&&!wheelContact){
+      accelPower=availableThrust(accelPower,spec.grip*grip,frontLoad,frontDrive,previousLateral,
+        spec.grip*driveGrip,state.normalLoad,workshop.tune.lock,ax.cg,1.64*half);
+    }
     const boostHeld=boostInput>.16;
     const forward=drive===1 && (v>3.6||(v>.75&&gas>.60));
     const canBoost=boostHeld&&forward&&!boostLocked&&boostFuel>0&&b<.16&&braking<.28
@@ -429,7 +459,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     // torque, traction-limited shoulder and taper toward the aero ceiling.
     const boostTorque=((classic?3.60:4.55)+(classic?2.10:2.55)*ramp(7,42,abs))*(1-.75*ramp(82,110,abs));
     const pressBite=1+.40*(1-boostBlend);
-    const boostDrive=Math.min(Math.max(0,14.45-accelPower),boostTorque*pressBite*Math.min(boostBlend,boostDemand)
+    let boostDrive=Math.min(Math.max(0,14.45-accelPower),boostTorque*pressBite*Math.min(boostBlend,boostDemand)
       *(shiftTime>0?.58:1)*(priorSurface==='gravel'?.68:1)*(classic?(1-.67*slideLoad)*(1-.30*turnLoad):1)*(1-.52*slideEnergy)*(1-.76*catchSpeed));
     const drag=.12+spec.aero*abs*abs+(1-power)*Math.min(1,.020*abs)
       +gravel*.55+grass*(1.3+.009*abs*abs)+(mixedRoad?roadLoss*onPavement:0)
@@ -445,9 +475,44 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const lateralCapacity=((spec.grip+Math.min(spec.down,abs*abs*spec.downK))+hairpinGrip)*grip;
     const lateralDemand=sat(Math.abs(previousLateral)/lateralCapacity);
     const brakeGrip=Math.sqrt(1-(.72*lateralDemand)**2);
-    const serviceBrake=spec.brake*braking*longGrip*brakeGrip;
-    const brakeForce=serviceBrake+lock*(4.3+Math.min(2.2,abs*.055));
-    const coastForce=drag+brakeForce;
+    let serviceBrake=wheelContact?spec.brake*braking:spec.brake*braking*longGrip*brakeGrip;
+    if(tunedBrake){
+      const hardware=workshop.setup.brakes;
+      const cooling=(.12+.0027*abs)*hardware.cooling;
+      const powerIntoRotors=aloft?0:serviceBrake*abs*spec.kg/stockSpec.kg;
+      brakeHeat=clamp(brakeHeat+h*(powerIntoRotors/(730*hardware.capacity)-cooling*brakeHeat),0,1.7);
+      const fade=1-.24*ramp(hardware.fadeStart,1.58,brakeHeat);
+      const normal=clamp(state.normalLoad,.30,1.24);
+      const tyreLimit=(spec.grip*1.07+Math.min(spec.down,abs*abs*spec.downK)*.38)*longGrip*brakeGrip*normal;
+      serviceBrake=gripAssists||wheelContact?serviceBrake*fade:
+        brakeForceWithBias(serviceBrake*fade,tyreLimit,frontLoad,workshop.setup.brakeBias);
+    }
+    const brakeBias=workshop?.setup.brakeBias??clamp(ax.frontMass+.20,.58,.76);
+    const engineDrag=tunedPower&&drive>0?(1-power)*ramp(.34,.95,runningRpm/REDLINE)*workshop.setup.engineBrake:0;
+    const handBrakeForce=lock*(4.3+Math.min(2.2,abs*.055));
+    const aeroLoad=Math.min(spec.down,abs*abs*spec.downK);
+    const wheelStep=wheelContact?.step(h,state,v,slipBefore,yawRate,previousLateral,frontLoad,frontDrive,
+      drive,motor*power*engineCoupling+boostDrive,serviceBrake,brakeBias,1.52*handBrakeForce,engineDrag,
+      spec.grip*.97+aeroLoad*.41,spec.grip+aeroLoad,wet,aloft);
+    const combined=wheelStep??gripAssists?.step(h,abs,accelPower+boostDrive,serviceBrake,braking,brakeBias,
+      frontDrive,frontLoad,ax.frontMass,clamp(state.normalLoad,.30,1.38),
+      (spec.grip*.97+Math.min(spec.down,abs*abs*spec.downK)*.41)*longGrip,lateralCapacity,
+      state.steer,previousLateral,slipBefore,yawRate,state.frontSlipAngle,state.rearSlipAngle,
+      lock,clamp((state.roadGravelRatio??0)*onPavement+gravel+grass,0,1),wet,!aloft,drive===1);
+    if(wheelStep)wheelspin=wheelStep.wheelspin;
+    if(combined&&!wheelStep&&drive===1){
+      const request=accelPower+boostDrive;
+      const share=request>0?combined.drive/request:1;
+      accelPower*=share;
+      boostDrive*=share;
+      serviceBrake=combined.brake;
+      wheelspin=.62*combined.wheelspin;
+    }
+    const brakeForce=serviceBrake+handBrakeForce;
+    const coastForce=wheelStep?
+      .12+spec.aero*abs*abs+(1-power)*Math.min(1,.020*abs)+gravel*.55+grass*(1.3+.009*abs*abs)
+        +(mixedRoad?roadLoss*onPavement:0)+(tire?.rolling??0):
+      (workshop?drag+brakeForce+tire.rolling+engineDrag:drag+brakeForce)+(combined?.correctiveDrag??0);
     gradeAge-=h;
     if(gradeAge<=0) {
       gradeAge=.13;
@@ -458,7 +523,8 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const alongSlope=grade*Math.cos(state.yaw-roadYaw);
     // A near-stationary arcade hill hold prevents cars creeping away from the grid.
     const slope=(abs<.33 && power<.1)?0:UP*alongSlope;
-    targetV=v+(drive*accelPower+boostDrive-slope)*h;
+    targetV=v+((wheelStep?wheelStep.longAccel:drive*accelPower+boostDrive)-slope)*h;
+    if(wheelStep&&targetV*v<0&&braking>.10&&power<.10)targetV=0;
     // Brakes / rolling resistance dissipate kinetic energy and cannot reverse a
     // stopped car. Applying both pedals is always braking, not instant reverse.
     v=approach(targetV,0,coastForce*h);
@@ -469,8 +535,9 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     if(abs<.11 && Math.abs(v)<.11 && power<.06) v=0;
 
     const u=Math.abs(v);
-    const maxLock=.045+spec.lock/(1+Math.pow(u/10.3,1.42));
-    const latBudget=lateralCapacity*Math.sqrt(1-(.57*braking)**2);
+    const surfaceAuthority=combined?mix(1,clamp(Math.sqrt(grip),.64,1.09),ramp(7,26,u)):1;
+    const maxLock=(.045+spec.lock/(1+Math.pow(u/10.3,1.42)))*surfaceAuthority;
+    const latBudget=wheelStep?lateralCapacity:combined?lateralCapacity*combined.lateralShare:lateralCapacity*Math.sqrt(1-(.57*braking)**2);
     const yawLimit=latBudget/Math.max(3.6,u);
     const beta=wrap(state.yaw-velocityYaw);
     let desiredSteer=steerInput*maxLock;
@@ -528,9 +595,9 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     state.steer=approach(state.steer,filtered,(digital?lockRate*1.27:lockRate)*h);
     const request=-Math.tan(state.steer)*v/wheelbase;
     const cornering=sat(Math.abs(request)/yawLimit);
-    const contact=tyreContact&&(aloft||drive<0||u<3?tyreContact.reset():tyreContact.step(h,u,beta,yawRate,
+    const contact=wheelStep??(tyreContact&&(aloft||drive<0||u<3?tyreContact.reset():tyreContact.step(h,u,beta,yawRate,
       state.steer,previousLateral,frontLoad,frontDrive,accelPower+boostDrive,serviceBrake,lock,
-      lateralCapacity,spec.brake*longGrip,clamp(state.normalLoad,.45,1.18)));
+      lateralCapacity,spec.brake*longGrip,clamp(state.normalLoad,.45,1.18))));
     // The incremental axle forces assume small steering angles and an
     // even support surface. Blend back to geometric steering at full lock,
     // and progressively fade the correction as individual tyres cross the
@@ -648,16 +715,24 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     if(fleet)limitedYaw*=newYaw*pitchYaw;
     const yawResponse=(6.6+2.7*(1-drift))*spec.steerResponse*steeringInertia;
     const keyResponse=digital?(Math.abs(steerInput)<.01?9.6+3.3*unwindGain:5.8)*(1-.56*drift):0;
+    const priorYawRate=yawRate;
     yawRate=damp(yawRate,limitedYaw,(yawResponse+keyResponse)*(u<2?1.65:1),h);
-    if(movingContact>0){
+    if(wheelStep){
+      // Near walking pace the elastic tyre patch converges to the parking
+      // geometry. Above that, only moments at the four footprints turn the car.
+      yawRate=mix(yawRate,priorYawRate+h*wheelStep.yawAccel,ramp(2.2,7,u));
+    }else if(combined&&drive>0&&!aloft)yawRate+=h*(combined.yawMoment+combined.entryMoment);
+    if(!wheelStep&&movingContact>0){
       const momentBlend=(.07*frontSaturation+.12*rearSaturation)*(1-.60*lock);
       yawRate+=h*momentBlend*clamp(contact.yawAccel,-6,6)*(1-.72*stability);
     }
     if(u<.1) yawRate=0;
     state.yaw=wrap(state.yaw+yawRate*h);
     const lowHold=sat((u-6)/11);
-    const rearSlip=classic?.86:!fleet?.875:clamp(.88+.24*(responseTail-1)-.10*frontDrive,.74,.977);
+    const nominalRearSlip=classic?.86:!fleet?.875:clamp(.88+.24*(responseTail-1)-.10*frontDrive,.74,.977);
+    const rearSlip=workshop?clamp(nominalRearSlip+.105*(workshop.tune.lock-.35),.69,.985):nominalRearSlip;
     let velFollow=(15.7/(1+.020*u))*grip*(1-rearSlip*drift*lowHold);
+    if(combined)velFollow*=combined.recovery;
     velFollow+=stability*3.8+2.6*counterCatch+(opposite>.68?(classic?1.45:1.7)*opposite:0)
       +(digital?(2.8+2.0*ramp(.10,.29,keyAge))*(1-drift)*(1-lock)*grip:0);
     if(fleet){
@@ -737,13 +812,25 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       const link=Math.min(.92,(.56*frontReserve+frontDrive*power)*turnSpeed*ramp(.024,.14,Math.abs(alignmentSlip))*drift);
       velocityYaw=wrap(velocityYaw+Math.sign(wish)*remaining*link*h);
     }
-    if(movingContact>0){
+    if(wheelStep){
+      const path=wrap(velocityYaw-oldHeading);
+      const increment=Math.atan2(wheelStep.lateralAccel*h*Math.sign(v),Math.max(2,u));
+      velocityYaw=wrap(oldHeading+mix(path,increment,ramp(2.2,7,u)));
+    } else if(movingContact>0){
       const path=wrap(velocityYaw-oldHeading)/h;
       // Track radius is set by lateral force, independent of the moment
       // that rotates the body. Limit the calibration to the envelope near
       // lateral and combined-slip saturation so gentle inputs remain linear.
       const lateralMix=(.11*frontSaturation+.16*rearSaturation)*(1-.75*lock);
       velocityYaw=wrap(oldHeading+mix(path,clamp(contact.pathRate,-yawLimit,yawLimit),lateralMix)*h);
+    }
+    if(combined&&!wheelStep&&drive>0&&!aloft&&u>1){
+      // All the steering and catch paths share one tyre force envelope.
+      // Limit the velocity-vector change before integrating position. The
+      // chassis can still rotate faster than its centre of mass in a slide.
+      const allowance=yawLimit*clamp(state.normalLoad,.30,1.38)*h;
+      const attempted=wrap(velocityYaw-oldHeading)/allowance;
+      velocityYaw=wrap(oldHeading+patchForce(attempted,.86)*allowance);
     }
     if(aloft){velocityYaw=oldHeading;airYaw*=Math.exp(-.42*h);yawRate=airYaw;state.yaw=wrap(preStepYaw+airYaw*h);}
     if(u<1) velocityYaw=state.yaw;
@@ -982,6 +1069,19 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     // under the middle of the chassis, that support its ride height.
     const gsafe=liveGutter&&state.onCourse&&Math.abs(lat)>w-3.25?gbase+track.gutterDepth(p.s,lat)-wheelDrop:gbase;
     const finalY=verticalCourse?verticalStep(gsafe,p.s,vx*Math.sin(p.yaw)+vz*Math.cos(p.yaw),h):gsafe;
+    if(wheelStep&&!aloft&&state.airborne)wheelContact.unload();
+    if(posts){
+      const tap=posts.apply({x:state.x,y:state.y,z:state.z,yaw:preStepYaw},
+        {x,y:finalY,z,yaw:state.yaw},vx,vz,h);
+      if(tap){
+        vx=tap.vx;vz=tap.vz;
+        const sign=Math.sign(v)||drive;
+        v=Math.hypot(vx,vz)*sign;
+        if(Math.abs(v)>.05)velocityYaw=Math.atan2(vx*sign,vz*sign);
+        state.postHits+=tap.count;state.lastPostHit=tap.last;
+        if(tap.pulse>hit){hit=tap.pulse;hitMaterial='post';}
+      }
+    }
     const cornerAccel=yawRate*v;
     const measuredAccel=clamp((v-oldV)/h,-27,13.5);
     state.accel=damp(state.accel,measuredAccel,9,h);
@@ -995,12 +1095,18 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const longBody=clamp(axWorld*bodySin+azWorld*bodyCos,-18,18);
     state.lateralAccel=mix(state.lateralAccel,state.airborne?0:lateralBody,bodyAccelBlend);
     state.longitudinalAccel=mix(state.longitudinalAccel,state.airborne?0:longBody,bodyAccelBlend);
-    const relYaw=state.yaw-p.yaw;
+    const relYaw=state.yaw-p.yaw,roadCos=Math.cos(relYaw),roadSin=Math.sin(relYaw);
     const crossGrade=roadHeight?clamp((roadHeight(p.s,lat+.63)-roadHeight(p.s,lat-.63))/1.26,-.22,.22)*(1-groundBlend):0;
-    state.roadPitch=Math.atan(grade*Math.cos(relYaw)+crossGrade*Math.sin(relYaw));
-    state.roadBank=Math.atan(crossGrade*Math.cos(relYaw)-grade*Math.sin(relYaw));
-    state.pitch=damp(state.pitch,state.roadPitch+clamp(state.longitudinalAccel*.0025,-.045,.028),10,h);
-    state.roll=damp(state.roll,clamp(state.lateralAccel*.0042,-.075,.075)+(liveGutter?grooveBank:0),10,h);
+    state.roadPitch=Math.atan(grade*roadCos+crossGrade*roadSin);
+    state.roadBank=Math.atan(crossGrade*roadCos-grade*roadSin);
+    if(suspension){
+      const compliance=suspension.roll*ax.cg/stockAxle.cg;
+      state.pitch=mix(state.pitch,state.roadPitch+clamp(state.longitudinalAccel*.0025*compliance,-.055,.036),chassisBlend);
+      state.roll=mix(state.roll,clamp(state.lateralAccel*.0042*compliance,-.096,.096)+(liveGutter?grooveBank:0),chassisBlend);
+    }else{
+      state.pitch=mix(state.pitch,state.roadPitch+clamp(state.longitudinalAccel*.0025,-.045,.028),chassisBlend);
+      state.roll=mix(state.roll,clamp(state.lateralAccel*.0042,-.075,.075)+(liveGutter?grooveBank:0),chassisBlend);
+    }
     state.driftAngle=wrap(state.yaw-velocityYaw);
     const driftAngle=Math.abs(state.driftAngle);
     driftLine=damp(driftLine,drive>0 && u>7 ? sat((driftAngle-.075)/.34)*sat((drift+.15)/.75) : 0, 9,h);
@@ -1018,16 +1124,24 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     state.frontLoad=frontLoad;state.frontDriveShare=frontDrive;state.boostPressure=spool;state.driveWheelspin=wheelspin;
     state.frontTyreWork=frontUse;state.rearTyreWork=rearUse;
     state.frontSlipAngle=contact?.frontSlip??0;state.rearSlipAngle=contact?.rearSlip??0;
-    state.frontLateralReserve=contact?.frontReserve??1;state.rearLateralReserve=contact?.rearReserve??1;
+    state.frontLateralReserve=combined?.frontReserve??contact?.frontReserve??1;
+    state.rearLateralReserve=combined?.rearReserve??contact?.rearReserve??1;
     state.frontScrub=damp(state.frontScrub,Math.max(frontTarget,.77*frontSaturation)*(aloft?0:1),12,h);
     // A rear axle using its braking reserve can still be tracking the path.
     // Reserve alone does not justify the sustained loss-of-grip sound.
     const rearSlide=rearSaturation*ramp(.065,.185,driftAngle);
     state.rearScrub=damp(state.rearScrub,Math.max(rearTarget,.79*rearSlide)*(aloft?0:1),10,h);state.tireUsage=usage;
     const rpmFloor=spec.idle+Math.max(0,1-u/14.5)*power*(classic?1950:2850);
-    state.rpm=damp(state.rpm,clamp(Math.max(rpmFloor,wheelRPM),spec.idle-50,spec.red+50),shiftTime>0?14:10,h);
+    state.rpm=damp(state.rpm,tunedPower?runningRpm:
+      clamp(Math.max(rpmFloor,wheelRPM),spec.idle-50,spec.red+50),shiftTime>0?14:10,h);
+    if(workshop)state.brakeHeat=brakeHeat;
+    if(combined){
+      state.absActive=combined.absActive;state.tcsActive=combined.tcsActive;state.espActive=combined.espActive;
+      state.frontBrakeLock=combined.frontLock;state.rearBrakeLock=combined.rearLock;
+      state.lateralGripReserve=combined.lateralShare;
+    }
     impactHold=Math.max(0,impactHold-h);
-    state.impact*=Math.exp(-h*6.3);
+    state.impact*=impactFade;
     if(hit>.025 && (impactHold<=0||hit>state.impact+.23)) {
       state.impact=Math.max(hit,state.impact);state.impactMaterial=hitMaterial;impactHold=.115;
     }
@@ -1050,8 +1164,16 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const suggested=input?.steeringPreset==='smooth'?.77:input?.steeringPreset==='sharp'?1.14:1;
     const gain=digital&&Number.isFinite(input?.steeringGain)?clamp(input.steeringGain,.72,1.23):suggested;
     // A background tab or a break in the debugger must not launch the car.
+    if(driverAssists?.manual){
+      const up=input?.shiftUp===true,down=input?.shiftDown===true;
+      if(up!==down)pendingShift=up?1:-1;
+    }
     acc+=Math.min(dt,.20);
-    while(acc+1e-12>=H) {acc-=H;advance(H,gas,b,steerInput,hand,digital,gain,boost);}
+    while(acc+1e-12>=H) {
+      acc-=H;
+      const shift=pendingShift;pendingShift=0;
+      advance(gas,b,steerInput,hand,digital,gain,boost,shift);
+    }
     return state;
   }
   // Arcade traffic contact: apply a short normal impulse through the same

@@ -78,7 +78,7 @@ def window(u, y, width, height, point, inset=.34, shutters=False):
     piece("Dripped masonry sill",C,u,y-height*.5-.07,-.10,width+.24,.13,.34,.018)
 
 
-def facade(axis, direction, edge, half, top, openings, f, base=.33):
+def facade(axis, direction, edge, half, top, openings, f, base=.33, *, bay_depth=3.12):
     depth=.51 if f[0]=="brick" else .32
     def point(u,y,d,w,h,t):
         return ((direction*(edge-d),y,u),(t,h,w)) if axis=="x" else ((u,y,direction*(edge-d)),(w,h,t))
@@ -105,10 +105,8 @@ def facade(axis, direction, edge, half, top, openings, f, base=.33):
         elif kind=="open":
             part("Limestone loading threshold",C,u,lo-.067,-.18,w+.04,.139,.68,.018)
             part("Arched top loading surround",C,u,hi+.065,-.048,w+.25,.13,.55,.016)
-            # The finished opening exposes the real internal slab and bulkhead,
-            # sitting 3.1 metres behind the masonry.
-            part("Inner bulkhead",D,u,sy,3.12,w+.42,h+.15,.12)
-            part("Loading bay slab",C,u,lo-.074,1.60,w+.033,.16,3.31)
+            part("Inner bulkhead",D,u,sy,bay_depth,w+.42,h+.15,.12)
+            part("Loading bay slab",C,u,lo-.074,bay_depth*.5+.04,w+.033,.16,bay_depth+.19)
             for a in (-1,1):
                 part("Expanded loading jamb",C,u+a*(w/2+.064),sy,-.075,.12,h+.06,.36,.028)
                 part("Rubber dock buffer",D,u+a*(w/2+.15),lo+.38,-.366,.18,.73,.27,.035)

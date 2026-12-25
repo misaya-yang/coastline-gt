@@ -14,7 +14,7 @@ The game contains a mix of project work and separately licensed material. [PolyF
 ## Source index
 
 - Original Coastline GT track layout, driving code and SVJ-inspired study: retained as the baseline and reference. The original design study is not a scan or a production Lamborghini model.
-- [Barlow Condensed](assets/type/CREDITS.md), The Barlow Project Authors (SIL OFL 1.1). Instrument graphics and route symbology authored for Coastline GT.
+- [Barlow Condensed and Archivo](assets/type/CREDITS.md), The Barlow and Archivo Project Authors (SIL OFL 1.1). Instrument graphics and route symbology authored for Coastline GT.
 - Three.js: [MIT](vendor/three/LICENSE), vendor source included.
 - External materials and models are credited with their specific asset when bundled. Brand marks and vehicle designs do not imply sponsorship or endorsement.
 
@@ -111,3 +111,24 @@ The optional Red Mesa driving sample follows the existing fictional SR 66. The r
 ## Interactive engine banks
 
 [Sound source notes and edit decisions](assets/audio/sound/CREDITS.md) identify the eight separate engine banks, their generated source recordings, the air-release effects and the offline processing. [Powertrain references](assets/audio/ENGINE.md) also document the separate fallback system.
+
+## Long routes and workshop
+
+The [six alternate alignments and structural art](assets/terrain/grand/CREDITS.md) include the Skagit USGS elevation derivative. The [Galibier cuts](assets/terrain/alpine-schist/CREDITS.md), [coastal working landscapes](assets/terrain/ginestre-outcoast-CREDITS.md), [industrial docks](assets/terrain/port-industrial/SOURCES.md), [Alder woodland](assets/terrain/woodland-v98/CREDITS.md), [Tian Shan meadows](assets/terrain/bayin/README.md) and [canyon shelves](assets/terrain/desert-survey/CREDITS.md) retain separate source ledgers.
+
+The [bodywork, exhausts](assets/workshop/aero/CREDITS.md), [wheels and brake assemblies](assets/workshop/wheels/CREDITS.md) are Coastline GT Blender designs. The livery shapes and workshop icons are original. The installed body meshes, measured lens seats and light guides remain subject to the respective vehicle credits above. The source jig `tools/workshop/bake-optics.mjs` traces existing lamps and generates a local millimetre-scale placement table. [R8 lens correction](assets/cars/r8/CREDITS.md). The tiny prisms and reverse-light geometry were authored for this project.
+
+Workshop sound uses the previously documented [Sound banks](assets/audio/sound/CREDITS.md). It selects donor recordings and reshapes pressure, filters and shift timing. A belt-drive sound is approximated with the existing pressure layer. No additional recordings or music are included. Engine reference points are linked to their respective sources in [the powertrain data](src/workshop/performance-data.mjs). Intervening torque, inertia and retrofit values are game calibrations.
+
+### In-car driving and wet forest
+
+The cockpit rig, instruments, procedural gloves, glass deposition, flexible wiper geometry and real-time dynamics are Coastline GT work. The original donor licences remain in force for the [F40](assets/cars/f40/CREDITS.md) and [Chiron](assets/cars/chiron/CREDITS.md). See the [wet forest ground scans](assets/terrain/woodland-v98/CREDITS.md) and [understory](assets/terrain/woodland-v98/UNDERSTORY-SOURCES.md) for the sources, authors, CC0 terms and adaptations. No NVIDIA scripts, footage, frames or sound assets are distributed.
+
+The [wheel housings, suspension and arch fit](assets/cars/axles/CREDITS.md) and fitted cockpits are authored by Coastline GT. The model-specific sources and adaptations are recorded for [Porsche](assets/cars/cabins/PORSCHE-SOURCES.md), [R8 and AMG](assets/cars/cabins/SPORT-CREDITS.md), [GT-R and SVJ](assets/cars/cabins/SUPER-CABINS.md), [Chiron](assets/cars/cabins/chiron-SOURCES.md) and the [F40 bridge wing and cabin](assets/cars/f40/CREDITS.md).
+
+### Regional scenery and studio fabrication
+
+- [Alder forest source ledger](assets/terrain/woodland-v98/PINE-FOREST-SOURCES.md) lists the individual Poly Haven trees, forest floor and original broadleaf variants. The [windthrow](assets/terrain/alder-south-windthrow-CREDITS.md) and [high pass conifers](assets/terrain/alpine-biome/CREDITS.md) have separate geography, branching and source models.
+- [Haruna hillside](assets/terrain/haruna-geology/CREDITS.md), [slope protection](assets/terrain/haruna-slope-frame-CREDITS.md) and [regional flora](assets/terrain/haruna-flora/CREDITS.md) cover the fitted scan, road drainage and Blender vegetation. The [coastal habitat](assets/terrain/ginestre-biome-CREDITS.md) covers the Mediterranean forms.
+- [Bayanbulak terrain](assets/terrain/bayin/README.md), [meadow plants](assets/terrain/bayin/vegetation/CREDITS.md), [Red Mesa channels](assets/terrain/desert-survey/CREDITS.md), [estuary](assets/terrain/estuary-CREDITS.md) and [working port](assets/terrain/port-industrial/SOURCES.md) document the drainage, agricultural and industrial meshes.
+- [Showroom architecture](assets/lighting/studio/SOURCES.md) documents the fabricated shell, fixtures and tools. Blender inputs and rebuild scripts are kept outside the browser package.

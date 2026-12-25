@@ -20,4 +20,207 @@ blender -b --python-exit-code 4 -P tools/haruna-geology/outcrops.py -- /tmp/Haru
 node tests/regression/v98/test-v98-haruna-geology.mjs
 ```
 
+### Lower hairpin watershed
+
+Coastline GT modeled the terrain between both legs of the hairpin in Blender.
+The sculpt uses the surveyed base, five runoff gullies and noise measured by
+ray casting into Dario Barresi and Rico Cilliers' [Mountainside](https://polyhaven.com/a/mountainside)
+photogrammetry under [CC0 1.0](https://polyhaven.com/license). The runtime uses
+only quantized target heights from that sculpt in the existing terrain mesh.
+The ground retains the existing CC0 Rock Face, Forest Ground 01 and Rocks
+Ground 05 maps. Fragments dispersed down the gullies use Rob Tuytel's already
+credited Rock Moss Set 01 geometry. The course remains fictional. Geological
+proportions follow the [Harunasan District survey](https://www.gsj.jp/data/50KGM/PDF/GSJ_MAP_G050_08004_2012_D.pdf#page=85).
+
+```sh
+node tools/haruna-geology/survey-strata.mjs /tmp/haruna-watershed-survey.json
+blender -b --python-exit-code 4 -P tools/haruna-geology/watershed.py -- \
+  /tmp/haruna-watershed-survey.json /tmp/haruna-watershed.blend
+```
+
 The compressed terrain and six geometry files total approximately 274 kB. Low quality uses the same terrain source and requests only the three low-detail rock files. The unchanged SRTM terrain remains available if the detailed terrain transfer fails.
+
+### Central saddle
+
+The cut between the 1.9 and 2.1 km stations reuses the existing [Mountainside](https://polyhaven.com/a/mountainside) photogrammetry by Dario Barresi (photography) and Rico Cilliers (processing), under [CC0 1.0](https://polyhaven.com/license). The [shared mesh and texture records](../alpine-outcrops/sources.json) apply here too. The high and low geometric tiers retain the original photo UVs. Coastline GT adapted the face to the surveyed rise and strike, buried the returns below the terrain, and matched the damp rock to the local volcanic surface. The original frame drains and the regraded terraces are fictional engineering details. The references in [the shotcrete source notes](../haruna-slope-frame-CREDITS.md) informed their scale. No new third-party image was bundled for this cut.
+
+### Connected cuts and drainage from the summit to the east rise
+
+The 4.13 km fictional course uses the local measured elevation already
+credited above. Coastline GT regraded the forest cutting, downhill
+switchbacks and east rise to distinguish intact lava, tree-covered ash
+and gullies. The modeled drainage heads follow the existing Haruna inlets.
+The Gunma natural history museum's descriptions of exposed andesitic
+intrusions and the JAF Route 33 drive informed the proportions and forest
+continuity. The modeled channel locations are original. Between 1.36 and 1.66 km,
+the two road legs share a newly recessed ridge with separate forested
+benches, discontinuous andesite brows and three drainage fingers.
+
+Coastline GT sculpted eleven sets of buried beds in Blender 5.3.1 from Rob
+Tuytel's [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01)
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) geometry.
+The build reshapes the scans, varies exposure and strike, fits the footing
+against rendered terrain, and retains the original albedo and normal UVs.
+Their texture files are shared with the existing Haruna foot rocks.
+[Prepared scan ledger](../regions/V95-ROCK-SOURCES.json) ·
+[Reference geology](https://gbank.gsj.jp/volcano/Act_Vol/haruna/) ·
+[Gunma drainage references](../haruna-CREDITS.md#slope-foot-drains-and-movement-joints)
+
+To rebuild the editable Blender project and its two browser derivatives:
+
+```sh
+node tools/haruna-geology/survey-strata.mjs /tmp/haruna-strata-survey.json
+blender -b --python-exit-code 4 -P tools/haruna-geology/strata.py -- \
+  /tmp/haruna-strata-survey.json /tmp/haruna-strata.blend
+node tests/regression/v98/test-v98-haruna-geology.mjs
+```
+
+### Lower traverse from the hairpin to the eastern rise
+
+Coastline GT modeled the connected 1.66–2.74 km road cuts, ash gullies and
+forested side valleys in Blender 5.3.1. The sculpt derives short-scale relief
+from the previously credited Mountainside CC0 mesh. It uses the existing
+Haruna elevation survey and exposes the same Rock Face and forest-floor
+scans in the native terrain. Rock Moss Set 01 fragments and the authored sugi
+and broadleaf meshes are reused where their feet meet the new terrain.
+The fictional road and the positions of these cuts are original. The
+[Gunma museum survey](https://www.gmnh.pref.gunma.jp/wp-content/uploads/report44-5.pdf#page=5)
+and [Geological Survey of Japan](https://www.gsj.jp/data/50KGM/PDF/GSJ_MAP_G050_08004_2012_D.pdf#page=63)
+describe lava walls, angular scree and incised ash fans on Haruna.
+
+```sh
+node tools/haruna-geology/survey-ravines.mjs /tmp/haruna-ravine-survey.json
+blender -b --python-exit-code 4 -P tools/haruna-geology/ravines.py -- \
+  /tmp/haruna-ravine-survey.json /tmp/haruna-ravines.blend
+```
+
+### Upper switchbacks from the forest entry
+
+Coastline GT extended the original editable Blender terrain from 0.18 to
+1.54 km with alternating eroded channels, rooted andesite benches and
+weathered toes. The sculpt uses the Haruna survey geometry and short-scale
+recesses measured from the already credited Mountainside CC0 scan.
+Near-field contact meshes project that same source scan into the actual
+slope. Their margins are buried behind the surveyed surface, new exposed
+faces are shaded from their physical normals, and the original Cliff/Rock Face
+and forest-floor photographs remain in use. The later road has a separate
+preserved corridor in the source survey. Geological proportions follow the
+[Harunasan District survey](https://www.gsj.jp/data/50KGM/PDF/GSJ_MAP_G050_08004_2012_D.pdf#page=63).
+
+```sh
+node tools/haruna-geology/survey-ravines.mjs /tmp/haruna-upper-survey.json upper
+blender -b --python-exit-code 4 -P tools/haruna-geology/ravines.py -- \
+  /tmp/haruna-upper-survey.json /tmp/haruna-upper-switchbacks.blend
+```
+
+### Lower traverse catchments and woodland
+
+Coastline GT sculpted the 1.60–2.80 km traverse as connected erosion
+channels and forested shoulders on the measured terrain using Blender 5.3.1.
+The cuts reuse the CC0 Mountainside photogrammetry credited above for both
+short-scale displacement and the mapped rupture faces. Weathered toes use
+the existing authored stone shapes with Greg Zaal and Dario Barresi's CC0
+Rock Face photographs. The mixed stands use the existing sugi,
+mizunara oak, shade maple and floor assets described in the [woodland source
+records](../haruna-flora/CREDITS.md). Geological profiles draw from the
+[Harunasan District survey](https://www.gsj.jp/data/50KGM/PDF/GSJ_MAP_G050_08004_2012_D.pdf#page=63).
+The catchment layout is original. No new third-party images are shipped.
+
+```sh
+node tools/haruna-geology/survey-ravines.mjs /tmp/haruna-gorge-survey.json gorge
+blender -b --python-exit-code 4 -P tools/haruna-geology/ravines.py -- \
+  /tmp/haruna-gorge-survey.json /tmp/haruna-gorge.blend
+```
+
+### West ravine and stone check dams
+
+Coastline GT modeled the two banks and tributaries along the 3.40–4.13 km
+approach with the existing Haruna survey and editable Blender terrain. The
+andesite joints use the credited Mountainside CC0 scan. Its vertex-scale
+relief and frames sit within the native slope. The woods reuse the [Haruna
+sugi, mizunara oak, shade maple and leaf-litter assets](../haruna-flora/CREDITS.md).
+The two fictional dry masonry dams use Rob Tuytel's
+[Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01), CC0. Coastline GT
+fit and independently decimated the interlocking stones in Blender, retained
+the photo UVs, and fitted the buried courses into the same channel profile.
+[Gunma’s Haruna trail notes](https://www.pref.gunma.jp/page/1189.html) document
+local Meiji-period stone check dams and the area's mixed forest.
+[Haruna Shrine's local geology landmarks](https://www.city.takasaki.gunma.jp/site/cultural-assets/4631.html)
+informed the proportions of the enclosed rock shoulders. No reference media
+is bundled.
+
+```sh
+node tools/haruna-geology/survey-ravines.mjs /tmp/haruna-west-survey.json west
+blender -b --python-exit-code 4 -P tools/haruna-geology/ravines.py -- \
+  /tmp/haruna-west-survey.json /tmp/haruna-west-ravine.blend
+```
+
+### Eastern wooded cuts
+
+Between approximately 2.80 and 3.39 km, Coastline GT fitted the existing
+Haruna elevation survey into side channels, talus and weathered lava beds.
+The editable Blender formations use both the geometric detail and original
+photo UVs of Dario Barresi and Rico Cilliers' CC0 Mountainside scan.
+The skirts are sunk into the surveyed ground, with exposed lips following
+the change in rock and soil along the same face. The adjacent ground
+reuses the already documented Rock Face, Forest Ground and rock-grain
+textures by Greg Zaal, Dario Barresi and Rob Tuytel. Mature sugi, oak and
+maple reuse the [credited Haruna woodland pack](../haruna-flora/CREDITS.md).
+The clearances and grades at the existing drainage mouths and
+reinforcement frames follow the original race layout.
+
+```sh
+node tools/haruna-geology/survey-ravines.mjs /tmp/haruna-east-survey.json east
+blender -b --python-exit-code 4 -P tools/haruna-geology/ravines.py -- \
+  /tmp/haruna-east-survey.json /tmp/haruna-east-basin.blend
+```
+
+### Upper hairpin rock shoulder
+
+The 1.25–1.54 km traverse uses the existing Haruna elevation survey. Coastline
+GT carved the shoulders and the catchment above the original 1.449 km
+precast culvert in Blender, fitted the previously credited CC0 Mountainside
+geometry by Dario Barresi and Rico Cilliers, and retained its photographic
+UVs. The sculpt reuses the credited triplanar Rock Face and forest-floor
+photographs. It retains the original road and the seated concrete chute.
+The bank and its mature sugi, maple and mizunara oak reuse the
+[Haruna woodland source pack](../haruna-flora/CREDITS.md). No new reference
+media is included.
+
+```sh
+node tools/haruna-geology/survey-ravines.mjs /tmp/haruna-upper-hairpin.json hairpin
+blender -b --python-exit-code 4 -P tools/haruna-geology/ravines.py -- \
+  /tmp/haruna-upper-hairpin.json /tmp/haruna-upper-hairpin.blend
+```
+
+### Pine-valley cut and the lower inside bend
+
+At 0.895–1.245 km, the bench through 1.37 km and the lower bend at
+1.69–1.84 km, Coastline GT shaped irregular andesite spurs,
+recessed runoff cuts and varied slope benches in the existing elevation
+survey. The editable Blender bake includes both the surveyed and revised
+terrain. Sixteen local outcrops reuse the CC0 Mountainside mesh and
+photo projection credited above. The runtime seats independently
+decimated high and low meshes on the displayed terrain. Existing
+forest-floor PBR maps and authored Haruna sugi, mizunara oak and maple
+make up the recovering lower forest. Sources are listed above and in
+[Haruna woodland credits](../haruna-flora/CREDITS.md). The original road,
+two culvert inverts and the older bore are retained.
+
+The eastern, hairpin and pine valley meshes are rebuilt in that order.
+Coastline GT rotated the scan in the local slope plane with positive
+depth facing downhill, buried the margins, then regenerated the two
+detail levels and their normals. Dario Barresi and Rico Cilliers’
+[Mountainside](https://polyhaven.com/a/mountainside) supplies geometry,
+photographic UVs, normals and roughness. Greg Zaal and Dario Barresi’s
+[Rock Face](https://polyhaven.com/a/rock_face) is projected across both
+sides of the rock–soil transition. These derivatives retain [CC0](https://polyhaven.com/license).
+The terrain keeps the Copernicus attribution above. Only the compact
+runtime derivatives ship. Each command above or below recreates the
+corresponding editable Blender source with Blender 5.3.1.
+
+```sh
+node tools/haruna-geology/survey-ravines.mjs /tmp/haruna-pine-valley.json pines
+blender -b --python-exit-code 4 -P tools/haruna-geology/ravines.py -- \
+  /tmp/haruna-pine-valley.json /tmp/haruna-pine-valley.blend
+```

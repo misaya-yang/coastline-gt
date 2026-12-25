@@ -1,5 +1,10 @@
 // The western chute of the east descent is a shoulder cut in original
 // volcanic terrain. Grade its toe and ledges before building the terrain mesh.
+import {reachGround} from './haruna-reach-plan.mjs';
+import {shapeHarunaWestReturn} from './haruna-geology/west-return.mjs';
+import {shapeHarunaStrata} from './haruna-geology/strata-plan.mjs';
+import {harunaRavineRelief} from './haruna-geology/ravines.mjs';
+
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 const bell=(distance,width)=>Math.exp(-((distance/width)**2));
 
@@ -147,8 +152,13 @@ export function harunaWeatheredCut(x,z,d,width,shoulder,rockTop,original){
  original=shoulder+returnSlope(x,z,off,original-shoulder);
  original+=footSlope(x,z,off,original-shoulder);
  original+=valleyCut(x,z,off,original-shoulder);
+ original=reachGround(x,z,off,original);
+ original=shapeHarunaWestReturn(x,z,off,shoulder,rockTop,original);
  if(x< -207&&x> -266&&z>242&&z<284)return shopBench(x,z,off,shoulder,original);
- if(area===0||off<=7.8||off>=70||rockTop<shoulder+8)return eastBench(x,z,off,shoulder,original);
+ const ravines=harunaRavineRelief(x,z,d);
+ if(area===0||off<=7.8||off>=70||rockTop<shoulder+8){
+  return shapeHarunaStrata(x,z,off,shoulder,eastBench(x,z,off,shoulder,original))+ravines;
+ }
  const weather=smooth(7.8,13.8,off)*(1-smooth(51,70,off))*area;
  const joints=.67*Math.sin(.083*x+.044*z+.81*Math.sin(z*.074))+.33*Math.sin(.164*z-.088*x);
  const crest=38.8+5.6*joints+5.0*smooth(24,72,rockTop-shoulder);
@@ -171,7 +181,8 @@ export function harunaWeatheredCut(x,z,d,width,shoulder,rockTop,original){
  );
  const face=shoulder+(rockTop-shoulder)*grade+jointGrooves*2.65+benches*1.95-gully+ledges;
  const height=original+(face-original)*weather;
- return eastBench(x,z,off,shoulder,height+headwallWeathering(x,z,off,height-shoulder));
+ const newGrade=eastBench(x,z,off,shoulder,height+headwallWeathering(x,z,off,height-shoulder));
+ return shapeHarunaStrata(x,z,off,shoulder,newGrade)+ravines;
 }
 
 const bendSeed=766313;

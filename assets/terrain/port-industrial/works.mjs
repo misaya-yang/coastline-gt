@@ -2,13 +2,101 @@ import {portBrickTextures,portConcreteTextures,portEnamelTextures,portSheetTextu
 import {meridianWorksFallback} from './works-sites.mjs';
 
 const files={
+ 'slip-traveller-near':new URL('./works-slip-traveller-near.bin.gz',import.meta.url),
+ 'slip-traveller-far':new URL('./works-slip-traveller-far.bin.gz',import.meta.url),
+ 'slip-launch-near':new URL('./works-slip-launch-near.bin.gz',import.meta.url),
+ 'slip-launch-far':new URL('./works-slip-launch-far.bin.gz',import.meta.url),
+
+ 'west-city-exchange-far':new URL('./works-west-city-exchange-far.bin.gz',import.meta.url),
+ 'west-city-exchange-near':new URL('./works-west-city-exchange-near.bin.gz',import.meta.url),
+ 'west-city-maintenance-far':new URL('./works-west-city-maintenance-far.bin.gz',import.meta.url),
+ 'west-city-maintenance-near':new URL('./works-west-city-maintenance-near.bin.gz',import.meta.url),
+ 'east-basin-canal-house-far':new URL('./works-east-basin-canal-house-far.bin.gz',import.meta.url),
+ 'east-basin-canal-house-near':new URL('./works-east-basin-canal-house-near.bin.gz',import.meta.url),
+ 'east-basin-dispatch-far':new URL('./works-east-basin-dispatch-far.bin.gz',import.meta.url),
+ 'east-basin-dispatch-near':new URL('./works-east-basin-dispatch-near.bin.gz',import.meta.url),
+ 'classic-transfer-wing-far':new URL('./works-classic-transfer-wing-far.bin.gz',import.meta.url),
+ 'classic-transfer-wing-near':new URL('./works-classic-transfer-wing-near.bin.gz',import.meta.url),
+ 'classic-iron-span-far':new URL('./works-classic-iron-span-far.bin.gz',import.meta.url),
+ 'classic-iron-span-near':new URL('./works-classic-iron-span-near.bin.gz',import.meta.url),
+ 'classic-brick-vault-far':new URL('./works-classic-brick-vault-far.bin.gz',import.meta.url),
+ 'classic-brick-vault-near':new URL('./works-classic-brick-vault-near.bin.gz',import.meta.url),
+ 'classic-fitted-vault-far':new URL('./works-classic-fitted-vault-far.bin.gz',import.meta.url),
+ 'classic-fitted-vault-near':new URL('./works-classic-fitted-vault-near.bin.gz',import.meta.url),
+ 'classic-goods-head-far':new URL('./works-classic-goods-head-far.bin.gz',import.meta.url),
+ 'classic-goods-head-near':new URL('./works-classic-goods-head-near.bin.gz',import.meta.url),
  storage:new URL('./works-storage.bin.gz',import.meta.url),shop:new URL('./works-shop.bin.gz',import.meta.url),
  bond:new URL('./works-bond.bin.gz',import.meta.url),cooler:new URL('./works-cooler.bin.gz',import.meta.url),
- forge:new URL('./works-forge.bin.gz',import.meta.url)
+ forge:new URL('./works-forge.bin.gz',import.meta.url),
+ inspection:new URL('./works-inspection.bin.gz',import.meta.url),
+ reclamation:new URL('./works-reclamation.bin.gz',import.meta.url),
+ pilot:new URL('./works-pilot.bin.gz',import.meta.url),
+ 'renewal-rail-far':new URL('./works-renewal-rail-far.bin.gz',import.meta.url),
+ 'renewal-rail-near':new URL('./works-renewal-rail-near.bin.gz',import.meta.url),
+ 'renewal-tide-far':new URL('./works-renewal-tide-far.bin.gz',import.meta.url),
+ 'renewal-tide-near':new URL('./works-renewal-tide-near.bin.gz',import.meta.url),
+ 'renewal-hull-far':new URL('./works-renewal-hull-far.bin.gz',import.meta.url),
+ 'renewal-hull-near':new URL('./works-renewal-hull-near.bin.gz',import.meta.url),
+ 'renewal-transit-far':new URL('./works-renewal-transit-far.bin.gz',import.meta.url),
+ 'renewal-transit-near':new URL('./works-renewal-transit-near.bin.gz',import.meta.url),
+ 'renewal-hoist-far':new URL('./works-renewal-hoist-far.bin.gz',import.meta.url),
+ 'renewal-hoist-near':new URL('./works-renewal-hoist-near.bin.gz',import.meta.url),
+ 'inner-quay-store-far':new URL('./works-inner-quay-store-far.bin.gz',import.meta.url),
+ 'inner-quay-store-near':new URL('./works-inner-quay-store-near.bin.gz',import.meta.url),
+ 'inner-open-workshop-far':new URL('./works-inner-open-workshop-far.bin.gz',import.meta.url),
+ 'inner-open-workshop-near':new URL('./works-inner-open-workshop-near.bin.gz',import.meta.url),
+ 'inner-pump-exchange-far':new URL('./works-inner-pump-exchange-far.bin.gz',import.meta.url),
+ 'inner-pump-exchange-near':new URL('./works-inner-pump-exchange-near.bin.gz',import.meta.url),
+ 'inner-worker-street-far':new URL('./works-inner-worker-street-far.bin.gz',import.meta.url),
+ 'inner-worker-street-near':new URL('./works-inner-worker-street-near.bin.gz',import.meta.url),
+ 'inner-market-hall-far':new URL('./works-inner-market-hall-far.bin.gz',import.meta.url),
+ 'inner-market-hall-near':new URL('./works-inner-market-hall-near.bin.gz',import.meta.url),
+ 'belt-coastal-mill-far':new URL('./works-belt-coastal-mill-far.bin.gz',import.meta.url),
+ 'belt-coastal-mill-near':new URL('./works-belt-coastal-mill-near.bin.gz',import.meta.url),
+ 'belt-freight-exchange-far':new URL('./works-belt-freight-exchange-far.bin.gz',import.meta.url),
+ 'belt-freight-exchange-near':new URL('./works-belt-freight-exchange-near.bin.gz',import.meta.url),
+ 'belt-scale-recovery-far':new URL('./works-belt-scale-recovery-far.bin.gz',import.meta.url),
+ 'belt-scale-recovery-near':new URL('./works-belt-scale-recovery-near.bin.gz',import.meta.url),
+ 'south-receiving-far':new URL('./works-south-receiving-far.bin.gz',import.meta.url),
+ 'south-receiving-near':new URL('./works-south-receiving-near.bin.gz',import.meta.url),
+ 'south-hull-hall-far':new URL('./works-south-hull-hall-far.bin.gz',import.meta.url),
+ 'south-hull-hall-near':new URL('./works-south-hull-hall-near.bin.gz',import.meta.url),
+ 'south-dispatch-far':new URL('./works-south-dispatch-far.bin.gz',import.meta.url),
+ 'south-dispatch-near':new URL('./works-south-dispatch-near.bin.gz',import.meta.url),
+ 'north-hydraulic-far':new URL('./works-north-hydraulic-far.bin.gz',import.meta.url),
+ 'north-hydraulic-near':new URL('./works-north-hydraulic-near.bin.gz',import.meta.url),
+ 'north-bonded-far':new URL('./works-north-bonded-far.bin.gz',import.meta.url),
+ 'north-bonded-near':new URL('./works-north-bonded-near.bin.gz',import.meta.url),
+ 'north-coldstore-far':new URL('./works-north-coldstore-far.bin.gz',import.meta.url),
+ 'north-coldstore-near':new URL('./works-north-coldstore-near.bin.gz',import.meta.url),
+ 'north-handling-far':new URL('./works-north-handling-far.bin.gz',import.meta.url),
+ 'north-handling-near':new URL('./works-north-handling-near.bin.gz',import.meta.url)
 };
 const kinds=['brick','concrete','sheet','steel','glass','void'];
 const header=0x50575231;
 const cached=new WeakMap();
+
+// Blender exports the two triangles of each glazed face together. Recover
+// the pane bounds in metres, leaving the narrow bevels and edges unlit.
+// Each LOD can then use one shared material without a separate room atlas.
+function paneCoordinates(T,positions,normals,indices){
+ const data=new Float32Array(positions.length/3*4);
+ for(let k=0;k+5<indices.length;){
+  const j=indices[k]*3;
+  const u=Math.abs(normals[j])>124?2:Math.abs(normals[j+2])>124?0:-1;
+  if(u<0){k+=3;continue;}
+  const ids=new Set(indices.subarray(k,k+6));
+  if(ids.size!==4){k+=3;continue;}
+  const vertices=Array.from(ids,id=>id*3);
+  if(vertices.some(i=>Math.abs(positions[i+2-u]-positions[j+2-u])>.008)){k+=3;continue;}
+  k+=6;
+  const x=vertices.map(i=>positions[i+u]),y=vertices.map(i=>positions[i+1]);
+  const a=Math.min(...x),b=Math.min(...y),w=Math.max(...x)-a,h=Math.max(...y)-b;
+  if(w<.35||h<.43)continue;
+  for(const i of vertices)data.set([positions[i+u]-a,positions[i+1]-b,w,h],i/3*4);
+ }
+ return new T.BufferAttribute(data,4);
+}
 
 export function decodeMeridianWorks(T,bytes){
  const d=new DataView(bytes);
@@ -40,6 +128,7 @@ export function decodeMeridianWorks(T,bytes){
   g.setAttribute('position',new T.BufferAttribute(p,3));
   g.setAttribute('normal',new T.BufferAttribute(norm,3,true));
   g.setAttribute('color',new T.BufferAttribute(c,3));
+  if(kind==='glass')g.setAttribute('pane',paneCoordinates(T,p,norm,index));
   g.setIndex(new T.BufferAttribute(index,1));
   g.computeBoundingBox();g.computeBoundingSphere();
   assets.push({kind,g});
@@ -68,11 +157,47 @@ function finishes(T,wet){
  const mat=(name,roughness,metalness,lighting=.68)=>new T.MeshStandardMaterial({
   name:'Meridian works / '+name,vertexColors:true,roughness,metalness,envMapIntensity:lighting
  });
+ const glass=mat('depth-set industrial glass',wet?.19:.25,.10,1.05);
+ glass.customProgramCacheKey=()=>'meridian-glazing';
+ glass.onBeforeCompile=s=>{
+  s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
+attribute vec4 pane;
+varying vec4 windowFrame;
+varying vec3 windowEye;`)
+   .replace('#include <begin_vertex>',`#include <begin_vertex>
+windowFrame=pane;
+vec3 scaleSq=vec3(dot(modelMatrix[0].xyz,modelMatrix[0].xyz),
+ dot(modelMatrix[1].xyz,modelMatrix[1].xyz),dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
+vec3 oblique=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix)/scaleSq-position;
+windowEye=abs(normal.x)>.92?oblique.zyx:oblique;`);
+  s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+varying vec4 windowFrame;
+varying vec3 windowEye;`)
+   .replace('#include <color_fragment>',`#include <color_fragment>
+vec2 paneExtent=max(windowFrame.zw,vec2(.1));
+vec2 paneUV=windowFrame.xy/paneExtent;
+vec2 pixelPane=fwidth(paneUV);
+vec2 viewed=paneUV-windowEye.xy/max(.32,abs(windowEye.z))*.74/paneExtent;
+float reveal=step(.35,windowFrame.z)*step(.43,windowFrame.w);
+vec2 edgeView=min(viewed,1.-viewed);
+float shade=smoothstep(-.07,.07,min(edgeView.x,edgeView.y));
+float transom=1.-smoothstep(.02,.045+pixelPane.y,abs(viewed.y-.81));
+float warm=shade*transom*reveal;
+vec2 bars=abs(fract(paneUV*vec2(4.,3.)+.5)-.5);
+vec2 line=(1.-smoothstep(vec2(.008),vec2(.028)+pixelPane,bars))*(1.-smoothstep(vec2(.035),vec2(.13),pixelPane));
+float frame=max(line.x,line.y)*reveal;
+diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.37,.47,.49)*(.41+.77*shade),reveal);
+diffuseColor.rgb*=1.-.56*frame;`)
+   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+roughnessFactor=mix(roughnessFactor,.68,frame);`)
+   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+totalEmissiveRadiance+=vec3(.093,.071,.044)*warm*(1.-frame);`);
+ };
  return {brick:mat('aged clay salts and mortar',wet?.84:.93,0),
   concrete:mat('worn precast support',wet?.78:.92,0),
   sheet:mat('oxidized cold-rolled roof and doors',wet?.66:.83,.24),
   steel:mat('painted iron and rubbed galvanized steel',wet?.57:.72,.32),
-  glass:mat('depth-set industrial glass',wet?.27:.38,.24,.86),
+  glass,
   void:mat('enclosed bay and truck bump pads',.96,0,.29)};
 }
 
@@ -104,6 +229,10 @@ float worksNoise(vec2 e){
 vec3 p=vWorksPhysical,wn=abs(normalize(vWorksN));
 vec2 wall=vec2(wn.x>wn.z?p.z:p.x,p.y);
 vec2 uvWorks=(wn.y>.55?p.xz:wall)*${(1/repeat).toFixed(6)};
+${source==='steel'?`// Keep the measured coating in metres. Warp the transition
+// between sample origins, never the flange silhouette or loading gauge.
+vec2 panels=uvWorks*.28;
+uvWorks+=vec2(worksNoise(panels),worksNoise(panels+15.7))*1.17;`:''}
 vec3 scanned=texture2D(worksPhoto,uvWorks).rgb;
 float luma=dot(scanned,vec3(.2126,.7152,.0722));
 float runoff=(1.-smoothstep(.13,2.05,p.y))*(.53+.47*worksNoise(vec2(wall.x*.78,.48)));
@@ -118,11 +247,18 @@ diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,1.19,1.18),repa
 `:source==='steel'?`
 float streak=worksNoise(wall*vec2(4.1,.41));
 float chips=smoothstep(.13,.35,scanned.r-scanned.g+.056*streak+.058*runoff);
-float pitting=clamp(.74+2.96*luma,.63,1.22);
-diffuseColor.rgb=mix(diffuseColor.rgb*pitting,scanned*vec3(.79,.62,.45),chips*.68);
+// Keep the mill-scale variation at a distance, but remove the rust
+// tile from the finish once the camera can see an entire girder.
+float ironReach=1.-smoothstep(12.,48.,length(vViewPosition));
+float pitting=mix(.988,clamp(.86+1.45*luma,.73,1.18),.19+.81*ironReach);
+pitting*=.91+.18*worksNoise(wall*vec2(.19,.11)+4.2);
+diffuseColor.rgb=mix(diffuseColor.rgb*pitting,scanned*vec3(.79,.62,.45),chips*(.12+.56*ironReach));
 diffuseColor.rgb*=1.-.32*runoff-.105*streak;
 `:
-`float albedo=clamp(.65+luma*${source==='sheet'?'2.05':'1.21'},.55,1.22);
+`float albedo=clamp(.51+luma*${source==='sheet'?'11.2':'2.02'},.46,1.28);
+${source==='sheet'?`float stain=worksNoise(wall*vec2(1.1,.17))*.54+worksNoise(wall*vec2(.25,.15))*.46;
+diffuseColor.rgb=mix(diffuseColor.rgb,scanned*.97,smoothstep(.57,.93,stain+.24*runoff)*.69);
+albedo*=1.22-.36*stain;`:''}
 diffuseColor.rgb*=albedo*(.86+.12*wash-${wet?'.35':'.24'}*runoff);`}
 ${textureRelief?'vec3 worksPacked=texture2D(worksRelief,uvWorks).rgb;':''}
 `)
@@ -135,9 +271,9 @@ vec2 ux=dFdx(uvWorks),uy=dFdy(uvWorks);
 vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);
 vec3 tu=cross(py,normal)*ux.x+cross(normal,px)*uy.x;
 vec3 tv=cross(py,normal)*ux.y+cross(normal,px)*uy.y;
-float h=ux.x*uy.y-ux.y*uy.x<0.?-1.:1.;
+float h=sign(ux.x*uy.y-ux.y*uy.x);
 vec2 delta=(worksPacked.rg*2.-1.)*h*(1.-smoothstep(29.,82.,length(vViewPosition)))*.66;
-normal=normalize(normal+(tu*delta.x+tv*delta.y)*inversesqrt(max(.000002,max(dot(tu,tu),dot(tv,tv)))));
+normal=normalize(normal+(tu*delta.x+tv*delta.y)*inversesqrt(max(1e-12,max(dot(tu,tu),dot(tv,tv)))));
 `);
  };
  mat.needsUpdate=true;
@@ -206,6 +342,20 @@ export async function loadDockHouses(T,wet){
  return models;
 }
 
+export function meridianRoadsideArt(T,wet,{low=false,scan=true}={}){
+ const materials=finishes(T,wet);
+ const ready=Promise.allSettled(low||!scan?[]:[
+  kits(T,wet,false,materials),
+  portEnamelTextures(T).then(pair=>applyFinish(materials.steel,pair,{source:'steel',repeat:2,wet,low:false}))
+ ]);
+ return {
+  ready,
+  async load(kind){
+   return assemble(T,await read(T,kind),kind,materials,low);
+  }
+ };
+}
+
 export async function installMeridianWorks(T,parent,track,plans,{wet=false,low=false}={}){
  const mats=finishes(T,wet);
  const textures=kits(T,wet,low,mats);
@@ -222,7 +372,12 @@ export async function installMeridianWorks(T,parent,track,plans,{wet=false,low=f
    }
   parent.add(model);
   const fallback=meridianWorksFallback(plan.site.id);
-  for(const prior of parent.children)if(prior.name.startsWith(fallback))prior.visible=false;
+  // A static depth survey walks the graph independently of camera
+  // visibility. Retire provisional instances but keep shared kit buffers.
+  for(const prior of [...parent.children])if(prior.name.startsWith(fallback)){
+   parent.remove(prior);
+   prior.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+  }
   return model;
  }));
  for(const r of installed)if(r.status==='rejected')console.warn('Meridian works model unavailable',r.reason);

@@ -16,10 +16,11 @@ console.log('Dark garage controls, shared lighting and model routing verified.')
 // including navigation and crossing in-flight image requests. No claims about GPU.
 const {runInNewContext}=await import('node:vm');
 const {GAME_CATALOG:catalog}=await import('../../src/catalog/game-catalog.mjs');
-const {readSelection,selectionHref,fillOptions}=await import('../../src/app/selection.mjs');
+const {readSelection,selectionHref,fillOptions,routeLayout}=await import('../../src/app/selection.mjs');
 const {CAR_CHARACTER,ROUTE_DETAIL}=await import('../../src/catalog/tour-profile.mjs');
 const {VEHICLE_DYNAMICS}=await import('../../src/driving/physics.mjs');
-const {routeArt}=await import('../../src/presentation/tour-graphics.mjs');
+const {routeArt,formatDistance}=await import('../../src/presentation/tour-graphics.mjs');
+const {grandRoute}=await import('../../assets/track/grand-routes.mjs');
 const ids=new Map(),angles=[];
 class Element{
  constructor(id){this.id=id;this.handlers={};this.attributes={};this.children=[];this.value='';this.hidden=false;this.disabled=false;this.dataset={};}
@@ -36,7 +37,7 @@ for(const view of ['front','side','rear']){const e=new Element('angle-'+view);e.
 const el=id=>ids.get(id),doc={getElementById:el,querySelector:s=>el(s.slice(1)),querySelectorAll:s=>s==='[data-view]'?angles:[],createElement:()=>new Element('option')};
 const imageLoads=[];const history={state:null,replaced:[],replaceState(_,title,url){this.replaced.push(url);}};
 const source=mjs.replace(/^import [^\n]+;$/gm,'');
-const vm={document:doc,URLSearchParams,console:{warn(){}},history,location:{search:'?car=f40&circuit=forest'},catalog,readSelection,selectionHref,fillOptions,CAR_CHARACTER,ROUTE_DETAIL,VEHICLE_DYNAMICS,routeArt,
+const vm={document:doc,URLSearchParams,console:{warn(){}},history,location:{search:'?car=f40&circuit=forest'},catalog,readSelection,selectionHref,fillOptions,routeLayout,CAR_CHARACTER,ROUTE_DETAIL,VEHICLE_DYNAMICS,routeArt,formatDistance,grandRoute,
  T:{WebGLRenderer:class{constructor(){throw Error('no WebGL test');}}},Image:class{set src(url){this.url=url;imageLoads.push(this);}},providers:{}};
 runInNewContext(source,vm);await Promise.resolve();await Promise.resolve();
 assert.equal(el('garage-title').textContent,catalog.car('f40').shortLabel);assert.equal(el('garage-index').textContent,'CAR 03 / 08');
@@ -70,4 +71,17 @@ if(!catalog.car('gt3').preview)assert.equal(el('no-preview').hidden,false);
 cards[4].fire('click');
 assert.equal(el('garage-car').value,'chiron');
 assert.match(el('garage-drive').href,/car=chiron/);
+const startRoute=el('garage-circuit'),layoutControl=el('garage-layout');
+startRoute.value='city';startRoute.fire('change');
+assert.equal(el('garage-layout-group').hidden,false);
+const grandArt=routeArt('city','grand');
+assert.equal(layoutControl.children[1].textContent,'长线 · '+formatDistance(grandArt.length));
+layoutControl.value='grand';layoutControl.fire('change');
+assert.equal(el('garage-route-path').getAttribute('d'),grandArt.mini);
+assert.notEqual(el('garage-route-path').getAttribute('d'),routeArt('city').mini);
+for(const id of ['garage-home','garage-back','garage-drive'])assert.match(el(id).href,/layout=grand/);
+assert.match(history.replaced.at(-1),/layout=grand/);
+startRoute.value='akina';startRoute.fire('change');
+assert.equal(el('garage-layout-group').hidden,true);
+assert.doesNotMatch(el('garage-drive').href,/layout=grand/);
 console.log('PASS garage: real controller with WebGL disabled, 56 deep links/back actions, stale/failing preview never shows another vehicle, offline angle badges and controls.');

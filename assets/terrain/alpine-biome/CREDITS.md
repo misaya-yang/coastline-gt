@@ -1,0 +1,20 @@
+# 针峰山口近景林线
+
+| 来源 | 作者和许可 | 修改范围 |
+| --- | --- | --- |
+| [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | Rob Tuytel（摄影）、Rico Cilliers（建模），[CC0 1.0](https://polyhaven.com/license) | 从 1K 枝叶色彩、透明度和切线法线取样，重排密疏不同的两种枝片，缩放出远景版。从树干色彩及法线裁出小块树皮。未使用供应商高面数树干或布局。 |
+| Coastline GT | 本项目原创几何和栽植数据 | 老龄折顶云杉、较疏的落叶松和下枝贴地幼树，各三种冠缘轮廓。风修云杉有弯杆和偏冠，迎风侧枝层更稀。落叶松保留疏透的下层，低龄树带有偏向的伏枝。树干、外露根和枝杈独立建模。用 Blender 重算导出网格法线、整理材质，生成近远简化网格和可编辑档案。 |
+
+三种树型用于针峰长线的背风坡、林线、裸岩和回程谷地。枝叶纹理是针叶照片重组，落叶松的开冠形态由独立枝干几何、较窄树冠及材质着色表现。这些树是艺术化的山地植被，未作为真实物种鉴定。原有地表和岩石扫描署名见[针峰地表](../alpine-snowmelt-CREDITS.md)。档位与重建见[工具文档](../../../tools/alpine-biome/README.md)。
+
+## 回程阔叶林下层
+
+多干矮桤与花楸风格冠形为 Coastline GT 原创 Blender 几何。枝叶色彩、透明度以及树皮复用 Rico Cilliers 摄制的 Poly Haven [Tree Small 02](https://polyhaven.com/a/tree_small_02)（[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）既有衍生图。`regions/akina-broadleaf.webp` 的原始哈希及拆枝/重排见[冠幅图集来源](../regions/CANOPY-SOURCES.json)，`port-industrial/street-tree-bark.webp` 的梢、干纹理来源见[原始材质清单](../port-industrial/street-tree.source.json)。针峰仅借已授权的叶片和表面摄影，树干、根、冠形和姿态均为独立制作。按各坡面实际沟槽和高度散布，保留敞雪谷及可视路沿。
+
+## 北垭口冷杉
+
+在背风低谷新增宽冠冷杉三种独立几何姿态。树冠的端枝朝上，较低枝梢下垂；风口过渡至矮株和落叶松。落脚由游戏实际斜坡采样，雪廊屋面、道路及暴露高雪原留出净距。枝叶和树皮摄影继续使用本页记录的 **Fir Tree 01** CC0 衍生图。
+
+## 双布局冠层
+
+Coastline GT 重新制作云杉、冷杉、幼树和落叶松的内侧枝簇、下垂次枝与主枝衔接。沿用上表 Fir Tree 01 的 CC0 枝条、树皮与法线素材。高档近处保留承重枝，远档缩减末级枝片。经典线与长线按各自坡度、道路和空地独立排布，使用相同的两档 Blender 运行网格。[离线重建](../../../tools/alpine-biome/README.md)通过脚本和现有贴图生成可编辑文件、GLB 和游戏所需的几何包。

@@ -25,23 +25,53 @@ function conifer(T,variant,far,stand=false){
  const [base,spread,tiers,count,droop,fill,wind]=species[variant],rng=rand(8821+variant*1729),wood=[[],[],[],[],[]],leaf=[[],[],[],[],[]];
  const theta=rng()*TAU,bend=wind*(rng()<.5?-1:1),cleft=theta+1.85+variant*.96,
   spine=y=>[bend*(y*y+.21*Math.sin(6.9*y))+Math.max(0,y-.67)*(.05-.015*variant),y,.63*bend*Math.sin(y*5.4+.2)];
- const q=(y,idx)=>{const r=[.035,.026,.020,.014,.009,.0045,.0008][idx];return r*(.93+.2*spread);};
- const ringH=[-.022,.025,.12,.37,.62,.84,1.018],rings=far?6:9;
- for(let j=0;j<ringH.length;j++){
-  const y=ringH[j],s=spine(y),r=q(y,j);
-  for(let i=0;i<=rings;i++){const a=theta+i*TAU/rings,ca=Math.cos(a),sa=Math.sin(a),R=r*(1+(j<2?.21:.025)*Math.cos(5*a+.1*j));
-   wood[0].push(s[0]+R*ca,y,s[2]+R*sa);wood[1].push(ca,.04,sa);wood[2].push(.79,.79,.72);wood[3].push(i/rings*2,(y+.022)*3.5);
+ const bole=[[.12,.020],[.37,.014],[.62,.009],[.84,.0045],[1.018,.0008]];
+ // The living Alder buttresses flow out of a single trunk skin. The dull
+ // bark near the bed wraps under the toe, including on the downhill side.
+ const collar=[[-.064,.045,.019],[-.027,.039,.021],[-.004,.034,.017],
+  [.020,.028,.010],[.049,.023,.0035],[.082,.021,.0008]];
+ const flare=stand?(far?[collar[0],collar[2],collar[4]]:collar):[[-.022,.035],[.025,.026]];
+ const profile=[...flare,...bole],rings=far?6:stand?12:9;
+ function radius(j,a,lobe){
+  const [,core,rib=0]=profile[j];
+  const surface=stand?.032*Math.cos(5*a+.07*j):(j<2?.21:.025)*Math.cos(5*a+.1*j);
+  return (core*(1+surface)+rib*lobe)*(.93+.2*spread);
+ }
+ for(let j=0;j<profile.length;j++){
+  const [y]=profile[j],s=spine(y);
+  for(let i=0;i<=rings;i++){
+   const a=theta+(stand?i%rings:i)*TAU/rings,ca=Math.cos(a),sa=Math.sin(a);
+   const lobe=(.5+.5*Math.cos(3.0*(a-theta)-.34))**2*(.79+.22*Math.cos(a-cleft));
+   const R=radius(j,a,lobe),below=Math.max(0,j-1),above=Math.min(j+1,profile.length-1);
+   const slope=stand&&j<flare.length?(radius(below,a,lobe)-radius(above,a,lobe))/(profile[above][0]-profile[below][0]):.04;
+   const norm=stand?Math.hypot(1,slope):1,moss=stand?.24*clamp((.053-y)/.09,0,1)*(1-.34*lobe):0;
+   wood[0].push(s[0]+R*ca,y,s[2]+R*sa);
+   wood[1].push(ca/norm,slope/norm,sa/norm);
+   wood[2].push(.79-.28*moss,.79-.12*moss,.72-.32*moss);
+   wood[3].push(i/rings*2,(y+.022)*3.5);
    if(i&&j){const t=j*(rings+1)+i;wood[4].push(t-rings-2,t-1,t,t-rings-2,t,t-rings-1);}}
  }
+ if(stand)for(let k=1;k<rings-1;k++)wood[4].push(0,k,k+1);
  function limb(a,b,r){const ax=b[0]-a[0],ay=b[1]-a[1],az=b[2]-a[2],len=Math.hypot(ax,ay,az)||1,x=ax/len,y=ay/len,z=az/len,hs=Math.hypot(x,z)||1;
   const ex=-z/hs,ez=x/hs,fx=y*ez,fz=-y*ex,fy=z*ex-x*ez,j=wood[0].length/3,N=far?3:4;
+  if(far&&stand){
+   // The far boughs still reach the trunk. A single tip
+   // replaces the end ring. The finest forks keep two folded faces.
+   for(let i=0;i<=3;i++){
+    const co=Math.cos(i*TAU/3),sn=Math.sin(i*TAU/3),nx=ex*co+fx*sn,ny=fy*sn,nz=ez*co+fz*sn;
+    wood[0].push(...(i===3?b:[a[0]+r*nx,a[1]+r*ny,a[2]+r*nz]));
+    wood[1].push(nx,ny,nz);wood[2].push(.6,.54,.46);wood[3].push(i/3,i===3?.86:.19);
+    if(i<2||i===2&&r>.005)wood[4].push(j+i,j+(i+1)%3,j+3);
+   }
+   return;
+  }
   for(let k=0;k<2;k++)for(let i=0;i<=N;i++){const p=k?b:a,R=k?r*.24:r,co=Math.cos(i*TAU/N),sn=Math.sin(i*TAU/N),nx=ex*co+fx*sn,ny=fy*sn,nz=ez*co+fz*sn;
    wood[0].push(p[0]+R*nx,p[1]+R*ny,p[2]+R*nz);wood[1].push(nx,ny,nz);wood[2].push(.60,.54,.46);wood[3].push(i/N,.19+k*.69);
    if(k&&i){const t=j+k*(N+1)+i;wood[4].push(t-N-2,t-N-1,t,t-N-2,t,t-1);}}
  }
  // Buttress roots merge into the bole above ground and end below its foot.
  // Both distance tiers retain the ground silhouette.
- for(let k=0;k<4;k++){
+ for(let k=0;!stand&&k<4;k++){
   const bearing=theta+k*1.437,rad=.075*(1+.17*Math.sin(theta+k*4.16)),co=Math.cos(bearing),si=Math.sin(bearing);
   limb(spine(k%2?.043:.059),[rad*co,-.031,rad*si],.022);
  }
@@ -58,9 +88,30 @@ function conifer(T,variant,far,stand=false){
     }if(k){const t=j+k*3;idx.push(t-3,t+1,t,t-3,t-2,t+1,t-2,t+2,t+1,t-2,t-1,t+2);}k++;
    }
  }
+ // A short dense sheath wraps the twig behind the photographed needle
+ // tips. Its sides overlap in depth when the spray is viewed edge-on.
+ function sheath(point,start,length,width,depth,tile,tint){
+  const first=leaf[0].length/3;
+  const profile=far?[[0,-.15,-.11],[.42,-.91,.05],[.54,.63,.04],[.40,-.08,.87],[1,.12,-.16]]:
+   [[0,-.15,-.11],[.33,-.74,.05],[.69,-.61,.14],[1,.12,-.09],
+    [.68,.44,.05],[.31,.52,-.05],[.30,-.13,.68],[.62,-.03,.57]];
+  for(const [r,side,up] of profile){
+   const [x,y,z]=point(start+r*length,side*width,up*depth),radius=Math.hypot(x,z)||1;
+   leaf[0].push(x,y,z);
+   leaf[1].push(x/radius*.55,.79,z/radius*.55);
+   const light=tint*(.66+.26*r+.17*Math.max(0,up));
+   leaf[2].push(light*.90,light,light*.87);
+   leaf[3].push((tile+.50+.37*side)/2,-(.18+.64*r));
+  }
+  const sides=far?[0,1,3,0,3,2,1,4,3,3,4,2]:
+   [0,1,6,0,6,5,1,2,6,2,7,6,2,3,7,3,4,7,4,5,7,5,6,7];
+  for(const i of sides)leaf[4].push(first+i);
+ }
  let phase=theta;
  for(let j=0;j<tiers;j++){
-  phase+=2.39996+(rng()-.5)*.90;const u=j/(tiers-.10),h=base+(1-base-.018)*u,alpha=clamp(1-u,0,1);
+  phase+=2.39996+(rng()-.5)*.90;const u=j/(tiers-.10),alpha=clamp(1-u,0,1);
+  const step=stand ? .014*Math.sin(j*1.93+variant)*Math.sin(PI*u) : 0;
+  const h=base+(1-base-.018)*u+step;
   const waist=Math.min(1,.78+u*1.9),width=spread*Math.pow(alpha,variant===2?.62:variant===1?.95:.78)*waist;
   const n=count-(u>.84?2:u>.64?1:0)+(rng()<.21?1:0);
   for(let i=0;i<n;i++){
@@ -78,8 +129,20 @@ function conifer(T,variant,far,stand=false){
    // Sporadic broken low limbs reveal interior branches; neither continuous
    // rings nor an even crop on all sides; decision is shared by both LODs.
    const broken=u<.66&&shelter>.46&&Math.sin(j*81.72+i*37.1+variant*.25)>(variant===2?.80:.92);
-   if(broken){if(!far)limb(P(0,0,0),P(.38*l,0,-.018*alpha),.0035*alpha);continue;}
-   const retainBranch=stand?u<.91&&(2*i+j)%5<2:j%3===0;
+   if(broken){
+    if(stand){
+     const snap=(.30+.15*ink)*l,bend=-.017*alpha;
+     const fork=P(snap,offset*.21,bend);
+     limb(P(0,0,0),fork,.0042*alpha);
+     if(!far){
+      limb(fork,P(.61*l,-.23*offset,bend-.030*alpha),.0021*alpha);
+      limb(fork,P(.47*l,.79*offset,bend+.021*alpha),.0019*alpha);
+      limb(fork,P(.53*l,.52*offset,bend+.009*alpha),.00125*alpha);
+     }
+    }else if(!far)limb(P(0,0,0),P(.38*l,0,-.018*alpha),.0035*alpha);
+    continue;
+   }
+   const retainBranch=stand||j%3===0;
    if(!far||retainBranch)limb(P(0,0,0),P((stand?.88:.68)*l,0,0),(.0010+.0064*alpha)*(.6+.4*n/7));
    const sw=l*(.39+.10*fill)*(1+.15*Math.sin(j*.86+i*.67));
    // Asymmetric, pitched branchlets fill a volume around their supporting limb.
@@ -90,13 +153,17 @@ function conifer(T,variant,far,stand=false){
     // on the mature whorls. Divide those boughs into attached sprays at
     // the scale of a few twigs. Tips, inner forks and cedar droop survive
     // the lower-detail tier without joining the leaf fans into a solid deck.
-    const terminal=(r,lat,dy)=>P(r,lat*.84,dy+lat*tilt+.011*alpha);
-    spray(terminal,.52*l,1.064*l,sw*.57,.015+.035*alpha,offset*flip*.39,tile,shadow,
-     alpha*.021,!far);
+    const drooping=variant<2;
+    const terminal=(r,lat,dy)=>{
+     const t=r/l,tip=alpha*(drooping?-.042*Math.sin(1.75*t):.035*t*t)*(.7+.40*ink);
+     const drape=drooping?-.088*l*t:.103*l*ink*t*t;
+     return P(r,lat*.91,dy+lat*tilt+tip+.042*l*Math.sin(7*t+i)+drape);
+    };
+    spray(terminal,(far?.015:drooping?.49:.41)*l,1.064*l,sw*(far?1.04:drooping?.63:.69),.016+.053*alpha,offset*flip*.36,tile,shadow,
+     alpha*(drooping?.019:.033),!far);
     if(far&&(i+j)%2===0){
-     const inner=(r,lat,dy)=>P(r,lat*1.06+sw*.26*flip,dy-lat*tilt-.013*alpha);
-     spray(inner,-.045*l,.66*l,sw*.72,.014+.035*alpha,-flip*offset*.39,1-tile,shadow*.89,
-      (variant<2?-.008:.017)*alpha,false);
+     const inner=(r,lat,dy)=>P(r,lat+sw*.19*flip,dy-lat*tilt-.004*alpha);
+     sheath(inner,.08*l,.89*l,sw*1.17,alpha*(drooping?.097:.081),1-tile,shadow*.91);
     }else if(!far){
      const section=3+(u<.64?1:0);
      for(let k=0;k<section;k++){
@@ -107,10 +174,17 @@ function conifer(T,variant,far,stand=false){
       const sag=alpha*(variant<2?.042+.014*Math.cos(j+k):.011+.027*Math.sin(j+i+k));
       const vane=(r,lat,dy)=>P(r,lat*.74+rib*(.25+.88*(r-at)/(reach-at)),
        dy+lat*side*(.54+.32*ink)-sag*(r-at)/(reach-at));
-      limb(P(at,0,0),vane(reach,0,0),(.0024+.0019*alpha)*(1-.11*k));
+      // The proximal crotch is visible. At the next two forks the wood
+      // is hidden inside the thicker needles even from below the branch.
+      if(k===0||(k===1&&(i+j)%5===0))limb(P(at,0,0),vane(reach,0,0),(.0024+.0019*alpha)*(1-.11*k));
       spray(vane,at,reach,sw*(.40+.074*Math.cos(i-k*2)),(.010+.018*alpha),
        .037*l*side,k%2?tile:1-tile,shadow*(.88+.06*k),
        (variant<2?-.015:.019)*alpha,k%2===0);
+      if(k===0||k===2&&u<.76){
+       const tuft=(r,lat,dy)=>vane(r,lat*.82,dy-.019*alpha*side);
+       sheath(tuft,at,(reach-at)*1.11,sw*(drooping?.42:.39),alpha*(drooping?.045:.038),
+        k===0?tile:1-tile,shadow*(k===0?.88:1.06));
+      }
      }
      const inside=(r,lat,dy)=>P(r,lat*.70-sw*.29*flip,dy+lat*tilt+.030*alpha);
      spray(inside,-.06*l,.44*l,sw*.48,.016+.012*alpha,.041*l*flip,tile,shadow*.80,.012*alpha,false);

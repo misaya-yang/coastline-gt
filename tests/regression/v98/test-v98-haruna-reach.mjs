@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import * as T from '../../../vendor/three/build/three.module.js';
+import {createTrack} from '../../../src/world/track.mjs';
+import {createTerrain} from '../../../src/world/terrain.mjs';
+import {decodeHarunaElevation} from '../../../assets/terrain/haruna-geology/elevation.mjs';
+import {harunaReachSites,reachGround,clearHarunaReach} from '../../../assets/terrain/haruna-reach-plan.mjs';
+import {installHarunaReach} from '../../../assets/terrain/haruna-reach.mjs';
+
+const bytes=gunzipSync(readFileSync(new URL('../../../assets/terrain/haruna-geology/haruna-elevation.bin.gz',import.meta.url)));
+const survey=decodeHarunaElevation(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+const triangles=[];
+for(const low of [false,true]){
+ const scene=new T.Scene(),track=createTrack(T,scene,{circuitId:'akina',quickArt:true});
+ const terrain=createTerrain(T,scene,track,{low});
+ terrain.groundY.setSurvey(survey);
+ const {root,update}=installHarunaReach(T,scene,{ground:terrain.renderedGroundY,low});
+ assert.equal(root.children.length,3);
+ for(const [i,site] of harunaReachSites.entries()){
+  assert.equal(reachGround(site.x,site.z,.92,42),42,'Survey grading never changes the road');
+  assert.equal(clearHarunaReach(site.station,site.offset*site.side),false,'Park rooms and bays retain their clearing');
+  for(const m of root.children[i].children){
+   const p=m.geometry.attributes.position;
+   for(let v=0;v<p.count;v++){
+    const q=track.project(p.getX(v),p.getZ(v));
+    assert.ok(Math.abs(q.lateral)>track.width+.34,'Park geometry stays beyond the racing surface');
+    if(Math.abs(q.lateral)<7.6)assert.equal(track.hasRail(q.s,Math.sign(q.lateral)),false,'Only the existing rail opening gets an access apron');
+   }
+  }
+ }
+ const p=track.sample(2220);
+ update({position:new T.Vector3(p.x,p.y,p.z)});
+ assert.ok(root.children[0].visible,'Approach sightline reaches the first facilities');
+ update({position:new T.Vector3(6000,0,6000)});
+ assert.ok(root.children.every(o=>!o.visible));
+ triangles.push(root.children.reduce((n,g)=>n+g.children.reduce((t,m)=>t+m.geometry.index.count/3,0),0));
+}
+assert.ok(triangles[1]<.66*triangles[0],'Low-quality building and lot geometry reduce detail at the same sites');

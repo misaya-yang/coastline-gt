@@ -3,6 +3,15 @@
 import { canLoadCoastal, coastalTexture, decodeCoastalGeometry } from './coastal-scans.mjs';
 import { vergeStoneGeometry } from './arid-verge.mjs';
 import { mountHarunaDuff } from './haruna-flora/duff.mjs';
+import {installHarunaBiomes} from './haruna-flora/biomes.mjs';
+import {installHarunaWoodlandCloses} from './haruna-flora/old-growth.mjs';
+import {installHarunaWeirs} from './haruna-geology/weirs.mjs';
+import {installHarunaDrainage} from './haruna-drainage.mjs';
+import {installHarunaReach} from './haruna-reach.mjs';
+import {installHarunaStrata} from './haruna-geology/strata.mjs';
+import {harunaStonePhoto,parentRock} from './haruna-geology/andesite.mjs';
+import {harunaRunoffSamples} from './haruna-geology/runoff.mjs';
+import {watershedChannels,watershedReach} from './haruna-geology/watershed-plan.mjs';
 import { clearHarunaPlanting } from './haruna-flora/reserves.mjs';
 
 const floorBounds = { x: -440, z: -370, span: 920 };
@@ -58,6 +67,14 @@ export function harunaFloorField(track, surface, datum, stems, low = false) {
       }
     }
   }
+  // Formerly, gaps between the local talus masks reverted to flat unlit
+  // turf. The blanket of litter carries around both sides of the pass.
+  for (const side of [-1,1]) {
+    for(let s=0; s<track.length; s+=10) {
+      const [x,z,yaw]=at(track,s,side*(track.width+12.5));
+      stamp(x,z,14.2,16,yaw,.88,3);
+    }
+  }
   for (const { start, end, from, to, bias } of verges) {
     for (const side of [-1, 1]) {
       for (let station = start; station <= end; station += 9) {
@@ -79,6 +96,12 @@ export function harunaFloorField(track, surface, datum, stems, low = false) {
     stamp(x, z, radius, 1.20 * radius, .55, .41, 0);
     stamp(x, z, radius * .67, radius * .59, 1.15, .53, 1);
   }
+  for (const [x,z,width,heading,depth] of harunaRunoffSamples()) {
+    if (datum.near(x,z).d<track.width+7.6) continue;
+    stamp(x,z,4.0,width*.96,heading,.54+.06*depth,3);
+    stamp(x,z,2.8,width*.62,heading,.38+.07*depth,1);
+    stamp(x,z,4.0,width*.77,heading,.34+.07*depth,2);
+  }
   for (const [s, d] of debrisPockets) {
     const [x, z, yaw] = at(track, s, d);
     stamp(x, z, 4.5, 7.1, yaw, .66, 2);
@@ -91,13 +114,13 @@ export function harunaFloorField(track, surface, datum, stems, low = false) {
       const d = datum.near(px, pz).d - track.width;
       // Protection widens beyond a texel at low quality, so interpolation
       // cannot extend the new material into the road or its sealed apron.
-      data[k + 3] = Math.round(data[k + 3] * smooth(low ? 6.5 : 5.0, 13, d));
+      data[k + 3] = Math.round(data[k + 3] * smooth(low ? 3.8 : 2.6, 8.6, d));
     }
   }
   return { size, data };
 }
 
-export function paintHarunaFloor(T, material, field) {
+export function paintHarunaFloor(T, material, field, wet=false) {
   const map = new T.DataTexture(field.data, field.size, field.size, T.RGBAFormat);
   map.name = 'Haruna / root cover, wet hollows and exposed cuts';
   map.minFilter = map.magFilter = T.LinearFilter;
@@ -105,7 +128,7 @@ export function paintHarunaFloor(T, material, field) {
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const bounds = new T.Vector3(floorBounds.x, floorBounds.z, 1 / floorBounds.span);
-  material.customProgramCacheKey = () => key + '|haruna-floor-v5';
+  material.customProgramCacheKey = () => key + '|haruna-floor-anchored-stone-' + wet;
   material.onBeforeCompile = function(shader, renderer) {
     previous.call(this, shader, renderer);
     const marker = 'diffuseColor.rgb=terrainBase*';
@@ -114,64 +137,58 @@ export function paintHarunaFloor(T, material, field) {
     shader.uniforms.harunaFloorRect = { value: bounds };
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 uniform highp sampler2D harunaFloorMap;
-uniform vec3 harunaFloorRect;`).replace(marker, `
-    // The new verge palette follows the surface itself. Varied dead needles
-    // and exposed ash talus don't acquire the same green multiplier as grass.
+uniform vec3 harunaFloorRect;
+${parentRock}
+`).replace(marker, `
+    // One continuous parent-lava exposure from the chipped toe to the
+    // scanned cliff. The survey's fall lines and rooted patches determine
+    // which pockets retain damp ash and organic matter.
     vec4 hm=texture2D(harunaFloorMap,(wp.xz-harunaFloorRect.xy)*harunaFloorRect.z);
-    float rockSlope=smoothstep(.14,.38,angleProxy);
-    float hBank=hm.a*(1.-smoothstep(83.,228.,length(vViewPosition)))*(1.-.81*rockSlope);
-    float hRough=.94,hGrain=0.;
-    if(hBank>.003){
-      float hx=rgNoise(vec2(wp.x*.109+wp.z*.068,.127*wp.y+wp.z*.017)+fineN*.71);
-      float hy=rgNoise(vec2(wp.x*.238-wp.z*.114,wp.y*.149+wp.z*.191)+2.08*hx);
-      float chip=smoothstep(.29,.77,.42*hx+.37*hy+.21*clamp(db*2.3,0.,1.));
-      float leaf=.65*clamp(da*2.7,0.,1.)+.35*smoothstep(.04,.44,aa.r-aa.b);
-      float wet=clamp(.16+.88*hm.g+.21*hm.r-.19*chip,0.,1.);
-      float exposed=clamp(.67*hm.b+.28*smoothstep(.048,.38,angleProxy)+.20*chip-.28*wet,0.,.84);
-      vec3 duff=mix(vec3(.026,.020,.012),vec3(.092,.066,.042),.43*hx+.32*leaf+.25*hy);
-      vec3 ferns=mix(vec3(.026,.046,.020),vec3(.072,.103,.045),.6*hx+.4*hy);
-      // Preserve the physical cliff projection. Litter and tiny grains settle
-      // at its base and in hollows, without regular bands projected up the face.
-      vec3 andesite=mix(vec3(.055,.062,.059),vec3(.132,.117,.091),chip);
-      andesite*=.88+.25*clamp(db*3.1,0.,1.);
-      vec3 colluvium=mix(duff,ferns,wet*.66);
-      vec3 hFace=mix(colluvium,andesite,exposed)*(.91-.13*hm.r);
-      terrainBase=mix(terrainBase,hFace,hBank*.92);
-      hRough=clamp(.95-.15*wet+.04*chip,.77,.98);
-      hGrain=(.008*chip+.015*leaf)*hBank*(1.-smoothstep(17.,48.,length(vViewPosition)));
-    }
-    // Carry the *measured* reflectance variation through the final habitat
-    // blend. Replacing albedo with the habitat colours alone removes most
-    // of the scanned structure on the shadow side of the road. Neutral
-    // levels in linear light were sampled from the three local scan mips.
     float hRange=length(vViewPosition);
-    float hCliff=smoothstep(.046,.27,angleProxy);
-    float hLitter=clamp(da/.243,.34,1.80);
-    float hBreaks=clamp(db/.196,.30,1.92);
-    float hSoil=mix(hLitter,hBreaks,.16+.28*hm.b+.16*hm.g);
-    float hFaceLight=clamp(detailLuma/.313,.43,1.72);
-    float hCut=mix(hSoil,hFaceLight,hCliff);
-    // Fine talus has a different fall line from the in-place bedrock. An
-    // orthogonal projection keeps ash pockets from running up the face.
-    vec3 hAsh=texture2D(gC,wp.zy*.122+vec2(.73,1.8)).rgb*basisW.x+
-              texture2D(gC,twin*.46).rgb*basisW.y+
-              texture2D(gC,wp.xy*.122+vec2(.15,.61)).rgb*basisW.z;
-    float hSeams=clamp(dot(hAsh,vec3(.213,.715,.072))/.196,.28,1.83);
-    float hMantle=.26+.13*hm.g+.13*rockPocket;
-    float hRelief=mix(hCut,hSeams,hMantle);
-    float hDetail=1.-smoothstep(128.,376.,hRange);
-    terrainBase*=mix(1.,clamp(1.+1.29*(hRelief-1.),.39,1.74),hDetail);
-    hGrain+=(.022*(hSeams-1.)+.038*(hFaceLight-1.)*hCliff)*(1.-smoothstep(50.,132.,hRange));
-    diffuseColor.rgb=terrainBase*`).replace('#include <roughnessmap_fragment>', `
-    #include <roughnessmap_fragment>
-    roughnessFactor=mix(roughnessFactor,hRough,hBank*.74);
-    `).replace('#include <normal_fragment_maps>', `
-    #include <normal_fragment_maps>
+    float hDetail=1.-smoothstep(120.,325.,hRange);
+    float hBank=hm.a*hDetail;
+    float hWall=smoothstep(.068,.39,angleProxy)*hDetail;
+    float hWet=${wet?'1.':'.0'};
+    vec3 hFace=harunaParent(clA,wp,terrainAxis);
+    float hPores=dot(hFace,vec3(.213,.715,.072));
+    float hJoint=rgNoise(vec2(.086*wp.x-.071*wp.z,.23*wp.y+.024*wp.z)+.62*fall);
+    float hGravel=smoothstep(.087,.31,db);
+    float hFibre=smoothstep(.083,.42,da);
+    float hSoil=clamp(.67*hm.g+.43*hm.r+.39*moss+.15*hGravel-.26*hm.b,0.,1.);
+    float hExposure=smoothstep(.15,.49,angleProxy+.11*hJoint-.23*hSoil+.13*rockPocket);
+    float hPocket=clamp(.54*hm.r+.58*hSoil+.31*(1.-hJoint)+.18*hWet,0.,1.);
+    float hBreak=smoothstep(.20,.77,.64*hJoint+.24*fall+.12*hGravel);
+    float hCrust=smoothstep(.23,.66,hPocket-.32*hExposure+.12*hBreak);
+    vec3 hLitter=mix(vec3(.029,.018,.011),vec3(.114,.084,.043),.56*hFibre+.44*duff);
+    vec3 hMoss=mix(vec3(.019,.037,.012),vec3(.074,.101,.032),.66*moss+.34*hGravel);
+    vec3 hDuff=mix(hLitter,hMoss,hCrust)*clamp(da*3.3,.45,1.65);
+    vec3 hFine=mix(hDuff,bb*vec3(.47,.45,.38),hm.b*(1.-.60*hSoil));
+    vec3 hIntact=hFace*clamp(.68+1.04*detailLuma,.61,1.53);
+    vec3 hTuft=hMoss*(.47+4.2*hPores);
+    vec3 hStone=mix(hIntact,hTuft,.56*hCrust);
+    hStone*=mix(vec3(.91,.92,.91),vec3(1.14,1.06,.89),hBreak);
+    vec3 hLayer=mix(hFine,hStone,hExposure);
+    // Steep banks retain the vertical photograph under the foliage, even
+    // where the nearest terrain triangle has no root cover stamped into it.
+    hLayer=mix(hLayer,hStone,hWall*.72);
+    hLayer*=(1.-.19*hPocket*hWet)*(1.-.16*hm.r);
+    float hCover=max(hBank,hWall);
+    terrainBase*=mix(1.,clamp(.32+2.78*da,.45,1.54),hDetail*(1.-hCover));
+    terrainBase=mix(terrainBase,hLayer,.92*hCover);
+    float hRough=.95-.16*hWet-.12*hPocket-.07*hBreak;
+    float hGrain=mix(.013*hFibre+.014*hGravel,.071*hPores+.018*hJoint,hExposure);
+    hGrain*=hCover*(1.-smoothstep(32.,86.,hRange));
+    diffuseColor.rgb=terrainBase*`)
+     // Run after regional triplanar roughness and normal assignment.
+     // Mutating the include itself would be overwritten by those stages.
+     .replace('#include <lights_physical_fragment>', `
+    roughnessFactor=mix(roughnessFactor,hRough,hCover*.74);
     vec3 hDx=dFdx(-vViewPosition),hDy=dFdy(-vViewPosition);
     vec3 hU=cross(hDy,normal),hV=cross(normal,hDx);
     float hDet=dot(hDx,hU);
     vec3 hGrad=sign(hDet)*(hU*dFdx(hGrain)+hV*dFdy(hGrain));
     normal=normalize(max(1.e-7,abs(hDet))*normal-hGrad);
+    #include <lights_physical_fragment>
     `).replace('#include <aomap_fragment>', `
     #include <aomap_fragment>
     // The damp root pocket absorbs indirect light. Direct headlights still
@@ -212,6 +229,7 @@ export function harunaRockSites(track, ground, datum) {
     [2260,-1,29,23,10],[2465,-1,25,16,9],
     [2527,1,27,14,9],[2560,1,32,16,10],[2592,1,27,18,8],
     [2907,1,21,12,6],[3366,-1,24,15,9],[3681,-1,27,18,11],
+    [3927,1,24,13,8],[3972,1,32,14,8],[4022,1,36,18,9],[4079,1,27,15,7],
   ]){
     let [cx,cz]=at(track,s,side*reach);
     for(let band=0;band<4;band++){
@@ -236,20 +254,52 @@ export function harunaRockSites(track, ground, datum) {
       cz-=step*uz;
     }
   }
-  return sites;
+  // Angular debris is trapped at the lower outlet of each gully, where
+  // its spread follows the cross-section of the adjoining colluvium.
+  for(const [x,z,width,a,depth] of harunaRunoffSamples()){
+    const datumY=datum.near(x,z);
+    if(datumY.d<track.width+9.3||datumY.d>track.width+28||depth>3.8) continue;
+    if(random()>.47) continue;
+    for(let i=0;i<3;i++){
+      const u=width*(random()-.5)*1.5,v=(random()-.5)*2.8;
+      const px=x-Math.sin(a)*u+Math.cos(a)*v,pz=z+Math.cos(a)*u+Math.sin(a)*v;
+      const w=.51+.90*random()**1.58;
+      if(datum.near(px,pz).d<track.width+6.25+w*1.5) continue;
+      const dx=(ground(px+1,pz)-ground(px-1,pz))*.5;
+      const dz=(ground(px,pz+1)-ground(px,pz-1))*.5;
+      if(Math.hypot(dx,dz)>1.32)continue;
+      const s=track.project(px,pz).s;
+      sites.push({x:px,z:pz,s,dx,dz,w,yaw:a+6.283*random(),model:Math.floor(random()*3)});
+    }
+  }
+  const rooted=sites.filter(site=>watershedReach(site.x,site.z)<.57);
+  for(const [mark,width, ,dip] of watershedChannels){
+    for(let i=0;i<24;i++){
+      const z=19.5+random()**1.43*13.3;
+      const across=(random()+random()-1)*width*(1.58-.046*(z-20));
+      const x=mark+dip*(z-29)+across;
+      const d=datum.near(x,z).d;
+      if(d<track.width+6.4||d>track.width+35)continue;
+      const dx=(ground(x+.85,z)-ground(x-.85,z))/1.7,dz=(ground(x,z+.85)-ground(x,z-.85))/1.7;
+      if(Math.hypot(dx,dz)>1.16)continue;
+      const w=.33+.77*random()**1.8;
+      const {s}=track.project(x,z);
+      rooted.push({x,z,s,dx,dz,w,yaw:random()*tau,model:Math.floor(random()*3)});
+    }
+  }
+  return rooted;
 }
 
-function mountHarunaRock(T,root,track,ground,datum,low){
+function mountHarunaRock(T,root,track,ground,datum,low,surfaces){
   const pack=[
     './regions/akina-moss-a.geo','./regions/akina-moss-b.geo','./regions/akina-moss-c.geo'
   ];
   const sites=harunaRockSites(track,ground,datum);
   return Promise.all([
-    coastalTexture(T,'regions/akina-moss-color.webp',true),
-    coastalTexture(T,'regions/akina-moss-normal.webp',false),
+    surfaces,
     ...pack.map(file=>fetch(new URL(file,import.meta.url),{signal:AbortSignal.timeout(18000)})
       .then(r=>r.ok?r.arrayBuffer():Promise.reject(Error('Haruna rock scan HTTP '+r.status))))
-  ]).then(([map,normalMap,...parts])=>{
+  ]).then(([[map,normalMap],...parts])=>{
     const material=new T.MeshStandardMaterial({
       map,normalMap,normalScale:new T.Vector2(.66,.66),roughness:.95,
       color:0x8c8d85,envMapIntensity:.18
@@ -407,7 +457,7 @@ function logGeometry(T, plan, low) {
   return geometry;
 }
 
-export function installHarunaFloor(T, parent, { track, groundY, datum, stems, groundMaterial, low = false }) {
+export function installHarunaFloor(T, parent, { track, groundY, datum, stems, groundMaterial, low = false, wet = false }) {
   const ground = groundY.rendered || groundY;
   const root = new T.Group();
   root.name = 'Haruna / weathered bank and fallen cedar';
@@ -442,11 +492,18 @@ export function installHarunaFloor(T, parent, { track, groundY, datum, stems, gr
     mesh.receiveShadow = true;
     root.add(mesh);
   }
-  root.userData.litterPockets = mountHarunaDuff(T, root, track, ground, datum, stems ?? [], low);
-  const field = harunaFloorField(track, ground, datum, stems ?? [], low);
-  const map = paintHarunaFloor(T, groundMaterial, field);
+  const biome = installHarunaBiomes(T, parent, track, ground, datum, low);
+  const oldGrowth=installHarunaWoodlandCloses(T,parent,{track,ground,datum,stems,low,wet});
+  const canopy=[...(stems??[]),...oldGrowth.canopy];
+  const drainage = installHarunaDrainage(T,parent,{
+    track,ground,datum,aggregate:groundMaterial.userData.vergeScan?.map,low,wet,
+  });
+  const reach = installHarunaReach(T,parent,{ground,low,wet,aggregate:groundMaterial.userData.vergeScan?.map});
+  root.userData.litterPockets = mountHarunaDuff(T, root, track, ground, datum, canopy, low);
+  const field = harunaFloorField(track, ground, datum, canopy, low);
+  const map = paintHarunaFloor(T, groundMaterial, field, wet);
   const textures = canLoadCoastal() ? Promise.all([
-    coastalTexture(T, 'regions/bedrock-albedo.webp', true, true),
+    harunaStonePhoto(T,parent),
     coastalTexture(T, 'regions/bedrock-normal.webp', false, true),
     coastalTexture(T, 'pine-bark.webp', true, true),
     coastalTexture(T, 'pine-bark-height.webp', false, true),
@@ -462,12 +519,24 @@ export function installHarunaFloor(T, parent, { track, groundY, datum, stems, gr
     wood.color.setRGB(1.1, .94, .89);
     wood.needsUpdate = true;
   }).catch(error => console.warn('Haruna forest floor textures unavailable', error)) : Promise.resolve();
-  const ready = canLoadCoastal()?Promise.all([
-    textures,mountHarunaRock(T,root,track,ground,datum,low).catch(
+  const mossScans=canLoadCoastal()?Promise.all([
+    coastalTexture(T,'regions/akina-moss-color.webp'),
+    coastalTexture(T,'regions/akina-moss-normal.webp',false),
+  ]):null;
+  const updateWeirs=installHarunaWeirs(T,parent,ground,low,wet,mossScans);
+  const ready = mossScans?Promise.all([
+    textures,biome.ready,oldGrowth.ready,mossScans.then(surfaces=>installHarunaStrata(T,root,ground,surfaces,low,wet)).catch(
+      error=>console.warn('Haruna shaped strata unavailable',error)),
+    mountHarunaRock(T,root,track,ground,datum,low,mossScans).catch(
       error=>console.warn('Haruna bedrock scans unavailable',error))
   ]):textures;
   function update(camera) {
     if (!camera?.position) return;
+    updateWeirs(camera);
+    biome.update(camera);
+    oldGrowth.update(camera);
+    drainage.update(camera);
+    reach.update(camera);
     const p = camera.position;
     for (const mesh of root.children) {
       const { center, radius } = mesh.boundingSphere ?? mesh.geometry.boundingSphere;

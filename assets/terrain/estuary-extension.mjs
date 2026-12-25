@@ -1,0 +1,108 @@
+import {growBank} from './port-industrial/embankment.mjs';
+import {canLoadCoastal} from './coastal-scans.mjs';
+import {assembly} from './port-industrial/geometry.mjs';
+import {estuaryMaterials,loadEstuarySurfaces} from './estuary-surfaces.mjs';
+import {buildEstuaryDyke} from './estuary-dyke.mjs';
+import {buildGrainReach} from './estuary-grain.mjs';
+import {buildEstuaryBerths} from './estuary-berths.mjs';
+import {buildEstuaryHarbour} from './estuary-harbour.mjs';
+import {buildEstuaryYard} from './estuary-yard.mjs';
+import {buildWorkingReaches} from './estuary-working-reaches.mjs';
+import {buildPortRailAndMaterialsDistricts} from './estuary-rail-and-materials.mjs';
+import {buildEastCanal,buildEstuaryPonds,buildEstuaryWorks} from './estuary-works.mjs';
+import {buildLaunchApron} from './port-industrial/launch-apron.mjs';
+import {installMeridianRenewal} from './port-industrial/renewal.mjs';
+import {buildCanalArmour} from './port-industrial/canal-bank.mjs';
+import {buildInnerHarbourGround,installInnerHarbour} from './port-industrial/inner-harbour.mjs';
+
+function clearEnvelope(T,track,bounds,origin,yaw){
+  const [x,z]=origin;
+  const originRoad=track.project(x,z);
+  const outerRadius=Math.hypot(Math.max(Math.abs(bounds.max.x),Math.abs(bounds.min.x)),
+    Math.max(Math.abs(bounds.max.z),Math.abs(bounds.min.z)));
+  const assured=Math.hypot(x-originRoad.x,z-originRoad.z)-outerRadius;
+  if(assured>=track.width+4.4)return assured;
+  const cos=Math.cos(yaw),sin=Math.sin(yaw),p=new T.Vector2();
+  const width=bounds.max.x-bounds.min.x,depth=bounds.max.z-bounds.min.z;
+  const nx=Math.max(1,Math.ceil(width/4)),nz=Math.max(1,Math.ceil(depth/4));
+  let clearance=Infinity;
+  for(let a=0;a<=nx;a++)for(let b=0;b<=nz;b++){
+    p.set(bounds.min.x+width*a/nx,bounds.min.z+depth*b/nz);
+    const px=x+cos*p.x+sin*p.y,pz=z-sin*p.x+cos*p.y,road=track.project(px,pz);
+    clearance=Math.min(clearance,Math.hypot(px-road.x,pz-road.z));
+  }
+  return clearance;
+}
+
+function fittingBounds(T,node){
+  const bounds=new T.Box3();
+  for(const mesh of node.children)bounds.union(mesh.geometry.boundingBox);
+  return bounds;
+}
+
+export async function installEstuary(T,parent,{track,groundY,low=false,weather='clear',wind,scan=canLoadCoastal()}){
+  if(track.circuitId!=='city'||track.layout!=='grand')return null;
+  const group=new T.Group();
+  group.name='Meridian Freight Belt / eastern reclaimed shore';
+  const materials=estuaryMaterials(T,weather==='rain',wind);
+  const sites=[];
+  const stats={sites,skipped:[],scans:0};
+  group.userData.estuary=stats;
+  const ground=groundY.rendered||groundY;
+  function attach(name,origin,yaw,build,{near=134,bridge=false,range=0,shadows=true,silhouette=false,datum}={}){
+    const [x,z]=origin,y=datum??ground(x,z);
+    if(!Number.isFinite(y))return;
+    const make=detail=>{
+      const kit=assembly(T,materials,{segments:detail?20:10});
+      build(kit,detail,y);
+      return kit.finish(name);
+    };
+    const fitting=make(false),detail=low||silhouette?null:make(true);
+    const bounds=fittingBounds(T,fitting);
+    if(detail)bounds.union(fittingBounds(T,detail));
+    if(bounds.isEmpty())return;
+    const gap=bridge?null:clearEnvelope(T,track,bounds,origin,yaw);
+    if(gap!==null&&gap<track.width+4.4){
+      stats.skipped.push({name,x,z,gap});
+      for(const model of [fitting,detail])model?.traverse(o=>o.geometry?.dispose());
+      return;
+    }
+    const lod=new T.LOD();
+    lod.name=name;lod.position.set(x,y,z);lod.rotation.y=yaw;
+    if(detail)lod.addLevel(detail,0);
+    lod.addLevel(fitting,detail?near:0,.10);
+    lod.addLevel(new T.Group(),Math.max(range,420,bounds.getSize(new T.Vector3()).length()*1.65+415),.16);
+    for(const model of [fitting,detail])for(const mesh of model?.children??[]){
+      mesh.castShadow=shadows&&bounds.max.y>.93&&/concrete|sheet|enamel|iron/.test(mesh.name.split(' / ').at(-1));
+    }
+    group.add(lod);
+    sites.push({name,x,y,z,yaw,gap,bridge,span:[bounds.min.toArray(),bounds.max.toArray()]});
+  }
+  attach.group=group;
+  attach.waterMaterial=materials.water;
+  attach.reedMaterial=materials.reeds;
+  const context={T,place:attach,attach,ground,track,low};
+  buildEstuaryYard(context);
+  buildEstuaryWorks(context);
+  buildEastCanal(context);
+  buildCanalArmour(context);
+  buildEstuaryPonds(context);
+  buildEstuaryDyke(context);
+  buildEstuaryHarbour(context);
+  buildEstuaryBerths(context);
+  buildGrainReach(context);
+  buildLaunchApron(context);
+  buildWorkingReaches(context);
+  buildPortRailAndMaterialsDistricts(context);
+  buildInnerHarbourGround(context);
+  parent.add(group);
+  const planting=growBank(T,group,track,ground,low).catch(e=>console.warn('Inner dyke trees unavailable',e));
+  const renewal=canLoadCoastal()?installMeridianRenewal(T,group,{track,groundY:ground,low,wet:weather==='rain',scan}):null;
+  const districts=canLoadCoastal()?installInnerHarbour(T,group,{track,ground,low,wet:weather==='rain',scan}):null;
+  if(scan&&!low){
+    const ranges=await loadEstuarySurfaces(T,materials);
+    stats.scans=ranges.filter(v=>v.status==='fulfilled').length;
+  }
+  await Promise.all([renewal,planting,districts]);
+  return group;
+}

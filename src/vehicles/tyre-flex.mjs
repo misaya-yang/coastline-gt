@@ -6,6 +6,12 @@ const CG_HEIGHT=.46; // Presentation estimate for the fleet's road-going coupes.
 export function tyreDeflection(state,front,side,wheelbase,trackWidth,radius){
  if(state.airborne)return 0;
  const normal=Math.max(0,Math.min(2.5,state.normalLoad??1));
+ if(state.wheels?.length===4){
+  const w=state.wheels;
+  const load=w[(front?0:2)+(side>0?0:1)].normalLoad;
+  const total=w[0].normalLoad+w[1].normalLoad+w[2].normalLoad+w[3].normalLoad;
+  return radius*.046*Math.min(1.9,4*normal*load/Math.max(total,1));
+ }
  const cgHeight=state.centreOfGravityHeight??CG_HEIGHT;
  const frontShare=Math.max(.21,Math.min(.79,state.frontLoad??(.5-(state.longitudinalAccel??0)*cgHeight/(GRAVITY*wheelbase))));
  const lateral=Math.max(-.42*normal,Math.min(.42*normal,(state.lateralAccel??0)*cgHeight/(GRAVITY*trackWidth)));
@@ -29,6 +35,16 @@ vec2 coastCompressTyre(vec3 p,vec3 up,float radius,float deflection){
  float mask=smoothstep(.69,.98,-height/radius);
  return vec2(height,height-deflection*mask);
 }
+float coastContactWidth(float load){
+ return clamp(load*.27,.0001,.008);
+}
+float coastRoundedContact(float foot,float height,float load){
+ float rise=max(foot,height)-foot;
+ float junction=clamp(rise/coastContactWidth(load),0.,1.);
+ // The crown meets the ground with zero slope and joins the casing with
+ // the original slope. Both the tyre and its shadow share this profile.
+ return foot+rise*mix(1.,junction*(2.-junction),step(.0001,load));
+}
 `;
 function installHook(material,flex,lit){
  const compile=material.onBeforeCompile,priorKey=material.customProgramCacheKey();
@@ -42,9 +58,11 @@ function installHook(material,flex,lit){
   vec3 coastUp;float coastRadius,coastLoad;
   coastFlexFrame(coastUp,coastRadius,coastLoad);
   vec2 coastTyreHeight=coastCompressTyre(position,coastUp,coastRadius,coastLoad);
-  float coastFloor=step(.0001,coastLoad)*smoothstep(.86,.98,-coastTyreHeight.x/coastRadius)*
-    (1.-smoothstep(-.001,.005,coastTyreHeight.y+coastRadius));
-  objectNormal=normalize(mix(objectNormal,-coastUp,.88*coastFloor));
+  float coastRawFloor=min(-coastRadius,coastTyreHeight.x);
+  float coastFloor=step(.0001,coastLoad)*smoothstep(.84,.985,-coastTyreHeight.x/coastRadius)*
+    (1.-smoothstep(0.,coastContactWidth(coastLoad),coastTyreHeight.y-coastRawFloor));
+  float coastTreadNormal=1.-smoothstep(.31,.83,abs(objectNormal.x));
+  objectNormal=normalize(mix(objectNormal,-coastUp,.91*coastFloor*coastTreadNormal));
   `);
   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
   #include <begin_vertex>
@@ -52,10 +70,12 @@ function installHook(material,flex,lit){
   coastFlexFrame(coastUp,coastRadius,coastLoad);
   vec2 coastTyreHeight=coastCompressTyre(position,coastUp,coastRadius,coastLoad);`}
   float coastContactFloor=min(-coastRadius,coastTyreHeight.x);
-  transformed+=coastUp*(max(coastContactFloor,coastTyreHeight.y)-coastTyreHeight.x);
-  // The radial tyre's casing bows at the shoulder of the contact area.
-  transformed.x+=sign(position.x)*coastLoad*.34*
-    smoothstep(.65,.985,-coastTyreHeight.x/coastRadius)*smoothstep(.024,.094,abs(position.x));
+  transformed+=coastUp*(coastRoundedContact(coastContactFloor,coastTyreHeight.y,coastLoad)-coastTyreHeight.x);
+  // The casing bows above the footprint and tucks back into the belt
+  // towards the tread. The centre of the tread keeps its fitted width.
+  float coastLowerCasing=-coastTyreHeight.x/coastRadius;
+  float coastBowing=smoothstep(.70,.944,coastLowerCasing)-.30*smoothstep(.941,.999,coastLowerCasing);
+  transformed.x+=sign(position.x)*coastLoad*.39*coastBowing*smoothstep(.035,.096,abs(position.x));
   `);
  };
  material.needsUpdate=true;

@@ -1,7 +1,7 @@
 import {rainfall} from './rainfall.mjs';
 import {installWaterFilm} from './water-film.mjs';
 import {createWheelSpray} from './wheel-spray.mjs';
-import {setCanyonPaintRain} from './rain-on-paint.mjs';
+import {setCanyonPaintRain,setForestPaintRain} from './rain-on-paint.mjs';
 
 // The rain sky, direct key and ground bounce are all authored together in
 // scene.mjs. Keep the regular circuit's daylight wet-coat overrides out of
@@ -10,6 +10,7 @@ export function startStorm(T,scene,track,car,{low,resolve,regional=false,bankClo
  const film=installWaterFilm(T,track,{low:low||!resolve,regional});
  const canyon=!regional;
  if(canyon)setCanyonPaintRain(car,!low);
+ if(regional&&track.circuitId==='forest')setForestPaintRain(car);
  const spray=createWheelSpray(T,scene,track,car,{low,canyon});
  const rain=rainfall(T,scene,low,track,{canyon,bankClock});
  const stains=new Set();
@@ -21,6 +22,7 @@ export function startStorm(T,scene,track,car,{low,resolve,regional=false,bankClo
  let elapsed=0;
  return {
   reset(){spray.reset?.();},
+  get pickup(){return spray.pickup;},
   update(camera,state,dt,calm,driving){
    if(!calm)elapsed+=dt;
    film.update(elapsed,state);

@@ -3,6 +3,7 @@
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {alderCreek,alderWater} from './alder-ridge.mjs';
 import {forestHabitat} from './forest-habitat.mjs';
+import {alderSkirtMesh} from './woodland-v98/forest-skirts.mjs';
 
 const colors={
  fern:[0x9bb192,0x8d9c74,0xa5af8e,0x919e79,0xb3ba90],
@@ -14,6 +15,31 @@ const erraticGroups=[
  [814,-1,21,44],[1032,1,25,53],[1201,-1,23,44],
  [1444,-1,30,62],[1625,1,24,54],[1894,-1,28,58],[1939,-1,20,32],
  [1967,-1,24,38],[1990,1,24,56]
+];
+// Shelves below retaining stands and draws exposed by the wider forest
+// bend. Alternate continuous fern colonies with short, broken sedges in
+// the sun gaps. Distances are along the original forest service road.
+const moistShelves=[
+ [276,1,21,18],[408,1,25,19],[538,-1,26,24],[642,-1,27,19],
+ [803,-1,31,15],[912,1,25,19],[1052,1,30,19],[1169,1,18,17],
+ [1397,-1,30,20],[1640,1,25,17],[1842,-1,26,18]
+];
+const divideShelves=[
+ [738,1,30,18],[1005,-1,27,18],[1273,-1,32,17],[1420,1,32,16],
+ [1482,-1,36,16],[1610,1,37,15],[1915,1,27,17],[2152,-1,25,17],
+ [2360,1,31,16],[2554,-1,33,18],[2870,1,32,18],[3019,1,29,17],
+ [3312,-1,24,16],[3699,-1,26,17],[3940,1,35,19],[4092,-1,26,17],
+ [4205,1,30,17],[4247,-1,31,18],[4468,1,30,16],[4752,-1,35,17],
+ [5120,1,26,18],[5435,-1,35,19],[5710,1,34,17],[6020,-1,28,16],[6615,1,30,18]
+];
+// Gravel kicked out of cuts and puddles in the ditch has short, sorted
+// tails. Leave those openings between the larger forest-floor colonies.
+const classicAprons=[[634,1,31],[1031,-1,25],[1204,1,19],[1392,1,20],[1661,-1,22]];
+const divideAprons=[[1469,-1,39],[1908,1,42],[1947,-1,37],[2388,1,27],[4206,-1,32],
+ [5108,1,39],[5151,-1,34],[5605,1,42],[5653,-1,33],[6035,1,31]];
+const divideMeadows=[
+ [2340,1,69,26],[2748,1,61,24],[3580,-1,57,27],
+ [5310,1,82,32],[5515,-1,54,24],[6610,1,63,25]
 ];
 const rand=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const mix=(lo,hi,t)=>lo+(hi-lo)*t;
@@ -103,6 +129,21 @@ export function alderFloorSites(track,ground,datum,landmarks,trees,dead,low=fals
    out.stone.push({...q,y:q.y-.29*scale,scale,yaw:root()*Math.PI*2,tint:color,type:(root()*3)|0,low:i%3===0});
   }
  }
+ for(const [station,side,length] of track.layout==='grand'?divideAprons:classicAprons){
+  const seed=rand(station*5939+17653),p=track.sample(station);
+  const rx=Math.cos(p.yaw),rz=-Math.sin(p.yaw),sx=Math.sin(p.yaw),sz=Math.cos(p.yaw);
+  const count=low?15:27;
+  for(let i=0;i<count;i++){
+   const u=seed(),v=seed(),d=side*(track.width+4.7+u*3.2+v*v*9.8);
+   const n=(seed()-.50)*length*(.51+.50*v);
+   const pos=inspect(p.x+d*rx+n*sx,p.z+d*rz+n*sz,true);
+   if(!pos||pos.grade>.81)continue;
+   const size=mix(.18,1.05,seed()**2.9)*(.60+.43*v);
+   if(out.stone.some(q=>Math.hypot(q.x-pos.x,q.z-pos.z)<.29+.52*size))continue;
+   out.stone.push({...pos,y:pos.y-.23*size,scale:size,yaw:p.yaw+(seed()-.5)*2.55,
+    tint:colors.stone[Math.floor(seed()*colors.stone.length)],type:Math.floor(seed()*3),low:i%3===0});
+  }
+ }
  // Windthrow gaps and cutovers carry taller tufts. The lower wooded
  // shelves favour ferns, leaving quieter patches of duff around trunks.
  if(!low){
@@ -128,11 +169,46 @@ export function alderFloorSites(track,ground,datum,landmarks,trees,dead,low=fals
    }
   }
  }
+ // Several wet benches have established clonal colonies, unlike the
+ // isolated recent seedlings across the cut. Follow the actual contour
+ // and leave the engineered shoulder open all the way through the bend.
+ for(const [station,side,span,distance] of track.layout==='grand'?divideShelves:moistShelves){
+  const seed=rand(station*3089+3277);
+  for(let i=0;i<(low?18:42);i++){
+   const q=track.sample(station+(seed()-.5)*span*2);
+   const pocket=Math.sin(i*2.399963);
+   const d=side*(distance+(seed()-.5)*10+pocket*1.25);
+   const h=inspect(q.x+Math.cos(q.yaw)*d,q.z-Math.sin(q.yaw)*d,false);
+   if(!h||h.grade>.95||h.d<track.width+5.35)continue;
+   const y=ground(h.x,h.z);
+   const hollow=(ground(h.x+2.9,h.z)+ground(h.x-2.9,h.z)+ground(h.x,h.z+2.9)+ground(h.x,h.z-2.9))*.25-y;
+   const kind=!low&&h.shade<.20&&hollow<.26&&i%3===0?'grass':'fern';
+   const interval=kind==='fern'?.83:.59;
+   if(out[kind].some(p=>(p.x-h.x)**2+(p.z-h.z)**2<interval*interval))continue;
+   const scale=kind==='fern'?mix(.39,1.16,seed()**.80):mix(.30,.67,seed());
+   const tint=colors[kind][Math.floor(seed()*colors[kind].length)];
+   out[kind].push({...h,y:y-.063*scale,scale,tint,yaw:seed()*Math.PI*2,low:true});
+  }
+ }
+ if(!low&&track.layout==='grand')for(const [station,side,span,distance] of divideMeadows){
+  const seed=rand(station*9241);
+  for(let i=0;i<105;i++){
+   const along=(seed()-.5)*span*2,d=side*(distance+mix(-11,23,seed()));
+   const p=track.sample(station+along),x=p.x+Math.cos(p.yaw)*d,z=p.z-Math.sin(p.yaw)*d;
+   const h=inspect(x,z,false);
+   if(!h||h.grade>.74||h.shade>.30||h.d<track.width+5.2)continue;
+   const weave=Math.sin(x*.12+.46*Math.sin(z*.17))*Math.cos(z*.091+x*.043);
+   if(weave<-.38||out.grass.some(q=>(q.x-x)**2+(q.z-z)**2<.68))continue;
+   const scale=mix(.32,.83,seed()**1.28);
+   out.grass.push({...h,y:h.y-.07*scale,scale,yaw:seed()*Math.PI*2,
+    tint:colors.grass[Math.floor(seed()*colors.grass.length)]});
+  }
+ }
  return low?{fern:out.fern.filter(row=>row.low),stone:out.stone.filter(row=>row.low),grass:[]}:out;
 }
 
 const pool=new WeakMap();
-function load(T){
+export function loadAlderFloorScans(T){
  if(pool.has(T))return pool.get(T);
  const make=filename=>fetch(new URL('./regions/'+filename,import.meta.url),{signal:AbortSignal.timeout(17000)})
   .then(r=>r.ok?r.arrayBuffer():Promise.reject(Error(filename+' HTTP '+r.status)))
@@ -155,15 +231,17 @@ function loadGrass(T){
  ]);
  grassPool.set(T,load);load.catch(()=>grassPool.delete(T));return load;
 }
-export function mountAlderFloor(T,group,sites,low){
+export function mountAlderFloor(T,group,sites,low,leafAtlas=null){
  const p=new T.Object3D(),tint=new T.Color(),up=new T.Vector3(0,1,0),axis=new T.Vector3(),rotation=new T.Quaternion();
+ const tileSize=36,tileKey=(i,j)=>i+4096*j;
  const bins=[],last=new T.Vector3(Infinity,Infinity,Infinity),sphere=new T.Sphere(),view=new T.Quaternion(),
   cameraMatrix=new T.Matrix4(),frustum=new T.Frustum();
  let lastCamera=null,dead=false,material=[];
+ const skirtMeshes=[];
  const grass=low||!canLoadCoastal()?Promise.resolve(null):loadGrass(T).catch(e=>{
   console.warn('Alder clearing grasses unavailable',e);return null;
  });
- const ready=canLoadCoastal()?Promise.all([load(T),grass]).then(([[leaf,leafMap,...stones],swards])=>{
+ const ready=canLoadCoastal()?Promise.all([loadAlderFloorScans(T),grass,leafAtlas]).then(([[leaf,leafMap,...stones],swards,branches])=>{
   if(dead)return;
   const edge=new T.MeshStandardMaterial({map:leafMap,roughness:.88,envMapIntensity:.33,
    alphaTest:.285,alphaToCoverage:!low,side:T.DoubleSide,forceSinglePass:true});
@@ -176,17 +254,32 @@ export function mountAlderFloor(T,group,sites,low){
     alphaTest:.30,alphaToCoverage:true,side:T.DoubleSide,forceSinglePass:true});
    plants.push(['grass',swards[0],meadow]);material.push(meadow);
   }
+  if(sites.sword&&sites.brush){
+   const mat=edge.clone();
+   mat.vertexColors=true;
+   mat.alphaTest=.23;
+   const sword=alderSkirtMesh(T,false,low),brush=alderSkirtMesh(T,true,low);
+   const broadleaf=mat.clone();
+   broadleaf.map=branches;
+   material.push(mat,broadleaf);
+   skirtMeshes.push(sword,brush);
+   plants.push(['sword',sword,mat]);
+   if(branches)plants.push(['brush',brush,broadleaf]);
+  }
   for(const [kind,geo,m] of plants){
    if(!geo.boundingBox)geo.computeBoundingBox();
    const bottom=geo.boundingBox.min.y;
    const desired=kind!=='stone'?geo.boundingBox.max.y-bottom:
     geo.boundingBox.getSize(new T.Vector3()).length()*.70;
    const type=bins.length-1,source=sites[kind].filter(s=>kind!=='stone'||s.type===type);
-   const mesh=new T.InstancedMesh(geo,m,source.length),rows=[];
-   mesh.name='Alder understory / '+(kind==='grass'?'photographed clearing grasses':kind==='fern'?'scanned sword fern':'scanned mossy stone '+type);
+   const tiles=new Map(),poses=new Float32Array(source.length*19);
+   const mesh=new T.InstancedMesh(geo,m,source.length);
+   mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(source.length*3),3).setUsage(T.DynamicDrawUsage);
+   let cursor=0;
+   mesh.name='Alder understory / '+(kind==='sword'?'sword fern bank':kind==='brush'?'understory brush':kind==='grass'?'photographed clearing grasses':kind==='fern'?'scanned sword fern':'scanned mossy stone '+type);
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    mesh.frustumCulled=false;mesh.visible=false;mesh.receiveShadow=true;mesh.count=0;
-   mesh.castShadow=false;
+   mesh.castShadow=!low&&(kind==='sword'||kind==='brush');
    for(const s of source){
     const factor=s.scale/Math.max(.12,desired);
     const slope=kind==='stone'?.83:.45;
@@ -195,10 +288,14 @@ export function mountAlderFloor(T,group,sites,low){
     p.position.set(s.x,s.y-bottom*factor,s.z);
     const spread=kind==='grass'?factor*1.29:kind==='fern'?factor*.91:factor*1.07;
     p.scale.set(spread,factor,spread*1.09);p.updateMatrix();
-    rows.push({...s,center:new T.Vector3(s.x,s.y+s.scale*.40,s.z),matrix:p.matrix.clone(),
-     shade:tint.setHex(s.tint).multiplyScalar(.88+.16*(1.-s.shade)).clone()});
+    const key=tileKey(Math.floor(s.x/tileSize),Math.floor(s.z/tileSize));
+    if(!tiles.has(key))tiles.set(key,[]);
+    p.matrix.toArray(poses,cursor);
+    tint.setHex(s.tint).multiplyScalar(.88+.16*(1.-(s.shade??0))).toArray(poses,cursor+16);
+    tiles.get(key).push({at:cursor,center:new T.Vector3(s.x,s.y+s.scale*.40,s.z),scale:s.scale});
+    cursor+=19;
    }
-   group.add(mesh);bins.push({kind,mesh,rows});
+   group.add(mesh);bins.push({kind,mesh,tiles,poses,slots:[]});
   }
   last.set(Infinity,Infinity,Infinity);
   if(lastCamera)update(lastCamera);
@@ -209,21 +306,35 @@ export function mountAlderFloor(T,group,sites,low){
   if(last.distanceToSquared(camera.position)<6&&(!camera.quaternion||1-Math.abs(view.dot(camera.quaternion))<.002))return;
   last.copy(camera.position);if(camera.quaternion)view.copy(camera.quaternion);
   if(camera.isCamera){camera.updateMatrixWorld();frustum.setFromProjectionMatrix(cameraMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));}
-  for(const {kind,mesh,rows} of bins){
-   let n=0;
-   const reach=kind==='grass'?79:kind==='stone'?low?53:98:low?52:87;
-   for(const s of rows){
-    const d=last.distanceToSquared(s.center);
-    if(d>reach**2||d>18**2&&camera.isCamera&&!frustum.intersectsSphere(sphere.set(s.center,s.scale*1.4)))continue;
-    mesh.setMatrixAt(n,s.matrix);mesh.setColorAt(n,s.shade);n++;
+  for(const {kind,mesh,tiles,poses,slots} of bins){
+   let n=0,dirty=false;
+   const reach=kind==='grass'?79:kind==='stone'?low?53:98:kind==='brush'||kind==='sword'?low?49:76:low?52:87;
+   const x0=Math.floor((last.x-reach)/tileSize),x1=Math.floor((last.x+reach)/tileSize);
+   const z0=Math.floor((last.z-reach)/tileSize),z1=Math.floor((last.z+reach)/tileSize);
+   for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
+    for(const s of tiles.get(tileKey(x,z))??[]){
+     const d=last.distanceToSquared(s.center);
+     if(d>reach**2||d>18**2&&camera.isCamera&&!frustum.intersectsSphere(sphere.set(s.center,s.scale*1.4)))continue;
+     const i=n++;
+     if(slots[i]===s.at)continue;
+     slots[i]=s.at;dirty=true;
+     for(let k=0;k<16;k++)mesh.instanceMatrix.array[i*16+k]=poses[s.at+k];
+     for(let k=0;k<3;k++)mesh.instanceColor.array[i*3+k]=poses[s.at+16+k];
+    }
    }
    mesh.visible=n>0;mesh.count=n;
-   if(n){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
+   // An inventory spans the whole road. Only upload the changing visible prefix.
+   if(n&&dirty)for(const attr of [mesh.instanceMatrix,mesh.instanceColor]){
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0,n*attr.itemSize);
+    attr.needsUpdate=true;
+   }
   }
  }
  return {ready,update,dispose(){
   dead=true;
   for(const {mesh} of bins){group.remove(mesh);mesh.dispose();}
   for(const m of material)m.dispose();
+  for(const geo of skirtMeshes)geo.dispose();
  }};
 }

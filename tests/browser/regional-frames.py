@@ -145,6 +145,7 @@ def main():
     parser.add_argument("--weather", choices=("clear", "rain", "fog", "both"), default="both")
     parser.add_argument("--circuit", help="One ordinary route ID. Omit for the six regional fixtures.")
     parser.add_argument("--car", help="Car ID. Omit for the route's standard fixture car.")
+    parser.add_argument("--grand", action="store_true", help="Use the extended alignment for a region.")
     parser.add_argument("--section", choices=("coastal", "ridge", "hairpin"), default="hairpin")
     parser.add_argument("--views", nargs="+", choices=CAMERAS, default=list(CAMERAS))
     parser.add_argument("--lossless", action="store_true", help="Store the actual WebGL drawing buffer as lossless PNG.")
@@ -158,10 +159,14 @@ def main():
         parser.error("--legacy-high requires --quality high")
     if args.time and args.circuit != "akina":
         parser.error("--time requires --circuit akina")
-    routes = (args.circuit,) if args.circuit else REGIONAL_CARS
+    routes = (args.circuit,) if args.circuit else (
+        [r for r in (*REGIONAL_CARS, "desert") if r != "akina"] if args.grand else REGIONAL_CARS)
     weathers = ("clear", "rain") if args.weather == "both" else (args.weather,)
     cases = [dict(scene="regional", circuit=route, car=args.car or REGIONAL_CARS.get(route, "f40"),
                   quality=args.quality, weather=weather) for route in routes for weather in weathers]
+    if args.grand:
+        for case in cases:
+            case['layout'] = 'grand'
     try:
         urls = [case_url(args.url, case)
                 + ("&time=" + args.time if args.time else "")
@@ -178,6 +183,8 @@ def main():
         try:
             for case, url in zip(cases, urls):
                 tag = "-".join(case[key] for key in ("circuit", "car", "quality", "weather"))
+                if args.grand:
+                    tag += "-grand"
                 dest = args.output / tag
                 try:
                     dest.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,230 @@
+import {vehicleStream} from '../../cars/geometry-stream.mjs';
+import {coastalTexture} from '../coastal-scans.mjs';
+import {surveySurface} from './survey-surface.mjs';
+import {canyonPhotographs} from './index.mjs';
+import {decodeTerraceArchive} from './canyon-reaches.mjs';
+
+const spans=[5265,5366,5466,5566,5666];
+const archives=[
+ new URL('./chalk/cliffs-high.bin.gz',import.meta.url),
+ new URL('./chalk/cliffs-low.bin.gz',import.meta.url),
+];
+
+function weatheredStone(T,wet,low,{photographs,scree},atlas,grain,relief){
+ const material=new T.MeshStandardMaterial({name:'Chalk Narrows / sandstone and marl',vertexColors:true,
+  roughness:wet?.83:.95,metalness:0});
+ material.customProgramCacheKey=()=>'chalk-erosion/'+Number(wet)+'/'+Number(low);
+ material.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,{
+   chalkDeposit:{value:atlas},chalkDebris:{value:scree},
+   chalkVarnish:{value:photographs[0].map},chalkTafoni:{value:photographs[1].map},
+   chalkGrit:{value:grain},chalkResponse:{value:relief}
+  });
+  shader.vertexShader=`
+   attribute vec4 chalkBeds;
+   attribute float localOcclusion;
+   varying vec3 cliffP,cliffN,cliffBeds;varying float cliffSeat,cliffOcclusion;
+   `+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   cliffP=position;cliffN=normal;cliffBeds=chalkBeds.xyz;cliffSeat=chalkBeds.w;cliffOcclusion=localOcclusion;`);
+  shader.fragmentShader=`
+   varying vec3 cliffP,cliffN,cliffBeds;varying float cliffSeat,cliffOcclusion;
+   uniform sampler2D chalkDeposit,chalkDebris,chalkVarnish,chalkTafoni,chalkGrit,chalkResponse;
+   float redY(vec3 rgb){return dot(rgb,vec3(.2126,.7152,.0722));}
+   vec4 fanSample(vec2 uv,vec2 corner){
+    const float period=.489795918;
+    return textureGrad(chalkDeposit,corner+vec2(.005102041)+fract(uv)*period,dFdx(uv)*period,dFdy(uv)*period);
+   }
+  `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    // Resolve vertical joints in a basis aligned with the formation. Flat
+    // ground uses the same two scanned materials as the north valley.
+    vec3 chalkAxis=normalize(cliffN);
+    vec3 chalkWeights=pow(abs(chalkAxis),vec3(5.));
+    chalkWeights/=dot(chalkWeights,vec3(1.));
+    float stone=cliffBeds.x,channel=cliffBeds.y,colluvium=cliffBeds.z;
+    float veinWeight=cliffSeat<0.?.22:1.;
+    float distantBed=smoothstep(18.,121.,length(vViewPosition));
+    float dip=cliffP.y+.024*cliffP.x-.017*cliffP.z;
+    // Varnish develops on exposed upright rock. The two independent
+    // camera planes prevent varnish stretching across the tops of fans.
+    vec2 heightAxis=vec2(.0104,.0253);
+    vec2 chipAxis=vec2(.0452,.0961);
+    vec2 along=vec2(cliffP.x,dip),across=vec2(cliffP.z,dip);
+    vec3 windows=chalkWeights;
+    vec3 varnish=texture2D(chalkVarnish,along*heightAxis+vec2(.33,.67)).rgb*windows.z+
+                 texture2D(chalkVarnish,across*heightAxis+vec2(.78,.09)).rgb*windows.x;
+    vec3 pores=texture2D(chalkTafoni,along*chipAxis+vec2(.30,.13)).rgb*windows.z+
+               texture2D(chalkTafoni,across*chipAxis+vec2(.89,.36)).rgb*windows.x;
+    float flutes=clamp(1.+(redY(varnish)-.205*(1.-windows.y))*4.32,.50,1.29);
+    float cavities=clamp(1.+(redY(pores)-.185*(1.-windows.y))*5.31,.31,1.57);
+    vec2 slant=mat2(.67,-.742,.742,.67)*cliffP.xz;
+    vec3 chips=texture2D(chalkDebris,slant/15.+vec2(.09,.07)).rgb*2.-1.;
+    vec3 chips2=texture2D(chalkDebris,slant/4.6+vec2(.28,.13)).rgb*2.-1.;
+    vec2 xy=cliffP.xy/1.8;
+    vec2 zy=cliffP.zy/1.8+vec2(.38,.11);
+    vec2 xz=cliffP.xz/1.8+vec2(.16,.43);
+    vec3 sampleStone=texture2D(chalkGrit,xy).rgb*chalkWeights.z+
+     texture2D(chalkGrit,zy).rgb*chalkWeights.x+texture2D(chalkGrit,xz).rgb*chalkWeights.y;
+    vec4 faces=texture2D(chalkResponse,xy);
+    vec4 sides=texture2D(chalkResponse,zy);
+    vec4 top=texture2D(chalkResponse,xz);
+    float grain=clamp(sampleStone.r/.113,.41,1.63);
+    ${low?'':`
+    // Rotate a second exposure into the broad ribs to break the 1.8 m
+    // tile cadence. A broad erosion field, not camera position, selects it.
+    mat2 tilted=mat2(.838,.545,-.545,.838);
+    float offsetGrain=texture2D(chalkGrit,tilted*xy*1.19).r*windows.z+
+     texture2D(chalkGrit,tilted*zy*1.19).r*windows.x+
+     texture2D(chalkGrit,tilted*xz*1.19).r*windows.y;
+    grain=mix(grain,clamp(offsetGrain/.113,.48,1.52),.41+.39*chips.b);
+    `}
+    vec2 wash=slant/2.53;
+    vec2 coarse=slant/1.50+vec2(.7,.13);
+    float rubble=smoothstep(.18,.93,colluvium+.38*chips.r+.28*chips2.b);
+    vec3 fines=pow(fanSample(wash,vec2(0.,.5)).rgb,vec3(2.2))*vec3(2.70,4.85,8.41);
+    vec3 clasts=pow(fanSample(coarse,vec2(.5,.5)).rgb,vec3(2.2))*vec3(5.29,5.91,6.52);
+    vec4 fanSurface=mix(fanSample(wash,vec2(0.,0.)),fanSample(coarse,vec2(.5,0.)),rubble);
+    vec3 eroded=vec3(clamp(redY(mix(fines,clasts,rubble)),.51,1.53));
+    eroded*=clamp(1.+.48*chips.r+.62*chips2.r+.43*chips2.g,.48,1.47)*mix(.57,1.04,fanSurface.a);
+    // Oyler exposures carry the cemented strata (B) and finer cuts
+    // (G). Decode the two responses on off-axis fracture planes.
+    vec2 veinX=vec2(cliffP.x,dip-.073*cliffP.x);
+    vec2 veinZ=vec2(cliffP.z,dip+.094*cliffP.z);
+    vec3 cleavage=windows.x*texture2D(chalkGrit,veinZ*vec2(.126,.117)).rgb+
+     windows.z*texture2D(chalkGrit,veinX*vec2(.113,.129)).rgb+
+     windows.y*texture2D(chalkGrit,slant*.118).rgb;
+    float rill=clamp((cleavage.g-.262)*2.03,-.29,.33);
+    float strata=clamp((cleavage.b-.263)*2.25,-.33,.32);
+    float iron=smoothstep(.04,.46,.85*sampleStone.r+.28*chips.g+.37*cleavage.g);
+    vec3 mineral=mix(vec3(1.,.98,.98),vec3(1.02,.85,.76),iron)*
+      mix(1.,grain,.68-.36*distantBed)*mix(1.,flutes,.69*veinWeight)*mix(1.,cavities,.56);
+    mineral*=1.+.46*strata+.22*rill;
+    mineral*=mix(vec3(.94,.91,.90),vec3(1.03,1.06,1.11),smoothstep(-.23,.34,strata));
+    float faceWeight=smoothstep(.08,.92,stone+.22*chips.g+.23*chips2.g);
+    float debris=clamp(1.+.49*chips.b+.37*chips2.b,.69,1.33);
+    eroded=mix(vec3(1.),eroded*debris,.83);
+    diffuseColor.rgb*=mix(vec3(1.),mix(eroded,mineral,faceWeight),.26+.74*abs(cliffSeat));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.58,.52,.47),channel);
+    ${wet?'diffuseColor.rgb*=mix(vec3(.82,.80,.77),vec3(.58,.61,.63),clamp(channel+.30*stone+.23*rubble,0.,1.));':''}
+   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    float geologicalRoughness=dot(chalkWeights,vec3(sides.b,top.b,faces.b));
+    float porous=mix(fanSurface.b,geologicalRoughness,faceWeight);
+    roughnessFactor=${wet?'clamp(porous-.02-.12*channel,.66,.94)':'clamp(porous+.06,.81,.98)'};
+   `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+    vec3 gritXYZ=chalkWeights.x*vec3(0.,sides.g-.5,sides.r-.5)+
+     chalkWeights.y*vec3(top.r-.5,0.,top.g-.5)+chalkWeights.z*vec3(faces.rg-.5,0.);
+    vec2 bankResponse=mat2(.67,.742,-.742,.67)*(fanSurface.rg-.5);
+    vec3 slope=mix(vec3(bankResponse.x,0.,bankResponse.y)*1.34,gritXYZ*(1.39-.48*distantBed),faceWeight);
+    slope-=chalkAxis*dot(chalkAxis,slope);
+    normal=normalize(normal+mat3(viewMatrix)*slope);
+    float reliefHeight=.069*cavities+.093*strata+.051*rill+.026*dot(windows,vec3(sides.a,top.a,faces.a));
+    vec3 drawU=dFdx(-vViewPosition),drawV=dFdy(-vViewPosition);
+    vec3 biu=cross(drawV,normal),biv=cross(normal,drawU);
+    vec3 seep=dFdx(reliefHeight)*biu+dFdy(reliefHeight)*biv;
+    float determinant=dot(drawU,biu);
+    if(abs(determinant)>.000001){
+     normal=normalize(normal-clamp(seep/determinant,vec3(-.44),vec3(.44))*.39*faceWeight);
+    }
+   `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
+    float overhang=1.-smoothstep(-.64,.07,chalkAxis.y);
+    float occlusion=clamp(1.-cliffOcclusion*.96,.32,1.);
+    reflectedLight.indirectDiffuse*=(1.-.20*channel-.17*overhang)*occlusion;
+    reflectedLight.indirectSpecular*=occlusion;
+   `);
+ };
+ return material;
+}
+
+function rowCount(points){
+ let n=1;
+ while(3*n<points.length&&points[3*n]===points[0])n++;
+ return n;
+}
+
+export function buildChalkNarrows(T,group,{track,ground},raw,material){
+ const forms=decodeTerraceArchive(raw,16);
+ const result=new T.Group(),colourAt=surveySurface(group);
+ result.name='Painted Rim / Chalk Narrows';
+ const smooth=T.MathUtils.smoothstep,mix=T.MathUtils.lerp;
+ for(const [i,{p,pigment,water,idx}] of forms.entries()){
+  const side=i%8<4?-1:1,range=spans.slice(i%4,i%4+2);
+  const points=new Float32Array(p.length),colours=new Float32Array(p.length);
+  const facies=new Float32Array(p.length/3*4),contact=new Uint8Array(p.length/3);
+  const rubble=i>=8,width=rubble?0:rowCount(p);
+  let row,station;
+  for(let j=0;j<p.length;j+=3){
+   if(station!==p[j]){station=p[j];row=track.sample(5465.5+station);}
+   const d=side*p[j+2],x=row.x+d*Math.cos(row.yaw),z=row.z-d*Math.sin(row.yaw);
+   // The low terrain uses a wider base grid. Seal all open sides against
+   // its drawn triangles too, leaving the shared cross-sections intact.
+   const soil=rubble?0:ground(x,z);
+   const rim=!rubble&&(j/3%width===0||(j/3+1)%width===0||
+    (range[0]===spans[0]&&j<3*width)||(range[1]===spans.at(-1)&&j>=p.length-3*width));
+   const height=rim?Math.min(soil-.57,row.y+p[j+1]):row.y+p[j+1];
+   const cover=rubble?1:smooth(height-soil,.02,.91);
+   const base=cover>.999?null:colourAt?.(x,z)??{r:.34,g:.18,b:.099};
+   points[j]=x;points[j+1]=height;points[j+2]=z;
+   contact[j/3]=(water[j+2]>>4)*17;
+   colours[j]=mix((base?.r??0)*.55,pigment[j]/255,cover);
+   colours[j+1]=mix((base?.g??0)*.58,pigment[j+1]/255,cover);
+   colours[j+2]=mix((base?.b??0)*.53,pigment[j+2]/255,cover);
+   for(let k=0;k<2;k++)facies[4*j/3+k]=water[j+k]/255;
+   facies[4*j/3+2]=(water[j+2]&15)/15;
+   facies[4*j/3+3]=rubble?-1:cover;
+  }
+  const order=idx.slice();
+  if(side<0)for(let k=0;k<order.length;k+=3){
+   const swap=order[k+1];order[k+1]=order[k+2];order[k+2]=swap;
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.BufferAttribute(points,3));
+  geometry.setAttribute('color',new T.BufferAttribute(colours,3));
+  geometry.setAttribute('chalkBeds',new T.BufferAttribute(facies,4));
+  geometry.setAttribute('localOcclusion',new T.BufferAttribute(contact,1,true));
+  geometry.setIndex(new T.BufferAttribute(order,1));
+  geometry.computeVertexNormals();
+  const normal=geometry.attributes.normal,vector=new T.Vector3(),support=new T.Vector3();
+  for(let k=0;k<contact.length;k++){
+   if(rubble||facies[4*k+3]>.999)continue;
+   const x=points[k*3],z=points[k*3+2];
+   support.set(ground(x-.86,z)-ground(x+.86,z),1.72,ground(x,z-.86)-ground(x,z+.86)).normalize();
+   support.lerp(vector.fromBufferAttribute(normal,k),facies[4*k+3]).normalize();
+   normal.setXYZ(k,support.x,support.y,support.z);
+  }
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const mesh=new T.Mesh(geometry,material);
+  mesh.name='Painted Rim / Chalk Narrows '+(side<0?'sandstone':'marl')+' '+range[0];
+  if(rubble)mesh.name+=' / debris';
+  mesh.userData={range,side,debris:rubble};
+  mesh.receiveShadow=true;
+  mesh.castShadow=rubble;
+  result.add(mesh);
+ }
+ // Split draw ranges share end stations. Retain a single lighting
+ // normal at the weld, irrespective of the neighbouring tile's visibility.
+ const joined=new T.Vector3(),adjacent=new T.Vector3();
+ for(const index of [1,2,3,5,6,7]){
+  const a=result.children[index-1].geometry.attributes;
+  const b=result.children[index].geometry.attributes;
+  const count=rowCount(forms[index].p),first=a.position.count-count;
+  for(let j=0;j<count;j++){
+   joined.fromBufferAttribute(a.normal,first+j);
+   adjacent.fromBufferAttribute(b.normal,j);
+   joined.add(adjacent).normalize();
+   a.normal.setXYZ(first+j,joined.x,joined.y,joined.z);
+   b.normal.setXYZ(j,joined.x,joined.y,joined.z);
+  }
+ }
+ return result;
+}
+
+export async function createChalkNarrows(T,group,survey){
+ const {profile,wet,low,sediment}=survey;
+ const photos=canyonPhotographs(profile);
+ if(!photos)return;
+ const face=(stem,colour)=>coastalTexture(T,'mesa-beds/cliff-side-'+stem+(low?'-lo':'')+'.webp',colour,true);
+ const [raw,atlas,albedo,relief]=await Promise.all([
+  vehicleStream(archives[+low],1500000),sediment,face('colour',true),face('relief',false)
+ ]);
+ return buildChalkNarrows(T,group,survey,raw,weatheredStone(T,wet,low,photos,atlas,albedo,relief));
+}

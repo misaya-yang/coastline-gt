@@ -4,6 +4,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
 const finite=(v,d=0)=>Number.isFinite(v)?v:d;
 const corners=[-1,-1,1,-1,1,1,-1,1];
+const WET_MIST=5,WET_GRIT=6;
 
 // The tyre leaves a narrow deposit in the surface it actually travelled over.
 // A bounded ring holds both rear tyres' tracks. Nothing is attached to the
@@ -99,7 +100,7 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
  }
  const material=new T.ShaderMaterial({
   uniforms:{mineralField:powder,mineralReady:powderReady,mineralSun:saltSun},
-  name:'Tyre contact • translucent dust / road grit / hot sparks',transparent:true,depthWrite:false,depthTest:true,
+  name:'Tyre contact • dust / wet gravel / sparks',transparent:true,depthWrite:false,depthTest:true,
   vertexShader:`
    attribute vec2 quad;
    attribute vec3 motion;
@@ -122,6 +123,12 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
      axis=vec2(sin(a),cos(a));
     }
     vec2 crossAxis=vec2(axis.y,-axis.x);
+    if(styleData.w==${WET_MIST}.){
+     vec2 along=motion.xz*inversesqrt(max(.001,dot(motion.xz,motion.xz)));
+     axis=(viewMatrix*vec4(along.x,.48,along.y,0.)).xy;
+     crossAxis=(viewMatrix*vec4(-along.y,0.,along.x,0.)).xy;
+     if(crossAxis.x*axis.y-crossAxis.y*axis.x<0.)crossAxis=-crossAxis;
+    }
     v.xy+=crossAxis*quad.x*styleData.x+axis*quad.y*styleData.y;
     gl_Position=projectionMatrix*v;
     vQuad=quad;vStyle=styleData;vPigment=pigment;
@@ -158,7 +165,7 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
      // Total optical depth fades to zero rather than whitening the view.
      coat=mix(vec3(.068,.042,.027),vec3(.99,.70,.402),lit*lit);
      coat*=.88+.35*vPigment.w;a*=density;
-    }else if(vStyle.w<1.5){
+    }else if(vStyle.w<1.5||vStyle.w==${WET_MIST}.){
      // Multiscale porous plume. A very soft underside reads as road contact
      // without a round, opaque 'cloud sprite' pasted into the chase camera.
      vec2 nudged=v*vec2(1.,.97)-vec2(.04*sin(v.y*4.+vPigment.w*6.),0.);
@@ -168,6 +175,11 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
      a*=(1.-smoothstep(.18,1.04,r+(fog-.47)*.40))*smoothstep(.23,.68,fog);
      a*=smoothstep(-1.,-.64,v.y);
      coat*=.74+.32*smoothstep(-.65,.91,v.y)+.11*fog;
+    }else if(vStyle.w==${WET_GRIT}.){
+     // Rounded, mud-coated grit carries a small highlight on its leading edge.
+     float r=dot(v,v);
+     a*=1.-smoothstep(.12,.87,r);
+     coat*=.74+.43*smoothstep(-.15,.68,v.y);
     }else{
      // Sparks and gravel are narrow, angular streaks aligned to real
      // tangential velocity. None of the strokes are fixed to the screen.
@@ -189,8 +201,8 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
  let serial=0,rand=451819,previous=null,lastImpact=0,impactAt=0,vergeTimer=0,disposed=false;
  const dragCarry=[0,0],gritCarry=[0,0];
  const r=()=>((rand=(Math.imul(rand,1664525)+1013904223)>>>0)/4294967296);
- // 0 tyre smoke, 1 shoulder dust, 2 loose gravel, 3 sparks, 4 sunlit verge husk.
- const tones=[[.50,.49,.46],[.53,.418,.28],[.38,.28,.18],[1.75,.65,.18],[.58,.49,.27]];
+ // Tyre smoke, dry dust/gravel, sparks, verge husk, wet mist and muddy grit.
+ const tones=[[.50,.49,.46],[.53,.418,.28],[.38,.28,.18],[1.75,.65,.18],[.58,.49,.27],[.22,.24,.23],[.16,.127,.091]];
  function spawn(kind,x,y,z,vx,vy,vz,life,wide,length,opacity,shade=1){
   const p=pool[serial++%max];
   p.kind=kind;p.age=0;p.life=life;p.x=x;p.y=y;p.z=z;p.vx=vx;p.vy=vy;p.vz=vz;
@@ -214,9 +226,11 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
   let live=0;
   for(const p of pool){
    if(!(p.life>0))continue;
-   const t=p.age/p.life,fade=(1-smooth(p.kind<2?.22:.17,1,t)),appear=smooth(0,p.kind<2?.066:.025,p.age);
+   const t=p.age/p.life,wetMist=p.kind===WET_MIST,puff=p.kind<2||wetMist;
+   const fade=1-smooth(puff?.22:.17,1,t),appear=smooth(0,puff?.066:.025,p.age);
    const a=p.opacity*fade*appear;if(a<.009)continue;
-   const puff=p.kind<2,scale=p.kind===1&&p.wide>.45?1+2.42*t:puff?1+2.7*t:1+.12*t,blur=puff?1+.77*t:1+Math.min(1.36,Math.hypot(p.vx,p.vz)*.037);
+   const scale=wetMist?1+1.14*t:p.kind===1&&p.wide>.45?1+2.42*t:puff?1+2.7*t:1+.12*t;
+   const blur=puff?1+.77*t:1+Math.min(1.36,Math.hypot(p.vx,p.vz)*.037);
    const col=tones[p.kind],temp=p.kind===3?1.12-.53*t:1,j=live*4;
    for(let q=0;q<4;q++){
     const a3=(j+q)*3,a4=(j+q)*4;
@@ -243,16 +257,18 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
   const cy=Math.cos(s.yaw),sy=Math.sin(s.yaw),angle=s.yaw-finite(s.roadYaw,s.yaw),lat=finite(s.lateral);
   const vx=finite(s.vx,s.speed*sy),vz=finite(s.vz,s.speed*cy);
   const slide=clamp(Math.max(finite(s.rearScrub),.67*finite(s.drift),smooth(.085,.345,Math.abs(finite(s.driftAngle)))),0,1)*smooth(7,16,spd);
+  const wetGravel=track?.circuitId==='bayin'&&s.weather==='rain'&&finite(s.roadGravelRatio)>.25;
   for(const p of pool){
    if(!(p.life>0))continue;
    p.age+=h;if(p.age>=p.life){p.life=0;continue;}
-   const smoke=p.kind<2,decay=Math.exp(-(p.kind===1&&p.wide>.45?1.38:smoke?2.3:1.37)*h);
+   const wetMist=p.kind===WET_MIST,smoke=p.kind<2,decay=Math.exp(-(wetMist?2.8:p.kind===1&&p.wide>.45?1.38:smoke?2.3:1.37)*h);
    p.x+=p.vx*h;p.z+=p.vz*h;p.y+=p.vy*h;p.vx*=decay;p.vz*=decay;
-   if(smoke){p.vy*=Math.exp(-.8*h);p.vx+=.10*h;p.vz-=.14*h;}
+   if(wetMist)p.vy*=Math.exp(-6.2*h);
+   else if(smoke){p.vy*=Math.exp(-.8*h);p.vx+=.10*h;p.vz-=.14*h;}
    else {
     p.vy-=(p.kind===4?2.2:8.6)*h;
     if(p.y<p.floor){
-     if(p.kind===3){p.life=0;continue;}
+     if(p.kind===3||p.kind===WET_GRIT){p.life=0;continue;}
      p.y=p.floor+.018;p.vy=Math.abs(p.vy)*.24;p.vx*=.66;p.vz*=.66;
     }
    }
@@ -266,11 +282,20 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
    // Side-specific contact stops the outside strip when one wheel finds gravel.
    marks.feed(k,s.x+lx*cy+rearZ*sy,s.z-lx*sy+rearZ*cy,s.y,cy,sy,forward&&!s.airborne&&s.surface!=='grass'?Math.max(smoke,finite(s.roadGravelRatio)*slide*.60):0,Math.abs(offset),spd,h,finite(s.roadGravelRatio)>.25);
    const exhaustOfTyres=forward&&!s.airborne?Math.max(dust,smoke):0;
-   dragCarry[k]=Math.min(4,dragCarry[k]+(exhaustOfTyres<.12?0:h*(smoke*15+dust*(naturalDust?29:17))));
+   dragCarry[k]=Math.min(4,dragCarry[k]+(exhaustOfTyres<.12?0:h*(smoke*15+dust*(wetGravel?43:naturalDust?29:17))));
    const count=dragCarry[k]|0;dragCarry[k]-=count;
    for(let i=0;i<count;i++){
     const u=(i+.65)/Math.max(1,count),x0=previous?previous.x+(s.x-previous.x)*u:s.x,z0=previous?previous.z+(s.z-previous.z)*u:s.z;
     const x=x0+lx*cy+(rearZ-.13)*sy,z=z0-lx*sy+(rearZ-.13)*cy;
+    if(wetGravel){
+     // Gravel binds much of the fine sediment when wet. The remaining wake
+     // travels along the contact patches, close to the ground and short-lived.
+     const across=side*(.51+r()*1.29),carry=.56+r()*.22;
+     spawn(WET_MIST,x,surfaceAt(x,z,s.y)+.072+r()*.034,z,
+       vx*carry+cy*across,.22+r()*.42,vz*carry-sy*across,
+       .40+r()*.24,.14+r()*.10,.20+r()*.16,.165+dust*(.27+r()*.18),.85+r()*.24);
+     continue;
+    }
     const soil=dust>smoke,power=soil?dust:smoke,y=surfaceAt(x,z,s.y)+.11+r()*.062,scatter=(r()-.42)*1.24;
     if(naturalDust&&soil){
      // Fine powder takes up some of the tyre's forward velocity. A fast rear
@@ -291,7 +316,13 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
    const rocks=gritCarry[k]|0;gritCarry[k]-=rocks;
    for(let i=0;i<rocks;i++){
     const x=s.x+lx*cy+(rearZ-.2)*sy,z=s.z-lx*sy+(rearZ-.2)*cy,scatter=side*(.38+r()*2.22);
-    spawn(2,x,surfaceAt(x,z,s.y)+.033,z,vx*.13+cy*scatter,.40+r()*1.6,vz*.13-sy*scatter,
+    const ground=surfaceAt(x,z,s.y);
+    if(wetGravel){
+     const carry=.38+r()*.20;
+     spawn(WET_GRIT,x,ground+.029,z,vx*carry+cy*scatter,.30+r()*.76,vz*carry-sy*scatter,
+      .16+r()*.21,.005+r()*.009,.013+r()*.025,.44+r()*.19,.76+r()*.46);
+     pool[(serial-1)%max].floor=ground;
+    }else spawn(2,x,ground+.033,z,vx*.13+cy*scatter,.40+r()*1.6,vz*.13-sy*scatter,
      .25+r()*.33,.019+r()*.027,.062+r()*.10,.40+r()*.27,.79+r()*.46);
    }
   }

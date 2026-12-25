@@ -1,3 +1,5 @@
+import {ginestreWatershedRelief,paintGinestreWatershed} from './ginestre-biomes.mjs';
+
 /**
  * Tornanti rain gullies and abandoned field margins. Manual sections follow
  * the existing hillside drainage and stay outside the graded road envelope.
@@ -95,7 +97,8 @@ function profile(x,z,cut) {
 // Low ridges on the sides are the harder banks above the cut. At the toe,
 // where flow leaves the incline, the relief runs into a small depositional fan.
 export function ginestreErosion(x,z,roadDistance,roadWidth) {
- if(!insideCuts(x,z)||roadDistance<=roadWidth+7)return 0;
+ const watershed=ginestreWatershedRelief(x,z,roadDistance,roadWidth);
+ if(!insideCuts(x,z)||roadDistance<=roadWidth+7)return watershed;
  let form=0;
  for(const section of cuts) {
   const p=profile(x,z,section);
@@ -108,10 +111,11 @@ export function ginestreErosion(x,z,roadDistance,roadWidth) {
   form+=(brokenBank*bank-section[5]*incision+.88*scree)*reach;
  }
  const seat=scarpGround(x,z);
- return (.82*form+1.46*seat)*smooth(roadWidth+7,roadWidth+30,roadDistance);
+ return watershed+(.82*form+1.46*seat)*smooth(roadWidth+7,roadWidth+30,roadDistance);
 }
 
 export function ginestreGullySoils(color,x,z) {
+ paintGinestreWatershed(color,x,z);
  let cut=0,rim=0;
  if(insideCuts(x,z))for(const section of cuts) {
   const p=profile(x,z,section);

@@ -48,7 +48,7 @@ export async function loadHarunaWoods(T, { low = false } = {}) {
   const [upper, reduced, leafMap, barkTexture, needleMap] = await Promise.all([
     low ? far : unpack(T, new URL('./woods.bin.gz', import.meta.url)),
     far,
-    coastalTexture(T, 'regions/akina-broadleaf.webp'),
+    coastalTexture(T, 'haruna-flora/hardwood-shoots.webp'),
     coastalTexture(T, 'port-industrial/street-tree-bark.webp'),
     coastalTexture(T, 'woodland-v98/alder-needles.webp'),
   ]);

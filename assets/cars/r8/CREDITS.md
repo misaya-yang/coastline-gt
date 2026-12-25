@@ -7,3 +7,11 @@
 - Provenance and licence concern the 3D artwork; no association with or endorsement by Audi is claimed. See [licence deed](https://creativecommons.org/licenses/by/4.0/) for redistribution/attribution details.
 
 The yellow lacquer, directionally filtered Sigma-style twill, laminated glazing, turned wheel faces and road-dusted rubber are Coastline GT authored finishes. The Audi model and source mesh licensing above also apply to this adaptation. [Contemporary Audi R8 UK brochure, Carbon Sigma sideblades](https://xr793.com/wp-content/uploads/2022/10/2010-Audi-R8-UK.pdf#page=26)
+
+Coastline GT replaced the previous flat reverse inserts with two narrow, fluted housings projected onto the licensed stop-lens mesh when the car is loaded. The original reverse signal is preserved. See [the seat geometry](reverse.mjs).
+
+The shaped seat-back inserts and bolsters are Coastline GT geometry fitted to this donor's window apertures. The laminate and upholstery finishes are original, procedural derivatives.
+
+Coastline GT authored the fitted carbon sideblade returns, recessed duct screens, right-side machined fuel door, and the single-frame grille ribs, lip and radiator shroud in [air-inlets.mjs](air-inlets.mjs). The sideblade openings are fitted to cross-sections of the licensed donor. The fuel door follows the right blade and has a double ring, a turned face and six recessed fastener details. The grille insert replaces the centre lattice within the original bumper opening and retains the existing lamps and corner grilles. Original visual references guided the part shapes. No photograph pixels or extracted manufacturer models are included. [Type 42 R8 V10 sideblade detail](https://www.vvsuk.co.uk/vehicle-details/used-audi-r8-v10-quattro-for-sale-u523/) · [Audi R8 2009 UK brochure](https://xr793.com/wp-content/uploads/2022/10/2009-Audi-R8-UK.pdf)
+
+Coastline GT modeled the front splash shield, centre belly tray, rear powertrain shield, folded rocker returns and fasteners in [underbody.mjs](underbody.mjs). The axle-centred dimensions follow sections measured from the licensed donor. The metal ribs, stepped service seams and narrower axle sections are original game geometry and materials. The outer pressings leave the donor's tyres, articulation and exhaust apertures open. No external model or texture was added.

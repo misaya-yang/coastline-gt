@@ -1,8 +1,10 @@
 /** Lionsharp Studios, 1975 Porsche 911 (930) Turbo. See CREDITS.md.
- * Geometry and textures are local. All 188,959 triangles retain the original
- * UVs & authored shading normals; no CDN/Draco decoder on the player's device. */
+ * Geometry and textures are local. The 188,959 source triangles retain original
+ * UVs & shading normals. Recessed optical parts replace the opaque lamp discs. */
 import meta from './meta.mjs';
 import {coachwork} from '../surface-finish.mjs';
+import {refit930Headlamps,make930Headlamps} from './headlamps.mjs';
+import {cabinSurface,laminatedGlazing,layeredEnamel} from '../optical-materials.mjs';
 const BASE=new URL('./',import.meta.url);
 const geometryCache=new WeakMap(),textureCache=new WeakMap();
 const names=['Green laminated glass','Buffed chrome and stainless','Hood crest','Machined Fuchs / anodised spoke','Pirelli summer tread','Fluted optical cover','Satin rubber / grille / cockpit','Silver metallic enamel','Black recesses','Authored glass light cells','Tail lamp cells','Reverse lamp cells'];
@@ -40,7 +42,10 @@ function geometry(T,progressive) {
     g.setAttribute('normal',new T.BufferAttribute(n,3,true));g.setAttribute('uv',new T.BufferAttribute(uv,2,true));
     g.setIndex(new T.BufferAttribute(e.w?new Uint32Array(raw,e.i,e.l):new Uint16Array(raw,e.i,e.l),1));
     g.computeBoundingBox();g.computeBoundingSphere();(groups[e.g]??=[]).push({g,m:e.m});
-   }return groups;
+   }
+   groups.headlamps=refit930Headlamps(T,groups.body);
+   groups.body=groups.headlamps.shell;
+   return groups;
   });
  geometryCache.set(T,pending);
  pending.catch(()=>geometryCache.delete(T));
@@ -95,15 +100,24 @@ export async function load930(T,{progressive=false}={}) {
   if(late&&slots.length)bindings.push({material,slots,color:s.color,crest:i===2,tint:interim!==null});
   return material;
  };
- const glass=M(0,{color:0xa5bcb8,map:'glass-base',roughness:.26,metalness:.08,clearcoat:1,clearcoatRoughness:.038,envMapIntensity:1.28,transparent:true,opacity:.77,depthWrite:false},true);
+ const glass=M(0,{color:0x9bac9d,map:'glass-base',envMapIntensity:1.04,transparent:true,depthWrite:false},true);
+ laminatedGlazing(glass,'930-green-laminate',{
+  color:0x9bac9d,opacity:.196,rough:.086,weathering:.000059,rearDiffusion:.044
+ });
  const chrome=M(1,{color:0xffffff,map:'chrome-base',metalness:1,roughness:.52,roughnessMap:'chrome-rm',metalnessMap:'chrome-rm',envMapIntensity:1.2},false,0xb4b9bb);
  const crest=M(2,{map:'crest',metalness:.53,roughness:.3,transparent:true,alphaTest:.04,polygonOffset:true,polygonOffsetFactor:-1,depthWrite:false});
  const rim=M(3,{color:0xffffff,map:'rim-base',roughness:.72,metalness:.95,metalnessMap:'rim-orm',roughnessMap:'rim-orm',aoMap:'rim-orm',aoMapIntensity:.75,normalMap:'rim-normal',normalScale:V(.73),envMapIntensity:1.28},false,0x8e9699);
  const rubber=M(4,{color:0xffffff,map:'rubber-base',metalness:0,roughness:.99,roughnessMap:'rubber-orm',aoMap:'rubber-orm',aoMapIntensity:.54,normalMap:'rubber-normal',normalScale:V(.80),envMapIntensity:.76},false,0x222226);
  const lens=M(5,{color:0xffffff,metalness:0,roughness:.10,clearcoat:1,clearcoatRoughness:.06,normalMap:'lens-normal',normalScale:V(.38),transparent:true,opacity:.17,depthWrite:false},true);
  const trim=M(6,{color:0xffffff,map:'trim-base',roughness:.96,metalness:.06,roughnessMap:'trim-rm',envMapIntensity:.76},false,0x2e3032);
+ cabinSurface(trim,'930-woven-cabin',{nap:.17,scale:148,zone:
+  'step(.41,opticPoint.y)*(1.-step(.66,abs(opticPoint.x)))*step(-.95,opticPoint.z)*(1.-step(.63,opticPoint.z))'});
  const body=M(7,{color:0xb7bab7,metalness:.8,roughness:.43,roughnessMap:'paint-orm',aoMap:'paint-orm',aoMapIntensity:.55,clearcoat:.97,clearcoatRoughness:.115,clearcoatRoughnessMap:'paint-cc',clearcoatNormalMap:'paint-normal',clearcoatNormalScale:V(.15),envMapIntensity:1.16},true);
  coachwork(body,'930');
+ layeredEnamel(body,'930-silver-enamel',{
+  metal:.58,rough:.41,gloss:.122,coat:.94,flop:[.974,.991,1.01],
+  peel:.000025,skyKnee:.58,skySpread:1.26
+ });
  const cavity=M(8,{color:0x121316,metalness:.15,roughness:.78});
  const optic={color:0xffffff,map:'lamps-base',emissiveMap:'lamps-base',roughness:.43,metalness:.27,roughnessMap:'lamps-rm',normalMap:'lens-normal',normalScale:V(.55),alphaTest:.25,envMapIntensity:.9};
  const lights=M(9,optic,false,0x9d9389),brake=M(10,{...optic,emissive:0xf44e24,emissiveIntensity:.22},false,0x781a17),reverse=M(11,{...optic,emissive:0xf5f0e6,emissiveIntensity:0},false,0xaaa6a2);
@@ -130,7 +144,12 @@ export async function load930(T,{progressive=false}={}) {
   if(Object.keys(art.tx).length)schedule();
   visualsReady=art.done.then(()=>new Promise(resolve=>{off();afterPaint(()=>{flush();resolve();});}));
  }
- function mount(group,parent){for(const {g,m} of groups[group]||[]){const o=new T.Mesh(g,materials[m]);o.name='930 / '+names[m];o.castShadow=[3,4,6,7].includes(m);o.receiveShadow=m!==0&&m!==5;parent.add(o);}}
+ function mount(group,parent){
+  for(const {g,m} of groups[group]||[]){
+   const o=new T.Mesh(g,materials[m]);o.name='930 / '+names[m];o.castShadow=[3,4,6,7].includes(m);o.receiveShadow=m!==0&&m!==5;parent.add(o);
+  }
+  if(group==='body')parent.add(make930Headlamps(T,groups.headlamps));
+ }
  return {visualsReady,corners:meta.corners,brakes:[brake],reverse:[reverse],wheelBase:2.30,halfTrack:.776,footprint:{length:4.35,width:1.93,axles:[{z:1.1503,halfTrack:.767,r:.31835},{z:-1.1503,halfTrack:.786,r:.31835}],model:'930'},mount};
 }
 

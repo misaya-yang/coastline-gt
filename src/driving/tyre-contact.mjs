@@ -36,12 +36,17 @@ function lateralForce(slip, capacity, peakAngle, residual) {
   return Math.sign(slip) * capacity * elastic * sliding;
 }
 
-export function createTyreContact(model, axle, spec) {
-  const [frontTransfer, peakAngle, residual] = SETUP[model];
+export function createTyreContact(model, axle, spec, workshop) {
+  const [stockTransfer, stockPeak, stockResidual] = SETUP[model];
+  const frontTransfer = workshop?clamp(stockTransfer+workshop.suspension.trackTransfer,.38,.71):stockTransfer;
+  const peakAngle = workshop?stockPeak*workshop.tires.peak:stockPeak;
+  const residual = workshop?clamp(stockResidual*workshop.tires.residual,.62,.95):stockResidual;
   const frontArm = spec.wheelbase * (1 - axle.frontMass);
   const rearArm = spec.wheelbase * axle.frontMass;
   const radiusOfGyrationSq = (.43 * spec.wheelbase) ** 2 * axle.inertia;
   const trackWidth = 1.64 * spec.half;
+  const brakeBias = workshop?.brakeBias??clamp(axle.frontMass + .20, .58, .76);
+  const rearPeakAngle = peakAngle * 1.08;
   let frontSlip = 0, rearSlip = 0;
   const contact = {};
   function reset() {
@@ -54,8 +59,9 @@ export function createTyreContact(model, axle, spec) {
   reset();
   return {reset, step(h, speed, beta, yawRate, steer, previousLat, frontLoad, frontDrive,
     thrust, serviceBrake, lock, lateralCapacity, longCapacity, groundLoad) {
-    const forward = Math.max(4.3, speed * Math.cos(beta));
-    const side = -speed * Math.sin(beta);
+    const cosBeta = Math.cos(beta), sinBeta = Math.sin(beta), cosSteer = Math.cos(steer);
+    const forward = Math.max(4.3, speed * cosBeta);
+    const side = -speed * sinBeta;
     // Relaxation follows distance travelled. Pressure/sideslip cannot vanish
     // in a single tick after a reversal of steering or brake release.
     const relaxation = -Math.expm1(-h * Math.min(29, 6 + speed * .88));
@@ -65,7 +71,6 @@ export function createTyreContact(model, axle, spec) {
     const transfer = Math.abs(previousLat) * axle.cg / (9.81 * trackWidth);
     const loadF = gripAtLoadSplit(frontLoad, transfer * frontTransfer);
     const loadR = gripAtLoadSplit(rearLoad, transfer * (1 - frontTransfer));
-    const brakeBias = clamp(axle.frontMass + .20, .58, .76);
     const useF = (thrust * frontDrive + serviceBrake * brakeBias) /
       Math.max(.2, longCapacity * frontLoad * loadF * groundLoad);
     const useR = (thrust * (1 - frontDrive) + serviceBrake * (1 - brakeBias)) /
@@ -77,9 +82,9 @@ export function createTyreContact(model, axle, spec) {
     const reserveR = Math.sqrt(1 - Math.min(.975, rearUse ** 2));
     const capF = lateralCapacity * frontLoad * loadF * reserveF * groundLoad;
     const capR = lateralCapacity * rearLoad * loadR * reserveR * groundLoad;
-    const fyF = lateralForce(frontSlip, capF, peakAngle, residual) * Math.cos(steer);
-    const fyR = lateralForce(rearSlip, capR, peakAngle * 1.08, residual * (1 - .38 * lock));
-    const fx = thrust * (frontDrive * Math.cos(steer) + (1 - frontDrive)) - serviceBrake;
+    const fyF = lateralForce(frontSlip, capF, peakAngle, residual) * cosSteer;
+    const fyR = lateralForce(rearSlip, capR, rearPeakAngle, residual * (1 - .38 * lock));
+    const fx = thrust * (frontDrive * cosSteer + (1 - frontDrive)) - serviceBrake;
     const steerThrust = (thrust * frontDrive - serviceBrake * brakeBias) * -Math.sin(steer);
     const frontForce = fyF + steerThrust;
     contact.frontSlip = frontSlip;
@@ -87,9 +92,9 @@ export function createTyreContact(model, axle, spec) {
     contact.frontReserve = reserveF;
     contact.rearReserve = reserveR;
     contact.frontLimit = ramp(.56, 1, Math.abs(frontSlip) / peakAngle);
-    contact.rearLimit = ramp(.58, 1, Math.abs(rearSlip) / (peakAngle * 1.08));
+    contact.rearLimit = ramp(.58, 1, Math.abs(rearSlip) / rearPeakAngle);
     contact.yawAccel = (frontForce * frontArm - fyR * rearArm) / radiusOfGyrationSq;
-    contact.pathRate = ((frontForce + fyR) * Math.cos(beta) + fx * Math.sin(beta)) / Math.max(6, speed);
+    contact.pathRate = ((frontForce + fyR) * cosBeta + fx * sinBeta) / Math.max(6, speed);
     return contact;
   }};
 }

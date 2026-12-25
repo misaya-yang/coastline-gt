@@ -22,7 +22,7 @@ function riggedWheels(car){
  });
 }
 
-function makeCrown(T,lighting,low,canyon){
+function makeCrown(T,lighting,low,canyon,alderWake){
  // Curved skirts flank each contact patch. The Canyon model adds a short
  // sheet of tread water at the back of each skirt, before it atomizes.
  const slices=low?4:canyon?9:steps,fans=canyon?16:8,count=fans*(slices+1)*3;
@@ -38,7 +38,7 @@ function makeCrown(T,lighting,low,canyon){
  geometry.setIndex(indices);
  const material=new T.ShaderMaterial({
   name:'Tyre bow and side waves',side:T.DoubleSide,transparent:true,depthWrite:false,
-  defines:canyon?{CANYON_SPRAY:1}:{},
+  defines:{...(canyon?{CANYON_SPRAY:1}:{}),...(alderWake?{ALDER_WAKE:1}:{})},
   uniforms:lighting,
   vertexShader:`
    attribute vec3 waterSheet;varying vec3 waterPoint,sheet;
@@ -78,6 +78,15 @@ function makeCrown(T,lighting,low,canyon){
       shape*=.28+.44*smoothstep(.17,.77,tear);
       fresnel*=.49;
       light*=.21;
+    }
+    #endif
+    #ifdef ALDER_WAKE
+    // A deeper patch forms a narrow lip before the film breaks into drops.
+    // Thin sheet elsewhere stays mostly transparent beneath the canopy.
+    if(sheet.z>0.){
+     float lip=smoothstep(.32,.49,d)*(1.-smoothstep(.54,.85,d));
+     shape+=.58*lip*smoothstep(.15,.49,amount)*smoothstep(.08,.29,t)*
+       (1.-smoothstep(.38,.82,t))*curve;
     }
     #endif
     float separation=length(cameraPosition-waterPoint);
@@ -241,6 +250,7 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
  // Preserve the lightweight path for unconfigured and synthetic courses.
  const detailed=canyon||!!climate;
  const forest=track.circuitId==='forest',night=track.circuitId==='akina'&&!track.day;
+ const alderWake=forest&&!low;
  const canopy=forest||night;
  const ceiling=canopy?scene.getObjectByName('Weather / cloud ceiling')?.material?.uniforms:null;
  const toLight=new T.Vector3(-.24,.86,.45).normalize();
@@ -252,7 +262,7 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
   if(o.isHemisphereLight&&(!fill||o.intensity>fill.intensity))fill=o;
  });
  const limit=detailed?(low?94:336):(low?56:140);
- const crown=makeCrown(T,lighting,low,detailed),drops=makeParticles(T,lighting,limit,low,detailed);
+ const crown=makeCrown(T,lighting,low,detailed,alderWake),drops=makeParticles(T,lighting,limit,low,detailed);
  crown.mesh.name='Weather / tyre water sheets';drops.mesh.name='Weather / tyre wake and splash';
  const dropLimit=detailed?(low?36:114):(low?25:68),mistLimit=limit-dropLimit;
  scene.add(crown.mesh,drops.mesh);
@@ -263,10 +273,12 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
  const carries=new Float32Array(8);
  const history=Array.from({length:4},()=>({x:0,z:0,y:0}));
  const work=Array.from({length:4},()=>({x:0,y:0,z:0,fx:0,fz:0,sx:0,sz:0,speed:0,width:0}));
+ let pickup=0;
  let clock=0,dropHead=0,mistHead=0,lastBorn=-1e6,prevX=NaN,prevZ=NaN,rng=621183,dirty=false;
  const rand=()=>((rng=(Math.imul(1664525,rng)+1013904223)>>>0)/4294967296);
  hubs.forEach((r,i)=>{widths[i]=r.width;});
  function reset(){
+  pickup=0;
   dropHead=0;mistHead=0;lastBorn=-1e6;prevX=NaN;prevZ=NaN;
   carries.fill(0);drops.info.array.fill(-1e6);drops.info.needsUpdate=true;
   crown.mesh.visible=false;drops.mesh.visible=false;
@@ -317,14 +329,18 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
   const offset=pickup?-.145-.10*r-(detailed?.15*hint:0):.012-.12*r;
   const x=lerp(pre.x,w.x,f)+w.sx*edge+w.fx*offset*direction;
   const z=lerp(pre.z,w.z,f)+w.sz*edge+w.fz*offset*direction;
-  const ly=detailed?(mist?.047+.209*hint**2.2:pickup?.052+.103*hint:.018+.026*hint):
+  const baseHeight=detailed?(mist?.047+.209*hint**2.2:pickup?.052+.103*hint:.018+.026*hint):
     mist?.084+.076*hint:pickup?.045+.079*hint:.019+.038*hint;
+  const ly=alderWake&&mist?.033+.11*hint**2.4+.050*puddle:baseHeight;
   const y=lerp(pre.y,w.y,f)+grade*offset*direction+bank*edge+ly;
   const lateral=edgeSide*(mist?.41+1.49*r:1.49+3.85*r)*(.59+.39*power+.36*puddle)*
-    (detailed?(mist?.67+.30*hint+.22*puddle:1.05+.29*puddle):1);
+    (detailed?(mist?.67+.30*hint+.22*puddle:1.05+.29*puddle):1)*
+    (alderWake&&!mist?1+.28*puddle:1);
   const travel=detailed?(mist?.65+.26*r:.43+.384*r):(mist?.81+.158*r:.65+.255*r);
   const lift=detailed?(mist?.10+.40*hint+.26*puddle:pickup?.39+1.19*hint+.83*puddle:.21+.52*hint+.66*puddle):
     mist?.135+.38*hint+.18*puddle:.32+.83*hint+.83*puddle;
+  const launch=alderWake?
+    mist?.06+.27*hint+.19*puddle:lift+(.29+.53*hint)*puddle:lift;
   // Fine aerosol follows the body flow. Larger drops peel sideways off
   // the tread and return rapidly to the road under gravity.
   drops.origin.setXYZ(i,x,y,z);
@@ -334,9 +350,10 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
   const moveX=(drift?drift*climate.wind[0]:0)+vx*travel+w.sx*lateral-w.fx*fore*.016;
   const moveZ=(drift?drift*climate.wind[1]:0)+vz*travel+w.sz*lateral-w.fz*fore*.016;
   const slope=grade*(moveX*w.fx+moveZ*w.fz)+bank*(moveX*w.sx+moveZ*w.sz);
-  drops.velocity.setXYZ(i,moveX,lift+slope,moveZ);
-  const gravityTime=(lift+Math.sqrt(lift*lift+2*9.81*(ly+.023)))/9.81;
-  const life=mist?(detailed?(low?.380:.427)+.195*hint+.101*puddle:(low?.365:.39)+.24*hint+.08*puddle):
+  drops.velocity.setXYZ(i,moveX,launch+slope,moveZ);
+  const gravityTime=(launch+Math.sqrt(launch*launch+2*9.81*(ly+.023)))/9.81;
+  const mistLife=detailed?(low?.380:.427)+.195*hint+.101*puddle:(low?.365:.39)+.24*hint+.08*puddle;
+  const life=mist?(alderWake?mistLife*(.78+.22*puddle):mistLife):
     Math.min(.37,gravityTime);
   const alpha=mist?power*(detailed?(rear?(low?.151:.112):(low?.093:.059)):(low?.167:.155))*
      (.62+r*.68)*(1.+.20*puddle):power*(.47+.35*r);
@@ -345,9 +362,10 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
     mist?(low?.091:.096)+.080*hint**1.7+.027*puddle:.0009+.0081*r**2.15+.005*puddle;
   // Spread a given volume of aerosol into more, thinner filaments.
   // Individual splashes still depend on each tyre's true water depth.
-  const coverage=canopy&&mist?alpha*(.43+.24*puddle):alpha;
+  const coverage=canopy&&mist?alpha*(alderWake?.51+.31*puddle:.43+.24*puddle):alpha;
   drops.info.setXYZW(i,clock-(1-f)*dt,life,Number(mist),coverage);
-  drops.shape.setXYZW(i,radius,rand(),ly,lift);
+  const wetRadius=alderWake&&!mist?radius+.0012*puddle:radius;
+  drops.shape.setXYZW(i,wetRadius,rand(),ly,launch);
   lastBorn=clock;dirty=true;
  }
  function paintSheet(i,w,amount,grade,bank,direction){
@@ -360,7 +378,7 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
    const shell=w.width*.47+v*flare+u*u*.18*amount;
    const offsetX=w.fx*a*direction+w.sx*shell*side;
    const offsetZ=w.fz*a*direction+w.sz*shell*side;
-   const rim=detailed?.023+.114*amount:.045+.076*amount;
+   const rim=alderWake?.019+.18*amount:detailed?.023+.114*amount:.045+.076*amount;
    const y=.016+rim*frac*Math.sin(u*Math.PI)**.64;
    const q=((i*2+(side>0?1:0))*(slices+1)+j)*3+k;
    p.setXYZ(q,w.x+offsetX,w.y+grade*a*direction+bank*shell*side+y,w.z+offsetZ);
@@ -391,12 +409,14 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
   const d=clamp(finite(h),0,.072);
   if(reducedEffects||!s||![s.x,s.y,s.z,s.yaw,s.speed].every(Number.isFinite)){
    if(Number.isFinite(prevX)||drops.mesh.visible)reset();
+   pickup=undefined;
    return;
   }
   if(!d)return;
   clock+=d;drops.clock.value=clock;
   drops.screen.value=globalThis.innerHeight||810;
   const speed=Math.abs(s.speed);
+  pickup=0;
   const jump=Number.isFinite(prevX)&&Math.hypot(s.x-prevX,s.z-prevZ)>Math.max(2.4,d*speed*2.38+.6);
   if(jump)reset();
   const prime=!Number.isFinite(prevX);prevX=s.x;prevZ=s.z;
@@ -430,11 +450,17 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
    const rolling=smooth(2.4,22,w.speed),filmGain=smooth(.045,.30,wet);
    // Spray density comes from emission rate. Coverage from shallow film must
    // not also disappear by scaling each emitted drop's opacity by film depth.
-   const pooling=smooth(.35,.80,wet),drive=rolling*filmGain;
+   const pooling=alderWake?smooth(.24,.80,wet):smooth(.35,.80,wet),drive=rolling*filmGain;
    const tyreYaw=Math.abs(vx*w.sx+vz*w.sz);
    const rear=(w.x-s.x)*si+(w.z-s.z)*co<0;
    const outside=(w.x-s.x)*w.sx+(w.z-s.z)*w.sz>=0?1:-1;
-   const load=detailed?clamp(1.-.027*outside*finite(s.lateralAccel)+(rear?.018:-.012)*finite(s.longitudinalAccel),.67,1.34):1;
+   // Hubs are in donor mesh order, which differs between cars. Register
+   // the solver corner by its local contact position (FL, FR, RL, RR).
+   const left=(w.x-s.x)*co-(w.z-s.z)*si>0;
+   const patch=s.wheels?.[(rear?2:0)+(left?0:1)];
+   const contact=patch?clamp(patch.normalLoad/1350,0,1):1;
+   pickup+=.25*wet*contact;
+   const load=contact*(detailed?clamp(1.-.027*outside*finite(s.lateralAccel)+(rear?.018:-.012)*finite(s.longitudinalAccel),.67,1.34):1);
    const crownGain=rolling*(.35*filmGain+.55*pooling)*clamp(.87+w.width*.61+.020*tyreYaw,.75,1.16)*load;
    if(paintSheet(i,w,crownGain,grade,bank,direction))active=true;
    if(detailed&&paintWake(i,w,crownGain*(rear?.86:.48),grade,bank,direction,rear))active=true;
@@ -469,5 +495,5 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
    scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();
   }
  }
- return {update,reset,dispose};
+ return {update,reset,dispose,get pickup(){return pickup;}};
 }

@@ -1,5 +1,6 @@
 import {rubbleFace,sealMasonry,stoneBuffer,stoneMaterial} from '../track/ginestre-masonry.mjs';
 import {grid as DEM_GRID,scales as DEM_SCALES,elevation as DEM} from './ginestre-relief.mjs';
+import {paintGinestreTour} from './ginestre-tour-plan.mjs';
 /* Original game geography inspired by Ligurian maritime maquis, bedded flysch headlands
  * and dry-stone agricultural terraces. This is not a literal survey of this racing route.
  * Five capes read locally baked public survey elevations; plant placement, masonry and paths are authored. No external runtime downloads. */
@@ -19,6 +20,7 @@ export function coastEcotone(x,z){
  const maquis=(1-smooth(-148,-41,x))*(.46+.50*noise(x*.016+4,z*.018));
  const r=noise(x*.025+53,z*.025-31);return {grove:clamp(grove),valley,straw,maquis,r};
 }
+let coastTour;
 export function colourCoastGround(col,x,z,y,cliff,h,edge){
  const v=coastEcotone(x,z);const rows=.5+.5*Math.cos((z*.18+x*.055+1.2*v.r)*1.9);
  const matrix=[1+.18*v.straw+.075*v.grove-.14*v.valley,1-.04*v.straw+.035*v.valley-.015*v.grove,1-.26*v.straw-.09*v.grove-.065*v.valley];
@@ -36,6 +38,10 @@ export function colourCoastGround(col,x,z,y,cliff,h,edge){
  }
  // Exposed beds at surf line are slightly iron-grey, joint faces green-black below high water.
  if(edge<13&&cliff>.25){const wet=1-smooth(-15,-10,y),bedding=.5+.5*Math.sin(.51*y+.033*z-.012*x+.8*v.r);col.r*=.91-.36*wet+.075*bedding;col.g*=.96-.25*wet+.055*bedding;col.b*=1-.20*wet+.031*bedding;}
+ if(y>-14){
+  coastTour??=paintGinestreTour({Color:col.constructor},true);
+  coastTour(col,x,z);
+ }
  return clamp(h+.13*v.valley-.10*v.straw+(.09*rows-.07)*v.grove);
 }
 // The survey supplies the watershed and the original water boundary. Each

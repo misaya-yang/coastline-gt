@@ -89,13 +89,13 @@ export function installMesaTalus(T,parent,o,track,ground,datum,compact=false){
  let seed=41807;const r=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const hues=[0x9d754f,0x805944,0xb5875c,0xa77853,0x675145,0x8d6449];
  const temp=new T.Object3D(),tone=new T.Color();
- function place(x,z,yaw,w,h,d,level,i){
+ function place(x,z,yaw,w,h,d,level,i,settlement=.19){
   if(datum.near(x,z).d<track.width+5.3+Math.hypot(w,d)*.5)return;
   const radius=Math.max(1,Math.min(4,w*.24));
   const gx=(ground(x+radius,z)-ground(x-radius,z))/(radius*2);
   const gz=(ground(x,z+radius)-ground(x,z-radius))/(radius*2);
   const turn=Math.cos(yaw),swing=Math.sin(yaw),clip=a=>Math.max(-.36,Math.min(.36,a));
-  temp.position.set(x,ground(x,z)-h*.19,z);
+  temp.position.set(x,ground(x,z)-h*settlement,z);
   temp.rotation.set(clip(-Math.atan(gx*swing+gz*turn)),yaw,clip(Math.atan(gx*turn-gz*swing)),'YXZ');
   temp.scale.set(w,h,d);temp.updateMatrix();
   layers[level].push([temp.matrix.clone(),tone.setHex(hues[i%hues.length]).clone()]);
@@ -125,11 +125,15 @@ export function installMesaTalus(T,parent,o,track,ground,datum,compact=false){
   place(road.x+Math.cos(road.yaw)*offset,road.z-Math.sin(road.yaw)*offset,road.yaw+(r()-.38)*1.4,
    size*(1+r()*.6),size*(.35+r()*.29),size*(.7+r()*.75),i<2?1:0,i);
  }
- // The late switchbacks expose stepped beds along the joint rather than a
- // narrow freestanding pinnacle. The wider heel stays behind the guardrail.
- for(const [f,offset,w,h,d,angle] of [[.774,27,22,6.9,19,.29],[.784,38,29,10.2,26,.11],[.794,34,25,7.65,21,-.21],[.806,26,19,5.2,15,-.46]]){
+ // The switchback's resistant beds daylight as low shelves. Bury their
+ // heels into the fan and stagger their strike and width so joints open
+ // between exposures and downslope stone takes over at the margins.
+ for(const [f,offset,w,h,d,angle,pigment] of [
+  [.774,29,22,4.4,17,.19,1],[.784,38,27,5.9,24,.27,5],
+  [.794,33,22,4.8,19,-.13,0],[.806,28,19,3.4,14,-.38,3]
+ ]){
   const road=track.sample(f*track.length);
-  place(road.x+Math.cos(road.yaw)*offset,road.z-Math.sin(road.yaw)*offset,road.yaw+angle,w,h,d,1,2);
+  place(road.x+Math.cos(road.yaw)*offset,road.z-Math.sin(road.yaw)*offset,road.yaw+angle,w,h,d,1,pigment,.28);
  }
  // Coherent slump block and ejected cobbles below the late switchback's
  // left slope. The old shallower clipped scan left disconnected triangles.
@@ -173,9 +177,9 @@ export function installMesaTalus(T,parent,o,track,ground,datum,compact=false){
    mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#ifdef USE_MAP
     vec3 capturedRock=texture2D(map,vMapUv).rgb;
     float mineralValue=dot(capturedRock,vec3(.21,.71,.08));
-    diffuseColor.rgb*=clamp(.45+mineralValue*2.85,.43,1.43);
+    diffuseColor.rgb*=clamp(.64+mineralValue*1.85,.61,1.33);
    #endif`);};
-   mat.customProgramCacheKey=()=>'red-mesa-scan-sediment';
+   mat.customProgramCacheKey=()=>'red-mesa-scan-sediment-contact';
    mat.needsUpdate=true;
    for(const {mesh,kind} of draws){mesh.geometry=kind?high:low;mesh.computeBoundingSphere();}
    for(const g of fallback)g.dispose();

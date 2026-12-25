@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import * as T from '../../../vendor/three/build/three.module.js';
+import {loadCar} from '../../../assets/cars/chiron/loader.mjs';
+import {mount,specs} from '../../../assets/cars/cabins/chiron.mjs';
+import {fitWindscreen} from '../../../src/render/windscreen.mjs';
+
+const car=await loadCar(T),skin=new T.Group();
+car.mount('body',skin);
+skin.updateMatrixWorld(true);
+const wheel=skin.getObjectByName('driver-steering-wheel');
+const column=wheel.parent;
+const glass=skin.getObjectByName(specs.chiron.glass);
+const leather=skin.getObjectByName('Chiron / Cockpit leather');
+const bumperTrim=skin.getObjectByName('Chiron / Intake fillet and grille');
+const spokes=wheel.getObjectByName('Steering wheel / Satin steering trim');
+const displays=skin.getObjectByName('Chiron / Recessed instrument faces');
+const original=new Map([leather,glass,bumperTrim,spokes,displays].map(mesh=>[mesh,mesh.geometry]));
+const heldColumn=column.matrix.clone();
+const heldRadius=wheel.userData.gripRadius;
+const heldGrip=wheel.getObjectByName('steering-grip-left');
+const dryLeather=leather.geometry.attributes.position.array.slice();
+const kit=mount(T,skin,'chiron');
+const camera=new T.PerspectiveCamera(57,16/9,.045,350);
+camera.position.set(.390,.982,.113);
+camera.rotateY(Math.PI);
+camera.rotateX(-.054);
+camera.updateMatrixWorld(true);
+const ray=new T.Raycaster();
+ray.near=.045;
+function sight(px,py){
+ skin.updateMatrixWorld(true);
+ const meshes=[];
+ skin.traverseVisible(mesh=>{if(mesh.isMesh)meshes.push(mesh);});
+ ray.setFromCamera(new T.Vector2(px/960-1,1-py/540),camera);
+ return ray.intersectObjects(meshes,false)[0]?.object;
+}
+assert.equal(sight(1000,163),leather,'the original header intrudes into the upper view');
+kit.show();
+assert.equal(sight(1000,163),glass,'the same eye sees glass at the corrected header');
+assert.equal(sight(980,390),glass,'the central sight corridor stays open');
+assert.notEqual(sight(245,398),glass,'the structural left A-pillar still blocks its real section');
+assert.equal(glass.geometry,original.get(glass),'the windscreen shell is unchanged');
+assert.equal(wheel.parent,column);
+assert.equal(wheel.userData.gripRadius,heldRadius);
+assert.equal(wheel.getObjectByName('steering-grip-left'),heldGrip);
+assert.ok(column.matrix.equals(heldColumn));
+for(const angle of [-1.1,0,1.1]){
+ wheel.rotation.z=angle;
+ assert.equal(wheel.getObjectByName('Chiron driving / wheel treatment').parent,wheel);
+}
+kit.hide();
+
+const weather=fitWindscreen(T,skin,'chiron');
+const rainFilm=skin.getObjectByName('Rain | windscreen film');
+const wetOriginal=rainFilm.geometry;
+kit.show();
+weather.update(.06,13,false);
+kit.update();
+assert.equal(weather.snapshot().blades,2);
+assert.notEqual(rainFilm.geometry,wetOriginal,'the visor renders its corrected model-local header');
+assert.ok(rainFilm.geometry.boundingBox.max.y<1.101&&rainFilm.geometry.index.count<wetOriginal.index.count,
+ 'the rain film stops at the header and clips only its upper triangles');
+assert.equal(bumperTrim.visible,false,'the original rain wiper swap cannot expose the donor gasket');
+const inside=skin.getObjectByName('Chiron driving / front-quarter trim');
+const wetCount=inside.geometry.index.count;
+weather.hide();
+kit.update();
+assert.ok(inside.geometry.index.count>wetCount,'factory parked blades still render when dry');
+kit.hide();
+assert.equal(rainFilm.geometry,wetOriginal);
+for(const [mesh,geometry] of original)assert.equal(mesh.geometry,geometry);
+assert.equal(bumperTrim.visible,true);
+assert.deepEqual(leather.geometry.attributes.position.array,dryLeather);
+assert.equal(sight(1000,163),leather,'exiting the view restores the donor lining');
+kit.dispose();
+weather.dispose();
+kit.dispose();
+assert.equal(skin.getObjectByName('Chiron driving / instruments'),undefined);
+assert.equal(wheel.getObjectByName('Chiron driving / wheel treatment'),undefined);
+console.log('Chiron cabin aperture, instrument and steering geometry, wet sweep and exterior restoration verified.');

@@ -1,19 +1,26 @@
 // Blender-built render panels. Wheels, lamp circuits, the chassis and the
 // original stream remain shared with the other quality / vehicle paths.
 import {vehicleStream,decodeVehicleRows} from '../geometry-stream.mjs';
-import meta from './meta.mjs';
+import {mountWindowSeals} from './window-seals.mjs';
+
+const apertureMaterials=new WeakSet();
 
 export function readPanels(T,source){
+ return readPanelStream(T,source,0x46343042,[7,8]);
+}
+
+function readPanelStream(T,source,magic,ids,aperture=true){
  const view=new DataView(source.buffer,source.byteOffset,source.byteLength);
- if(source.length<28||view.getUint32(0)!==0x46343042)throw Error('F40 panel header');
+ if(source.length<4+12*ids.length||view.getUint32(0)!==magic)throw Error('F40 panel header');
  const pieces=new Map(),rows=[];
  let cursor=4;
- for(let k=0;k<2;k++){
+ for(const panelId of ids){
+  if(cursor+12>source.length)throw Error('Incomplete F40 panel');
   const id=view.getUint32(cursor,true),n=view.getUint32(cursor+4,true),count=view.getUint32(cursor+8,true);
-  if(pieces.has(id)||meta.entries[id]?.[1]!==0||n<3||n>65535||count<3||count>400000||count%3)
+  if(id!==panelId||n<3||n>65535||count<3||count>400000||count%3)
    throw Error('Invalid F40 panel size');
   const start=cursor+12,index=start+n*12,shade=index+2*count;
-  cursor=shade+4*n;
+  cursor=aperture?shade+4*n:shade;
   if(cursor>source.length)throw Error('Incomplete F40 panel');
   rows.push([start,n,6,2],[index,count,1,2]);
   pieces.set(id,{start,index,shade,n,count});
@@ -34,17 +41,26 @@ export function readPanels(T,source){
   geometry.setIndex(new T.BufferAttribute(triangles,1));
   geometry.setAttribute('position',new T.BufferAttribute(pos,3));
   geometry.setAttribute('normal',new T.BufferAttribute(normal,3,true));
-  geometry.setAttribute('panelAccess',new T.BufferAttribute(new Uint8Array(raw,shade,n),1,true));
-  geometry.setAttribute('panelDirection',new T.BufferAttribute(new Int8Array(raw,shade+n,3*n),3,true));
+  if(aperture){
+   geometry.setAttribute('panelAccess',new T.BufferAttribute(new Uint8Array(raw,shade,n),1,true));
+   geometry.setAttribute('panelDirection',new T.BufferAttribute(new Int8Array(raw,shade+n,3*n),3,true));
+  }
   geometry.computeBoundingBox();geometry.computeBoundingSphere();
   geometry.userData.f40Panel=id;
-  geometry.name=id===7?'F40 / profiled front assembly':'F40 / profiled rear assembly';
+  geometry.name=id===7?'F40 / profiled front assembly':'F40 / rear clamshell and molded bridge';
   panels.set(id,geometry);
  }
  return panels;
 }
 
+export async function loadBaseRear(T){
+ const raw=await vehicleStream(new URL('./rear-clip.bin.gz',import.meta.url),200000);
+ return readPanelStream(T,raw,0x46343052,[8],false).get(8);
+}
+
 function cavityTransfer(material){
+ if(apertureMaterials.has(material))return;
+ apertureMaterials.add(material);
  const old=material.onBeforeCompile,key=material.customProgramCacheKey();
  material.onBeforeCompile=function(s,r){
   old.call(this,s,r);
@@ -82,12 +98,13 @@ export async function loadPanels(T){
  const panels=readPanels(T,raw);
  return car=>{
   if(car.model!=='f40')return;
-  const treated=new Set();
   car.root.traverse(o=>{
    const surface=panels.get(o.geometry?.userData.f40Panel);
    if(!surface)return;
    o.geometry=surface;
-   if(!treated.has(o.material)){cavityTransfer(o.material);treated.add(o.material);}
+   cavityTransfer(o.material);
   });
+  const skin=car.root.getObjectByName('f40 | coachwork');
+  if(skin)mountWindowSeals(T,skin);
  };
 }

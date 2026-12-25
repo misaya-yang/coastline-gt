@@ -35,7 +35,12 @@ assert.ok(standard.uniforms.priorHook.value);
 assert.equal(standard.uniforms.coastWheelFlex,depth.uniforms.coastWheelFlex);
 assert.equal(standard.uniforms.coastWheelFlex.value[0],bound);
 assert.match(standard.vertexShader,/objectNormal=normalize\(mix/);
-for(const shader of [standard,depth])assert.match(shader.vertexShader,/max\(coastContactFloor,coastTyreHeight.y\)/);
+for(const shader of [standard,depth]){
+ assert.match(shader.vertexShader,/coastRoundedContact\(coastContactFloor,coastTyreHeight\.y,coastLoad\)/);
+ assert.match(shader.vertexShader,/junction\*\(2\.-junction\)/);
+ assert.match(shader.vertexShader,/max\(foot,height\)-foot/);
+}
+assert.match(standard.vertexShader,/coastFloor\*coastTreadNormal/);
 
 const flat={project:()=>({s:0,lateral:0}),surfaceY:()=>0};
 const state={x:0,y:0,z:0,yaw:0,speed:18,...corner};

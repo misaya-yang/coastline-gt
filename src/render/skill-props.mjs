@@ -1,5 +1,6 @@
 // Coastline GT • shoulder skill furniture and heat events. All geometries are
-// authored here. Nothing registers with car, rail or rival collision solvers.
+// authored here. Shared by the player contact grid and the skill animation.
+import {postRegistry} from '../world/roadside-posts.mjs';
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),PI=Math.PI;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const profiles={
@@ -108,45 +109,78 @@ export function createSkillProps(T,scene,track,options={}){
   batch.name=kind==='cone'?'Reflective traffic cones':'Breakaway roadside delineators';group.add(batch);by[kind]=batch;
  }
  for(const m of markers)states.push({index:slot[m.kind]++,hit:false,active:false,t:0,end:null,spin:0});
+ const posts=postRegistry(track),released=new Set();
+ const unregister=markers.map((m,i)=>posts.add({
+  id:m.id,kind:m.kind,x:m.x,z:m.z,minY:m.y+.008,maxY:m.y+(m.kind==='cone'?.663:.860),
+  radius:m.kind==='cone'?.198:.119,shaftRadius:m.kind==='cone'?.151:.077,shaftMinY:m.y+.067,
+  hitBy(event){states[i].contact=event;released.add(i);}
+ }));
+ function orient(m,roll,tilt){scratch.rotation.set(0,m.yaw,0);scratch.rotateZ(roll);scratch.rotateX(tilt);}
  const write=(m,d,pos=m,roll=0,tilt=0)=>{
-  scratch.position.set(pos.x,pos.y+.008,pos.z);scratch.rotation.set(0,m.yaw,0);scratch.rotateZ(roll);scratch.rotateX(tilt);
+  scratch.position.set(pos.x,pos.y+.008,pos.z);orient(m,roll,tilt);
   scratch.updateMatrix();by[m.kind].setMatrixAt(d.index,scratch.matrix);by[m.kind].instanceMatrix.needsUpdate=true;
  };
+ function restingLift(m,d,s,lateral){
+  // Find the supporting part of the tilted foot or shell against the local
+  // shoulder plane. Solve once at release, including on transverse slopes.
+  orient(m,d.roll,d.spin);scratch.updateMatrix();
+  const {yaw}=track.sample(s),c=Math.cos(yaw),sn=Math.sin(yaw),r=.24;
+  const longitudinal=(track.surfaceY(s+r,lateral)-track.surfaceY(s-r,lateral))/(2*r);
+  const across=(track.surfaceY(s,lateral+r)-track.surfaceY(s,lateral-r))/(2*r);
+  const gx=longitudinal*sn+across*c,gz=longitudinal*c-across*sn,e=scratch.matrix.elements;
+  const x=gx*e[0]+gz*e[2]-e[1],y=gx*e[4]+gz*e[6]-e[5],z=gx*e[8]+gz*e[10]-e[9];
+  const vertices=by[m.kind].geometry.attributes.position.array;
+  let lift=0;
+  for(let i=0;i<vertices.length;i+=3)lift=Math.max(lift,x*vertices[i]+y*vertices[i+1]+z*vertices[i+2]);
+  return lift;
+ }
  let last=null,hits=0,disposed=false;
- function reset(state){last=pose(state);hits=0;markers.forEach((m,i)=>{Object.assign(states[i],{hit:false,active:false,t:0,end:null,spin:0});write(m,states[i]);});}
+ function reset(state){released.clear();posts.reset();last=pose(state);hits=0;markers.forEach((m,i)=>{Object.assign(states[i],{contact:null,hit:false,active:false,t:0,end:null,spin:0});write(m,states[i]);});}
  function update(state,dt,onHit){
   if(disposed||!Number.isFinite(dt)||dt<=0)return 0;
-  const curr=pose(state),prev=last;last=curr;let nHits=0;const speed=Math.abs(state?.speed??0);
+  posts.tick(dt);
+  // Live contacts are emitted by the swept vehicle solver. Only airborne
+  // posts need a pose or instance upload between releases.
+  const live=Number.isFinite(state?.postHits);
+  if(live&&!released.size)return 0;
+  const curr=live?null:pose(state),prev=last;last=curr;let nHits=0;const speed=Math.abs(state?.speed??0);
   const d=prev&&curr?Math.hypot(prev.x-curr.x,prev.z-curr.z):0;
   const canHit=prev&&curr&&d>.007&&speed>2.2&&d<=Math.min(32,4.5+speed*dt*2.25);
   const hw=options.footprint?.width/2||state?.halfWidth||.99,hl=options.footprint?.length/2||state?.halfLength||2.16;
-  for(let i=0;i<markers.length;i++){
+  for(const i of live?released:markers.keys()){
    const m=markers[i],a=states[i];
-   if(canHit&&!a.hit&&touches(m,prev,curr,hw,hl)){
+   // Replay-only callers can supply poses without a vehicle solver.
+   // In a live race only the swept contact event can release an instance.
+   if(!a.hit&&(a.contact||(!Number.isFinite(state.postHits)&&canHit&&touches(m,prev,curr,hw,hl)))){
+    const contact=a.contact;a.contact=null;
     a.hit=a.active=true;a.t=0;hits++;nHits++;
-    const heading=Math.cos(curr.yaw-m.yaw)*Math.sign(state.speed)||1,run=Math.min(3.15,1.10+speed*.046);
+    const direction=contact?contact.dirX*Math.sin(m.yaw)+contact.dirZ*Math.cos(m.yaw):Math.cos(curr.yaw-m.yaw)*Math.sign(state.speed);
+    const heading=direction||1,run=clamp((contact?.speed??speed)*.095,.13,3.15);
     const s2=m.s+Math.sign(heading)*run,edge=Math.min(edgeLimit(track,s2,m.side),m.limit);
-    const l2=m.side*Math.min(edge,Math.abs(m.lateral)+.16);
-    a.end=worldAt(track,s2,l2);
+   let landingS=s2,landingLateral=m.side*Math.min(edge,Math.abs(m.lateral)+.16);
+   a.end=worldAt(track,landingS,landingLateral);
     // Arc length on the road center can be much shorter than the same sweep
     // at its outside shoulder. Bound the actual world-space throw, not chainage.
     const throwDistance=Math.hypot(a.end.x-m.x,a.end.z-m.z);
     if(throwDistance>3.22){const k=3.22/throwDistance;a.end.x=m.x+(a.end.x-m.x)*k;a.end.z=m.z+(a.end.z-m.z)*k;
-     const landing=track.project(a.end.x,a.end.z);a.end.y=track.surfaceY(landing.s,landing.lateral);}
-    a.flight=clamp(.53+.0045*speed,.55,.87);a.arc=clamp(.40+.012*speed,.45,1.25);
-    a.spin=m.side*(i%2?1:-1)*1.38;a.roll=m.side*.65;
+     const landing=track.project(a.end.x,a.end.z);landingS=landing.s;landingLateral=landing.lateral;
+     a.end.y=track.surfaceY(landingS,landingLateral);}
+    a.flight=clamp(.53+.0045*speed,.55,.87);a.arc=clamp(.055+.018*speed,.075,1.25);
+    a.spin=contact?1.49*direction:m.side*(i%2?1:-1)*1.38;
+    a.roll=contact?-1.49*(contact.dirX*Math.cos(m.yaw)-contact.dirZ*Math.sin(m.yaw)):m.side*.65;
+   a.lift=restingLift(m,a,landingS,landingLateral);
     if(typeof onHit==='function')onHit({type:'destruction',kind:m.kind,id:m.id,points:m.kind==='cone'?100:150,x:m.x,y:m.y,z:m.z});
    }
    if(a.active){
     a.t=Math.min(a.flight,a.t+Math.min(dt,.12));const u=a.t/a.flight,e=1-(1-u)**2;
     const w={x:m.x+(a.end.x-m.x)*e,z:m.z+(a.end.z-m.z)*e,
-     y:m.y+(a.end.y-m.y)*e+4*a.arc*u*(1-u)+.065*e};
-    write(m,a,w,a.roll*e,a.spin*e);if(u>=1)a.active=false;
+     y:m.y+(a.end.y-m.y)*e+4*a.arc*u*(1-u)+a.lift*e};
+    write(m,a,w,a.roll*e,a.spin*e);if(u>=1){a.active=false;released.delete(i);}
    }
   }return nHits;
  }
  reset();return {root:group,markers,update,reset,relocate(state){last=pose(state);},get hitCount(){return hits},get flyingCount(){return states.filter(a=>a.active).length},
-  dispose(){if(disposed)return;disposed=true;group.removeFromParent();for(const b of Object.values(by)){b.dispose();b.geometry.dispose();}mat.dispose();}};
+  dispose(){if(disposed)return;disposed=true;unregister.forEach(fn=>fn());group.removeFromParent();for(const b of Object.values(by)){b.dispose();b.geometry.dispose();}mat.dispose();}};
 }
 
 // Motorsports art-only visual response: wheel-mounted rotor overlay, and a

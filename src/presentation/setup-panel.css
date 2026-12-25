@@ -1,23 +1,22 @@
 .setup-dialog {
-  --setup-panel:#10161c;
-  --setup-line:#b5c5d532;
-  --setup-quiet:#b9c2c9;
-  --setup-card:#1b222a;
+  --setup-panel:#141512;
+  --setup-line:var(--rule);
+  --setup-quiet:var(--muted);
   inset:0;
-  width:min(1180px,calc(100vw - max(env(safe-area-inset-left),24px) - max(env(safe-area-inset-right),24px)));
+  width:min(1216px,calc(100vw - max(env(safe-area-inset-left),24px) - max(env(safe-area-inset-right),24px)));
   max-width:none;
   max-height:calc(100dvh - max(env(safe-area-inset-top),24px) - max(env(safe-area-inset-bottom),24px));
   margin:auto;
   padding:0;
-  border:1px solid #eaf4ff45;
+  border:0;
   color:var(--paper);
   background:var(--setup-panel);
   pointer-events:auto;
   overflow:hidden;
-  box-shadow:0 25px 75px #040608a8;
+  box-shadow:0 25px 75px #08090680;
 }
 .setup-dialog[open] { animation:arrive .24s var(--ease) both }
-.setup-dialog::backdrop { background:#040a12c4 }
+.setup-dialog::backdrop { background:#090a086b }
 .setup-sheet {
   display:flex;
   flex-direction:column;
@@ -29,18 +28,17 @@
   justify-content:space-between;
   padding:14px 27px;
   gap:15px;
-  background:#151b22;
+  background:var(--setup-panel);
   flex:none;
 }
 .setup-header {
   border-bottom:1px solid var(--setup-line);
-  box-shadow:inset 4px 0 var(--accent);
 }
 .setup-header h2 {
   margin:0;
-  font-size:24px;
+  font-size:27px;
   line-height:1.25;
-  letter-spacing:.08em;
+  letter-spacing:-.03em;
   white-space:nowrap;
 }
 #setupSummary {
@@ -67,7 +65,7 @@
   padding:0 10px;
   color:var(--paper);
   font-size:13px;
-  border:1px solid var(--setup-line);
+  border:0;
   white-space:nowrap;
 }
 #cancelSetup svg { width:15px;height:15px }
@@ -84,6 +82,41 @@
   gap:25px;
   padding:23px 27px 27px;
 }
+.setup-advanced {
+  display:grid;
+  gap:11px;
+  margin:14px 27px 0;
+  padding:12px 14px;
+  border-block:1px solid var(--setup-line);
+}
+.setup-render-options,.setup-drive-options { display:grid;gap:6px }
+.setup-render-options { grid-template-columns:repeat(4,minmax(0,1fr)) }
+@media(max-width:670px){.setup-render-options {grid-template-columns:repeat(2,minmax(0,1fr))}}
+.setup-render-options label { display:grid;gap:4px;color:var(--setup-quiet);font-size:12px }
+.setup-render-options select { border-bottom:1px solid var(--setup-line) }
+.setup-drive-options {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  padding:0;
+  margin:0;
+  border:0;
+}
+.setup-drive-options legend { padding:0 0 4px;color:var(--setup-quiet);font-size:12px }
+.setup-drive-options label {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-height:44px;
+  padding:0 7px;
+  background:none;
+  border-bottom:1px solid var(--setup-line);
+  cursor:pointer;
+  font-size:12px;
+  -webkit-tap-highlight-color:transparent;
+}
+.setup-drive-options label:has(input:checked) { color:var(--accent);border-color:var(--accent) }
+.setup-drive-options input { margin:0;accent-color:var(--accent) }
+#setupGripNote { margin:0;color:#f1c78d;font-size:11px }
+#setupResolutionNote { margin:0;color:var(--setup-quiet);font-size:11px }
 .setup-section-heading {
   display:flex;
   justify-content:space-between;
@@ -93,12 +126,11 @@
 }
 .setup-section-heading h3,.setup-conditions h3 {
   margin:0;
-  font-size:16px;
-  letter-spacing:.05em;
+  font-size:17px;
 }
 .setup-section-heading span {
-  font:600 15px/1 var(--type);
-  letter-spacing:.13em;
+  font:600 12px/1 var(--type);
+  letter-spacing:.12em;
   color:var(--setup-quiet);
 }
 .setup-car-cards {
@@ -109,14 +141,16 @@
 .setup-route-cards { display:flex;flex-wrap:wrap;gap:5px }
 .setup-dialog button[role="radio"] {
   position:relative;
-  border:1px solid var(--setup-line);
-  background:var(--setup-card);
+  border:0;
+  border-bottom:1px solid var(--setup-line);
+  background:transparent;
   text-align:left;
-  transition:background .18s,border-color .18s;
+  transition:color .18s,background-color .18s,border-color .18s;
 }
 .setup-dialog button[role="radio"][aria-checked="true"] {
   border-color:var(--accent);
-  background:linear-gradient(145deg,#ffe0ac0f,transparent 66%),#261f1a;
+  color:var(--accent);
+  background:#82714a14;
 }
 .setup-dialog button[role="radio"]:focus-visible {
   outline:2px solid var(--paper);
@@ -134,17 +168,42 @@
   padding:4px 7px 6px;
   line-height:1.15;
 }
-.setup-route-cards svg { width:100%;height:100%;align-self:center }
+.setup-route-figure { display:block;height:100%;align-self:center }
+.setup-route-cards svg { display:block;width:100%;height:100% }
 .setup-route-cards .tour-trace { stroke-width:2.35 }
 .setup-route-cards strong { font-size:12px;font-weight:650 }
 .setup-route-stats { display:flex;align-items:baseline;justify-content:space-between;gap:3px }
 .setup-route-stats span { color:var(--setup-quiet);font-size:10px;white-space:nowrap }
+.setup-route-stats .setup-grand-available { color:#f1c78d }
 .setup-route-cards small {
   color:var(--setup-quiet);
   font:600 16px/1 var(--type);
   white-space:nowrap;
   font-variant-numeric:tabular-nums;
 }
+.setup-layout-cards {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:5px;
+  margin-top:8px;
+}
+.setup-layout-cards button {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:5px;
+  min-height:44px;
+  padding:0 11px;
+  font-size:13px;
+  font-weight:640;
+}
+.setup-layout-cards strong {
+  color:var(--setup-quiet);
+  font:600 19px/1 var(--type);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.setup-layout-cards button[aria-checked="true"] strong { color:#ffd89e }
 .tour-trace,.tour-grade,.tour-datum {
   fill:none;
   stroke-linecap:round;
@@ -177,15 +236,13 @@
   padding:14px;
   align-items:center;
   min-height:166px;
-  border:1px solid var(--setup-line);
   margin-top:10px;
-  background:#151d24;
+  background:#b1a58d0a;
 }
 .setup-route-map {
   background:
-    linear-gradient(0deg,#cfe2ec14 1px,transparent 1px) 50% / 17px 17px,
-    linear-gradient(90deg,#cfe2ec14 1px,transparent 1px) 50% / 17px 17px,
-    radial-gradient(ellipse at center,#18232a,#11181f);
+    linear-gradient(0deg,#dbd2be14 1px,transparent 1px) 50% / 17px 17px,
+    linear-gradient(90deg,#dbd2be14 1px,transparent 1px) 50% / 17px 17px;
   display:grid;
   min-height:136px;
   place-items:center;
@@ -198,9 +255,8 @@
 }
 #setupRouteName {
   display:block;
-  font:italic 700 21px/1.05 var(--type);
-  text-transform:uppercase;
-  color:var(--route-ink);
+  font:650 21px/1.1 var(--type);
+  color:var(--paper);
 }
 #setupRouteTerritory {
   margin-top:6px;
@@ -217,7 +273,8 @@
   color:var(--setup-quiet);
   font-size:10px;
 }
-.setup-elevation > div:first-child { display:flex;justify-content:space-between;gap:5px }
+.setup-elevation > div:first-child { display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px }
+.setup-elevation > div:first-child > span { white-space:nowrap }
 .setup-elevation strong { color:var(--paper);font:600 15px/1 var(--type) }
 #setupRouteElevation svg { display:block;width:100%;height:32px }
 .setup-car-hero {
@@ -225,15 +282,14 @@
   isolation:isolate;
   overflow:hidden;
   aspect-ratio:2.18;
-  border:1px solid var(--setup-line);
-  background:#1b2228;
+  background:#242521;
 }
 .setup-car-hero::after {
   content:'';
   position:absolute;
   z-index:-1;
   inset:0;
-  background:linear-gradient(0deg,#070a10ee,#0b0e153d 35%,transparent 58%);
+  background:linear-gradient(0deg,#0c0e0bd9,#10120e30 35%,transparent 58%);
 }
 #setupCarPhoto {
   position:absolute;
@@ -328,6 +384,21 @@
   margin:5px 0 0;
   font-size:11px;
 }
+.setup-actions { display:flex;gap:6px;align-items:center }
+#setupAdvancedToggle {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  min-height:44px;
+  padding:0 8px;
+  border:0;
+  border-bottom:1px solid var(--setup-line);
+  color:var(--paper);
+  font-size:12px;
+  white-space:nowrap;
+}
+#setupAdvancedToggle svg { width:12px;height:12px;color:var(--setup-quiet);transform:rotate(90deg) }
+#setupAdvancedToggle[aria-expanded="true"] svg { transform:rotate(-90deg) }
 .setup-actions #applySetup {
   display:flex;
   align-items:center;
@@ -341,17 +412,18 @@
 }
 .setup-actions #applySetup:disabled {
   opacity:1;
-  color:#afbdc4;
-  background:#252c32;
+  color:var(--muted);
+  background:#2b2b24;
 }
 .setup-actions #applySetup:disabled::after { display:none }
 .paddock-links {
-  border-block:1px solid var(--rule);
+  border-bottom:1px solid var(--rule);
   display:grid;
   grid-template-columns:minmax(0,1.7fr) minmax(100px,1fr);
   margin-top:clamp(12px,2.4vh,25px);
   gap:0;
 }
+.paddock-links:has(.route-layout-link:not([hidden])) { grid-template-columns:minmax(0,1.55fr) minmax(0,1.05fr) minmax(0,.9fr) }
 .paddock-links > :is(a,button) {
   min-height:50px;
   justify-content:space-between;
@@ -359,10 +431,19 @@
   gap:5px;
   padding:4px 12px;
   font-weight:650;
-  background:#24303b91;
+  background:none;
 }
-.paddock-links #setupBtn { border-inline-start:2px solid var(--accent);justify-content:flex-start;gap:9px }
-.paddock-links a { border-inline-start:1px solid var(--rule);justify-content:center }
+.paddock-links #setupBtn { justify-content:flex-start;gap:9px;padding-left:0 }
+.paddock-links a { justify-content:center }
+.paddock-links .route-layout-link { color:var(--accent);gap:6px;line-height:1.2 }
+.paddock-links .route-layout-link small {
+  display:block;
+  margin-top:2px;
+  color:var(--soft);
+  font:600 15px/1 var(--type);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
 .paddock-links svg { flex:0 0 auto }
 #contentSummary {
   display:block;
@@ -374,12 +455,15 @@
 }
 #hud .menu-actions { margin-top:clamp(10px,1.8vh,22px) }
 @media (hover:hover) {
-  .setup-dialog button[role="radio"]:hover { background:#303841;border-color:#b9c5cc }
+  .setup-dialog button[role="radio"]:hover { background:#dad0b513;border-color:var(--soft) }
   .setup-dialog button[role="radio"][aria-checked="true"]:hover { border-color:var(--accent) }
   .setup-actions #applySetup:enabled:hover,#cancelSetup:hover { background:var(--paper);color:var(--ink) }
+  #setupAdvancedToggle:hover { border-color:var(--accent) }
+  .paddock-links .route-layout-link:hover { color:var(--paper) }
 }
 @media (max-width:1060px) {
   .setup-header,.setup-footer { padding-inline:18px }
+  .setup-advanced { margin-inline:18px }
   .setup-grid { gap:18px;padding:16px 18px 18px }
   .setup-route-detail { gap:10px }
 }
@@ -393,14 +477,40 @@
   .setup-header h2 { font-size:19px }
   .setup-header,.setup-footer { padding:9px 12px }
   .setup-grid { padding:12px }
+  .setup-advanced { margin-inline:12px;padding-inline:9px }
+  .setup-drive-options { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .setup-footer { flex-wrap:wrap;gap:8px }
   .setup-conditions { width:100%;gap:8px 14px }
   .setup-actions { margin-left:auto }
   .setup-route-detail { min-height:130px }
-  #setupRouteCharacter { display:none }
+  .setup-route-detail:not([data-layout="grand"]) #setupRouteCharacter { display:none }
 }
 @media (pointer:coarse) {
   .setup-options button,.setup-car-cards button { min-height:44px }
+}
+@media (max-width:540px) and (orientation:portrait) {
+  .paddock-links:has(.route-layout-link:not([hidden])) > :is(a,button) { padding-inline:6px;white-space:nowrap;font-size:13px }
+  .paddock-links .route-layout-link svg { display:none }
+  .paddock-links .garage-link svg { width:16px;height:16px }
+  .setup-conditions:has(#setupTimeGroup:not([hidden])) {
+    display:grid;
+    grid-template-columns:auto 1fr;
+    gap:3px 12px;
+  }
+  .setup-conditions:has(#setupTimeGroup:not([hidden])) > div { display:contents }
+  .setup-conditions h3 { margin-bottom:0 }
+  #setupWeatherTitle { grid-area:1/1 }
+  #setupTimeTitle { grid-area:1/2 }
+  #setupWeatherCards { grid-area:2/1 }
+  #setupTimeCards { grid-area:2/2 }
+  #weatherNote { grid-area:3/1/auto/-1 }
+  .setup-options button { min-width:44px;justify-content:center;padding-inline:8px }
+}
+@media (max-width:430px) and (orientation:portrait) {
+  .setup-route-cards button { padding-inline:5px }
+  .setup-route-cards small { font-size:13px }
+  .setup-route-stats { flex-wrap:wrap;gap:1px 2px }
+  .setup-route-stats span { font-size:9px }
 }
 @media (orientation:landscape) and (max-height:490px) {
   .setup-dialog {
@@ -419,10 +529,12 @@
   .setup-route-cards button { grid-template-rows:31px auto auto }
   .setup-route-cards strong { font-size:11px }
   .setup-route-cards small { font-size:13px }
+  .setup-layout-cards { margin-top:5px }
+  .setup-layout-cards strong { font-size:16px }
   .setup-route-detail { padding:5px 7px;min-height:0;margin-top:6px }
   .setup-route-map { min-height:64px }
   .setup-route-map svg { max-height:70px }
-  .setup-route-bio #setupRouteCharacter,#setupRouteElevation,#weatherNote { display:none }
+  .setup-route-detail:not([data-layout="grand"]) #setupRouteCharacter,#setupRouteElevation,#weatherNote { display:none }
   .setup-elevation { margin-top:4px }
   #setupRouteLabel { font-size:13px }
   #setupRouteName { font-size:16px }
@@ -458,12 +570,21 @@
   #contentSummary { margin-top:0 }
   #hud .menu-actions { margin-top:5px }
 }
+@media (orientation:landscape) and (max-height:410px) {
+  .setup-route-cards button { grid-template-rows:24px auto auto;gap:0;padding-block:3px 4px }
+  .setup-route-map { min-height:56px }
+  .setup-route-map svg { max-height:56px }
+  .setup-route-detail[data-layout="grand"] #setupRouteCharacter { display:none }
+  .setup-advanced { margin:8px 12px 0;padding:7px 9px;gap:6px }
+}
 @media (max-width:650px) and (orientation:landscape) {
   .setup-route-stats span { display:none }
   .setup-route-detail { grid-template-columns:1fr 1fr }
   .setup-options button { padding:0 5px }
   .setup-options svg { width:13px;height:13px }
   .setup-car-values dt { font-size:10px }
+  .setup-actions #applySetup { padding-inline:8px;font-size:12px }
+  #setupAdvancedToggle { padding-inline:4px;font-size:11px }
 }
 @media (orientation:landscape) and (max-height:360px) {
   .setup-cars { display:grid;align-content:start }
@@ -475,4 +596,6 @@
   #setupSummary { gap:5px;font-size:11px }
   .setup-car-values dd { font-size:19px }
   .setup-route-cards button { flex-basis:30% }
+  .paddock-links:has(.route-layout-link:not([hidden])) > :is(a,button) { padding-inline:6px;font-size:12px }
+  .paddock-links:has(.route-layout-link:not([hidden])) :is(#setupBtn,.garage-link) svg { display:none }
 }

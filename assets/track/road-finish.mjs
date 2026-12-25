@@ -190,6 +190,7 @@ export function installFinish(material,id){
   shader.fragmentShader=shader.fragmentShader
    .replace('#include <common>','#include <common>\nvarying vec3 pavementPt;uniform sampler2D pavementWearMap;uniform vec4 pavementProfile;')
    .replace('#include <map_fragment>',`#include <map_fragment>
+#define CGT_PAVING_SCAN
 vec2 pavementTile=pavementPt.xy/30.;
 vec4 pavementA=texture2D(pavementWearMap,mat2(.936,.352,-.352,.936)*pavementTile);
 vec4 pavementB=texture2D(pavementWearMap,mat2(.561,-.827,.827,.561)*pavementTile*1.17+vec2(3.18,9.67));
@@ -220,17 +221,24 @@ export function shoulderFinish(material,id){
  // zero. Reuse the existing local micro-normal texture until regional albedo arrives.
  const fallback=material.normalMap;
  const amount=({ginestre:.67,alpine:.36,desert:.17,city:.035,forest:.98,akina:.88,bayin:.82})[id]??.5;
- const coast=id==='ginestre',sediment=id==='desert'||id==='bayin';material.customProgramCacheKey=()=>'verge-local-soil-8/'+id;
+ const alluvial=id==='desert'||id==='forest';
+ const coast=id==='ginestre',sediment=id==='desert'||id==='bayin';material.customProgramCacheKey=()=>'verge-local-soil-9/'+id;
  material.onBeforeCompile=s=>{
-  const ref=material.userData.vergeScan,u=material.userData.vergeUniforms={vgScan:{value:ref?.map??fallback},vgSource:{value:ref?1:0},vgScale:{value:ref?.scale??.24},vgNeutral:{value:ref?.neutral??.20}};Object.assign(s.uniforms,u);
+  const ref=material.userData.vergeScan,u=material.userData.vergeUniforms={vgScan:{value:ref?.map??fallback},vgSource:{value:ref?1:0},vgScale:{value:ref?.scale??.24},vgNeutral:{value:ref?.neutral??.20}};
+  if(id==='desert')Object.assign(u,{
+   vgScree:{value:ref?.scree??fallback},vgWash:{value:ref?.wash??fallback},
+   vgMeasured:{value:ref?.wash&&ref.scree?1:0}
+  });
+  Object.assign(s.uniforms,u);
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 vergeBand;varying vec2 vergeMix;varying vec3 vergePt;'+(coast?'attribute float vergeHabitat;varying float vgHab;':'')).replace('#include <begin_vertex>','#include <begin_vertex>\nvergeMix=vergeBand;vergePt=position;'+(coast?'vgHab=vergeHabitat;':''));
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+${id==='desert'?'uniform sampler2D vgWash,vgScree; uniform float vgMeasured;':''}
 varying vec2 vergeMix;varying vec3 vergePt;${coast?'varying float vgHab;':''}uniform sampler2D vgScan;uniform float vgSource,vgScale,vgNeutral;
 float vergeHash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float vergeNoise(vec2 u){vec2 i=floor(u),f=fract(u);f=f*f*(3.-2.*f);return mix(mix(vergeHash(i),vergeHash(i+vec2(1,0)),f.x),mix(vergeHash(i+vec2(0,1)),vergeHash(i+vec2(1)),f.x),f.y);}`)
   .replace('#include <map_fragment>',`#include <map_fragment>
 vec2 trg=vergePt.xz*mat2(.88,.46,-.46,.88);
-float vg=vergeHash(floor(trg*vec2(3.7,4.9))),strand=vergeHash(floor(trg*vec2(56.,12.)));
+float vg=vergeNoise(trg*vec2(3.7,4.9)),strand=vergeHash(floor(trg*vec2(56.,12.)));
 float gfade=1.-smoothstep(.20,1.1,max(fwidth(trg.x),fwidth(trg.y))*45.);
 float cover=(.38+.62*vg)*vergeMix.y*(1.+gfade*.28*(strand-.5));
 diffuseColor.rgb*=mix(vec3(1.),vec3(.78,.89,.66),clamp(cover*${amount.toFixed(3)},0.,.9));
@@ -259,7 +267,38 @@ if(vgSource>.5&&vergeMix.y>.04){
  // side of the driving surface were brighter than the slab they belonged to.
  ${id==='city'?`float portMineral=clamp(.41+1.87*dot(aa,vec3(.23,.68,.09)),.35,1.45);
  soilTexture=mix(vec3(.111,.122,.124),vec3(.135,.132,.119),broad*.62)*portMineral;`:''}
- float transition=${sediment?'mixedEdge':'smoothstep(.12,.99,vergeMix.y)'};diffuseColor.rgb=mix(diffuseColor.rgb,soilTexture,transition*(1.-(1.-transition)*.16*(1.-vg)));
+ ${alluvial?`// The coarse soil scan is a reflectance ratio relative to the terrain
+ // vertex tint. It must not replace low-albedo aggregate with unit white
+ // halfway along the apron. Keep the actual graded coarse stone exposed.
+ float apron=vergeMix.x,runoff=vergeNoise(trg*vec2(.14,.26)+vec2(-5.4,3.7));
+ float slump=vergeNoise(trg*vec2(1.23,.67));
+ float intrusion=1.32*(runoff-.5)+.71*(slump-.5)+.32*(vg-.5);
+ float transition=smoothstep(1.33,3.82,apron+intrusion)*smoothstep(.03,.48,vergeMix.y);
+ float stoneY=dot(diffuseColor.rgb,vec3(.213,.715,.072));
+ float mineral=clamp((stoneY-.46)*1.82,-.49,.56);
+ vec3 washed=soilTexture*mix(.77,1.,smoothstep(2.75,4.02,apron))*
+    (1.+mineral*(1.-smoothstep(2.3,3.90,apron))*.84);
+ diffuseColor.rgb=mix(diffuseColor.rgb,washed,transition);
+ ${id==='desert'?`if(vgMeasured>.5){
+  // Match the map footprint and talus cross-section of the adjacent draw.
+  // Resolve the fine scree while the soil pigment follows the full catchment.
+  vec4 catchment=texture2D(vgWash,vergePt.xz/2640.+.5);
+  vec2 bedding=mat2(.71,.704,-.704,.71)*vergePt.xz+vec2(broad-.5,.34*vergePt.y);
+  vec3 deposits=texture2D(vgScree,(bedding+vec2(7.91,2.81))/8.4).rgb*2.-1.;
+  vec3 localWash=mix(catchment.rgb,vec3(.404,.199,.079),.31);
+  localWash=mix(localWash,vec3(.088,.081,.04),.58*catchment.a);
+  float grading=smoothstep(.18,.82,.44+.48*deposits.g+.36*(slump-.5));
+  vec3 fanSoil=mix(vec3(.207,.117,.063),vec3(.41,.257,.147),grading);
+  fanSoil=mix(fanSoil,localWash,.63*smoothstep(5.,32.,length(vViewPosition)));
+  fanSoil*=clamp(.95+.56*deposits.r+.28*deposits.b+.46*mineral,.51,1.46);
+  // The scan is absolute. Divide out the raw survey tint which Three will
+  // reapply at color_fragment. Keep the shadow under the rail posts.
+  float washEdge=smoothstep(.51,2.93,apron+intrusion+.44*deposits.g);
+  float edgeY=dot(vColor.rgb,vec3(.213,.715,.072));
+  diffuseColor.rgb=mix(diffuseColor.rgb,fanSoil/max(vec3(.04),vColor.rgb)*
+     clamp(.86+.65*edgeY,.81,1.08),washEdge);
+ }` : ''}
+ `:`float transition=${sediment?'mixedEdge':'smoothstep(.12,.99,vergeMix.y)'};diffuseColor.rgb=mix(diffuseColor.rgb,soilTexture,transition*(1.-(1.-transition)*.16*(1.-vg)));`}
 }`);
  };
 }

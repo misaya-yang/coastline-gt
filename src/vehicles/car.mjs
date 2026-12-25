@@ -1,7 +1,12 @@
 // Eight locally bundled vehicle designs. Only the selected model is loaded.
 // Each feeds metric axle, tyre, lamp and paint data into a shared road rig.
+import {AXLES} from '../driving/vehicle-specs.mjs';
 import {createTyreFlex,tyreDeflection} from './tyre-flex.mjs';
+import {createAxleLinks,loadWheelhouse,mountWheelhouse} from '../../assets/cars/axles/structure.mjs';
+import {fitTyreStagger} from '../../assets/cars/axles/stagger.mjs';
+import {fitAxleOpenings,limitCompression} from '../../assets/cars/axles/clearance.mjs';
 import {makeTyreFinish} from '../../assets/cars/tyre-finish.mjs';
+import {mountPrisms} from '../../assets/cars/prism-guides.mjs';
 import {mountRegistration} from '../../assets/cars/registration.mjs';
 let meta,data,slPromise;
 const resources=new WeakMap();
@@ -122,6 +127,9 @@ function makeExhaustFX(T,parent,liner,ports,model){
 }
 export async function createCar(T,scene,{track=null,model='930',progressive=false}={}){
  let kit=null,fallback=false;
+ const housing=loadWheelhouse(T,model).catch(error=>{
+  console.warn('Wheelhouse detail unavailable',error.message);return null;
+ });
  if(model==='chiron'){
   const mod=await import('../../assets/cars/chiron/loader.mjs');kit=await mod.loadCar(T,{progressive});
  }else if(model==='gt3'){
@@ -159,8 +167,12 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
   o.castShadow=wheel?(e.m===58||e.m===59):(e.m===0||e.m===2||e.m===3||e.m===50);
   o.receiveShadow=e.m<4||wheel||e.m===50;parent.add(o);
   if(g!==a.rolling)adjustable.push([o,g,a.rolling]);}}
- if(kit){kit.mount('body',skin);mountRegistration(T,footprint.model,skin);}
+ if(kit){kit.mount('body',skin);fitAxleOpenings(T,footprint.model,skin,footprint);mountRegistration(T,footprint.model,skin);}
  else meshSet(sets.shell,skin);
+ // Keep the body's original lens locations after a powertrain swap, independent of paint.
+ const guides=await mountPrisms(T,footprint.model,skin).catch(error=>{
+  console.warn('Using the standard lamp lens',error.message);return null;
+ });
  const exhaust=kit?makeExhaustFX(T,skin,null,EXHAUST_PORTS[kit.footprint.model]??[kit.exhaust??[.554,.262,-2.119,.041,.041]],kit.footprint.model):makeExhaustFX(T,skin,materials[sets.shell.find(p=>p.e.label.startsWith('Sooted pipe throat'))?.e.m],[[.14,.494,-2.466,.041,.041],[-.14,.494,-2.466,.041,.041]],'svj');
  const finishTyre=kit&&makeTyreFinish(T,footprint.model);
  const hubs=corners.map(c=>{
@@ -183,10 +195,22 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
   if(finishTyre&&tyre)finishTyre(tyre,c);
   return {c,loc,spin,tyre,tyreWidth,steer:0,contact:0,lastContact:0};
  });
+ if(kit)fitTyreStagger(footprint.model,hubs);
+ const articulate=kit?createAxleLinks(T,footprint.model,suspension,chassis,skin,hubs):null;
+ let freeHeave=0,freePitch=0,freeRoll=0;
+ function updateLinks(){
+  chassis.position.y=.38+freeHeave;
+  chassis.rotation.set(freePitch,0,freeRoll);
+  if(!articulate)return;
+  limitCompression(footprint.model,chassis,skin,hubs);
+  articulate();
+ }
+ const fitted=housing.then(mesh=>{if(!fallback&&mesh)mountWheelhouse(T,skin,mesh);});
+ if(!progressive)await fitted;
  let grounded=!!(track?.project&&track?.surfaceY);
  let paintContactShadow,tyresBound=false;
- function bindTyres(){
-  if(!grounded||tyresBound)return;
+ function bindTyres(parked=false){
+  if(tyresBound||!grounded&&!parked)return;
   const flex=createTyreFlex(T);
   hubs.forEach((w,index)=>{w.tyreLoad=flex.bind(w.tyre,index,w.c.r,adjustable);});
   tyresBound=true;
@@ -289,8 +313,9 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
   const compression=Number.isFinite(s.staticFrontLoad)?-.016*clamp(normal-1,0,1.5):0;
   const bodyHeave=spring(heave,airLoad+roughRide+(s.suspensionTravel??0)*.20-.004*brakeLoad*loaded+compression,22,dt,snap);
   const thump=impactTime<.45?impactPower*Math.exp(-13*impactTime)*Math.sin(42*impactTime):0;
-  chassis.position.y=.38+bodyHeave-.008*thump;
-  chassis.rotation.set(-bodyPitch+.009*thump,0,bodyRoll-.018*impactSign*thump);
+  freeHeave=bodyHeave-.008*thump;
+  freePitch=-bodyPitch+.009*thump;
+  freeRoll=bodyRoll-.018*impactSign*thump;
 
   // Direction of travel at each hub, projected onto the wheel heading. This
   // is different from speed / radius when the chassis is sliding sideways.
@@ -315,7 +340,8 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
    w.lastContact=snap?lift:damp(w.lastContact,lift,surfaceRate+14,dt);
    loc.position.y=c.r+w.lastContact;
    // Ackermann: positive steering points −X, with more lock on the inner tyre.
-   const angle=isFront?-Math.atan(tan/(1+c.sign*halfTrack*tan/wheelBase)):0;
+   const patch=s.wheels?.[(isFront?0:2)+(c.sign>0?0:1)];
+   const angle=patch?.steerAngle??(isFront?-Math.atan(tan/(1+c.sign*halfTrack*tan/wheelBase)):0);
    loc.rotation.y=angle;
    w.radiansPerSecond=0;
    if(snap)spin.rotation.x=0;
@@ -323,7 +349,9 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
     const mean=(angle+w.steer)*.5;
     const ahead=clamp((localX+wheelArc*offZ)*Math.sin(mean)+(localZ-wheelArc*offX)*Math.cos(mean),-limit,limit);
     const gripRatio=isFront?1-.05*brake*tractionSlip:(1-.992*lockBlend)*(1+.47*driveScrub-.075*brake*tractionSlip);
-    const swept=ahead*gripRatio/c.r;
+    // Optional physical wheel spin includes a locking inside wheel and a
+    // powered outside wheel without applying the arcade scrub a second time.
+    const swept=patch?patch.omega*dt:ahead*gripRatio/c.r;
     w.radiansPerSecond=swept/Math.max(dt,1e-4);
     spin.rotation.x=(spin.rotation.x+swept*(kit?1:c.sign))%tau;
    }
@@ -336,6 +364,7 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
    }
    w.steer=angle;
   }
+  updateLinks();
   paintContactShadow?.(groundAt,s,supportChanged);
   // Physical emissive optics already in the V3 geometry, no billboards.
   const need=Math.max(brake,rev?0:rawBrake*.82,hand*.52);
@@ -348,6 +377,7 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
    const stop=tail+(j===0?3.15:3.8);
    brakes[j].emissiveIntensity=marker+(stop-marker)*brakeBlend;
   }
+  if(guides)guides.emissiveIntensity=(night?.29:.055)+brakeBlend*2.45;
   for(const light of reverse)light.emissiveIntensity=rev?1.65:0;
   // Retain every original parked detail; use the baked alternate index set
   // for tyre tread microgeometry / panels during drive, with hysteresis.
@@ -355,7 +385,23 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
   if(next!==rolling){rolling=next;for(const [m,full,low] of adjustable)m.geometry=rolling?low:full;}
   if(last){last.x=x;last.y=y;last.z=z;last.yaw=yaw;last.v=v;last.impact=impact;last.airborne=s.airborne;}else last={x,y,z,yaw,v,impact,airborne:s.airborne};
  }
+ // In the showroom the slab is level and both axle loads are static.
+ // Use the racing tyre deformation without attaching a fictitious race track.
+ function park(){
+  bindTyres(true);
+  const frontLoad=AXLES[footprint.model]?.frontMass??.5;
+  update({x:0,y:0,z:0,yaw:0,speed:0,gear:1,frontLoad,staticFrontLoad:frontLoad,normalLoad:1},0);
+  root.updateMatrixWorld(true);
+  const centre=new T.Vector3();
+  root.userData.studioPatches=hubs.map(({c,tyre,tyreWidth,tyreLoad})=>{
+   const depth=tyreLoad?.w??0;
+   centre.set(0,0,0);
+   if(tyre?.geometry.boundingBox)tyre.geometry.boundingBox.getCenter(centre);
+   tyre?.localToWorld(centre);
+   return [centre.x,centre.z,.435*tyreWidth,Math.sqrt(Math.max(0,depth*(2*c.r-depth)))];
+  });
+ }
  bindTyres();
  update({x:0,y:0,z:0,yaw:0},0);
- root.userData.model=kit?kit.footprint.model:'svj';return {root,update,setTrack,bindContactShadow,wheelExposure,roadPlane:suspension,model:root.userData.model,footprint,fallback,visualsReady:kit?.visualsReady??Promise.resolve()};
+ root.userData.model=kit?kit.footprint.model:'svj';return {root,update,park,updateLinks,setTrack,bindContactShadow,wheelExposure,roadPlane:suspension,model:root.userData.model,footprint,fallback,visualsReady:Promise.all([kit?.visualsReady,fitted])};
 }

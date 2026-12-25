@@ -24,3 +24,7 @@ Blender 工程内隐藏的两个对象分别存放 IGN 测量面和原游戏过�
 | OpenGL normal | [2K JPG](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_nor_gl_2k.jpg) | `279b33e71ae6275cafa24e6597024c98` |
 | Roughness | [2K JPG](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_rough_2k.jpg) | `8895a8b199487fd6cfeed2fed1fb39b4` |
 | Ambient occlusion | [2K JPG](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_ao_2k.jpg) | `810c436dedec3e19b9a30e5d1db721f7` |
+
+## 北侧切坡的断裂片岩
+
+Coastline GT 在 Blender 5.3.1 中按倾斜节理切割八种独立岩体，导出带倒角的三角面，沿坡面生成相互咬合的岩床和分级崩积物。[几何脚本](../../../tools/bake-galibier-cleavage.py)以项目根目录为工作目录。造型参考上文 Géoparc 的 Galibier 地层与公路实拍。表面复用 [Greg Zaal 摄影、Dario Barresi 处理的 Rock Face](https://polyhaven.com/a/rock_face) 颜色及法线，采用 [CC0](https://polyhaven.com/license) 授权，纹理尺寸随投影平面和实际构件尺寸变化。

@@ -44,7 +44,10 @@ export function createPractice(track,{storage,key}={}){
    // Use the course edge, not the material name: the designated gravel
    // and chip-seal sections of Bayin are valid racing surfaces.
    if(!reason&&Math.abs(ds)>Math.max(4,Math.abs(car.speed||0)*dt*2+.5))reason='skip';
-   if(!reason&&car.impact>.12)reason='contact';
+   // A breakaway post never reaches the hard-impact threshold. Its discrete
+   // contact still disqualifies a clean run, just as in the timed sectors.
+   const contact=car.impact>.12||car.postHits>0;
+   if(!reason&&contact)reason='contact';
    if(!reason&&Math.abs(car.lateral)>track.width+.2)reason='offroad';
    if(apexTime===null&&ds>0&&ds<5&&previous<section.apex&&s>=section.apex)
     apexTime=state.time+dt*(section.apex-previous)/ds;
@@ -53,7 +56,7 @@ export function createPractice(track,{storage,key}={}){
    state.wrongWay=movingWrongWay(ds,dt,car.speed);previous=s;
    state.time+=dt*fraction;state.progress=s;
    state.lapProgress=Math.max(0,Math.min(1,(s-section.start)/(section.end-section.start)));
-   if(car.impact>.12)state.impact=true;
+   if(contact)state.impact=true;
    const fromApex=Math.abs(s-section.apex);
    if(fromApex<22&&Math.abs(car.lateral)<=track.width){
     const kmh=Math.abs(car.speed)*3.6;maxSpeed=Math.max(maxSpeed,kmh);

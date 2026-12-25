@@ -237,6 +237,8 @@ def make_material(name, path, leaves):
 
 
 def main():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from biomes import cedar, maple
     out, work = [Path(s).resolve() for s in sys.argv[sys.argv.index('--') + 1:]]
     out.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)
@@ -259,9 +261,10 @@ def main():
 
     specimens, packs = [], [bytearray(), bytearray()]
     for kind, name in enumerate(['oak', 'maple', 'hornbeam']):
-        parts = broadleaf(kind, False)
+        build = maple if kind == 1 else lambda light: broadleaf(kind, light)
+        parts = build(False)
         height_scale = 1.032 / max(p[2] for m in parts for p in m.points)
-        for tier, meshes in enumerate([parts, broadleaf(kind, True)]):
+        for tier, meshes in enumerate([parts, build(True)]):
             for channel, mesh in zip(['wood', 'leaf'], meshes):
                 mesh.height_scale(height_scale)
                 payload = mesh.pack()
@@ -270,8 +273,9 @@ def main():
         specimens.append([part.mesh(name + ' / ' + channel, mat)
                           for part, channel, mat in zip(parts, ['wood', 'foliage'], [bark, hardwood])])
     for kind, name in enumerate(['sugi', 'hinoki']):
-        parts = conifer(kind)
-        for tier, meshes in enumerate([parts, conifer(kind, True)]):
+        build = cedar if kind == 0 else lambda light: conifer(kind, light)
+        parts = build(False)
+        for tier, meshes in enumerate([parts, build(True)]):
             for mesh in meshes:
                 payload = mesh.pack()
                 packs[tier].extend(struct.pack('<I', len(payload)))

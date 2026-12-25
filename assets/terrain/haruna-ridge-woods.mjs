@@ -58,9 +58,13 @@ export function planHarunaRidgeWoods(track, ground, low = false) {
       const shallow = (y0 + y1 + y2 + y3) * .25 - y;
       const shelter = smooth(-.52, .67, shallow);
       const wide = habitat(x, z, 105, 87), tuft = habitat(x, z, 37, 22);
-      const cover = smooth(.23, .65, .77 * wide + .23 * tuft)
+      const cove = (1-smooth(.62,1.,Math.hypot((x+290)/147,(z+103)/144)))*
+        smooth(117,139,d)*(1-smooth(.61,1.17,slope));
+      const parkRidges=Math.max(1-smooth(.28,1,Math.hypot((x-455)/158,(z+357)/123)),
+        1-smooth(.30,1,Math.hypot((x-492)/122,(z+198)/132)))*smooth(117,135,d)*(1-smooth(.58,1.06,slope));
+      const cover = Math.max(.89*cove,.79*parkRidges, smooth(.23, .65, .77 * wide + .23 * tuft)
         * (1 - smooth(.77, 1.24, slope)) * (.87 + .13 * shelter)
-        * smooth(116, 153, d) * (1 - smooth(504, 650, d));
+        * smooth(116, 153, d) * (1 - smooth(504, 650, d)));
       if (hash(i, j, 43) > cover) continue;
 
       const age = hash(i, j, 76);

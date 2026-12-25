@@ -54,6 +54,7 @@ export function bakeGroundCover(T,group,mat,ground,track){
  const parked=[];
  group.updateMatrixWorld(true);
  group.traverse(o=>{
+  if(!o.layers.isEnabled(0)||!o.material?.visible||o.userData.auditMeshOnly)return;
   if(!o.isInstancedMesh||!o.frustumCulled||!o.count||o.material.transparent||o.material.alphaTest>.01||o.userData.groundOccluder===false)return;
   if(o.userData.axlesPerVehicle){
    // Read real tyre centres. The broad terrain field is too coarse for a
@@ -142,10 +143,18 @@ export function bakeGroundCover(T,group,mat,ground,track){
     '#include <begin_vertex>','#include <begin_vertex>\nskyView=ridgeLight;');
    s.fragmentShader='varying vec2 skyView;\n'+s.fragmentShader.replace(
     '#include <aomap_fragment>',`#include <aomap_fragment>
-     reflectedLight.directDiffuse*=skyView.y;
-     reflectedLight.directSpecular*=skyView.y;
-     reflectedLight.indirectDiffuse*=skyView.x;
-     reflectedLight.indirectSpecular*=skyView.x;`);
+     vec2 ridgeAccess=skyView;
+     #ifdef STATIC_SITE_LIGHT
+      // Let the coarse terrain horizon take over beyond the visibility
+      // atlas. Inside it, applying both masks would double shade a slope.
+      vec3 siteCoord=(siteClip[0]*vec4(cameraPosition-vViewPosition*mat3(viewMatrix),1.)).xyz;
+      float boundary=max(abs(siteCoord.x),abs(siteCoord.y));
+      ridgeAccess=mix(vec2(1.),skyView,smoothstep(.86,.997,boundary));
+     #endif
+     reflectedLight.directDiffuse*=ridgeAccess.y;
+     reflectedLight.directSpecular*=ridgeAccess.y;
+     reflectedLight.indirectDiffuse*=ridgeAccess.x;
+     reflectedLight.indirectSpecular*=ridgeAccess.x;`);
   }
  };
  mat.addEventListener('dispose',()=>tex.dispose());

@@ -90,12 +90,15 @@ class FleetPcm extends AudioWorkletProcessor {
 registerProcessor('fleet-pcm', FleetPcm);
 """
 
-ATTACH = """async ({processor, telemetry, serial, seconds}) => {
+ATTACH = """async ({processor, telemetry, serial, seconds, quantumAudit}) => {
     const tap = window.fleetTap;
     const module = URL.createObjectURL(new Blob([processor], {type: 'text/javascript'}));
     try { await tap.context.audioWorklet.addModule(module); } finally { URL.revokeObjectURL(module); }
+    const clockPeriod = 1 << 18;
     const node = new AudioWorkletNode(tap.context, 'fleet-pcm', {
-        channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions: {serial, seconds}
+        numberOfInputs: quantumAudit ? 2 : 1,
+        channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2],
+        processorOptions: {serial, seconds, clockPeriod}
     });
     tap.rows = [];
     tap.node = node;
@@ -118,6 +121,17 @@ ATTACH = """async ({processor, telemetry, serial, seconds}) => {
     });
     if (serial) tap.source.disconnect(tap.context.destination);
     tap.source.connect(node);
+    if (quantumAudit) {
+        const {context} = tap, clock = context.createBufferSource();
+        clock.buffer = context.createBuffer(1, clockPeriod, context.sampleRate);
+        const samples = clock.buffer.getChannelData(0);
+        for (let i = 0; i < clockPeriod; i++) samples[i] = i / clockPeriod;
+        clock.loop = true;
+        clock.connect(node, 0, 1);
+        tap.clockStart = Math.ceil((context.currentTime + .125) * context.sampleRate / 128) * 128;
+        tap.clockPeriod = clockPeriod;
+        clock.start(tap.clockStart / context.sampleRate);
+    }
     // Parallel mode sums the worklet's silence onto the original output. Serial mode
     // copies each input plane unchanged into the only path to the destination.
     node.connect(tap.context.destination);
@@ -232,6 +246,74 @@ SAVE = """async () => {
 }"""
 
 
+SAVE_AUDIT = """async () => {
+    const tap = window.fleetTap;
+    tap.node.port.postMessage('stop');
+    const {ledger, callbacks, left, right, used, inactiveQuanta, overflow} = await tap.stopped;
+    if (!used) throw Error('The limiter did not deliver stereo frames');
+
+    const rows = [];
+    for (let i = 0; i < Math.min(callbacks, ledger.length / 8); i++)
+        rows.push(Array.from(ledger.subarray(i * 8, (i + 1) * 8)));
+    const [, first, , , tick] = rows[0];
+    const {clockStart, clockPeriod} = tap, format = tap.context.sampleRate;
+    const witnessOrigin = clockStart + tick + Math.round((first - clockStart - tick) / clockPeriod) * clockPeriod;
+    const start = tick < 0 ? first : witnessOrigin;
+    const end = start + used;
+    const gaps = [], overlaps = [];
+    for (let i = 1; i < rows.length; i++) {
+        const previous = rows[i - 1], frame = rows[i][1], expected = previous[1] + previous[3];
+        if (frame > expected) gaps.push({start: expected, frames: frame - expected});
+        if (frame < expected) overlaps.push({start: frame, frames: expected - frame});
+    }
+    const payload = new DataView(new ArrayBuffer(44 + used * 4));
+    const fourcc = (offset, text) => [...text].forEach((c, i) => payload.setUint8(offset + i, c.charCodeAt(0)));
+    const u16 = (offset, value) => payload.setUint16(offset, value, true);
+    const u32 = (offset, value) => payload.setUint32(offset, value, true);
+    const pcm16 = x => Math.round(Math.max(-1, Math.min(32767 / 32768, x)) * 32768);
+    fourcc(0, 'RIFF'); u32(4, 36 + used * 4); fourcc(8, 'WAVE'); fourcc(12, 'fmt ');
+    u32(16, 16); u16(20, 1); u16(22, 2); u32(24, format); u32(28, format * 4); u16(32, 4); u16(34, 16);
+    fourcc(36, 'data'); u32(40, used * 4);
+    for (let i = 0; i < used; i++) {
+        payload.setInt16(44 + i * 4, pcm16(left[i]), true);
+        payload.setInt16(46 + i * 4, pcm16(right[i]), true);
+    }
+    const download = document.createElement('a');
+    download.href = URL.createObjectURL(new Blob([payload], {type:'audio/wav'}));
+    download.download = 'fleet-untouched-quanta.wav';
+    download.click();
+    return {start, end, gaps, overlaps, sampleRate: format, bankTrace: window.fleetBankTrace ?? [],
+        delivery: {framesReceived: used, inactiveQuanta, overflow, segments: 1 + gaps.length + overlaps.length},
+        audioClock: {clockStart, clockPeriod, callbacks, rows,
+            columns: ['sequence','currentFrame','offset','length','witnessFirst','witnessLast','badWitnessSamples','stereo']},
+        rows: tap.rows.filter(row => row[0] >= start && row[0] < end)};
+}"""
+
+
+def verify_quantum_audit(timeline):
+    clock = timeline["audioClock"]
+    rows, period = clock["rows"], clock["clockPeriod"]
+    origin = timeline["start"]
+    expected_offset = 0
+    sequence_faults, witness_faults, timestamp_faults = [], [], []
+    for index, (sequence, frame, offset, length, first, last, bad, stereo) in enumerate(rows):
+        if sequence != index or offset != expected_offset or length != 128 or stereo != 1:
+            sequence_faults.append(index)
+        expected_tick = (origin + expected_offset - clock["clockStart"]) % period
+        if bad or first != expected_tick or last != (expected_tick + length - 1) % period:
+            witness_faults.append(index)
+        if frame != origin + expected_offset:
+            timestamp_faults.append({"sequence": index, "observed": frame, "expected": origin + expected_offset})
+        expected_offset += length
+    delivery = timeline["delivery"]
+    sequence_ok = (bool(rows) and len(rows) == clock["callbacks"] and not sequence_faults
+                   and expected_offset == delivery["framesReceived"] and not delivery["inactiveQuanta"]
+                   and not delivery["overflow"])
+    return {"sequenceContinuous": sequence_ok, "witnessContinuous": sequence_ok and not witness_faults,
+            "currentFrameContinuous": sequence_ok and not timestamp_faults, "sequenceFaults": sequence_faults,
+            "witnessFaults": witness_faults, "currentFrameFaults": timestamp_faults}
+
+
 def audio_stats(path, timeline, frames):
     with wave.open(str(path)) as wav:
         if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getnframes()) != (
@@ -320,6 +402,16 @@ def event_summary(timeline):
     return result
 
 
+def shift_cues(page, car):
+    return page.evaluate("""async model => {
+        const {BANKS} = await import('/assets/audio/sound/banks.mjs');
+        const bank = BANKS[model], first = 5 + (bank.unloaded?.length ?? 0);
+        return Object.fromEntries(['up', 'down'].map((name, i) => [name, {
+            slice: first + i, duration: bank[name].end - bank[name].start
+        }]));
+    }""", car)
+
+
 def native_shifts(timeline, shifts, car):
     """Associate source scheduling with the closest actual drivetrain shift."""
     rate = timeline["sampleRate"]
@@ -328,7 +420,11 @@ def native_shifts(timeline, shifts, car):
     results = []
     for shift in shifts:
         frame = shift["at"]["audioFrame"]
-        sample = min(shots, key=lambda s: (abs(s["capturedFrame"] - frame), s["startFrame"]), default=None)
+        direction = "up" if shift["toGear"] > shift["fromGear"] else "down"
+        cue = timeline["shiftCues"][direction]
+        eligible = (sample for sample in shots if sample["slice"] == cue["slice"]
+                    and abs(sample["duration"] - cue["duration"]) <= 2 / rate)
+        sample = min(eligible, key=lambda s: (abs(s["capturedFrame"] - frame), s["startFrame"]), default=None)
         if sample is None or abs(sample["capturedFrame"] - frame) > rate * .08:
             continue
         shots.remove(sample)
@@ -343,12 +439,17 @@ def capture(browser, args, car, output):
     with browser.new_context(viewport=viewport, device_scale_factor=1,
                              accept_downloads=True) as context:
         context.add_init_script(TAP)
+        context_options = {}
         if args.capture_latency:
-            # Change the capture session's output buffering, never the runtime audio graph or sample rate.
+            context_options["latencyHint"] = args.capture_latency
+        if args.silent_sink:
+            context_options["sinkId"] = {"type": "none"}
+        if context_options:
+            # Configure this browser context only. Preserve the production mixer and sample rate.
             context.add_init_script(f"""(() => {{
                 const AudioContext = window.AudioContext;
                 window.AudioContext = class extends AudioContext {{
-                    constructor(options) {{ super({{...options, latencyHint: {json.dumps(args.capture_latency)}}}); }}
+                    constructor(options) {{ super({{...options, ...{json.dumps(context_options)}}}); }}
                 }};
             }})()""")
         if args.expect_native:
@@ -380,6 +481,8 @@ def capture(browser, args, car, output):
             const ext = gl.getExtension('WEBGL_debug_renderer_info');
             return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
         }""")
+        if args.angle == "metal" and "ANGLE Metal Renderer" not in gl:
+            raise RuntimeError(f"Chrome did not activate the ANGLE Metal renderer: {gl}")
         page.evaluate(Path(__file__).with_name("line-driver.js").read_text(), args.target)
         if args.warm_drive:
             if not initial["muted"]:
@@ -395,11 +498,16 @@ def capture(browser, args, car, output):
         page.keyboard.press("m")
         page.wait_for_function("window.fleetTap?.context.state === 'running' && !__coastState().muted")
         output_timing = page.evaluate("""() => ({baseLatency: fleetTap.context.baseLatency,
-                                                  outputLatency: fleetTap.context.outputLatency})""")
+                                                  outputLatency: fleetTap.context.outputLatency,
+                                                  sink: fleetTap.context.sinkId?.type ?? 'device'})""")
+        if args.silent_sink and output_timing["sink"] != "none":
+            raise RuntimeError("Chrome did not activate the no-device audio sink")
         if args.expect_native:
             page.wait_for_function("__coastState().engineAudioStatus === 'native-ready'", timeout=20000)
-        page.evaluate(ATTACH, {"processor": PROCESSOR, "telemetry": args.telemetry,
-                               "serial": args.serial_tap, "seconds": 44 + args.hold})
+        processor = Path(__file__).with_name("pcm-clock-audit.mjs").read_text() if args.quantum_audit else PROCESSOR
+        page.evaluate(ATTACH, {"processor": processor, "telemetry": args.telemetry,
+                               "serial": args.serial_tap, "seconds": 44 + args.hold,
+                               "quantumAudit": args.quantum_audit})
         page.wait_for_timeout(500)
         page.evaluate("fleetTap.phase = 'idle'; fleetTap.node.port.postMessage('arm')")
         page.wait_for_function("fleetTap.started")
@@ -408,10 +516,15 @@ def capture(browser, args, car, output):
         drive = page.evaluate(DRIVE, args.hold)
         path = output / f"{car}.wav"
         with page.expect_download() as download:
-            timeline = page.evaluate(SAVE)
+            timeline = page.evaluate(SAVE_AUDIT if args.quantum_audit else SAVE)
         download.value.save_as(path)
+        quantum = verify_quantum_audit(timeline) if args.quantum_audit else None
         events = event_summary(timeline)
-        events["nativeShifts"] = native_shifts(timeline, events["shifts"], car)
+        if args.expect_native:
+            # The bank packs four powered and one or more coast loops before
+            # the up/down cues. Inspect the selected car's actual bank table.
+            timeline["shiftCues"] = shift_cues(page, car)
+        events["nativeShifts"] = native_shifts(timeline, events["shifts"], car) if args.expect_native else []
         report = {"case": {"car": car, "circuit": args.circuit, "weather": "clear", "url": url,
                            "quality": args.quality},
                   "browser": browser.version, "browserProduct": Path(args.chrome).name,
@@ -429,11 +542,16 @@ def capture(browser, args, car, output):
                             "audioSec = (audioFrame - start) / sampleRate. The recording branch warms up before "
                             "arming and copies float frames into preallocated arrays. Transfer and PCM16 conversion "
                             "run after the drive. A strict take requires continuous frame timestamps and input. "
-                            "In an invalid take only, missing timestamps are represented by zero placeholders and "
-                            "duplicated timestamps keep the first delivered span. No gain normalization or video.",
+                            + ("Every delivered stereo quantum is written in callback order without insertions "
+                               "or deletions. Transport, source witness and currentFrame are checked separately."
+                               if args.quantum_audit else
+                               "In an invalid take only, missing timestamps are represented by zero placeholders and "
+                               "duplicated timestamps keep the first delivered span. No gain normalization or video."),
                   "columns": COLUMNS, "timeline": timeline, "drive": drive, "errors": list(issues),
                   "events": events,
                   "audio": audio_stats(path, timeline, timeline["end"] - timeline["start"])}
+        if quantum is not None:
+            report["quantumAudit"] = quantum
         (output / f"{car}.json").write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
         shifts = report["events"]["shifts"]
         peak = report["events"].get("preUpshiftPeak") or {}
@@ -454,6 +572,11 @@ def capture(browser, args, car, output):
         delivery = timeline["delivery"]
         continuous = not (timeline["gaps"] or timeline["overlaps"] or delivery["overflow"] or delivery["inactiveQuanta"]
                           or delivery["framesReceived"] != timeline["end"] - timeline["start"])
+        if quantum is not None:
+            continuous = continuous and all(quantum[key] for key in (
+                "sequenceContinuous", "witnessContinuous", "currentFrameContinuous"))
+            print(car, "sequence", quantum["sequenceContinuous"], "source witness", quantum["witnessContinuous"],
+                  "currentFrame", quantum["currentFrameContinuous"], flush=True)
         high_speed = report["audio"]["highSpeed"]["longest"] or {}
         sustain_failed = args.min_high_speed_seconds > 0 and (
             high_speed.get("driveSec", 0) < args.min_high_speed_seconds
@@ -481,17 +604,21 @@ def main():
     parser.add_argument("--min-high-speed-seconds", type=float, default=0,
                         help=f"Require one on-course segment at {HIGH_SPEED_KMH}+ km/h with continuous PCM")
     parser.add_argument("--strict-pcm", action="store_true", help="Reject takes with any missing or repeated PCM quantum")
+    parser.add_argument("--quantum-audit", action="store_true",
+                        help="Write untouched limiter quanta and verify sequence, native sample witness and currentFrame")
     parser.add_argument("--retry-pcm", type=int, default=0,
                         help="Retry only invalid captures caused by PCM transport or clock discontinuities")
     parser.add_argument("--capture-latency", choices=("interactive", "balanced", "playback"),
                         help="Override Chrome output buffering for capture only; report actual device latency separately")
     parser.add_argument("--device-output", action="store_true", help="Use normal Chrome speaker output during capture")
+    parser.add_argument("--silent-sink", action="store_true", help="Render Web Audio without an output device")
     parser.add_argument("--serial-tap", action="store_true", help="Capture via an unmodified stereo pass-through")
     parser.add_argument("--warm-drive", action="store_true",
                         help="Warm the game and GPU with an unrecorded drive, then return to the menu")
     parser.add_argument("--telemetry", choices=("pad", "state"), default="pad",
                         help="Read native game telemetry (state) or applied pad inputs for an older build (pad)")
     parser.add_argument("--only", nargs="+", choices=CARS)
+    parser.add_argument("--angle", choices=("metal",), help="Require hardware ANGLE Metal in the capture browser")
     parser.add_argument("--chrome", default=os.environ.get(
         "CHROME_BIN", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
     args = parser.parse_args()
@@ -499,6 +626,10 @@ def main():
         parser.error("Use a local static server")
     if args.retry_pcm < 0 or args.retry_pcm and not args.strict_pcm:
         parser.error("--retry-pcm must be nonnegative and requires --strict-pcm")
+    if args.quantum_audit and not args.strict_pcm:
+        parser.error("--quantum-audit requires --strict-pcm")
+    if args.silent_sink and args.device_output:
+        parser.error("--silent-sink cannot be combined with --device-output")
     if min(args.viewport) <= 0:
         parser.error("--viewport must have positive dimensions")
     if not math.isfinite(args.min_high_speed_seconds) or args.min_high_speed_seconds < 0:
@@ -508,11 +639,14 @@ def main():
     if args.strict_pcm and any((args.output / f"{car}.wav").exists() for car in cars):
         parser.error("A verified take exists for one of these cars. Choose a new output folder or narrower --only.")
     failed = []
+    chromium_args = ["--enable-gpu", "--autoplay-policy=no-user-gesture-required"]
+    if args.angle:
+        chromium_args.append(f"--use-angle={args.angle}")
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             executable_path=args.chrome, headless=True,
             ignore_default_args=["--mute-audio"] if args.device_output else None,
-            args=["--enable-gpu", "--autoplay-policy=no-user-gesture-required"])
+            args=chromium_args)
         try:
             for car in cars:
                 try:

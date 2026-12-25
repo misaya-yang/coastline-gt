@@ -1,8 +1,12 @@
 // Original metre-scale bunchgrass for the Bayanbulak meadow and wet banks.
 import {bayinRiverFrame} from '../track/routes.mjs';
-import {buildBayinPools} from './bayin-pools.mjs';
+import {buildBayinPools,installBayinRiverSurface} from './bayin-pools.mjs';
+import {installBayinOpeningBanks} from './bayin-bank-lips.mjs';
 import {bayinPools,bayinPoolSpan,bayinPiedmont} from './bayin-alluvium.mjs';
 import {bayinPastureSite,buildBayinPasture} from './bayin-pasture.mjs';
+import {installBayinFlock} from './bayin-flock.mjs';
+import {mountBayinGraminoids} from './bayin-graminoids.mjs';
+import {buildBayinWinterFold} from './bayin-winterfold.mjs';
 
 const TAU=2*Math.PI,CELL=54;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -166,6 +170,26 @@ export function bayinMeadowSedges(track,datum,surface,alluvium,{low=false}={}){
    rows.push({x,y:y-.049,z,h:.38+.44*site.meadowReeds*(.64+.36*rand()),
     spread:1.33+1.23*rand(),heading:lean+1.12*(rand()-.5),
     tint:sedge[Math.floor(rand()*sedge.length)],wet:true,sward:true,reedbed:true});
+  }
+ }
+ return rows;
+}
+
+export function bayinPoolSward(track,datum,surface,{low=false}={}){
+ const rand=rng(764189),rows=[];
+ for(const pool of bayinPools.filter(pool=>pool.braid)){
+  let planted=0;
+  for(let i=0;i<(low?150:240)&&planted<(low?23:67);i++){
+   const a=i*2.39996323,band=.69+.48*rand();
+   const u=band*Math.sin(a)*pool.rx,v=band*Math.cos(a)*pool.rz;
+   const x=pool.x+pool.c*u+pool.s*v,z=pool.z-pool.s*u+pool.c*v;
+   const distance=datum.near(x,z).d,y=surface(x,z),edge=bayinPoolSpan(pool,x,z);
+   if(distance<track.width+24||edge<.53||edge>1.19||y<pool.y+.025||y>pool.y+1.45)continue;
+   const sheet=Math.sin(4.1*a+.73)+.46*Math.sin(9.4*a);
+   if(rand()>.53+.42*sheet)continue;
+   rows.push({x,y:y-.035,z,h:.31+.38*rand(),spread:1.0+1.12*rand(),heading:rand()*TAU,
+    tint:sedge[Math.floor(rand()*sedge.length)],wet:true,sward:true,reedbed:true});
+   planted++;
   }
  }
  return rows;
@@ -396,6 +420,7 @@ export function installBayinSteppe(T,parent,{track,datum,groundY,low=false,weath
   ...bayinSwardSites(track,datum,surface,habitat,{low}),
   ...fanTurfSites(track,datum,surface,habitat,low),
   ...bayinMeadowSedges(track,datum,surface,habitat,{low}),
+  ...bayinPoolSward(track,datum,surface,{low}),
  ]:[];
  const placements=new Map();
  for(const row of [...rows,...sward]){
@@ -405,9 +430,12 @@ export function installBayinSteppe(T,parent,{track,datum,groundY,low=false,weath
   placements.get(key).push(row);
  }
  const group=new T.Group();group.name='Bayanbulak / dry bunchgrass and river sedge';
- const pools=groundY.bayinWetlands?buildBayinPools(T,group,track,datum,surface,low):null;
+ const pools=habitat?buildBayinPools(T,group,track,datum,surface,low,weather,habitat.reaches):null;
  const grazing=groundY.bayinWetlands?buildBayinPasture(T,track,datum,surface,{low,weather}):null;
  if(grazing)group.add(grazing);
+ const winterFold=habitat?buildBayinWinterFold(T,track,datum,surface,low,weather):null;
+ if(winterFold)group.add(winterFold);
+ const flock=habitat?installBayinFlock(T,group,{track,datum,ground:surface,low,stockyard:grazing?.position}):null;
  const shrubRows=bayinTerraceShrubPlan(track,datum,surface,{low});
  const shrubs=terraceShrubs(T,group,shrubRows,low);
  const farShrubs=groundY.bayinWetlands?bayinFoothillSites(track,datum,surface,low):[];
@@ -461,17 +489,40 @@ export function installBayinSteppe(T,parent,{track,datum,groundY,low=false,weath
   triangles+=mesh.geometry.index.count*batch.length/3;
  }
  parent.add(group);
+ let graminoids=null,riverSurface=null,bankLips=null,disposed=false;
+ let riverLookup=track.layout==='grand'?120:0;
+ const vegetation=mountBayinGraminoids(T,group,{track,datum,surface,habitat,rows:[...rows,...sward],low,weather})
+  .then(layer=>{
+   if(!layer)return;
+   if(disposed){layer.dispose();return;}
+   graminoids=layer;
+   for(const mesh of meshes){mesh.visible=false;mesh.removeFromParent();}
+  }).catch(error=>console.warn('Optional Bayanbulak grass meshes:',error.message));
+ const nearBanks=habitat?.reaches?installBayinOpeningBanks(T,group,{track,datum,surface,habitat,low,weather})
+  .then(layer=>{if(disposed)layer?.dispose();else bankLips=layer;})
+  .catch(error=>console.warn('Optional Bayanbulak soil banks:',error.message)):null;
  return {
-  group,ready:grazing?.userData.ready,
+  group,ready:Promise.all([grazing?.userData.ready,flock?.ready,vegetation,nearBanks]),
   stats:{shrubs:shrubRows.length,foothill:farShrubs.length,tufts:rows.length,sward:sward.length,wet:rows.filter(p=>p.wet).length,tiles:meshes.length,triangles},
   update(time,camera){
    wind.value=Number.isFinite(time)?time:0;
    pools?.update(wind.value,camera);
+   if(riverLookup>0){
+    const stream=parent.getObjectByName('Nine bends / wetland shallows and main stream');
+    if(stream){riverSurface=installBayinRiverSurface(T,stream,surface,weather);riverLookup=0;}
+    else riverLookup--;
+   }
+   riverSurface?.update(wind.value);
    if(!camera?.position)return;
+   bankLips?.update(camera);
    shrubs.update(camera);
    gullies.update(camera);
+   flock?.update(camera);
    if(grazing)grazing.visible=(grazing.position.x-camera.position.x)**2+
     (grazing.position.z-camera.position.z)**2<(low?240:395)**2;
+   if(winterFold)winterFold.visible=(winterFold.position.x-camera.position.x)**2+
+    (winterFold.position.z-camera.position.z)**2<(low?220:365)**2;
+   if(graminoids){graminoids.update(wind.value,camera);return;}
    for(const m of meshes){
     const bound=m.boundingSphere;
     m.visible=(bound.center.x-camera.position.x)**2+(bound.center.z-camera.position.z)**2<
@@ -479,8 +530,11 @@ export function installBayinSteppe(T,parent,{track,datum,groundY,low=false,weath
    }
   },
   dispose(){
+   disposed=true;graminoids?.dispose();riverSurface?.dispose();bankLips?.dispose();
    group.removeFromParent();pools?.dispose();shrubs.dispose();gullies.dispose();
+   flock?.dispose();
    if(grazing)grazing.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
+   winterFold?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
    for(const mesh of meshes)mesh.dispose();
    for(const g of geometries)g.dispose();
    material.dispose();

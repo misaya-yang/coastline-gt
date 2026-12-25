@@ -40,28 +40,29 @@ def valence_boundary(edges):
     return {edge for edge,count in edges.items() if count!=2}
 
 
-parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('before',type=Path)
-parser.add_argument('after',type=Path)
-a=parser.parse_args()
-before,origin=decode_pack(a.before)
-after,candidate=decode_pack(a.after)
-for key in ('corners','bounds','materials'):
-    assert before[key]==after[key],key
-assert set(origin)==set(candidate)
-for part in origin:
-    p,f=origin[part]
-    q,g=candidate[part]
-    if part not in [('body',0),('body',1)]:
-        assert np.array_equal(p,q) and np.array_equal(f,g),part
-        continue
-    assert len(f)<len(g)<1.48*len(f),part
-    assert {tuple(v) for v in p}.issubset({tuple(v) for v in q}),part
-    e1,e2=measured_edges(p,f),measured_edges(q,g)
-    assert valence_boundary(e1)==valence_boundary(e2),part
-    for axis in range(3):
-        assert p[:,axis].min()==q[:,axis].min(),(part,axis)
-        assert p[:,axis].max()==q[:,axis].max(),(part,axis)
-    displacement=len(g)-len(f)
-    print(f"{part}: {displacement} added faces, all donor vertices, extents and edge boundaries preserved")
-print('Wheel, caliper, glass, optics, brightwork, diffuser and cabin entries are byte-identical.')
+if __name__ == "__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('before',type=Path)
+    parser.add_argument('after',type=Path)
+    a=parser.parse_args()
+    before,origin=decode_pack(a.before)
+    after,candidate=decode_pack(a.after)
+    for key in ('corners','bounds','materials'):
+        assert before[key]==after[key],key
+    assert set(origin)==set(candidate)
+    for part in origin:
+        p,f=origin[part]
+        q,g=candidate[part]
+        if part not in [('body',0),('body',1)]:
+            assert np.array_equal(p,q) and np.array_equal(f,g),part
+            continue
+        assert len(f)<len(g)<1.48*len(f),part
+        assert {tuple(v) for v in p}.issubset({tuple(v) for v in q}),part
+        e1,e2=measured_edges(p,f),measured_edges(q,g)
+        assert valence_boundary(e1)==valence_boundary(e2),part
+        for axis in range(3):
+            assert p[:,axis].min()==q[:,axis].min(),(part,axis)
+            assert p[:,axis].max()==q[:,axis].max(),(part,axis)
+        displacement=len(g)-len(f)
+        print(f"{part}: {displacement} added faces, all donor vertices, extents and edge boundaries preserved")
+    print('Wheel, caliper, glass, optics, brightwork, diffuser and cabin entries are byte-identical.')

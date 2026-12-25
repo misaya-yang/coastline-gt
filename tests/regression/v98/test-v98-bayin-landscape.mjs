@@ -6,7 +6,7 @@ import {createTrack} from '../../../src/world/track.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
 import {bayinRiverFrame} from '../../../assets/track/routes.mjs';
 import {decodeSurvey95} from '../../../assets/terrain/survey-relief.mjs';
-import {applyBayinLandscape,bayinExtent,decodeBayinField} from '../../../assets/terrain/bayin-landscape.mjs';
+import {applyBayinLandscape,bayinExtent,decodeBayinField,basinHorizon,fairBayinSaddles} from '../../../assets/terrain/bayin-landscape.mjs';
 import {bayinSteppePlan,bayinTerraceShrubPlan,installBayinSteppe} from '../../../assets/terrain/bayin-steppe.mjs';
 
 const fixture = filename=>{
@@ -17,6 +17,45 @@ const field=fixture('bayin/tianshan-field.bin.gz');
 const count=new DataView(field).getUint16(4,true);
 assert.equal(2*bayinExtent/(count-1),4);
 assert.throws(()=>decodeBayinField(field.slice(0,-1)),/Incomplete/);
+const gullies=fixture('bayin/tributaries.bin.gz');
+const uplands=decodeBayinField(field,null,gullies);
+assert.throws(()=>decodeBayinField(field,null,gullies.slice(0,-1)),/tributary/);
+const uncut=decodeBayinField(field);
+let grooves=0,ribs=0;
+for(let z=-1540;z<1470;z+=17)for(let x=-1540;x<1470;x+=17){
+ const before=uncut(x,z).y,delta=uplands(x,z).y-before;
+ if(before<27)assert.equal(delta,0,'The floodplain keeps its measured grade');
+ if(delta < -3)grooves++;
+ if(delta > 3)ribs++;
+}
+assert(grooves>300&&ribs>300,'Secondary drainage cuts and divides exist across the upper survey');
+{
+ const axis=Array.from({length:260},(_,i)=>-960+5*i);
+ const n=axis.length,mesh=new Float32Array(3*n*n),ground=new Float32Array(n*n).fill(84);
+ const clearance=new Float32Array(n*n).fill(90);
+ const k=(x,z)=>axis.indexOf(x)+axis.indexOf(z)*n;
+ const noses=[k(265,-865),k(-235,-880)],shoulder=k(270,-870),open=k(75,-850);
+ for(const i of [...noses,shoulder,open])ground[i]=96;
+ for(let i=0;i<ground.length;i++)mesh[3*i+1]=ground[i];
+ clearance[shoulder]=23;
+ fairBayinSaddles(axis,ground,mesh,clearance);
+ assert(noses.every(i=>ground[i]<92&&ground[i]>84),'The two superposed crest spikes are cut back');
+ assert.equal(ground[shoulder],96,'The protected verge cannot move');
+ assert.equal(ground[open],96,'The same relief outside the two saddles is preserved');
+ assert(ground.every((h,i)=>mesh[i*3+1]===h),'Ground queries and all visible vertices retain identical heights');
+}
+for(const low of [false,true]){
+ const line=[-240,-42,-5,0,6,19,25,155,294],p=[];
+ for(const z of line)for(const x of line)p.push(x,0,z);
+ const field=new T.Float32BufferAttribute(p,3),sun=new T.Vector3(1,.5,0);
+ const below=3*line.length+3;
+ assert.equal(basinHorizon(field,sun,low)[2*below],255);
+ field.setY(below+2,28);
+ field.setY(below+3,28);
+ const light=basinHorizon(field,sun,low);
+ assert(light[2*below]<96&&light[2*below+1]<242,'A raised rendered ridge blocks direct light and part of the sky');
+}
+
 const old=decodeSurvey95(fixture('regions/bayin-survey95.bin.gz'));
 const sample=decodeBayinField(field);
 sample.measuredDrainage=true;

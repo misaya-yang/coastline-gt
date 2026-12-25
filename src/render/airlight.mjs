@@ -99,10 +99,17 @@ const column=`
    vec3 scattered=vec3(0.);
    // End each interval exactly at the receiver. Close surfaces use only
    // the first few intervals so even small lamps can light low scud.
-   for(int i=0;i<16;i++){
+   #ifdef DEEP_LIGHT
+    const int strata=24;
+    const float stepLength=2.1,growth=1.156;
+   #else
+    const int strata=16;
+    const float stepLength=3.3,growth=1.24;
+   #endif
+   for(int i=0;i<strata;i++){
     if(last>=end)break;
-    float finish=min(end,(last+3.3)*1.24);
-    if(i==15)finish=end;
+    float finish=min(end,(last+stepLength)*growth);
+    if(i==strata-1)finish=end;
     vec3 p=eye+dir*(last+finish)*.5;
     float depth=(finish-last)*airMotion.z*wetAir(p);
     float transmitted=exp(-depth);

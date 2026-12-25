@@ -78,8 +78,9 @@ assert.equal(floor.userData.alderContactCount,3,'independently loaded groves coe
 const floorShader={...T.ShaderLib.standard,uniforms:{}};
 floor.onBeforeCompile(floorShader,null);
 const { width, height, data }=floorShader.uniforms.alderAO.value.image;
+const stride=data.length/(width*height);
 const [x,z,scaleX,scaleZ]=floorShader.uniforms.alderRect.value.toArray();
-const sample=(u,v,channel=0)=>data[2*(Math.floor((u-x)*scaleX*width)+width*Math.floor((v-z)*scaleZ*height))+channel];
+const sample=(u,v,channel=0)=>data[stride*(Math.floor((u-x)*scaleX*width)+width*Math.floor((v-z)*scaleZ*height))+channel];
 assert(sample(0,0)>185&&sample(25,0)>185,'strong support occlusion at both stems');
 assert(sample(-3,0)>65&&sample(-3,0)<sample(0,0)-20,'canopy shadow is softer toward its edge');
 assert.equal(sample(16,0),0,'adjacent clearing remains bright');

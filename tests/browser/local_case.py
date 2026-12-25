@@ -17,6 +17,10 @@ def case_url(base, case):
         if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?", case[key]):
             raise ValueError(f"Expected a catalog ID for {key}: {case[key]}")
     query = {key: case[key] for key in ("circuit", "car", "weather", "quality")}
+    if case.get("layout") == "grand":
+        if case["scene"] != "regional" or case["circuit"] == "akina":
+            raise ValueError("No grand layout for this course")
+        query["layout"] = "grand"
     if case["scene"] == "mesa":
         query["scene"] = "mesa"
     return f"{base.rstrip('/')}/?{urlencode(query)}"
@@ -25,6 +29,8 @@ def case_url(base, case):
 def verify_case(state, case, legacy_high=False):
     observed = {"scene": state.get("scene"), "quality": state.get("mesaQuality", state.get("quality")),
                 "circuit": state["circuitId"], "car": state["carModel"], "weather": state["weather"]}
+    if "layout" in case:
+        observed["layout"] = state.get("layout")
     matches = all(observed[key] == case[key] or (legacy_high and key in ("scene", "quality")
                                                and observed[key] is None) for key in case)
     if not matches or state["carFallback"]:

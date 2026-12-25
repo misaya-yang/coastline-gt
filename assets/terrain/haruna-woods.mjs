@@ -5,7 +5,9 @@ import { canLoadCoastal, coastalTexture } from './coastal-scans.mjs';
 import { forestStemIndex } from './forest-habitat.mjs';
 import { lightFoliage } from '../../src/render/foliage-light.mjs';
 import { shadeHarunaCanopy } from './haruna-cedar.mjs';
+import { planHarunaBiomes } from './haruna-flora/biomes.mjs';
 import { clearHarunaPlanting } from './haruna-flora/reserves.mjs';
+import { clearStrataPlanting,growHarunaRavineStands } from './haruna-flora/ravine-stands.mjs';
 import { installHarunaRidgeWoods, planHarunaRidgeWoods } from './haruna-ridge-woods.mjs';
 
 const TAU = 2 * Math.PI;
@@ -248,6 +250,11 @@ export function planHarunaWoods(track, surface, datum, existing = []) {
     [1404,1483,1,17,31], [1778,1867,-1,18,35], [2210,2341,-1,18,42],
     [2552,2618,1,19,42], [2820,2899,1,23,47], [3159,3227,1,24,41],
     [3247,3320,1,20,43], [3274,3341,-1,21,44], [3680,3750,-1,20,39],
+    // The saddle's exposed tuff takes roots above the first erosion
+    // break. Leave room for the anchors and for the two drainage mouths.
+    [1858,1947,1,34,57], [1936,1978,1,36,52], [1987,2004,1,14,19],
+    [1986,2034,1,25,54], [2027,2091,1,38,61], [2102,2176,1,22,55],
+    [1914,1970,-1,29,51], [2026,2078,-1,31,66], [2141,2200,-1,24,52],
   ];
   for(const [first,last,side,inner,outer] of arcStands) {
     for(let s=first;s<last;s+=7.7+4.2*grove()) {
@@ -269,6 +276,29 @@ export function planHarunaWoods(track, surface, datum, existing = []) {
     }
   }
 
+  // Hardwood regeneration below the west rim. Sites are clustered on
+  // actual ledges rather than spread across the underlying bare scar.
+  // Nearer than the four-view ridge layer these are full tree meshes.
+  const rim=rangeRandom(199403);
+  for(const [cx,cz,wide,deep,angle,n] of [
+   [-232,-73,29,21,-.64,58],[-202,-94,16,27,.46,39],
+   [-237,-153,24,39,-.53,65],[-244,-29,17,34,.14,51],
+   [-138,-192,26,18,.72,42],[-267,-93,17,21,-.76,33],
+  ]){
+    for(let j=0;j<n;j++){
+      const u=wide*(2*rim()-1),v=deep*(rim()+rim()-1);
+      const x=cx+u*Math.cos(angle)+v*Math.sin(angle),z=cz-u*Math.sin(angle)+v*Math.cos(angle);
+      const at=track.project(x,z),d=Math.abs(at.lateral);
+      if(d<54||d>126)continue;
+      const foot=surface(x,z),run=surface(x+.51,z)-surface(x-.51,z),fall=surface(x,z+.51)-surface(x,z-.51);
+      const pitch=Math.hypot(run,fall);
+      if(pitch>1.27||!index.add(x,z,4.8+rim()*1.6))continue;
+      const deciduous=rim()<.78,form=deciduous?Math.floor(3*rim()):5+Math.floor(2*rim());
+      const h=(8.8+10.3*rim())*(1-.17*pitch);
+      const root=Math.min(foot,surface(x-.38,z),surface(x+.38,z),surface(x,z-.38),surface(x,z+.38));
+      stems.push([x,root-.10,z,h,.89+rim()*.39,deciduous,TAU*rim(),deciduous?0xbecd9e:0xb4c5af,form]);
+    }
+  }
   // Low bamboo colonies and roadside saplings occupy shaded toe pockets
   // close enough to pick up the headlamps and still clear of the drain.
   const pockets = rangeRandom(73013106);
@@ -388,7 +418,95 @@ export function planHarunaWoods(track, surface, datum, existing = []) {
       }
     }
   }
-  return { stems: [...retained, ...stems], planted: stems, undergrowth, keep };
+  // Match the newly authored high-crown sugi to the lower planted stands.
+  // There is no extra forest layer here: this selects the species at roots
+  // that already passed the placement and road-clearance checks above.
+  const overstory = [...retained, ...stems];
+  for (const row of overstory) {
+    const [x, , z, h, , broadleaf] = row;
+    const at = track.project(x,z);
+    const planted = at.s > 110 && at.s < 465 && at.lateral < 0 ||
+      at.s > 1818 && at.s < 2200 && at.lateral < 0 ||
+      at.s > 3190 && at.s < 3620 && at.lateral > 0;
+    if (!broadleaf && planted && h > 9 && Math.sin(.156*x-.201*z) > -.66) row[8] = 5;
+  }
+  for (const tree of planHarunaBiomes(track,surface,datum,overstory,true)) {
+    const {x,y,z,height,width,yaw,tint}=tree;
+    stems.push([x,y,z,height,width/height,true,yaw,tint>.65?0xc8d4a8:0xaebfa2,1]);
+    index.add(x,z,3.9+.08*height);
+  }
+  // The forest park glade opens onto several overlapping slopes. Retain
+  // exposed brows and wet stream seams between the planting compartments.
+  const flanks=[
+    [261,-353,43,23,.58,11.7,19.6],[310,-360,53,31,.51,13.2,21.8],
+    [346,-338,46,25,.77,13.1,23.5],[396,-315,44,24,.85,14.1,23.1],
+    [424,-272,43,25,.73,11.7,22.1],[435,-218,38,29,.48,9.8,19.5],
+    [443,-167,45,37,.65,11.5,22.1],
+  ];
+  const flank=rangeRandom(4019892);
+  for(const [cx,cz,rx,rz,cedar,young,old] of flanks){
+    for(let j=0;j<64;j++){
+      const heading=j*2.39996+flank()*.45,r=Math.sqrt((j+.7)/64);
+      const offZ=Math.sin(heading)*rz*r;
+      const x=cx+Math.cos(heading)*rx*r+.34*offZ,z=cz+offZ;
+      const p=track.project(x,z),d=datum.near(x,z).d;
+      if(d<25||d>149||!clearHarunaPlanting(p.s,p.lateral,4.5))continue;
+      const y=surface(x,z),a=surface(x-.95,z),b=surface(x+.95,z),c=surface(x,z-.95),e=surface(x,z+.95);
+      const grade=Math.hypot(b-a,e-c)/1.9;
+      const pocket=(a+b+c+e)*.25-y;
+      if(grade>1.06||pocket<-.27||y-p.y<7.8||y-p.y>72)continue;
+      if(Math.sin(.146*x+.071*z+.44*Math.sin(.21*z))>.75)continue;
+      const h=mix(young,old,flank()**.72);
+      if(!index.add(x,z,4.9+.091*h))continue;
+      const broadleaf=flank()>cedar;
+      const radius=.42+.011*h;
+      const ground=Math.min(y,surface(x-radius,z),surface(x+radius,z),surface(x,z-radius),surface(x,z+radius));
+      const color=broadleaf?0xc4ceab:grade>.76?0xb6c3a7:0xb1c0a3;
+      stems.push([x,ground-.086,z,broadleaf?h*.79:h,mix(.84,1.11,flank()),broadleaf,TAU*flank(),color,broadleaf?(j%3):j%5===0?6:5]);
+    }
+  }
+  // Woods follow the protected shelves and the toe of the lava spurs.
+  // Their irregular crowns carry the skyline past the lookout and uphill.
+  const westStands = [
+    [-266,422,20,13,.48],[-286,442,23,13,.55],[-323,429,22,12,.72],
+    [-348,411,23,16,.43],[-378,388,22,18,.62],[-408,374,22,16,.72],
+    [-429,356,27,16,.62],[-392,341,19,12,.46],[-389,313,20,13,.81],
+    [-371,294,18,14,.58],[-361,321,15,12,.62],[-331,401,15,11,.55],
+    [-395,421,25,12,.65],[-412,405,25,14,.55],[-436,389,22,13,.63],
+  ];
+  const west = rangeRandom(572186);
+  for (const [cx,cz,rx,rz,cedar] of westStands) {
+    for (let i=0;i<26;i++) {
+      const a=2.39996*i+.40*west(),r=Math.sqrt((i+.5)/26);
+      const dz=Math.sin(a)*rz*r;
+      const x=cx+Math.cos(a)*rx*r+.35*dz,z=cz+dz;
+      const distance=datum.near(x,z).d;
+      if (distance<track.width+14 || distance>130) continue;
+      const p=track.project(x,z);
+      if (!clearHarunaPlanting(p.s,p.lateral,5.4)) continue;
+      const y=surface(x,z);
+      const westY=surface(x-1.5,z),eastY=surface(x+1.5,z);
+      const southY=surface(x,z-1.5),northY=surface(x,z+1.5);
+      const grade=Math.hypot(eastY-westY,northY-southY)/3;
+      if (grade>1.05 || y<p.y+2.5 || (westY+eastY+southY+northY)*.25<y-.43) continue;
+      const oak=west()>cedar;
+      const age=west()**.84;
+      const h=oak?mix(6.3,14.2,age):mix(8.7,21.4,age);
+      if (!index.add(x,z,4.05+.092*h)) continue;
+      const foot=Math.min(y,surface(x-.51,z),surface(x+.51,z),surface(x,z-.51),surface(x,z+.51));
+      const variant=oak?i%3:i%4===0?6:5;
+      const tint=oak?(i%3===0?0xc6cfaf:0xb5c4a9):0xb6c2a9;
+      stems.push([x,foot-.075,z,h,mix(.82,1.02,west()),oak,TAU*west(),tint,variant]);
+    }
+  }
+  const ravines=growHarunaRavineStands(track,surface,datum,index,lowIndex);
+  const onSoil=item=>clearStrataPlanting(item[0],item[2]);
+  return {
+    stems:[...retained.filter(onSoil),...stems.filter(onSoil),...ravines.stems],
+    planted:[...stems.filter(onSoil),...ravines.stems],
+    undergrowth:[...undergrowth.filter(p=>clearStrataPlanting(p.x,p.z)),...ravines.undergrowth],
+    keep,
+  };
 }
 
 function writeMesh(T, data) {

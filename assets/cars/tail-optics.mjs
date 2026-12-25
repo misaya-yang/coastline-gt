@@ -54,7 +54,8 @@ const opticalLayouts = {
   // shades the surrounding aluminum trim, which keeps its own material.
   chiron: `
     float x=abs(p.x);
-    float slope=.758-.098*pow(min(x/.835,1.),1.65);
+    // The moulded centre band measures 678–694 mm, horizontally through both shoulders.
+    float slope=.687;
     float guide=band(p.y,slope-.014,slope+.006,.005);
     float cell=facets(vec2(p.x,p.y-slope),vec2(1.6/82.,.009));
     vec3 ruby=mix(vec3(.64,.22,.26),vec3(1.28,.43,.34),guide);

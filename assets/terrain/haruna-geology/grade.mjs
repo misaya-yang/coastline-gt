@@ -16,6 +16,24 @@ const cutWindows=[
  [-190,404,112,76,-.25,.67],
 ].map(([x,z,w,h,a,strength])=>[x,z,w,h,Math.cos(a),Math.sin(a),strength]);
 
+// On the return through the central saddle the old road blend forced a
+// 24 m ridge through a 12 m cut. Retreat the crest into the hill, preserve
+// harder noses and open three drainages down to the colluvium at the toe.
+function saddleProfile(x,z,d,rise){
+ const apron=smooth(-126,-68,x)*(1-smooth(80,118,x))*
+  smooth(-68,-46,z)*(1-smooth(-33,-11,z))*smooth(15.8,21.8,d)*(1-smooth(31,51,d));
+ if(!apron)return 0;
+ const t=d-18;
+ const joint=x-.26*t;
+ const sluice=bell(joint-18,6.3)+.88*bell(joint-63,5.8)+.76*bell(x+.32*t+47,8.7);
+ const lip=bell(x-38,13.1)+.82*bell(joint+82,15.2);
+ const bench=smooth(3,6.7,t)*(1-smooth(7.4,13.2,t));
+ const toe=bell(t-2.1,3.2);
+ const profile=2.7+Math.max(0,t)*(1.20+.31*lip)-2.1*bench
+  -5.8*sluice*smooth(1.3,10,t)+1.4*toe*sluice;
+ return -Math.min(rise*.79,Math.max(0,rise-profile))*apron;
+}
+
 export function gradeHarunaCut(x,z,d,width,road,height,hollow,protectedWidth){
  const off=d-width;
  if(off<=protectedWidth||off>=103)return 0;
@@ -34,7 +52,8 @@ export function gradeHarunaCut(x,z,d,width,road,height,hollow,protectedWidth){
   slots=Math.max(slots,mask*(1.76*bell(seam+.26,.106)+1.12*bell(seam-.37+.20*v,.078)));
   buttress=Math.max(buttress,mask*(bell(seam-.18,.11)+.63*bell(seam+.51,.15)));
  }
- if(!zone)return 0;
+ const saddle=saddleProfile(x,z,d,rise);
+ if(!zone)return saddle;
  const edge=smooth(protectedWidth,protectedWidth+7.2,off)*(1-smooth(69,103,off));
  const run=Math.max(0,off-9);
  const wet=smooth(.43,.88,hollow);
@@ -42,5 +61,5 @@ export function gradeHarunaCut(x,z,d,width,road,height,hollow,protectedWidth){
  const bench=zone*Math.max(0,rise-shelf)*.86;
  const trough=slots*(1.06+2.05*wet)*smooth(19,34,off);
  const toe=buttress*1.0*bell(run-17,5.6);
- return edge*(toe-Math.min(rise*.72,bench+trough));
+ return saddle+edge*(toe-Math.min(rise*.72,bench+trough));
 }

@@ -33,13 +33,14 @@ export function frameVehicle(camera,pose,forward,car,frame,width,height) {
 // No layout reads per frame. Recalculate only when the entry sheet, viewport
 // or type layout changes. Projection state must be cleared on the first grid frame.
 export function createEntryLens(camera,car,sheet) {
-  let dirty=true,active=false;
+  let dirty=true,active=false,observer;
   if(sheet && typeof ResizeObserver!=='undefined'){
-    const observer=new ResizeObserver(()=>{dirty=true});
+    observer=new ResizeObserver(()=>{dirty=true});
     observer.observe(sheet);
   }
   return {
     resize(){dirty=true;},
+    dispose(){observer?.disconnect();},
     apply(pose,forward){
       if(active&&!dirty)return;
       const width=window.innerWidth,height=window.innerHeight;

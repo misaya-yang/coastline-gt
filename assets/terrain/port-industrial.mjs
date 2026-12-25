@@ -1,3 +1,4 @@
+import {installClassicViaduct} from './port-industrial/classic-viaduct.mjs';
 import {grainGallery} from './port-industrial/grain-gallery.mjs';
 import {canLoadCoastal} from './coastal-scans.mjs';
 import {portConcreteTextures,portSheetTextures,portEnamelTextures} from './region-light.mjs';
@@ -10,6 +11,8 @@ import {installMeridianServiceYards} from './port-industrial/service-yards.mjs';
 import {buildMeridianMoles} from './port-industrial/mole.mjs';
 import {installMeridianHardstand} from './port-industrial/hardstand.mjs';
 import {installMeridianWorkingCourts} from './port-industrial/working-courts.mjs';
+import {installMeridianRoadside} from './port-industrial/roadside.mjs';
+import {installMeridianRenewal} from './port-industrial/renewal.mjs';
 
 // Scene coordinates in metres. The machine is on the independent 1.435 m pier deck.
 export const PORT_WORKING_SITES=Object.freeze([
@@ -151,6 +154,12 @@ export function installPortOperations(T,parent,{track,groundY=()=>0,low=false,we
   const courtyards=track&&sites===PORT_WORKING_SITES
     ?installMeridianWorkingCourts(T,district,track,groundY,{low,wet,loadTextures})
     :null;
+  const roadside=track&&track.layout!=='grand'&&sites===PORT_WORKING_SITES
+    ?installMeridianRoadside(T,district,track,groundY,{low,wet,loadTextures})
+    :null;
+  const viaduct=track&&track.layout!=='grand'&&sites===PORT_WORKING_SITES&&canLoadCoastal()
+    ?installClassicViaduct(T,district,track,{low,wet,loadTextures,groundY})
+    :null;
   const gallery=quay&&elevator?grainGallery(T,highMaterials,track,elevator,{low}):null;
   if(gallery){district.add(gallery);stats.elevatorLink=gallery.userData.belt;}
   const streets=track&&sites===PORT_WORKING_SITES
@@ -168,6 +177,9 @@ export function installPortOperations(T,parent,{track,groundY=()=>0,low=false,we
   if(yards)stats.serviceYards=yards.sites;
   const marks=createApronMarks(T,placed,groundY,low);
   if(marks){group.add(marks);stats.apronMarks={patches:marks.userData.patches,draws:1,triangles:marks.geometry.index.count/3};}
+  const renewal=track&&sites===PORT_WORKING_SITES&&canLoadCoastal()
+    ?installMeridianRenewal(T,district,{track,groundY,low,wet,shared:true,scan:loadTextures})
+    :null;
   const highMaps=low||!loadTextures||!placed.length?[]:[
     portEnamelTextures(T)
       .then(([color,packed])=>{usePhotographicFinish(highMaterials.paint,color,packed,.0790,.69);stats.textureCount+=2;}),
@@ -178,13 +190,15 @@ export function installPortOperations(T,parent,{track,groundY=()=>0,low=false,we
       usePhotographicFinish(highMaterials.sheet,color,packed,.0396,.72);stats.textureCount+=2;
     }),
   ];
-  const ready=Promise.allSettled([...highMaps,streets?.ready,moles?.ready,hardstand?.ready,courtyards?.ready]).then(()=>stats);
+  const ready=Promise.allSettled([...highMaps,streets?.ready,moles?.ready,hardstand?.ready,courtyards?.ready,roadside?.ready,viaduct?.ready,renewal]).then(()=>stats);
 
   function update(camera){
     if(!camera?.position)return;
     quay?.update(camera.position);
     hardstand?.update(camera.position);
     courtyards?.update(camera.position);
+    roadside?.update(camera.position);
+    viaduct?.update(camera);
     if(gallery)gallery.visible=camera.position.distanceToSquared(gallery.position)<380*380;
     streets?.update(camera.position);
     yards?.update(camera.position);

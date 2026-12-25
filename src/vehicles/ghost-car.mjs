@@ -5,9 +5,9 @@ export function buildGhostCar(T,root){
  const toLocal=new T.Matrix4().copy(root.matrixWorld).invert();
  const copy=new T.Group(),material=new T.MeshBasicMaterial({color:0x80bcf5,opacity:.24,transparent:true,depthWrite:false});
  copy.name='Selected car replay silhouette';
- root.traverse(o=>{
+ root.traverseVisible(o=>{
    if(!o.isMesh||!o.visible||!o.geometry?.attributes?.position||Array.isArray(o.material)||o.material?.transparent||o.material?.uniforms||
-      /shadow|plume|flame|glass|headlight|tail light|brake light|interior|caliper|cabin|stitch|bolt|seat|pedal/i.test(o.name))return;
+      /shadow|plume|flame|glass|driver|steering wheel|suspension links|wheel tubs|headlight|tail light|brake light|interior|caliper|cabin|stitch|bolt|seat|pedal/i.test(o.name))return;
    // Cull minute body-detail parts: the translucent silhouette is read from
    // chase distance and this keeps the number of replay draw calls bounded.
    if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();

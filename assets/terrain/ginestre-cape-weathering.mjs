@@ -1,5 +1,7 @@
+import {buildGinestreCapeBrush} from './ginestre-biomes.mjs';
 import {grid as SURVEY_GRID} from './ginestre-relief.mjs';
 import {appendGinestreWoodland,ginestreWoodlandMaterial} from './ginestre-uplands.mjs';
+import {gradeFoceCape} from './ginestre-foce.mjs';
 
 const clamp = x => Math.min(1,Math.max(0,x));
 const lerp = (a,b,t) => a + (b-a)*t;
@@ -93,6 +95,68 @@ const CHAINS=[
  ]},
 ];
 
+// Intermittent gullies seen from the north-cap road, and one softer cut
+// east of the lighthouse. The coordinates lie on the connected terrain.
+const coastalIncisions=[
+ [-148,601,-215,679,12,6.8,-8],
+ [-223,626,-278,711,16,8.4,11],
+ [-285,833,-370,931,16,9.1,15],
+ [-337,873,-435,970,19,11.8,-13],
+ [-412,947,-499,1064,21,10.4,-18],
+ [-486,1041,-543,1140,17,8.3,14],
+ [-545,1152,-617,1286,24,13.1,18],
+];
+
+// Shore-facing headlands are cut into alternating resistant sandstone and
+// soft beds. Footprints are taken from the approach sightlines. The tongue at
+// Capo Nord has two separate rock ribs with a recessed inlet between them.
+const capeScarpPackets=[
+ [[-295,848,.72,89,29,16],[-367,912,.58,114,36,14],[-422,973,.71,126,39,18],[-491,1094,.45,134,46,20]],
+ [[-298,-636,-.81,96,33,11],[-454,-796,-.65,138,46,14],[-586,-953,-.64,119,37,13]],
+].map(arm=>arm.map(([x,z,az,span,depth,relief])=>({x,z,c:Math.cos(az),s:Math.sin(az),span,depth,relief})));
+
+function foldedScarp(x,z,rise,arm){
+ let height=0,exposure=0,gully=0;
+ if(rise<6||rise>93)return {height,exposure,gully};
+ for(const {x:a,z:b,c,s,span,depth,relief} of capeScarpPackets[arm]){
+  const dx=x-a,dz=z-b;
+  if(Math.abs(dx)>span*.76||Math.abs(dz)>span*.76)continue;
+  const u=dx*c+dz*s,v=-dx*s+dz*c;
+  const taper=(1-smooth(.28,.51,Math.abs(u)/span))*smooth(6,21,rise)*(1-smooth(58,92,rise));
+  if(taper<=0)continue;
+  const fork=v/depth+.28*Math.sin(u*.061)+.17*Math.cos(u*.104+1.3);
+  const incise=1-smooth(.13,.55,Math.abs(fork+.36));
+  const lip=smooth(.23,.49,fork)*(1-smooth(.67,1.22,fork));
+  const angle=(rise+.30*u-3.1*Math.sin(u*.029))/(10.1+2.4*Math.cos(.032*u));
+  const band=angle-Math.floor(angle);
+  const bed=smooth(.13,.32,band)*(1-smooth(.64,.84,band));
+  const joint=.68+.32*field(x*.078,z*.053,613+arm);
+  height+=relief*taper*(.59*lip+.27*lip*bed-.73*incise+.25*incise*bed);
+  exposure=Math.max(exposure,taper*lip*(.24+.76*bed)*joint);
+  gully=Math.max(gully,taper*incise*(1-bed*.64));
+ }
+ return {height,exposure,gully};
+}
+
+function coastalIncision(x,z) {
+ let rock=0,slope=0,humus=0;
+ for(const [tx,tz,hx,hz,width,depth,curve] of coastalIncisions){
+  if(Math.abs((tx+hx)*.5-x)>Math.abs(hx-tx)*.5+width*2.4||
+     Math.abs((tz+hz)*.5-z)>Math.abs(hz-tz)*.5+width*2.4)continue;
+  const dx=hx-tx,dz=hz-tz,dd=dx*dx+dz*dz,t=((x-tx)*dx+(z-tz)*dz)/dd;
+  if(t<-.10||t>1.12)continue;
+  const roll=((x-tx)*dz-(z-tz)*dx)/Math.sqrt(dd)-curve*Math.sin(t*Math.PI);
+  const cross=roll/(width*(1-.32*t));
+  const along=smooth(-.10,.27,t)*(1-smooth(.72,1.12,t));
+  const channel=along*(1-smooth(.19,.88,Math.abs(cross)));
+  const shoulder=along*smooth(.39,1.14,Math.abs(cross))*(1-smooth(1.18,2.19,Math.abs(cross)));
+  rock=Math.max(rock,shoulder*.81);
+  humus=Math.max(humus,channel*.77+shoulder*.52*(cross<0));
+  slope+=depth*(-channel+.37*shoulder);
+ }
+ return {slope,rock,humus};
+}
+
 function surveyWindow(obj) {
  const [w,h]=SURVEY_GRID;
  const p=obj.geometry.attributes.position, sampleColor=obj.geometry.attributes.color;
@@ -142,10 +206,10 @@ function spurElevation(chain,x,z,level,joint,branch) {
 // Packs of low evergreen holm-oak and maquis crowns. Their footprints are
 // anchored to the same terrain samples that make the rock, with substantial
 // gaps on the wind-facing outcrops. A single mesh covers each connected arm.
-function coastCoppice(T,mesh,{p,width,height,step,level,landCover,chainIndex,low,material}) {
+function coastCoppice(T,mesh,{p,width,height,step,level,landCover,chainIndex,low,grand,material}) {
  const buffers={points:[],colors:[],uv:[],indices:[]},tone=new T.Color();
  const dark=new T.Color(0xa8b390),light=new T.Color(0xf1e7be);
- const skip=low?3:4;
+ const skip=low||grand&&chainIndex===0?3:4;
  function terrainY(i,j,dx,dz){
   const I=i+Math.floor(dx/step),J=j+Math.floor(dz/step);
   const u=i+dx/step-I,v=j+dz/step-J;
@@ -191,7 +255,7 @@ function coastCoppice(T,mesh,{p,width,height,step,level,landCover,chainIndex,low
  * Their low seaward edges and the ridgeline are one heightfield, so the sea,
  * silhouettes and overlapping coastal valleys read as the same geography.
  */
-export function composeGinestreCoast(T,capes,{material,level=-17,low=false}={}) {
+export function composeGinestreCoast(T,capes,{material,level=-17,low=false,grand=false}={}) {
  const step=low?11:5.5;
  const all=[];
  const {material:canopyMaterial}=ginestreWoodlandMaterial(T,low);
@@ -209,10 +273,11 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false}={}) 
   minZ=Math.floor(minZ/step)*step;maxZ=Math.ceil(maxZ/step)*step;
   const width=Math.round((maxX-minX)/step)+1,height=Math.round((maxZ-minZ)/step)+1;
   const p=new Float32Array(width*height*3),g=new Float32Array(p.length),colors=new Float32Array(p.length);
-  const landCover=new Float32Array(width*height);
+  const landCover=new Float32Array(width*height),cutBrush=new Float32Array(landCover.length);
+  const ribExpose=new Float32Array(landCover.length);
   const index=[],uniform=new T.Color(),rock=new T.Color(0x7e7060);
   const deep=new T.Color(0x4e4842),scrub=new T.Color(0x454c32),dry=new T.Color(0xa58b71);
-  const woodland=new T.Color(0x394b30),bare=new T.Color(0x94826e);
+  const woodland=new T.Color(0x35482d),bare=new T.Color(0x847466),freshBed=new T.Color(0xa79b83);
   const s={},source={};
   for(let j=0;j<height;j++)for(let i=0;i<width;i++){
    const x=minX+i*step,z=minZ+j*step,k=(j*width+i)*3;
@@ -230,8 +295,8 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false}={}) 
    const baseY=Math.max(y,surveyY);
    const measured=smooth(-16,8,surveyY-y);
    const rise=baseY-level;
-   const dipX=chainIndex?.119:.067,dipZ=chainIndex?.093:-.109;
-   const warp=(rise+dipX*x+dipZ*z+7.8*(joint-.5)+3.2*(branch-.5))/16.7;
+   const dipX=chainIndex?.21:.18,dipZ=chainIndex?.12:-.19;
+   const warp=(rise+dipX*x+dipZ*z+12.3*(joint-.5)+7.8*(branch-.5))/(14.5+3.6*branch);
    const phase=warp-Math.floor(warp);
    const throat=smooth(.48,.84,joint);
    const hard=smooth(.12,.23,phase)*(1-smooth(.43,.61,phase));
@@ -239,22 +304,35 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false}={}) 
    const lithology=smooth(.16,.74,branch) * (1-.49*throat);
    const walls=smooth(1,9,rise)*(1-smooth(51,91,rise));
    const series=field((x-z*.47)/102,(z+x*.49)/72,317+chainIndex);
-   const ledges=(smooth(.12,.32,phase)-phase)*16.8*(.48+.52*series);
+   const ledges=(smooth(.10,.29,phase)-phase)*19.2*(.32+.68*series);
    const toe=8.4*smooth(2,13,rise)*(1-smooth(22,46,rise))*lithology;
-   const ravine=16.8*smooth(.54,.83,fault)*(.40+.60*throat);
-   const lower=walls*(ledges*lithology+toe-ravine);
+   const ravine=17.9*smooth(.49,.76,fault)*(.30+.70*throat);
+   const spur=field((x+z*.36)/44,(z-x*.43)/133,512+chainIndex);
+   const buttress=9.9*smooth(.50,.81,spur)*(1-.81*smooth(.43,.65,fault));
+   const lower=walls*(ledges*lithology+toe+buttress-ravine);
    const notch=field((x*.48+z*.88)/13.7,(x*.88-z*.48)/38,256);
    const micro=smooth(3,11,rise)*((matrix-.5)*4.8+walls*(notch-.5)*7.9);
-   p.set([x,baseY+lower+micro,z],k);
+   const incision=chainIndex===0 ? coastalIncision(x,z) : null;
+   const riprap=foldedScarp(x,z,rise,chainIndex);
+   const aboveWater=smooth(7,22,rise);
+   const elevation=baseY+lower+micro+(incision?.slope??0)*aboveWater+riprap.height;
+   p.set([x,chainIndex===1?gradeFoceCape(x,z,elevation):elevation,z],k);
+   cutBrush[j*width+i]=(incision?.humus??0)*aboveWater;
+   ribExpose[j*width+i]=riprap.exposure;
    const strata=smooth(.12,.62,hard)*lithology;
    const sourcePelite=measured*(source.pelite||0);
    const wet=1-smooth(level+.5,level+4.5,p[k+1]);
    const colonies=field((x-z*.21)/84,(z+x*.21)/79,173+chainIndex);
    const inlandShelter=field(x/142,z/127,954+chainIndex);
-   const vegetation=smooth(11,27,rise)*smooth(.21,.72,colonies+.22*inlandShelter)*(1-.76*strata);
+   const shelter=grand&&chainIndex===0 ? .27*smooth(.26,.63,inlandShelter)*smooth(6,29,rise) : 0;
+   const vegetation=smooth(4.8,26,rise)*smooth(.17,.74,colonies+.26*inlandShelter+.11*fault+shelter)*(1-.81*strata);
    landCover[j*width+i]=vegetation;
    uniform.copy(rock).lerp(deep,.29+.29*throat+.14*sourcePelite+.21*smooth(.59,.87,fault))
     .lerp(dry,.49*strata).lerp(scrub,vegetation*.94)
+    .lerp(bare,(incision?.rock??0)*aboveWater*.61)
+    .lerp(woodland,(incision?.humus??0)*aboveWater*.82)
+    .lerp(freshBed,riprap.exposure*.78)
+    .lerp(deep,riprap.gully*.33)
     .multiplyScalar((.78+.40*matrix+.10*strata)*(.55+.45*(1-wet)));
    if(surveyY>level-2){
     // Preserve part of the measured ridge's own facies, not the bright
@@ -281,7 +359,7 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false}={}) 
   // The live shadow camera follows the car, so it cannot cast a shadow on
   // these capes. Sample the height field toward the authored low afternoon
   // sun to give the dry spurs and cuts their own local horizon shadows.
-  const towardSun=[[-2,-1],[-4,-3],[-7,-5],[-12,-9],[-20,-15]];
+  const towardSun=[[-2,-1],[-4,-3],[-7,-5],[-12,-9],[-20,-15]],brush=[];
   for(let j=0;j<height;j++)for(let i=0;i<width;i++){
    const j0=j*width+i,n=j0*3,here=p[n+1];
    if(here<level+.15)continue;
@@ -289,8 +367,14 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false}={}) 
    const gx=(p[(j*width+x1)*3+1]-p[(j*width+x0)*3+1])/((x1-x0)*step);
    const gz=(p[(z1*width+i)*3+1]-p[(z0*width+i)*3+1])/((z1-z0)*step);
    const slope=Math.hypot(gx,gz);
-   const face=smooth(.37,1.10,slope),cover=landCover[j0]*(1-.84*face);
+   const face=smooth(.45,1.1,slope),cover=landCover[j0]*(1-.86*face);
    const depth=smooth(4,18,here-level);
+   if(chainIndex===0&&brush.length<(low?34:61)&&cutBrush[j0]>.33&&slope<.83&&
+      sample(Math.floor(p[n]/4),Math.floor(p[n+2]/4),66)>(low?.84:.73)){
+    const x=p[n],z=p[n+2],age=sample(i,j,672),spacing=low?12:8.8;
+    if(brush.every(b=>(b.x-x)**2+(b.z-z)**2>spacing**2))
+     brush.push({x,y:here,z,width:3.8+3.3*age,height:2.2+2.1*age,az:sample(i,j,67)*6.28,tone:.79+.27*age});
+   }
    landCover[j0]=cover;
    uniform.fromArray(colors,n).lerp(bare,depth*face*.32).lerp(woodland,cover*.86);
    g[n]=clamp(g[n]+.28*face-.39*cover);
@@ -302,9 +386,10 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false}={}) 
     blocker=Math.max(blocker,yy-here-.102*step*Math.hypot(di,dj));
    }
    const shadow=smooth(-.42,5.1,blocker);
-   colors[n]=uniform.r*lerp(.91,.49,shadow);
-   colors[n+1]=uniform.g*lerp(.93,.52,shadow);
-   colors[n+2]=uniform.b*lerp(.91,.50,shadow);
+   const seaBounce=.14*smooth(.14,.66,ribExpose[j0])*(1-smooth(49,78,here-level));
+   colors[n]=uniform.r*lerp(.91,.49+seaBounce,shadow);
+   colors[n+1]=uniform.g*lerp(.93,.52+seaBounce,shadow);
+   colors[n+2]=uniform.b*lerp(.91,.50+seaBounce*1.12,shadow);
   }
   for(let j=0;j<height-1;j++)for(let i=0;i<width-1;i++){
    const a=j*width+i,b=a+1,c=a+width,d=c+1;
@@ -338,7 +423,8 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false}={}) 
   const mesh=new T.Mesh(geometry,material);
   mesh.name='Ginestre / '+chain.name+' connected sandstone headlands';
   mesh.userData.geography='survey-coastal-chain-'+chain.name.toLowerCase();
-  coastCoppice(T,mesh,{p,width,height,step,level,landCover,chainIndex,low,material:canopyMaterial});
+  buildGinestreCapeBrush(T,mesh,brush,low);
+  coastCoppice(T,mesh,{p,width,height,step,level,landCover,chainIndex,low,grand,material:canopyMaterial});
   all.push(mesh);
  }
  return all;

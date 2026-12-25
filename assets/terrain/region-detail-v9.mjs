@@ -31,6 +31,48 @@ function atelier(T,id){
  return {g,mats,tasks,img,mat,pbr};
 }
 const white=0xffffff;
+// The washed ledge scan contains disconnected fragments. A good fit at
+// the pivot can leave a whole shard above a steeply falling bank. Keep
+// the original scan, pitch, scale and instancing, settling it just far
+// enough for every connected piece to reach the rendered triangles.
+export function desertLedgeSeat(T,geometry,ground){
+ const p=geometry.attributes.position,index=geometry.index.array;
+ const root=Int32Array.from({length:p.count},(_,i)=>i);
+ function find(i){
+  while(root[i]!==i){root[i]=root[root[i]];i=root[i];}
+  return i;
+ }
+ const seam=new Map();
+ for(let i=0;i<p.count;i++){
+  const key=p.getX(i)+'/'+p.getY(i)+'/'+p.getZ(i);
+  if(seam.has(key))root[i]=seam.get(key);
+  else seam.set(key,i);
+ }
+ for(let j=0;j<index.length;j+=3){
+  const a=find(index[j]);
+  root[find(index[j+1])]=root[find(index[j+2])]=a;
+ }
+ const groups=new Map();
+ for(const i of new Set(index)){
+  const id=find(i);
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push(i);
+ }
+ const point=new T.Vector3();
+ return matrix=>{
+  let sink=0;
+  for(const piece of groups.values()){
+   let gap=Infinity;
+   for(const i of piece){
+    point.fromBufferAttribute(p,i).applyMatrix4(matrix);
+    gap=Math.min(gap,point.y-ground(point.x,point.z));
+    if(gap<0)break;
+   }
+   sink=Math.max(sink,gap+.035);
+  }
+  matrix.elements[13]-=sink;
+ };
+}
 // The nominal regional height field and the final sampled triangles can diverge near steep cuts.
 function terrainSurface(parent,fallback){
  const a=parent.children.find(o=>o.geometry?.attributes?.position&&/^(Harbour apron|Creek valley|Sedimentary benches)/.test(o.name))?.geometry.attributes.position;
@@ -152,7 +194,11 @@ export function installRegionDetails(T,parent,{id,track,groundY,datum,landmarks=
      if(!a||!surveyUsable(a,.6))continue;const tint=id==='desert'?choice([0xcaab7e,0xd3bf8b,0xb3a27a]):choice([0xbccaab,0xb5c68d,0x9eaf87]);
      put(a,'310t scanned tuft','surveyed meadow',[0,-.013,0],[size*1.36,size,size*1.47],tint,conform(a));nGrass++;maxAnt=Math.max(maxAnt,Math.abs(dx)-track.width);}}
   }
-  for(const b of bins.values())if(!mesh0.has(b)){bake(b);if(onFrame(sliceAt)){await nextSlice();sliceAt=performance.now();}}
+  const seat=id==='desert'?desertLedgeSeat(T,ledge,groundY):null;
+  for(const b of bins.values())if(!mesh0.has(b)){
+   if(seat&&b.geo===ledge)for(const [matrix] of b.rows)seat(matrix);
+   bake(b);if(onFrame(sliceAt)){await nextSlice();sliceAt=performance.now();}
+  }
   stats.scannedLedges=nRock;stats.scannedGrassTufts=nGrass;stats.grassBeltWidth=+maxAnt.toFixed(1);stats.scanStatus='source geometry and PBR ready';
   if(Number.isFinite(last.x)){const x=last.clone();last.set(Infinity,Infinity,Infinity);update(0,{position:x});}
   function surveyUsable(a,margin){return id!=='forest'||(Math.abs(a.z-(24*Math.sin(a.x*.0107)-27*Math.sin(a.x*.0041)+28))>5+margin&&(!landmarks.sawmill||Math.hypot(a.x-landmarks.sawmill.x,a.z-landmarks.sawmill.z)>13.0+margin));}

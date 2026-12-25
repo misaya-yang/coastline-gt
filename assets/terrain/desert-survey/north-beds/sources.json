@@ -1,0 +1,67 @@
+{
+  "license": "CC0 1.0",
+  "specimens": {
+    "talus": {
+      "asset": "rock_ground",
+      "page": "https://polyhaven.com/a/rock_ground",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "sizeMm": [
+        1500,
+        1500
+      ],
+      "maps": {
+        "albedo": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_ground/rock_ground_diff_1k.jpg",
+          "sourceSha256": "bec2573bc8aa9c714b690df753730e41f2077a1f0bbca83b13e055c86b4d5626"
+        },
+        "normal": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_ground/rock_ground_nor_gl_1k.png",
+          "sourceSha256": "a3a0f2b76abee9b0bfd7610b6203242a5f8b2711c9052b7000e8feaec1c65d35"
+        },
+        "arm": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_ground/rock_ground_arm_1k.png",
+          "sourceSha256": "1b97b9ae6f066500334a8efd774a87ca80f19b32d07fd0a92a1355da9cb86d7e"
+        }
+      }
+    },
+    "sand": {
+      "asset": "sandy_gravel_02",
+      "page": "https://polyhaven.com/a/sandy_gravel_02",
+      "authors": {
+        "Dario Barresi": "All"
+      },
+      "sizeMm": [
+        2529.9999713897705,
+        2529.9999713897705
+      ],
+      "maps": {
+        "albedo": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sandy_gravel_02/sandy_gravel_02_diff_1k.jpg",
+          "sourceSha256": "c9d143db07db9a6be2eba285fae961d868520422ee5fa4d38d55da24f9968d51"
+        },
+        "normal": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/sandy_gravel_02/sandy_gravel_02_nor_gl_1k.png",
+          "sourceSha256": "63e9d88fb9f445a23de7bc1ff58a56c2db9af9114d7e3c0b37bf0d997273a6e8"
+        },
+        "arm": {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/sandy_gravel_02/sandy_gravel_02_arm_1k.png",
+          "sourceSha256": "f2ec375b823c47203dc539bf16e608f247af050d1d4023d8cb3e1552a2f311f1"
+        }
+      }
+    }
+  },
+  "atlases": {
+    "sediment.webp": {
+      "size": 1568,
+      "gutter": 8,
+      "sha256": "fab1baa3a815ba3d0e474923e197eed4bc7460367c05e4e34fd411bc16e303ac"
+    },
+    "sediment-low.webp": {
+      "size": 784,
+      "gutter": 4,
+      "sha256": "95199c9206e169e8eacd2d63ee9938de2f43123e601393d1aa2fe48443f85cf5"
+    }
+  }
+}

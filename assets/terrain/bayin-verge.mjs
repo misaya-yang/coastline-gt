@@ -2,6 +2,9 @@ import {bayinRiverFrame} from '../track/routes.mjs';
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {bayinAlluvium,bayinPiedmont} from './bayin-alluvium.mjs';
 import {bayinMeadowFans} from './bayin-meadow.mjs';
+import {bayinFanSitesFor,bayinFootslope} from './bayin-piedmont.mjs';
+import {gravelBendFragments,gravelBendSward} from './bayin-gravel-bend.mjs';
+import {bayinTerraceCandidates,bayinTerraceFans,bayinTerraceProfile} from './bayin-terraces.mjs';
 
 const TAU=2*Math.PI;
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
@@ -9,6 +12,7 @@ const random=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/42949672
 const mix=(a,b,t)=>a+(b-a)*t;
 const wrap=(s,length)=>(s%length+length)%length;
 const plants={dry:[0x93885f,0x988657,0x817d51,0xb0a173],damp:[0x626d45,0x667348,0x788152,0x7a7447]};
+const gravelTurf={dry:[0x858654,0x9c8e60,0x808351],damp:[0x586b41,0x667948,0x737d49]};
 const stones=[0x968a70,0xaaa085,0x716d5f,0xb3a687,0x82786a];
 const installed=new WeakMap();
 const routeAprons=[17,37,75,97,135,187,230,255,313,359,412,466,529,597,684,749,819,916,979,1918,1952,1981,2009];
@@ -114,7 +118,68 @@ export function surveyBayinVerge(track,groundY,{low=false}={}){
    }
   }
  }
+ if(track.layout==='grand')surveyGravelTurf(track,locate,cover,wash,low);
  return {rubble,cover,wash};
+}
+
+// Author the protected turf behind the grader's edge and in drainage hollows.
+// Within each pasture, wind packs the seed grass into long oblique drifts.
+function surveyGravelTurf(track,locate,cover,wash,low){
+ const rnd=random(370718),occupied=new Set();
+ const gravel=track.surfaceSegments.filter(section=>/gravel/i.test(section.type));
+ for(const {start,end} of gravel)for(const side of [-1,1]){
+  for(let s=start+4;s<end-3;){
+   const bend=1-clamp(Math.abs(s-5620)/158);
+   const stride=mix(7.5+8.5*rnd(),2.1+2.4*rnd(),bend);
+   const wind=.54+.24*Math.sin(s*.053+side*1.9)+.20*Math.cos(s*.021-side*2.8);
+   const ditch=4.8+.92*Math.sin(s*.080+side*1.1)+.57*Math.sin(s*.21);
+   const pin=locate(s,side*(track.width+ditch),2.4);
+   const dryRim=locate(s,side*(track.width+ditch+2.1),2.4);
+   const hollow=pin&&dryRim&&dryRim.y-pin.y>-.06;
+   const wet=Boolean(hollow&&rnd()<.43+.38*wind);
+   const cut=rnd()<.16+.14*(1-wind);
+   const count=Math.floor((low?3:6)+wind*(low?3:5)+bend*(low?13:31));
+   const palette=gravelTurf[wet?'damp':'dry'];
+   for(let i=0;i<count;i++){
+    const along=(rnd()+rnd()-1)*stride*1.85;
+    const swale=i%5!==0,spill=swale&&i%3===0;
+    const offset=swale?ditch+(spill?4.4*bend*wind:0)+(rnd()+rnd()-1)*(2.1+4.6*bend)+.29*along:2.85+rnd()*1.1;
+    const station=s+along;
+    if(station<start||station>end||cut&&swale&&offset<ditch+.4||offset<2.54)continue;
+    const p=locate(station,side*(track.width+offset),2.4);
+    if(!p)continue;
+    const cell=Math.floor(p.x*2.76)+','+Math.floor(p.z*2.76);
+    if(occupied.has(cell))continue;
+    occupied.add(cell);
+    const h=swale?.14+rnd()**1.29*(wet?.39:.28):.075+.10*rnd();
+    cover.push({...p,y:p.y-.013,h,width:.28+.35*rnd()+.49*bend,
+     heading:track.sample(p.s).yaw+side*.65+1.35*(rnd()-.5),tint:palette[Math.floor(rnd()*palette.length)]});
+   }
+   // The banks keep bare toes and scour holes between sod rafts. These
+   // feathered terrain-conforming shells share the existing sediment batch.
+   if(bend>.15&&pin&&(cut||wet&&rnd()<.43+wind*.50)){
+    const rows=[],reach=cut?1.4+2.4*rnd():2.2+3.7*rnd();
+    const offset=cut?ditch-.54*rnd():ditch+1.2+.6*wind;
+    const tint=.83+.16*rnd();
+    for(let j=0;j<=6;j++){
+     const u=j/6,depth=offset+(u-.5)*reach*(cut?1.25:1.08);
+     const centre=s+(u-.5)*reach*(cut?.86:1.65)+.47*Math.sin(u*7);
+     const e=Math.sin(Math.PI*u),half=(.19+e*.81)*reach;
+     const row=[];
+     for(const lane of [-1,0,1]){
+      const at=centre+lane*half;
+      if(at<=start||at>=end)break;
+      const p=locate(at,side*(track.width+depth),2.72);
+      if(!p)break;
+      row.push({...p,tint:tint+.10*Math.sin(u*9+lane*2),opacity:e*(lane?.035:cut?.74:.55)});
+     }
+     if(row.length===3)rows.push(row);else break;
+    }
+    if(rows.length>3)wash.push({station:s,rows,wet,pigment:cut?(wet?0x685b44:0x9a8261):0x5e6945});
+   }
+   s+=stride;
+  }
+ }
 }
 
 // Rockfall only where a mapped scarp or fan can supply fragments. Beds of
@@ -220,6 +285,35 @@ export function bayinPiedmontStones(track,surface,{low=false}={}){
     tint:stones[Math.floor(fanRand()*stones.length)]});
   }
  }
+ // A coarse parent bed feeds broken blocks near the scarp. Away from that
+ // source, smaller mixed fragments follow the raised lobe and die out at its toe.
+ const grand=track.layout==='grand';
+ for(const fan of bayinFanSitesFor(grand)){
+  let placed=0;
+  for(let attempt=0;attempt<(low?55:89)&&placed<(low?12:31);attempt++){
+   const t=.29+.73*fanRand();
+   const side=fan.width*(fanRand()-.5)*1.21;
+   const x=fan.x+fan.ux*fan.length*t+fan.uz*side;
+   const z=fan.z+fan.uz*fan.length*t-fan.ux*side;
+   const y=surface(x,z),field=bayinFootslope(x,z,y,1,site,grand);
+   if(field.footslopeDebris<.17||fanRand()>.97*field.footslopeDebris)continue;
+   const q=track.project(x,z),water=river.at(x,z);
+   if(Math.abs(q.lateral)<track.width+24||Math.abs(water.u)<711&&Math.abs(water.d)<water.width+6)continue;
+   const sx=(surface(x+1,z)-surface(x-1,z))*.5,sz=(surface(x,z+1)-surface(x,z-1))*.5;
+   const grade=Math.hypot(sx,sz);
+   if(grade>.91)continue;
+   const coarseBank=fan.returnTerrace?(.26+.21*Math.sin(t*22+fan.offset))*(1-t):0;
+   const chance=.38*field.footslopeFace+.16*(1-t)+coarseBank;
+   const large=t<.74&&fanRand()<chance;
+   const scale=fan.returnTerrace?1.42:1;
+   const radius=large?scale*(1.2+1.9*fanRand()):.19+(1.13-.64*t)*scale*fanRand()**1.75;
+   const height=radius*(.43+.31*fanRand()),long=1.11+.77*fanRand();
+   rows.push({x,y:y-(.23+.49*grade)*height,z,s:q.s,d:q.lateral,radius,height,long,
+    heading:Math.atan2(fan.ux,fan.uz)+1.23*(fanRand()-.5),large,
+    variant:Math.floor(fanRand()*3),tint:stones[Math.floor(fanRand()*stones.length)]});
+   placed++;
+  }
+ }
  return rows;
 }
 
@@ -267,8 +361,9 @@ function grassGeometry(T,low){
 
 function washGeometry(T,patches,wet){
  const p=[],c=[],uv=[],idx=[];
- const base=new T.Color(wet?0x716747:0xa09272);
+ const base=new T.Color();
  for(const patch of patches){
+  base.setHex(patch.pigment??(wet?0x716747:0xa09272));
   const offset=p.length/3;
   for(const row of patch.rows)for(const a of row){
    p.push(a.x,a.y+.029,a.z);
@@ -328,12 +423,128 @@ async function scanPebbles(T){
  return {geometry:all.slice(0,3).map(item=>item.value),map:all[3].value,normalMap:all[4].value};
 }
 
+function meadowFanPebbles(track,terrain,low){
+ const row=[],counts=[0,0,0],field={},rnd=random(291550);
+ for(const {site,x,z,profile} of bayinTerraceCandidates(low)){
+  if(profile.gravel<(site===0?.14:.23)||counts[site]>=(low?32:79))continue;
+  const q=track.project(x,z),clearance=Math.abs(q.lateral)-track.width;
+  if(clearance<17)continue;
+  bayinTerraceProfile(x,z,clamp((clearance-13.8)/14.2),field);
+  if(field.gravel<.13||field.seep>.34)continue;
+  const dx=(terrain(x+1,z)-terrain(x-1,z))*.5,dz=(terrain(x,z+1)-terrain(x,z-1))*.5;
+  const grade=Math.hypot(dx,dz);
+  if(grade>.78)continue;
+  const large=!low&&site!==0&&counts[site]%9===0&&field.gravel>.23;
+  const radius=large?.52+.79*rnd():.075+.49*rnd()**1.85;
+  const height=radius*(.52+.31*rnd());
+  row.push({s:q.s,d:q.lateral,x,z,y:terrain(x,z)-height*(.38+.57*grade),radius,height,large,
+   variant:Math.floor(3*rnd()),long:1.1+.86*rnd(),heading:Math.atan2(dx,dz)+.95*(rnd()-.5),
+   tint:[0x8d836a,0xa39882,0x7b796e][Math.floor(rnd()*3)]});
+  counts[site]++;
+ }
+ return row;
+}
+
+// A few coarse fragments survive at the head of each mapped deposit. Their
+// finer tails follow the same slope and stop before grazed sod or the road.
+const cutToes=[
+ // crest X/Z, axis angle, deposit length, half width, largest clast
+ [-406,363,2.32,18,6,2.7],[-372,414,2.68,19,8,3.7],
+ [464,419,-1.27,21,7,3.8],[449,312,1.25,22,8,4.0],[379,380,-1.37,23,9,3.2],
+ [142,-57,.13,22,9,3.2],[344,-76,-2.63,28,10,4.8],[182,-234,.29,23,9,3.7],
+ [689,-356,1.51,21,7,3.5],[742,-351,1.92,27,9,4.8],[852,-553,-2.08,31,12,4.5],
+ [393,-1008,1.54,26,11,4.3],[53,-980,1.24,25,9,5.6],
+ [-339,-786,1.11,25,10,4.6],[-393,-772,1.05,25,9,4.9],
+ [-552,-711,1.63,23,9,4.4],[-605,-720,1.56,28,12,5.8],
+ [-851,-454,-.74,16,7,2.2],[-813,-402,2.02,15,6,2.4],
+ [351,-428,-.67,12,4,1.27,.67],[421,-351,.95,14,5,1.38,.66],
+ [632,-383,1.68,15,5,1.19,.65],[814,-239,2.04,16,6,1.38,.68],
+ [786,-474,-1.38,15,5,1.17,.61],[763,-521,-1.99,13,5,1.30,.63],
+ [663,-532,2.46,14,5,1.16,.60],[480,-763,1.51,12,4,1.07,.64],
+ [437,-875,-1.92,14,6,1.22,.66],[286,-968,2.02,13,5,1.13,.71],
+ [103,-849,2.61,14,6,1.06,.67],[-85,-814,-1.78,12,4,1.29,.64],
+ [-179,-723,-1.91,14,5,1.16,.61],
+];
+
+export function bayinCutFragments(track,surface,low){
+ if(track.layout!=='grand')return [];
+ const rng=random(934638),placements=[];
+ for(const [cx,cz,a,length,width,largest,scale=1] of cutToes){
+  const dx=Math.cos(a),dz=Math.sin(a);
+  for(let i=0;i<(low?8:21);i++){
+   const source=i<3,t=source?.11+rng()*.20:.17+.81*rng();
+   const lateral=(rng()+rng()-1)*width*(.46+.54*t);
+   const x=cx+dx*t*length-dz*lateral,z=cz+dz*t*length+dx*lateral;
+   const p=track.project(x,z),y=surface(x,z);
+   const radius=scale*(source?largest*(.56+.44*rng()):.28+(1.46-.92*t)*rng()**1.8);
+   const long=source?1.36+.60*rng():1.10+.81*rng(),height=radius*(.36+.26*rng());
+   if(Math.abs(p.lateral)<track.width+18+radius*long)continue;
+   const gx=(surface(x+1.3,z)-surface(x-1.3,z))/2.6,gz=(surface(x,z+1.3)-surface(x,z-1.3))/2.6;
+   const grade=Math.hypot(gx,gz);
+   if(grade>1.22)continue;
+   const seat=y-height*.21-Math.min(height*.52,grade*radius*.34);
+   placements.push({s:p.s,d:p.lateral,x,z,y:seat,radius,height,long,large:source,
+    variant:(i+placements.length)%3,heading:-a+.59*(rng()-.5),
+    tint:stones[Math.floor(rng()*stones.length)]});
+  }
+ }
+ return placements;
+}
+
+// The bulk geometry is already cut into the surveyed terrain. These smaller
+// aprons carry thin strata of fines where a gully debouches on its own fan.
+// Give each lobe an asymmetric, scalloped edge and keep its margin buried.
+function meadowFanSediment(track,terrain,low){
+ const rows=[],profile={},rnd=random(777021);
+ for(const {site,x,z,c,s,length,width,silt} of bayinTerraceFans){
+  const count=low?1:site===0?2:3;
+  for(let branch=0;branch<count;branch++){
+   const ox=(rnd()-.5)*width*.83,oz=(rnd()-.5)*length*.75;
+   const halfWidth=width*(.17+.18*rnd()),halfLength=length*(.22+.27*rnd());
+   const phase=rnd()*TAU,fanRows=[],steps=low?6:11;
+   for(let i=0;i<=steps;i++){
+    const t=i/steps,round=Math.sin(Math.PI*t)**.75;
+    const distance=oz+(2*t-1)*halfLength;
+    const curve=ox+halfWidth*(.30*Math.sin(6*t+phase)+.10*Math.sin(13*t+phase));
+    const radius=halfWidth*(.32+.68*round)*(.73+.27*Math.cos(14*t+phase)**2);
+    const section=[];
+    for(const side of [-1,0,1]){
+     const u=curve+side*radius*(side<0?.83:1.23);
+     const xx=x+distance*c-u*s,zz=z+distance*s+u*c;
+     const q=track.project(xx,zz),clearance=Math.abs(q.lateral)-track.width;
+     if(clearance<16)break;
+     const sediment=bayinTerraceProfile(xx,zz,1,profile);
+     const grade=Math.max(sediment.gravel,sediment.cut,sediment.sod*.33);
+     const opacity=round*(side?.02:.63*clamp(grade*2.3));
+     const crown=side?-.026:(.053+.11*grade)*round;
+     section.push({x:xx,z:zz,y:terrain(xx,zz)+crown-.029,d:q.lateral,opacity,
+      tint:.78+.25*Math.sin(t*11+phase+side*.71)**2});
+    }
+    if(section.length===3)fanRows.push(section);else break;
+   }
+   if(fanRows.length<4)continue;
+   rows.push({station:track.project(x,z).s,rows:fanRows,wet:silt>.61,
+    pigment:site===0?0x7a6b4d:branch%2===0?0xa18b6c:0x8d775c});
+  }
+ }
+ return rows;
+}
+
 export function installBayinVerge(T,parent,{track,groundY,low=false,weather='clear',catchment=false}){
  if(track?.circuitId!=='bayin'||!parent||typeof groundY!=='function')return {ready:Promise.resolve(false),stats:{}};
  if(installed.has(track))return installed.get(track);
  const {rubble,cover,wash}=surveyBayinVerge(track,groundY,{low});
  const talus=catchment?bayinTalusPlan(track,groundY,{low}):[];
  const piedmont=catchment?bayinPiedmontStones(track,groundY,{low}):[];
+ if(catchment){
+  piedmont.push(...gravelBendFragments(track,groundY,low));
+  cover.push(...gravelBendSward(track,groundY,low));
+  if(track.layout==='grand'){
+   piedmont.push(...meadowFanPebbles(track,groundY,low));
+   piedmont.push(...bayinCutFragments(track,groundY,low));
+   wash.push(...meadowFanSediment(track,groundY,low));
+  }
+ }
  const group=new T.Group();group.name='Bayanbulak / embankment scour, fans and toe vegetation';parent.add(group);
  const storm=weather==='rain';
  const rockMaterial=new T.MeshStandardMaterial({vertexColors:true,color:storm?0xb1ac9f:0xe0dace,roughness:storm?.72:.91});

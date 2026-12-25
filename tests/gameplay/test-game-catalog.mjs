@@ -118,7 +118,7 @@ assert.deepEqual(reads,c.cars.map(e=>c.recordKey({carId:e.id})));
 const brokenPack=await mkdtemp(resolve(tmpdir(),'coast-catalog-fallback-'));
 let warned=false;
 try{
- for(const f of ['assets/terrain/coastal-scans.mjs','src/vehicles/car.mjs','src/vehicles/tyre-flex.mjs','src/race/race.mjs','src/race/practice.mjs','src/world/track.mjs','src/catalog/game-catalog.mjs','src/weather/weather-profile.mjs','src/world/road-scans.mjs','src/driving/barrier-contact.mjs'])
+ for(const f of ['assets/terrain/coastal-scans.mjs','src/vehicles/car.mjs','src/vehicles/tyre-flex.mjs','src/driving/vehicle-specs.mjs','src/race/race.mjs','src/race/practice.mjs','src/world/track.mjs','src/world/roadside-posts.mjs','src/catalog/game-catalog.mjs','src/weather/weather-profile.mjs','src/world/road-scans.mjs','src/driving/barrier-contact.mjs'])
   await cp(archiveURL(f,root),resolve(brokenPack,archivePath(f,root)));
  await symlink(fileURLToPath(archiveURL('vendor',root)),resolve(brokenPack,'vendor'),'dir');
  await cp(archiveURL('assets/track',root),resolve(brokenPack,archivePath('assets/track',root)),{recursive:true});

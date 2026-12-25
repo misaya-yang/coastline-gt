@@ -39,6 +39,8 @@ for(let i=0;i<piers.count;i++){
  assert(Math.abs(centre.y-grade+.12)<.023,'each bearing is placed on its own grade');
 }
 const pole=mesh('Distribution feeder / tapered treated wood');
+assert(pole.castShadow);
+assert.equal(mesh('Distribution feeder / sagged conductors').castShadow,false,'sub-texel wires should not stamp a dashed grid on the road');
 let insulators=0;
 scene.traverse(ob=>{
  if(ob.name!=='Distribution feeder / pin insulators')return;

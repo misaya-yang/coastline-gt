@@ -1,6 +1,7 @@
-// Original relief stamped into the curved sidewall. Lettering and lip details
-// sample in cylindrical wheel space and rotate with the tread. The atlas is
-// only loaded for the selected car, independently of the tyre-flex geometry.
+// Original relief stamped into the curved sidewall. The tread and casing
+// wear follow wheel space. Contact shading follows the deformed ground patch.
+import {finishWheelMetal} from './tyre-hardware.mjs';
+
 const reliefFiles = {
   r8:new URL('./tyre-relief/r8.webp',import.meta.url),
   amggt:new URL('./tyre-relief/amggt.webp',import.meta.url),
@@ -35,8 +36,9 @@ function atlas(T, model){
 
 const surfaceGLSL = `
   varying vec3 tyreLocal;
+  varying vec2 tyreContact;
   uniform sampler2D tyreStamp;
-  uniform vec3 tyreShape;
+  uniform vec4 tyreShape;
   vec3 reliefNormal(vec3 n,float h){
     vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
     vec3 rx=cross(dy,n),ry=cross(n,dx);
@@ -46,56 +48,103 @@ const surfaceGLSL = `
 `;
 
 export function makeTyreFinish(T, model){
-  if(!reliefFiles[model]) return null;
   const byMaterial=new Map();
+  const byHardware=new Map();
   return (wheel,corner)=>{
     const original=wheel.material;
     if(!original?.isMeshStandardMaterial) return;
     const box=wheel.geometry.boundingBox;
-    const halfWidth=Math.max(Math.abs(box.min.x),Math.abs(box.max.x));
-    const shape=new T.Vector3(corner.r,halfWidth,corner.axle==='front'?.5:0);
+    const halfWidth=(box.max.x-box.min.x)*.5;
+    const centerX=(box.max.x+box.min.x)*.5;
+    const shape=new T.Vector4(corner.r,halfWidth,corner.axle==='front'?.5:0,centerX);
     if(!byMaterial.has(original))byMaterial.set(original,new Map());
     const axleFinishes=byMaterial.get(original);
-    const key=corner.axle+' '+shape.x.toFixed(4)+' '+shape.y.toFixed(4);
+    const key=shape.toArray().map(n=>n.toFixed(4)).join('/');
     if(!axleFinishes.has(key)){
       const material=original.clone();
-      material.roughness=.82;
+      const stamped=Boolean(reliefFiles[model]);
+      material.roughness=.87;
       material.metalness=0;
+      material.envMapIntensity*=.73;
       material.onBeforeCompile=function(shader,renderer){
-        original.onBeforeCompile(shader,renderer);
-        shader.uniforms.tyreStamp=atlas(T,model);
+        original.onBeforeCompile.call(this,shader,renderer);
+        const flex=wheel.geometry.hasAttribute('coastWheelIndex');
+        if(stamped)shader.uniforms.tyreStamp=atlas(T,model);
         shader.uniforms.tyreShape={value:shape};
         shader.vertexShader=shader.vertexShader
-          .replace('#include <common>','#include <common>\nvarying vec3 tyreLocal;')
-          .replace('#include <begin_vertex>','#include <begin_vertex>\ntyreLocal=position;');
+          .replace('#include <common>','#include <common>\nvarying vec3 tyreLocal;\nvarying vec2 tyreContact;')
+          .replace('#include <begin_vertex>','#include <begin_vertex>\ntyreLocal=position;')
+          .replace('#include <project_vertex>',`
+            tyreContact=${flex?'vec2(dot(transformed,coastUp),coastLoad/coastRadius)':
+              'vec2((mat3(modelMatrix)*transformed).y,0.)'};
+            #include <project_vertex>`);
         shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+surfaceGLSL)
           .replace('#include <map_fragment>',`#include <map_fragment>
-            vec2 radial=tyreLocal.yz;
-            float r=length(radial)/tyreShape.x;
-            float y=clamp((r-.744)/.244,0.,1.);
-            float a=atan(radial.y*sign(tyreLocal.x),radial.x)*.15915494+.5;
-            float side=smoothstep(.65,.96,abs(tyreLocal.x)/tyreShape.y)*
-                      smoothstep(.754,.799,r)*(1.-smoothstep(.939,.980,r));
+            vec2 casingRadial=tyreLocal.yz;
+            float casingRadius=length(casingRadial)/tyreShape.x;
+            float casingAxle=tyreLocal.x-tyreShape.w;
+            float casingSection=abs(casingAxle)/tyreShape.y;
+            float casingSide=smoothstep(.72,.96,casingSection)*smoothstep(.754,.799,casingRadius)*(1.-smoothstep(.930,.982,casingRadius));
+            ${stamped?`
+            float casingAtlasY=clamp((casingRadius-.744)/.244,0.,1.);
+            float casingAngle=atan(casingRadial.y*sign(casingAxle),casingRadial.x)*.15915494+.5;
             // Explicit longitudinal derivatives cross the angular seam with
-            // no jump to the coarsest mip. The atlas edges tile in angle.
-            vec2 da=vec2(dFdx(a),dFdy(a));
-            da-=round(da);
-            vec2 uv=vec2(a,tyreShape.z+.011+.477*y);
-            float mould=textureGrad(tyreStamp,uv,vec2(da.x,.477*dFdx(y)),vec2(da.y,.477*dFdy(y))).r*side;
-            float shoulder=smoothstep(.89,.989,r);
-            float bead=smoothstep(.803,.819,r)*(1.-smoothstep(.83,.848,r))*side;
-            float scrub=.5+.5*sin(dot(tyreLocal,vec3(617.,198.,402.)))*cos(dot(tyreLocal,vec3(350.,227.,620.)));
-            scrub=mix(scrub,.5,smoothstep(.23,1.2,max(length(dFdx(tyreLocal)),length(dFdy(tyreLocal)))*214.));
-            diffuseColor.rgb*=.87+.19*scrub+.22*mould+.09*bead;
-            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.046,.035,.026),shoulder*(.05+.08*scrub));`)
+            // no jump to the coarsest mip.
+            vec2 casingAngleDiff=vec2(dFdx(casingAngle),dFdy(casingAngle));
+            casingAngleDiff-=round(casingAngleDiff);
+            vec2 casingAtlasUv=vec2(casingAngle,tyreShape.z+.011+.477*casingAtlasY);
+            float casingMould=textureGrad(tyreStamp,casingAtlasUv,vec2(casingAngleDiff.x,.477*dFdx(casingAtlasY)),vec2(casingAngleDiff.y,.477*dFdy(casingAtlasY))).r*casingSide;`:
+            'float casingMould=0.;'}
+            float casingShoulder=smoothstep(.878,.978,casingRadius)*smoothstep(.57,.96,casingSection);
+            float casingCap=smoothstep(.915,.991,casingRadius)*(1.-smoothstep(.68,.97,casingSection));
+            float casingBead=(smoothstep(.802,.814,casingRadius)-smoothstep(.826,.838,casingRadius))*casingSide;
+            vec3 tyreFootprint=fwidth(tyreLocal);
+            float casingGrain=sin(dot(tyreLocal,vec3(1059.,282.,509.)))*
+              cos(dot(tyreLocal,vec3(385.,711.,-645.)));
+            casingGrain*=1.-smoothstep(.51,2.7,length(tyreFootprint)*770.);
+            float casingScrub=.5+.5*sin(dot(tyreLocal,vec3(99.,218.,-176.)))*
+              cos(dot(tyreLocal,vec3(245.,-172.,229.)));
+            casingScrub=mix(casingScrub,.5,smoothstep(.49,2.9,length(tyreFootprint)*232.));
+            float casingArch=smoothstep(.19,.93,tyreContact.x/tyreShape.x)*smoothstep(.79,.99,casingRadius);
+            float casingInside=(1.-smoothstep(.48,.99,casingSection))*casingArch;
+            float casingContactPatch=(1.-smoothstep(-.96,-.73,tyreContact.x/tyreShape.x))*
+              smoothstep(.007,.058,tyreContact.y);
+            diffuseColor.rgb*=.91+.20*casingMould+.09*casingBead+.09*casingGrain;
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.065,.055,.045),
+              (.24*casingShoulder+.115*casingCap+.065*casingSide)*(.33+.67*casingScrub));
+            diffuseColor.rgb*=1.-.31*casingInside-.15*casingContactPatch*casingCap;
+          `)
           .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-            roughnessFactor+=.087*shoulder-.145*mould-.040*bead+.070*(scrub-.5);`)
+            roughnessFactor=clamp(mix(roughnessFactor,.834,.53)+.067*casingShoulder-.095*casingCap+
+              .071*casingScrub*casingShoulder-.089*casingMould-.062*casingBead+.057*casingGrain-.026*casingContactPatch*casingCap,.56,.98);`)
           .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-            normal=reliefNormal(normal,.00029*mould+.00010*bead+.000037*scrub);`);
+            normal=reliefNormal(normal,.00023*casingMould+.00013*casingBead+
+              (.000098*casingShoulder+.000043)*casingGrain+.00017*casingScrub*casingShoulder);`)
+          .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+            reflectedLight.indirectSpecular*=1.-.53*casingInside-.40*casingContactPatch;
+            reflectedLight.indirectDiffuse*=1.-.28*casingInside-.19*casingContactPatch;`);
       };
-      material.customProgramCacheKey=()=>original.customProgramCacheKey()+'|molded-tyre';
+      material.customProgramCacheKey=()=>original.customProgramCacheKey()+'|road-tyre/'+Number(stamped);
       axleFinishes.set(key,material);
     }
     wheel.material=axleFinishes.get(key);
+    for(const mesh of wheel.parent.children){
+      if(mesh===wheel||!mesh.material?.isMeshStandardMaterial)continue;
+      const label=mesh.name;
+      const type=/disc hat/i.test(label)?'hat':/\b(?:disc|discs|rotor)\b/i.test(label)?'steel':'face';
+      const source=mesh.material;
+      const metalBox=mesh.geometry.boundingBox;
+      const radius=Math.max(Math.abs(metalBox.min.y),Math.abs(metalBox.max.y),.02);
+      const width=Math.max(Math.abs(metalBox.min.x),Math.abs(metalBox.max.x),.02);
+      if(!byHardware.has(source))byHardware.set(source,new Map());
+      const profiles=byHardware.get(source),variant=type+'/'+radius.toFixed(4)+'/'+width.toFixed(4);
+      if(!profiles.has(variant)){
+        const metal=source.clone();
+        metal.customProgramCacheKey=()=>source.customProgramCacheKey();
+        metal.onBeforeCompile=function(shader,renderer){source.onBeforeCompile.call(this,shader,renderer);};
+        profiles.set(variant,finishWheelMetal(metal,type,radius.toFixed(4),width.toFixed(4)));
+      }
+      mesh.material=profiles.get(variant);
+    }
   };
 }

@@ -12,3 +12,19 @@
   font-display: swap;
   src: url(./barlow-condensed-semibold.woff2) format('woff2');
 }
+
+/* Omnibus-Type Archivo, the 125% wide master. Only the Latin subset. */
+@font-face {
+  font-family: 'Archivo GT';
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+  src: url(./archivo-wide.woff2) format('woff2');
+}
+:root {
+  --gt-wide: 'Archivo GT', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --gt-amber: #ffb438;
+  --gt-paper: #faf7ee;
+}
+:focus-visible { outline: 2px solid var(--gt-amber); outline-offset: 3px; }
+body[data-input="pad"] :focus { outline:2px solid var(--gt-amber); outline-offset:3px; }

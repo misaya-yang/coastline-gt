@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as T from '../../../vendor/three/build/three.module.js';
 import {createCar,EXHAUST_PORTS} from '../../../src/vehicles/car.mjs';
+import chiron from '../../../assets/cars/chiron/meta.mjs';
 
 for(const model of ['r8','amggt']){
   const {root}=await createCar(T,new T.Scene(),{model});
@@ -57,12 +58,35 @@ console.log('PASS correctly oriented rear plates clear the coachwork on all six 
 const shell=root.getObjectByName('chiron | coachwork');
 const nose=shell.getObjectByName('Chiron / Atelier blue · forward shell');
 const shoulder=shell.getObjectByName('Chiron / Atlantic indigo · clamshell');
-assert.ok(nose.geometry.index.count/3>2450 && nose.geometry.index.count/3<3000);
-assert.ok(shoulder.geometry.index.count/3>2830 && shoulder.geometry.index.count/3<3400);
+const first=new T.Vector3(),edgeA=first.clone(),edgeB=first.clone();
+for(const [mesh,minFaces,maxFaces] of [[nose,4700,5000],[shoulder,5400,5800]]){
+  const {index,attributes:{position}}=mesh.geometry;
+  assert.ok(index.count/3>=minFaces && index.count/3<=maxFaces,'bound local shell tessellation');
+  for(let i=0;i<index.count;i+=3){
+    first.fromBufferAttribute(position,index.getX(i));
+    edgeA.fromBufferAttribute(position,index.getX(i+1)).sub(first);
+    edgeB.fromBufferAttribute(position,index.getX(i+2)).sub(first);
+    assert.ok(edgeA.cross(edgeB).length()>5e-7,'no collapsed triangles in either painted skin');
+  }
+}
+root.updateWorldMatrix(true,true);
+for(const {axle,xyz:[x,y,z],sign,r} of chiron.corners){
+  if(axle!=='front')continue;
+  const sideRay=new T.Raycaster(undefined,new T.Vector3(-sign,0,0),0,.48);
+  for(const angle of [52,60,70,80,90,100,108]){
+    const a=angle*Math.PI/180;
+    function hitsFender(radius){
+      sideRay.ray.origin.copy(nose.localToWorld(first.set(x+sign*.64,y+Math.sin(a)*radius,z+Math.cos(a)*radius)));
+      return sideRay.intersectObject(nose).length>0;
+    }
+    assert.equal(hitsFender(r-.003),false,'front wheel opening stays clear at the nominal tyre radius');
+    assert.equal(hitsFender(r+.020),true,'front wheel opening meets the skin along the upper arc');
+  }
+}
 const trim=shell.getObjectByName('Chiron / Machined wheels and signature C rails');
 const rims=[];
 root.traverse(o=>{
-  if(o.name===trim.name&&o!==trim)rims.push(o);
+  if(o.name==='Chiron / Classique forged wheel barrel and Y spokes')rims.push(o);
 });
 assert.equal(rims.length,4);
 for(const wheel of rims){
@@ -70,4 +94,4 @@ for(const wheel of rims){
   assert.ok(wheel.material.roughness>trim.material.roughness);
   assert.ok(wheel.material.envMapIntensity<trim.material.envMapIntensity);
 }
-console.log('PASS Chiron curved fenders and shoulder stay in the silhouette budget, aluminium barrel shares no bright trim material.');
+console.log('PASS Chiron wheel openings clear the tyres, both curved shells stay within their mesh budget, wheel barrels use their own finish.');

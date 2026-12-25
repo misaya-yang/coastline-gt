@@ -6,7 +6,11 @@ const sectionSites=[
  // continuous terrain surface, including the layers on its exposed slope.
  [-343,-13,21,.71],[-351,7,17,.81],[-363,82,24,.50],[-371,99,22,.43],
  [-194,316,21,.62],[-155,428,29,.74],
- [83,-271,24,.49],[102,-303,27,.46],[-129,-406,27,.55]
+ // Thin resistant faces in the diagonal dip slope. The smaller scars
+ // disappear into individual fans at the foot of the returning cut.
+ [352,-107,22,.42],[342,-131,17,.43],[297,-202,26,.57],
+ [240,-236,19,.46],[185,-279,15,.51],
+ [83,-271,20,.43],[102,-303,22,.39],[-129,-406,27,.55]
 ];
 const smooth=(a,b,x)=>{
  const t=Math.max(0,Math.min(1,(x-a)/(b-a)));
@@ -28,8 +32,8 @@ export async function installRedMesaBanks(T,group,{track,datum,ground,low=false,
      vec3 stone=texture2D(map,vMapUv).rgb;
      float mineral=dot(stone,vec3(.2126,.7152,.0722));
      float oxidized=smoothstep(.080,.28,mineral);
-     vec3 warm=mix(vec3(.161,.084,.046),vec3(.34,.220,.143),oxidized);
-     warm*=.75+.29*clamp((mineral+.016)/.153,.32,1.56);
+     vec3 warm=mix(vec3(.158,.084,.057),vec3(.348,.209,.136),oxidized);
+     warm*=.82+.21*clamp((mineral+.018)/.148,.47,1.40);
      diffuseColor.rgb*=warm*(${wet?'vec3(.72,.75,.79)':'vec3(1.04,.96,.87)'});
     #endif
    `);
@@ -62,7 +66,7 @@ export async function installRedMesaBanks(T,group,{track,datum,ground,low=false,
    const u=p.getX(k),v=p.getZ(k),height=p.getY(k);
    const [px,pz]=sweep(u*span,v*span);
    const cross=ground(...sweep(u*span,0))-core;
-   const target=rimY+height*span*thickness+cross-1.26;
+   const target=rimY+height*span*thickness+cross-1.19;
    const terrain=ground(px,pz),tail=1-smooth(-.17,.02,v);
    const end=smooth(.32,.47,Math.abs(u));
    const assembly=Math.max(end*.83,tail);
@@ -70,7 +74,7 @@ export async function installRedMesaBanks(T,group,{track,datum,ground,low=false,
    p.setXYZ(k,px,foot,pz);
    // Blend normals with the supporting soil over the last few centimetres
    // at the toe, keeping the captured crevices and millimetre-scale charts.
-   const shade=.66+.34*smooth(.14,2.31,foot-terrain);
+   const shade=.76+.24*smooth(.14,1.68,foot-terrain);
    const oxidation=.91+.096*Math.sin(4.3*u-.3*i+2.2*v);
    color[k*3]=shade*oxidation;color[k*3+1]=shade;color[k*3+2]=shade*(.99+.026*(i%3));
    exposed+=foot>terrain+.26;
@@ -85,5 +89,27 @@ export async function installRedMesaBanks(T,group,{track,datum,ground,low=false,
   mesh.receiveShadow=true;
   mesh.castShadow=true;
   group.add(mesh);
+ }
+ if(track.layout==='grand'){
+  const [{installGrandRedMesaCuts},{installGrandShoulders},{installGrandArroyos},{installGrandFloodplains},{installCanyonReaches},
+   {installRedMesaBeds,sedimentAtlas},{createChalkNarrows}]=await Promise.all([
+   import('./grand-cuts.mjs'),import('./grand-shoulders.mjs'),import('./grand-arroyos.mjs'),
+   import('./grand-floodplains.mjs'),import('./canyon-reaches.mjs'),import('./northern-beds.mjs'),import('./chalk-scarp.mjs')
+  ]);
+  const sediment=sedimentAtlas(T,low);
+  const chalk=createChalkNarrows(T,group,{track,datum,ground,low,wet,profile,sediment}).catch(error=>{
+   console.warn('Optional Chalk Narrows unavailable',error);
+  });
+  installGrandShoulders(T,group,{track,datum,ground,low,wet,rockMaterial,resources,materials:mats});
+  const survey={track,datum,ground,low,wet,rockMaterial};
+  const floodplain=installGrandFloodplains(T,group,{...survey,resources,scanMaterials:mats});
+  const beds=installRedMesaBeds(T,group,{...survey,floodplain,cliffs:resources,sediment});
+  const tower=group.userData.topographicalSurvey?.waterTower
+   ?import('./water-tower/index.mjs').then(m=>m.installWaterTowerCliffs(T,group,survey))
+   :null;
+  await Promise.all([installGrandArroyos(T,group,{...survey,returnBeds:beds}),
+   installCanyonReaches(T,group,{...survey,floodplain,chalk}),beds,tower,
+   chalk.then(section=>installGrandRedMesaCuts(T,group,
+    {track,datum,ground,low,rockMaterial,resources,materials:mats,chalk:section}))]);
  }
 }

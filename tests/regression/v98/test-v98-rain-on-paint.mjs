@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import * as T from '../../../vendor/three/build/three.module.js';
+import {setCanyonPaintRain,setForestPaintRain,wetBodywork} from '../../../src/weather/rain-on-paint.mjs';
+
+const car={model:'gt3',root:new T.Group()};
+const lacquer=new T.MeshPhysicalMaterial({color:0x338865,roughness:.33,clearcoat:1,clearcoatRoughness:.15});
+const glass=lacquer.clone(),accent=new T.MeshStandardMaterial();
+const panel=new T.Mesh(new T.PlaneGeometry(),lacquer),window=new T.Mesh(panel.geometry,glass);
+const badge=new T.Mesh(panel.geometry,accent);
+car.root.add(panel,window,badge);
+const select=(_model,material)=>material===lacquer?'paint':material===glass?'glass':undefined;
+const shade=material=>{
+ const shader={vertexShader:T.ShaderLib.physical.vertexShader,
+  fragmentShader:T.ShaderLib.physical.fragmentShader,uniforms:{}};
+ material.onBeforeCompile(shader);
+ return shader;
+};
+
+const update=wetBodywork(car,'rain',select);
+assert.doesNotMatch(shade(panel.material).fragmentShader,/movingPaintLayer/);
+setForestPaintRain(car);
+const wet=shade(panel.material),wetGlass=shade(window.material);
+const code=wet.fragmentShader;
+assert.ok(code.indexOf('vec4 flowingPaint=')>code.indexOf('#include <lights_physical_fragment>'));
+assert.ok(code.indexOf('material.clearcoatF0=mix(')<code.indexOf('#include <lights_fragment_begin>'));
+assert.match(code,/material\.clearcoatRoughness=mix\(/);
+assert.match(code,/centre\+=direction\*drifting\*/);
+assert.doesNotMatch(wetGlass.fragmentShader,/movingPaintLayer|flowingPaint/);
+assert.equal(badge.material,accent);
+assert.equal(panel.material.color.getHex(),lacquer.color.getHex());
+assert.equal(panel.material.roughness,lacquer.roughness);
+assert.equal(wetBodywork(car,'rain',select),update);
+const uniforms=wet.uniforms;
+update(0,0);
+update(0,.10);
+assert.equal(uniforms.beadTravel.value,0,'no airflow displacement at rest');
+for(let i=2;i<=21;i++)update(37,i*.10);
+assert.ok(uniforms.beadAirflow.value>.70&&uniforms.beadAirflow.value<.77);
+const running=uniforms.beadTravel.value;
+update(0,2.16);
+assert.ok(uniforms.beadTravel.value>running,'speed loss does not rewind moving drops');
+assert.ok(uniforms.beadAirflow.value<.56);
+const paused=uniforms.beadTravel.value;
+update(0,2.16);
+assert.equal(uniforms.beadTravel.value,paused,'a frozen frame keeps its water state');
+setCanyonPaintRain(car,true);
+assert.doesNotMatch(shade(panel.material).fragmentShader,/movingPaintLayer|flowingPaint/);
+assert.match(shade(panel.material).fragmentShader,/canyonBeadField/);
+wetBodywork(car,'fog',select);
+assert.equal(panel.material,lacquer);
+assert.equal(window.material,glass);
+console.log('PASS film follows the moving clearcoat, airflow is continuous, and canyon, glass and dry surfaces keep their paths.');

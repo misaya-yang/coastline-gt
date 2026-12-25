@@ -23,3 +23,7 @@ cwebp -quiet -lossless -m 6 -exact /tmp/cgt-930-neutral.png -o /tmp/cgt-930-neut
 ```
 
 The resulting runtime image is 3,894 bytes (SHA-256 `e4824d8ed1f9b8a1d83d507c5fefed6b91f512ef81d480af53f76e771bf81aaa`). `garage-front.webp` was reshot from the actual car, not retouched: Chrome WebGL 2, fixed 720 × 428 garage camera, `cwebp -q 88 -m 6`. A before/after capture under the same camera changed 28 uncompressed front-view pixels, all within an 8 × 6 rectangle; the rear view was pixel-identical and its published card was retained. The old camera/encoder settings reproduced both original card hashes before the substitution. Front WebP SHA-256: `a3c022262dfe604f2a5b47697b81fba865b4f6360cb203bd2b2a78d19290d85d`.
+
+Coastline GT replaces the opaque centre of each round front headlamp in `headlamps.mjs`. The original model supplies the raked glass shape and aperture. The fitted reflector cup, optical flutes, bulb and hardware are new game geometry under the project terms. The historical photographs and parts diagram informed the form and placement. [1975 Turbo front photographs](https://collectingcars.com/for-sale/1975-porsche-911-930-turbo-3-0) · [1975–77 Turbo headlamp parts](https://www.design911.co.uk/diagrams/d/40305/91163111600)
+
+The original transfer stream remains intact. Runtime assembly omits 1,232 opaque source triangles at the two apertures, retaining 832 original cover triangles. Coastline GT authored 5,116 optical triangles, with profile-seam UVs for the turned hardware and front-plane UVs on the flutes.

@@ -13,6 +13,12 @@ const reaches=[
  [1570,1773,1,12,46,30,2],[1746,1988,-1,10,39,27,1],
  [1837,2078,1,13,39,31,1]
 ];
+const interiorReaches=[
+ [1472,1599,1,13,31,58,2],[1539,1665,-1,14,32,62,1],
+ [3400,3545,-1,15,38,58,2],[3580,3715,1,16,33,62,2],
+ [3840,3958,1,12,30,52,1],[3940,4078,-1,16,42,68,1],
+ [4078,4262,1,14,39,55,2],[4456,4590,-1,14,29,61,1]
+];
 const names=['nurse-bole-a','nurse-bole-b'];
 const spans=[3.051015,4.0513636];
 const heights=[.2904316,1.0550734];
@@ -23,7 +29,7 @@ const mix=(lo,hi,t)=>lo+(hi-lo)*t;
 
 export function alderDeadfallSites(track,surface,datum,landmarks,stems){
  const results=[];
- for(const [a,b,side,lo,hi,step,habitat] of reaches){
+ for(const [a,b,side,lo,hi,step,habitat] of track.layout==='grand'?[...reaches,...interiorReaches]:reaches){
   const random=rnd(a*15563+side*1123),stop=Math.min(b,track.length-2);
   for(let s=a+3;s<stop;s+=step*mix(.65,1.56,random())){
    let best;

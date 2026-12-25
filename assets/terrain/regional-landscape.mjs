@@ -1,5 +1,6 @@
 import {skyGradation} from '../lighting/sky/gradation.mjs';
 import {refineFormation} from './desert-survey/lattice.mjs';
+import {hinge} from '../../src/world/roadside-posts.mjs';
 import {bakeGroundCover} from '../../src/render/ground-cover.mjs';
 import {followSun} from '../../src/render/sun-shadow.mjs';
 // Original world-space landscape and roadside architecture for six regional closed courses.
@@ -7,12 +8,15 @@ import {followSun} from '../../src/render/sun-shadow.mjs';
 // Everything needed at runtime is bundled. Matches local Poly Haven CC0 derivatives
 // in assets/terrain/SOURCES.md and assets/road/CREDITS.md.
 import {pass96Sample} from './pass96-fields.mjs';
+import {estuaryHeight,estuaryMeadow,applyEstuaryGround} from './estuary-landform.mjs';
 import {harunaWeatheredCut} from './haruna-cut.mjs';
 import {alderHillsideRelief} from './alder-relief.mjs';
+import {alderCutbank} from './alder-cutbank.mjs';
+import {alderClassicRelief} from './alder-classic-regrowth.mjs';
 import {alpineScree,alpineSouthernRidges,landformCurvature,mesaErosion,tianshanCouloirs,tianshanSkyline} from './landform-surface.mjs';
 import {courses,bayinRiverFrame} from '../track/routes.mjs';
 import {forestHabitat,forestStemAllowed,forestStemIndex,growWoodlandPatches} from './forest-habitat.mjs';
-import {placeMesaUnderstory,saguaroGeometry,vergeStoneGeometry} from './arid-verge.mjs';
+import {captureRockFootings,placeMesaUnderstory,saguaroGeometry,vergeStoneGeometry} from './arid-verge.mjs';
 import {mesaCactusMaterial} from './red-mesa-succulents.mjs';
 import {buildMeridianParcel,meridianBuildingMaterials,meridianGableGeometry} from './port-buildings.mjs';
 import {meridianWorksAt,meridianWorksFallback} from './port-industrial/works-sites.mjs';
@@ -146,12 +150,40 @@ export function saddle98(x,z,d){
  return 10.4*Math.exp(-1.20*v*v-1.28*w*w)*smooth(17,44,d)*(1-smooth(75,97,d));
 }
 function makeGround(T,group,track,datum,id,mat,low){
+ const grand=track.layout==='grand';
+ const southCut=grand&&id==='forest'?alderCutbank(mat):null;
  const river=id==='bayin'?bayinRiverFrame(track):null;
  let alpineSurvey=null,alpineCutRelief=null,alpineHeadwall=null,alpineSculpt=null;
  const alpineWeight=(x,z,d)=>smooth(54,117,d)*
   (1-smooth(1580,1816,Math.max(Math.abs(x),Math.abs(z))));
  const sampleHeight=(x,z,h=datum.near(x,z))=>{
   let raw=baseRelief(x,z,id);
+  if(grand&&id==='forest'){
+   const distance=Math.abs(z-waterZ(x));
+   const extent=smooth(295,493,Math.hypot(x,z));
+   const baseline=12+smooth(160,881,Math.hypot(x,z))*(41+44*fb(x*.0042,z*.0041));
+   const source=track.divideElevation?.(x,z)??baseline;
+   const grade=source+alderHillsideRelief(x,z)+4.3*(fb(x*.032,z*.026)-.5);
+   // Keep the authored town intact while replacing the previously circular
+   // outer hills. The erosion channel then meets the actual stream bed.
+   raw=mix(raw,grade,extent);
+   const creek=waterY(x,z,id)-1.7+.014*distance*distance;
+   raw=mix(raw,Math.min(creek,raw),extent*(1-smooth(4.1,53,distance)));
+  }
+  if(grand&&id==='bayin'){
+   // The east and north arms run through what used to be background.
+   // Don't drag the old atlas of distant peaks into a 40 m roadside cut.
+   const valley=smooth(240,491,Math.max(z,x*.83))*(1-smooth(86,365,-z));
+   const rise=smooth(330,750,-z);
+   const basin=24.4+2.7*(fb(.008*x,.008*z)-.39)+
+    10*smooth(406,843,z)*(1-smooth(283,858,x))+3.6*smooth(490,813,-x);
+   const floor=basin+rise*(26+38*fb(x*.005,z*.005));
+   const original=mix(raw,floor,Math.max(valley,smooth(364,576,Math.max(Math.abs(x),Math.abs(z)))));
+   if(h.d<92){
+    const maxStep=(.21+.18*rise+.19*fb(x*.011,z*.012))*(h.d-track.width);
+    raw=clamp(original,h.y-Math.max(.7,maxStep),h.y+Math.max(.7,maxStep));
+   }else raw=original;
+  }
   if(alpineSurvey){
    const weight=alpineWeight(x,z,h.d);
    if(weight>0){
@@ -190,6 +222,17 @@ function makeGround(T,group,track,datum,id,mat,low){
    if(alpineCutRelief)height+=alpineCutRelief(alpineSurvey,x,z,height,h.d);
    if(alpineSculpt&&h.d>18)height+=alpineSculpt(x,z)*smooth(18,29,h.d);
   }
+  if(grand&&id==='forest'){
+   // Expose the actual creek under the eastern span. Narrow flood benches
+   // rise into the cut. Keep the mill crossing and western creek untouched.
+   const apron=smooth(557,623,x)*(1-smooth(748,850,x));
+   const distance=Math.abs(z-waterZ(x));
+   const gorge=apron*(1-smooth(8,42,distance));
+   const bed=waterY(x,z,id)-3.35+.22*distance+.028*distance*distance;
+   height=mix(height,Math.min(height,bed),gorge);
+  }
+  if(!grand&&id==='forest')height+=alderClassicRelief(x,z,h.d);
+  if(grand&&id==='city')height=estuaryHeight(x,z,h.d,height);
   return height;
  };
  const surveyed=id==='bayin'||id==='akina';const pass=id==='alpine'||id==='desert';const ring=pass?Array.from({length:36},(_,i)=>Math.round(540+(i+1)*19+(i+1)**2*.46)):surveyed?Array.from({length:64},(_,i)=>Math.round(540 + (i+1)*17.8 + (i+1)**2*.088)):[575,625,690,775,890,1030,1210,1480,1800];const axis=ring.slice().reverse().map(n=>-n);
@@ -214,7 +257,9 @@ function makeGround(T,group,track,datum,id,mat,low){
   }
   axis.sort((a,b)=>a-b);
  }
- const formation=id==='desert'&&!low&&track.quickArt?refineFormation(axis,sampleHeight,datum):null;
+ // The classic interpolator owns a fixed set of axis keys. Sample long
+ // alignments directly on the final grid including the outer road cuts.
+ const formation=id==='desert'&&!grand&&!low&&track.quickArt?refineFormation(axis,sampleHeight,datum):null;
  if(id==='desert'&&!low&&!track.quickArt){
   const edges=axis.slice();
   for(let i=1;i<edges.length;i++){
@@ -238,6 +283,9 @@ function makeGround(T,group,track,datum,id,mat,low){
   const edges=axis.slice();
   for(let i=1;i<edges.length;i++){
    const a=edges[i-1],b=edges[i],mid=.5*(a+b);
+   // Keep the outer east-basin ridges from collapsing to a 30 m chord
+   // across each 12–25 m tributary. Reuse the same shared terrain tiles.
+   if(grand&&!low&&mid< -1230&&mid> -1580)axis.push(mid,mix(a,b,.25),mix(a,b,.75));
    const lower=low?-1040:-1230,upper=low?890:1180;
    if((mid< -541&&mid>lower)||(mid>541&&mid<upper)){
     axis.push(mid);
@@ -250,11 +298,32 @@ function makeGround(T,group,track,datum,id,mat,low){
   }
   axis.sort((a,b)=>a-b);
  }
+ // Outer legs need the same road/terrain contact as the central grid.
+ // Subdivide actual survey intervals so surrounding ridges stay stitched.
+ if(grand){
+  const edges=axis.slice(),pitch=id==='city'?10:low?8:id==='desert'?4:6.5;
+  for(let i=1;i<edges.length;i++){
+   const a=edges[i-1],b=edges[i];
+   // South pass gullies straddle the outer grid. Subdivide measured spans
+   // once, after the ridge stations, so adjacent tiles share their lip.
+   const southPass=id==='bayin'&&!low&&a< -808&&b> -1110;
+   if(a>1080||b< -1080&&!southPass)continue;
+   const count=Math.ceil((b-a)/(southPass?3.25:pitch));
+   for(let n=1;n<count;n++)axis.push(mix(a,b,n/count));
+  }
+  axis.sort((a,b)=>a-b);
+ }
  const count=axis.length,pos=[],col=[],uv=[],idx=[],lo=new T.Color(),hi=new T.Color(),clr=new T.Color(),sand=[new T.Color(0xc89160),new T.Color(0xba744b),new T.Color(0xd89e6c)],s0=new T.Color(0x667079),s1=new T.Color(0x89907e),snow=new T.Color(0xf2f6f5);
  const surveyedField=surveyed?new Float32Array(count*count*2):null;const repairTiles=[];const baked=new Float32Array(count*count),clearance=new Float32Array(count*count);
+ const beforeSouthCut=southCut?new Float32Array(baked.length):null;
  const alpineField=id==='alpine'?new Float32Array(count*count):null;
  const curvature=pass||id==='bayin'?new Float32Array(baked.length):null;
- for(let j=0;j<count;j++)for(let i=0;i<count;i++){const x=axis[i],z=axis[j],hit=surveyed&&Math.max(Math.abs(x),Math.abs(z))>700?{d:Math.max(Math.abs(x),Math.abs(z))-430,y:40}:datum.near(x,z);baked[i+j*count]=formation?formation(x,z):sampleHeight(x,z,hit);clearance[i+j*count]=hit.d;}
+ for(let j=0;j<count;j++)for(let i=0;i<count;i++){
+  const x=axis[i],z=axis[j],k=i+j*count,hit=surveyed&&!grand&&Math.max(Math.abs(x),Math.abs(z))>700?{d:Math.max(Math.abs(x),Math.abs(z))-430,y:40}:datum.near(x,z);
+  const y=formation?formation(x,z):sampleHeight(x,z,hit);
+  baked[k]=y;clearance[k]=hit.d;
+  if(southCut){beforeSouthCut[k]=y;baked[k]+=southCut(x,z,hit.d);}
+ }
  if(curvature)landformCurvature(axis,baked,curvature);
  for(let j=0;j<count;j++)for(let i=0;i<count;i++){
   const x=axis[i],z=axis[j],y=baked[i+j*count],n=fb(x*.025,z*.025),m=fb(x*.002+17,z*.002-3);
@@ -274,7 +343,7 @@ function makeGround(T,group,track,datum,id,mat,low){
    clr.lerp(s1.setHex(0x777d7b),.78*smooth(83,191,y-24*m)).lerp(snow,smooth(159,259,y-34*m)*.83).multiplyScalar(.86+.23*n);
   }
   else if(id==='akina'){lo.setHex(0x344c45);hi.setHex(0x596557);clr.copy(lo).lerp(hi,.23+.54*m).multiplyScalar(.76+.39*n);}
-  else if(id==='city'){clr.setHex(0x8e9393).multiplyScalar(.65+.28*n);}
+  else if(id==='city'){clr.setHex(0x8e9393);if(grand)clr.lerp(lo.setHex(0x666947),estuaryMeadow(x,z,clearance[i+j*count])*.95);clr.multiplyScalar(.65+.28*n);}
   else{lo.setHex(0x3c5030);hi.setHex(0x827b45);clr.copy(lo).lerp(hi,.14+.58*m).multiplyScalar(.68+.35*n);}
   if(id!=='city')clr.multiplyScalar(.94+.065*smooth(10,28,clearance[i+j*count]));col.push(clr.r,clr.g,clr.b);
   if(i+1<count&&j+1<count){const a=j*count+i;idx.push(a,a+count,a+1,a+1,a+count,a+count+1);}
@@ -284,7 +353,7 @@ function makeGround(T,group,track,datum,id,mat,low){
  // Shared vertices, per-sector integer indices and tight bounds: a rear-facing camera no longer
  // submits the entire height field. Each tile references the same terrain samples.
  const label=({bayin:'Tianshan uplands / gravel fans and golden steppe',akina:'Volcanic cedar ridge / terraced uplands',city:'Harbour apron and dredged basin',forest:'Creek valley and wooded ridgelines',alpine:'Snowline / exposed ridges and scree',desert:'Sedimentary benches / varnished caprock'})[id];
- const chunk=formation?56:pass?36:surveyed?32:26;for(let j=0;j<count-1;j+=chunk)for(let i=0;i<count-1;i+=chunk){const endI=Math.min(i+chunk,count-1),endJ=Math.min(j+chunk,count-1),si=[],tile=new T.BufferGeometry();let low=Infinity,high=-Infinity;
+ const chunk=formation||grand?56:pass?36:surveyed?32:26;for(let j=0;j<count-1;j+=chunk)for(let i=0;i<count-1;i+=chunk){const endI=Math.min(i+chunk,count-1),endJ=Math.min(j+chunk,count-1),si=[],tile=new T.BufferGeometry();let low=Infinity,high=-Infinity;
   for(let z=j;z<=endJ;z++)for(let x=i;x<=endI;x++){const ix=x+z*count,v=baked[ix];low=Math.min(low,v);high=Math.max(high,v);if(x<endI&&z<endJ)si.push(ix,ix+count,ix+1,ix+1,ix+count,ix+count+1);}
   for(const k of Object.keys(geo.attributes))tile.setAttribute(k,geo.attributes[k]);tile.setIndex(si);tile.boundingBox=new T.Box3(new T.Vector3(axis[i],low,axis[j]),new T.Vector3(axis[endI],high,axis[endJ]));tile.boundingSphere=tile.boundingBox.getBoundingSphere(new T.Sphere());
   const o=new T.Mesh(tile,mat);o.name=label;o.receiveShadow=true;group.add(o);if(surveyed||alpineField||id==='desert')repairTiles.push([tile,i,j,endI,endJ]);}
@@ -293,25 +362,31 @@ function makeGround(T,group,track,datum,id,mat,low){
  // In particular, outside a cut bank the two heights can differ by an entire tree
  // trunk. A binary search + one affine interpolation replaces expensive re-surveys.
  function cell(x){let a=0,b=count-1;while(b-a>1){const m=(a+b)>>1;if(axis[m]<=x)a=m;else b=m;}return a;}
- const sampledTriangles=(x,z)=>{const i=cell(x),j=cell(z),u=clamp((x-axis[i])/(axis[i+1]-axis[i]),0,1),v=clamp((z-axis[j])/(axis[j+1]-axis[j]),0,1),k=j*count+i;
-  const a=baked[k],b=baked[k+1],c=baked[k+count],d=baked[k+count+1];return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
+ const sampleTriangles=(x,z,data)=>{const i=cell(x),j=cell(z),u=clamp((x-axis[i])/(axis[i+1]-axis[i]),0,1),v=clamp((z-axis[j])/(axis[j+1]-axis[j]),0,1),k=j*count+i;
+  const a=data[k],b=data[k+1],c=data[k+count],d=data[k+count+1];return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
+ const sampledTriangles=(x,z)=>sampleTriangles(x,z,baked);
  const colours=geo.attributes.color.array;
  function groundVertexAt(x,z,out={}){const i=cell(x),j=cell(z),u=clamp((x-axis[i])/(axis[i+1]-axis[i])),v=clamp((z-axis[j])/(axis[j+1]-axis[j])),k=j*count+i,low=u+v<=1;let a,b,c,p,q,r;if(low){a=k;b=k+1;c=k+count;p=1-u-v;q=u;r=v;}else{a=k+count+1;b=k+count;c=k+1;p=u+v-1;q=1-u;r=1-v;}out.y=baked[a]*p+baked[b]*q+baked[c]*r;out.hab=0;a*=3;b*=3;c*=3;out.r=colours[a]*p+colours[b]*q+colours[c]*r;out.g=colours[a+1]*p+colours[b+1]*q+colours[c+1]*r;out.b=colours[a+2]*p+colours[b+2]*q+colours[c+2]*r;return out;}
  const out=id==='akina'||id==='bayin'||id==='desert'?sampledTriangles:sampleHeight;out.rendered=sampledTriangles;out.vertexAt=groundVertexAt;
- if(id==='desert')out.setRedCanyon=(profile,adapt,erode)=>{
+ if(beforeSouthCut)out.beforeSouthCut=(x,z)=>sampleTriangles(x,z,beforeSouthCut);
+ if(id==='desert')out.setRedCanyon=(profile,adapt,erode,basin)=>{
   const points=geo.attributes.position,read={},hit={d:0};
+  const minSetback=basin?.shoulder??29;
   let vertices=0;
   for(let k=0;k<baked.length;k++){
    hit.d=clearance[k];
-   if(hit.d<=29)continue;
+   if(hit.d<=minSetback)continue;
    const i=k*3,x=points.array[i],z=points.array[i+2];
-   const y=adapt(x,z,hit,baked[k],profile(x,z,read));
+   const surveyed=hit.d>29?adapt(x,z,hit,baked[k],profile(x,z,read)):baked[k];
+   const y=basin?.sculpt(x,z,surveyed,hit.d)??surveyed;
    if(y===baked[k])continue;
    baked[k]=points.array[i+1]=y;
    vertices++;
   }
   if(erode){
-   const channels=new T.Uint8BufferAttribute(erode(axis,baked,clearance),2,true);
+   const runoff=erode(axis,baked,clearance);
+   basin?.tint(axis,clearance,runoff);
+   const channels=new T.Uint8BufferAttribute(runoff,2,true);
    for(let k=0;k<baked.length;k++)points.array[k*3+1]=baked[k];
    for(const [tile] of repairTiles)tile.setAttribute('arroyos',channels);
    sampledTriangles.runoff=(x,z)=>{
@@ -331,7 +406,8 @@ function makeGround(T,group,track,datum,id,mat,low){
    tile.boundingBox.min.y=min;tile.boundingBox.max.y=max;
    tile.boundingBox.getBoundingSphere(tile.boundingSphere);
   }
-  group.userData.topographicalSurvey={type:'3DEP Red Canyon resampled terrain',vertices,grid:count};
+  group.userData.topographicalSurvey={type:'3DEP Red Canyon resampled terrain',vertices,grid:count,
+   juniper:!!basin?.juniper,waterTower:!!basin?.waterTower};
   out.redCanyonReady=true;
  };
  if(alpineField)out.setAlpineSurvey=(sample,cuts,headwall,sculpt)=>{
@@ -367,8 +443,11 @@ function makeGround(T,group,track,datum,id,mat,low){
  // their triangle heights. Beyond that envelope replace analytic hills with measured relief.
  // Use the selected file after first paint; refresh per-tile bounds and shared vertex normals once.
  if(surveyed)out.setSurvey=sample=>{const buf=geo.attributes.position.array,co=geo.attributes.color.array,inp={},adjacent={},c1=new T.Color(),c2=new T.Color(),col0=new T.Color(),splash=new T.Color();let M=0;
+ const resettleRocks=captureRockFootings(T,group,sampledTriangles);
  const haruna=id==='akina'&&sample.haruna;
- const far0=id==='bayin'?99:haruna?59:103,far1=id==='bayin'?221:haruna?154:200;
+ const longBasin=id==='bayin'&&grand;
+ const far0=longBasin?23:id==='bayin'?99:haruna?59:103;
+ const far1=longBasin?87:id==='bayin'?221:haruna?154:200;
  // roadDatum's acceleration table returns a sentinel distance of 140 m outside
  // its 3-cell road neighbourhood. Resolve the true closest segment for these
  // middle-distance vertices; treating that sentinel as a real distance makes
@@ -417,9 +496,11 @@ function makeGround(T,group,track,datum,id,mat,low){
   else {c1.setHex(0x445442);c2.setHex(0x647759);c1.lerp(c2,.34+.37*bn).lerp(splash.setHex(0x344638),r*.66);}
   col0.lerp(c1,kMix);co[ix]=col0.r;co[ix+1]=col0.g;co[ix+2]=col0.b;
  }
+ if(longBasin)sample.fairSaddles?.(axis,baked,buf,clearance);
  if(curvature){landformCurvature(axis,baked,curvature);geo.attributes.landformCurvature.needsUpdate=true;}
  for(const attr of ['position','color','survey95'])geo.attributes[attr].needsUpdate=true;geo.computeVertexNormals();
  for(const [tile,i,j,I,J]of repairTiles){let lo=Infinity,hi=-Infinity;for(let b=j;b<=J;b++)for(let a=i;a<=I;a++){const h=baked[a+b*count];lo=Math.min(h,lo);hi=Math.max(h,hi);}tile.boundingBox.min.y=lo;tile.boundingBox.max.y=hi;tile.boundingBox.getBoundingSphere(tile.boundingSphere);}
+ resettleRocks();
  group.userData.topographicalSurvey={type:'sampled terrain grid',vertices:M,zone:[far0,far1],source:id==='bayin'?'Bayanbulak/South Tian Shan SRTM':haruna?'Mount Haruna / Copernicus GLO-30':'Mount Haruna SRTM',grid:count};};
  return out;
 }
@@ -430,19 +511,19 @@ function structures(T,group,{sectorSize=195,wholeLimit=160}={}){
  function inst(key,form,mat,x,y,z,sx,sy,sz,rot=0,color=0xffffff,pitch=0,roll=0,quat=null){
   let b=batches.get(key);if(!b){b={form,mat,items:[]};batches.set(key,b);}
   obj.position.set(x,y,z);if(quat)obj.quaternion.copy(quat);else obj.rotation.set(pitch,rot,roll,'YXZ');obj.scale.set(sx,sy,sz);obj.updateMatrix();
-  col.set(color);b.items.push([obj.matrix.clone(),col.clone()]);
+  col.set(color);const item=[obj.matrix.clone(),col.clone()];b.items.push(item);return item;
  }
  function bar(key,mat,a,b,w,c=0xffffff,depth=w,form='box'){
   v.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);const len=v.length();if(len<.01)return;
   q.setFromUnitVectors(up,v.multiplyScalar(1/len));
-  inst(key,form,mat,(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,w,len,depth,0,c,0,0,q);
+  return inst(key,form,mat,(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,w,len,depth,0,c,0,0,q);
  }
  function seal(){
   for(const [name,b] of batches){
    // Keep heavily repeated harbor windows & structures sector-culled. Small groups
    // share draw calls; no one-material/one-mesh per lamp post or beam.
    const cells=new Map();for(const v of b.items){const a=v[0].elements,k=b.items.length>wholeLimit?Math.floor(a[12]/sectorSize)+':'+Math.floor(a[14]/sectorSize):'all';if(!cells.has(k))cells.set(k,[]);cells.get(k).push(v);}
-   for(const vs of cells.values()){const m=new T.InstancedMesh(shape(b.form),b.mat,vs.length);m.name=name;m.receiveShadow=true;m.castShadow=b.mat.type!=='MeshBasicMaterial';vs.forEach(([m0,c],i)=>{m.setMatrixAt(i,m0);m.setColorAt(i,c);});m.computeBoundingSphere();group.add(m);}
+   for(const vs of cells.values()){const m=new T.InstancedMesh(shape(b.form),b.mat,vs.length);m.name=name;m.receiveShadow=true;m.castShadow=b.mat.type!=='MeshBasicMaterial'&&!b.mat.userData.subpixelShadow;vs.forEach(([m0,c,flex],i)=>{m.setMatrixAt(i,m0);m.setColorAt(i,c);flex?.mount(m,i);});m.computeBoundingSphere();group.add(m);}
   }
  }
  return {inst,bar,seal};
@@ -469,10 +550,21 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
  async function readRelief(){
   if(id==='desert'&&localArt){
    const module=await import('./desert-survey/index.mjs');
-   const field=await module.loadRedCanyon(T,{low});
+   const basinTask=track.layout==='grand'
+    ?import('./desert-survey/mid-basin/index.mjs').then(m=>m.loadBasinField(low)).catch(error=>{
+     console.warn('Chalk Narrows relief unavailable',error);
+    }):null;
+   const [field,basin]=await Promise.all([module.loadRedCanyon(T,{low}),basinTask]);
    redMesaProfile=field.sample;
-   module.regroundRedMesa(T,group,groundY,()=>groundY.setRedCanyon(field.sample,module.surveyedRedCanyonHeight,module.weatherBeds));
-   return ()=>module.applyRedCanyon(groundMat,field,weather==='rain');
+   module.regroundRedMesa(T,group,groundY,()=>groundY.setRedCanyon(field.sample,module.surveyedRedCanyonHeight,module.weatherBeds,basin));
+   groundMat.userData.juniper=!!basin?.juniper;
+   groundMat.userData.waterTower=!!basin?.waterTower;
+   return ()=>{
+    module.applyRedCanyon(groundMat,field,weather==='rain');
+    // The outer shoulder is the same surveyed fan as the adjacent wash.
+    const apron=groundMat.userData.vergeScan;
+    if(apron){apron.scree=field.scree;apron.wash=field.map;}
+   };
   }
   if(id==='alpine'&&localArt){
    const [module,grade]=await Promise.all([import('./alpine-survey.mjs'),import('./alpine-schist/loader.mjs')]);
@@ -484,6 +576,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    if(sculpt.status==='rejected')console.warn('Galibier sculpt unavailable',sculpt.reason);
    if(schist.status==='rejected')console.warn('Galibier schist unavailable',schist.reason);
    groundY.setAlpineSurvey(sample.value,module.alpineCuts,module.alpineHeadwall,sculpt.value?.elevation);
+   if(cover.value&&sculpt.value&&schist.value)groundY.alpineSchist=schist.value;
    if(cover.status==='rejected'){
     console.warn('Galibier land cover unavailable',cover.reason);
     return;
@@ -523,7 +616,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
  function walls(key,m,o,dx,h,dz,yaw=0,color=0xffffff){inst(key,'box',m,o[0],o[1]+h/2,o[2],dx,h,dz,yaw,color);}
  function local(o,u,h,v){const a=o[3]||0;return [o[0]+Math.cos(a)*u+Math.sin(a)*v,o[1]+h,o[2]-Math.sin(a)*u+Math.cos(a)*v];}
  function block(key,mat,o,u,y,v,sx,sy,sz,c,angle=0){const p=local(o,u,y,v);inst(key,'box',mat,...p,sx,sy,sz,(o[3]||0)+angle,c);}
- function pole(key,mat,o,a,b,w,c,d=w,form='box'){bar(key,mat,local(o,...a),local(o,...b),w,c,d,form);}
+ function pole(key,mat,o,a,b,w,c,d=w,form='box'){return bar(key,mat,local(o,...a),local(o,...b),w,c,d,form);}
  function area(x,z,label){const h=datum.near(x,z);if(label)landmarks[label]={x,y:groundY(x,z),z};return [x,groundY(x,z),z,0];}
  function practicalBuilding(o,w,d,h,color,roof,style='wood'){
   const m=style==='steel'?paint:timber;
@@ -569,10 +662,12 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    if(!clear(o[0],o[2],Math.hypot(w,d)*.53+4))continue;
    buildAlpineLodge(lodgePlacement,lodgeMaterials,{origin:o,w,d,h,bodyColor:col,roofColor:roof,kind});
   }
-  // Snow stakes behind steel only, alternate bright tips against a white day.
+  // Ranging poles behind steel and at meadow openings share a single hinge.
   for(let s=5;s<track.length;s+=31){if(s>galleryStart-3&&s<galleryEnd+3)continue;
-   for(const side of [-1,1]){const o=atS(s,side*9.8);pole('Snow stakes / bamboo',timber,o,[0,-.30,0],[0,1.96,0],.065,0xa97d48);
-    pole('Snow stakes / vermilion tops',paint,o,[0,1.51,0],[0,2.06,0],.075,0xdb4836);}}
+   for(const side of [-1,1]){const o=atS(s,side*9.8);
+    const flex=hinge(T,track,'stake:'+s+':'+side,o,2.06,[[o[0],o[2],.0375]],'stake');
+    pole('Snow stakes / bamboo',timber,o,[0,-.30,0],[0,1.96,0],.065,0xa97d48).push(flex);
+    pole('Snow stakes / vermilion tops',paint,o,[0,1.51,0],[0,2.06,0],.075,0xdb4836).push(flex);}}
  }
  if(id==='desert'){
   landmarks.buttes={x:510,y:96,z:275};
@@ -632,16 +727,23 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
   // existing port HDR supplies reflected sky and light sources. Capillary wave slopes
   // perturb the normal in world space; distance filtering keeps the horizon from sparkling.
   waterMat.color.setHex(0x25454a);waterMat.metalness=0;waterMat.roughness=.23;waterMat.envMapIntensity=.84;
-  const portWind={value:0};waterMat.userData.portWind=portWind;waterMat.customProgramCacheKey=()=>'meridian-tidal-r1';
+  const portWind={value:0};waterMat.userData.portWind=portWind;waterMat.customProgramCacheKey=()=>'meridian-tidal-r2';
   waterMat.onBeforeCompile=s=>{s.uniforms.portClock=portWind;
    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 portWaterP;').replace('#include <begin_vertex>','#include <begin_vertex>\nportWaterP=(modelMatrix*vec4(position,1.)).xz;');
-   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float portClock;varying vec2 portWaterP;').replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+   uniform float portClock;varying vec2 portWaterP;
+   float portSurfaceBand(float phase){
+     return cos(phase)*(1.-smoothstep(.44,2.13,fwidth(phase)));
+   }`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    float pd=length(vViewPosition),pf=1.-smoothstep(95.,260.,pd),t=portClock;vec2 p=portWaterP;
-   float swell=cos(dot(p,vec2(.58,1.26))+.79*t+.64*sin(p.y*.084));float ripple=cos(dot(p,vec2(3.4,-.99))-1.09*t+.81*sin(.26*p.y+.14*p.x));float fine=cos(dot(p,vec2(4.9,8.2))+.98*t+1.37*ripple);
-   vec2 slope=vec2(.028,.043)*swell*mix(.0,1.,pf)+vec2(.079,-.029)*ripple*pf+vec2(.045,.055)*fine*(1.-smoothstep(17.,67.,pd));
+   float bend=sin(dot(p,vec2(.074,-.124)))*.55+sin(dot(p,vec2(.09,.081))-.14*t)*.96;
+   float swell=portSurfaceBand(dot(p,vec2(.58,1.26))+.79*t+bend);
+   float ripple=portSurfaceBand(dot(p,vec2(3.4,-.99))-1.09*t+.81*sin(.26*p.y+.14*p.x)+bend*1.61);
+   float fine=portSurfaceBand(dot(p,vec2(4.9,8.2))+.98*t+bend*2.27);
+   vec2 slope=vec2(.024,.037)*swell*pf+vec2(.061,-.025)*ripple*pf+vec2(.037,.047)*fine*(1.-smoothstep(17.,67.,pd));
    normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));`);};
   // The actual basin and quay lie WEST of the dock straight.
-  const quay=-279.2;const basin=new T.Mesh(new T.PlaneGeometry(1260,1570),waterMat);basin.rotation.x=-Math.PI/2;basin.position.set(quay-630,-.55,0);basin.name='Tidal basin / harbor water';group.add(basin);
+  const quay=-279.2;const basin=new T.Mesh(new T.PlaneGeometry(1260,track.layout==='grand'?2370:1570),waterMat);basin.rotation.x=-Math.PI/2;basin.position.set(quay-630,-.55,0);basin.name='Tidal basin / harbor water';group.add(basin);
   for(let z=-413;z<445;z+=11){
    inst('Quay / concrete seawall','box',stone,quay,.66,z,2.0,3.28,11.03,0,0x9e968e);
    if(Math.round((z+413)/11)%2===0)inst('Wharf fenders / rubber','round',iron,quay-1.18,.82,z,1.05,1.8,.88,0,0x363e42);}
@@ -692,7 +794,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    for(const a of [-1,1]){pole('Container spreader ropes',iron,o,[-14,23,a*5.1],[-14,8.4,a*5.1],.10,0x45474a);}
    block('Container spreaders',paint,o,-14,8.3,0,2.8,.45,11,0xe8b15c);
   }
-  for(let s=7;s<track.length;s+=31){const o=atS(s,-10.8);pole('Wharf lamps / tapered posts',iron,o,[0,-.2,0],[0,6.95,0],.153,0x728087,.145,'round');
+  for(let s=7;s<track.length;s+=31){const o=atS(s,-10.8);if(track.layout==='grand'&&(o[0]>290||Math.abs(o[2])>340))continue;pole('Wharf lamps / tapered posts',iron,o,[0,-.2,0],[0,6.95,0],.153,0x728087,.145,'round');
    pole('Wharf lamps / swept arm',iron,o,[0,6.59,0],[1.50,7.0,0],.115,0x809098);block('Wharf lamps / enamel cowls',iron,o,1.44,6.97,0,1.0,.20,.45,0x535f65);block('Wharf lamps / opal luminaires',lamp,o,1.48,6.85,0,.84,.044,.34,0xffe7bf);}
  }
  if(id==='forest'){
@@ -812,6 +914,9 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    banks.installRedMesaBanks(T,group,{...environment,rockMaterial:groundMat}).catch(e=>console.warn('Optional photographed Red Mesa banks unavailable',e))
   ]);
  }).catch(e=>console.warn('Optional Red Mesa arroyo scenery unavailable',e)));
+ if(id==='bayin'&&localArt&&track.layout==='grand')tasks.push(addWhenPainted(()=>
+  import('./bayin-outer-range.mjs').then(m=>m.installOuterRange(T,group,low))
+    .catch(e=>console.warn('Outer Tian Shan unavailable',e))));
  if(id==='bayin'&&localArt)tasks.push(addWhenPainted(async()=>{
   const [,mod,edge]=await Promise.all([surveyTask,import('./bayin-steppe.mjs'),import('./bayin-verge.mjs')]);
   steppe=mod.installBayinSteppe(T,group,{track,datum,groundY,low,weather});
@@ -821,7 +926,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
   return Promise.all([edgeReady,steppe.ready]);
  }));
  if(id==='akina')tasks.push(addWhenPainted(()=>Promise.all([surveyTask,import('./haruna-slope-frame.mjs')]).then(([,mod])=>{
-  bankFrame=mod.buildHarunaSlopeFrame(T,group,{track,groundY,datum}).frame;
+  bankFrame=mod.buildHarunaSlopeFrame(T,group,{track,groundY,datum,weather}).frame;
  })));
  if(id==='akina'&&canLoadCoastal())tasks.push(addWhenPainted(()=>Promise.all([surveyTask,import('./haruna-understory.mjs')]).then(([,mod])=>{
   harunaUnderstory=mod.installHarunaUnderstory(T,group,{track,groundY,datum,low});
@@ -835,6 +940,10 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
   verge=mod.installWoodlandVerge(T,group,{id,track,groundY,datum,landmarks});
   return verge.ready;
  }).catch(e=>console.warn('Optional woodland verge unavailable',e))));
+ if(id==='forest'&&track.layout==='grand'&&localArt)tasks.push(addWhenPainted(async()=>{
+  const [,{installForestRoadside}]=await Promise.all([surveyTask,import('./woodland-v98/forest-roadside.mjs')]);
+  await installForestRoadside(T,group,{track,groundY,datum,low,weather});
+ }).catch(e=>console.warn('Forest drainage scans unavailable',e)));
  if(canLoadCoastal())tasks.push(addWhenPainted(()=>import('./region-light.mjs').then(async mod=>{
   const settled=await Promise.allSettled([sunDirection?null:mod.captureRegion(T,scene,sky,id),mod.paintRegion(T,id,groundMat,photoProps)]);
   const paintSurvey=await surveyTask;
@@ -866,6 +975,10 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    port=installPortOperations(T,group,{track,low,cooler,wet:weather==='rain',elevator:landmarks['v93-Grain transshipment elevator'],groundY:groundY.rendered||groundY,
     quayReady:!!group.getObjectByName('Pile supported working pier')});
    await port.ready;
+   if(track.layout==='grand'){
+    const {installEstuary}=await import('./estuary-extension.mjs');
+    await installEstuary(T,group,{track,groundY:groundY.rendered||groundY,datum,low,weather,wind:waterMat.userData.portWind});
+   }
   }
  }
  if(['city','desert','forest'].includes(id))tasks.push(addWhenPainted(()=>regionalStructures()
@@ -917,7 +1030,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
  const scansReady=Promise.all(tasks).then(async result=>{
    if(id==='akina'&&localArt){
     const {installHarunaFloor}=await import('./haruna-floor.mjs');
-    floor=installHarunaFloor(T,group,{track,groundY,datum,stems:foliageSites,groundMaterial:groundMat,low});
+    floor=installHarunaFloor(T,group,{track,groundY,datum,stems:foliageSites,groundMaterial:groundMat,low,wet:weather==='rain'});
     await floor.ready;
    }
    // The same local soil that stains the road shoulder has collected in
@@ -927,6 +1040,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
     bankFrame.material.color.setHex(0xd6d9bf);
     bankFrame.material.needsUpdate=true;
    }
+   if(id==='city'&&track.layout==='grand')applyEstuaryGround(groundMat);
    bakeGroundCover(T,group,groundMat,groundY.rendered||groundY,track);
    return result;
   });

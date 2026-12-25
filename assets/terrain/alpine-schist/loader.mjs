@@ -91,16 +91,16 @@ export const galibierGradeFragment = `
 export const galibierSchistFragment = `
  // Metric 2.7m tile near the wheels. Broader bands preserve the exposure's
  // large-scale fractures after the metric tile has filtered to its median.
- vec2 strataWarp=vec2(.13*swale96,.16*fracture);
- vec2 ledgeX=bx*.39+strataWarp,ledgeY=by*.39+strataWarp.yx,ledgeZ=bz*.39-strataWarp;
+ vec2 ledgeX,ledgeY,ledgeZ;
+ vec3 foldRelief=alpineBed(wp,ledgeX,ledgeY,ledgeZ);
  mat2 beddingAngle=mat2(.971,.238,-.238,.971);
  vec3 shX=texture2D(alpineSchist,beddingAngle*bx*1.92).rgb;
  vec3 shY=texture2D(alpineSchist,by*1.92+vec2(.23,.69)).rgb;
  vec3 shZ=texture2D(alpineSchist,beddingAngle*bz*1.92+vec2(.57,.04)).rgb;
  vec3 measured=shX*basisW.x+shY*basisW.y+shZ*basisW.z;
  vec3 seamX=texture2D(alpineSchist,ledgeX).rgb;
- vec3 seamY=texture2D(alpineSchist,ledgeY+vec2(.82,.21)).rgb;
- vec3 seamZ=texture2D(alpineSchist,ledgeZ+vec2(.31,.69)).rgb;
+ vec3 seamY=texture2D(alpineSchist,ledgeY).rgb;
+ vec3 seamZ=texture2D(alpineSchist,ledgeZ).rgb;
  vec3 stoneBands=seamX*basisW.x+seamY*basisW.y+seamZ*basisW.z;
  float fractures=smoothstep(.025,.259,dot(stoneBands,vec3(.213,.715,.072)));
  float reflected=clamp(dot(measured,vec3(.213,.715,.072))/.16,.33,2.38);
@@ -108,11 +108,19 @@ export const galibierSchistFragment = `
  vec3 stained=mix(vec3(.79,.89,.98),vec3(1.20,1.10,.86),
    smoothstep(.16,.86,.53*fractures+.25*localFlakes+.22*broadRock));
  vec4 mineralX=texture2D(alpineSchistRelief,ledgeX);
- vec4 mineralY=texture2D(alpineSchistRelief,ledgeY+vec2(.82,.21));
- vec4 mineralZ=texture2D(alpineSchistRelief,ledgeZ+vec2(.31,.69));
+ vec4 mineralY=texture2D(alpineSchistRelief,ledgeY);
+ vec4 mineralZ=texture2D(alpineSchistRelief,ledgeZ);
  float occlusion=dot(vec3(mineralX.a,mineralY.a,mineralZ.a),basisW);
- float freshlyExposed=cutBed*max(.46,smoothstep(.065,.44,angleProxy));
+ // Preserve the same angular bedding where the lower exposed apron
+ // leaves the overlay, including classic roads without the raised field.
+ float mountainLedge=smoothstep(.055,.34,angleProxy)*(1.-smoothstep(132.,362.,length(vViewPosition)));
+ float freshlyExposed=max(cutBed*max(.46,smoothstep(.065,.44,angleProxy)),.89*mountainLedge);
+ freshlyExposed*=1.-.84*max(snowHold*galibierWeight,snowTaper*alpineHead);
  vec3 exposedBed=bed*stained*timeWorn*mix(.69,1.22,occlusion)*mix(.63,1.45,smoothstep(.36,1.69,reflected));
+ float veinTone=smoothstep(.28,.77,.42*foldRelief.x+.58*foldRelief.z);
+ vec3 seamTint=mix(vec3(.119,.143,.158),vec3(.243,.219,.184),veinTone);
+ float seamValue=clamp(.14+.89*dot(stoneBands,vec3(.2126,.7152,.0722))/.164,.36,1.91);
+ exposedBed=mix(exposedBed,seamTint*seamValue*(.72+.28*reflected),mountainLedge*.76);
  terrainBase=mix(terrainBase,exposedBed,freshlyExposed*(1.-.94*snowRemnant));
  // Discontinuous gravel streaks carry the same fragments into raised fans.
  vec3 seatedFragments=vec3(.82,.79,.75)*screeBed*(.66+.48*reflected+.44*fractures);
@@ -121,7 +129,7 @@ export const galibierSchistFragment = `
 
 export const galibierSchistNormal = `
  vec3 shaleNormal=normal;
- float surfaceStrength=1.39*(1.-smoothstep(145.,370.,length(vViewPosition)));
+ float surfaceStrength=1.18*(1.-smoothstep(145.,430.,length(vViewPosition)));
  vec3 nX=rgBasis(shaleNormal,-vViewPosition,ledgeX)*rgNorm(mineralX.rg,surfaceStrength);
  vec3 nY=rgBasis(shaleNormal,-vViewPosition,ledgeY)*rgNorm(mineralY.rg,surfaceStrength);
  vec3 nZ=rgBasis(shaleNormal,-vViewPosition,ledgeZ)*rgNorm(mineralZ.rg,surfaceStrength);

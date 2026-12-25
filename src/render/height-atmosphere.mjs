@@ -90,7 +90,7 @@ export function installHeightAtmosphere(T,scene,terrain,track,{weather='clear'}=
   if(keyDir?.isVector3)U.coastAirSunDir.value.copy(keyDir).normalize();else if(dir.lengthSq()>1e-6)U.coastAirSunDir.value.copy(dir).normalize();
   const h=U.coastAirSky.value;if(authored?.isColor)h.copy(authored);else h.setHex(night?0x3b4963:0xb6c4ca);
   if(mode==='clear'){
-   const src=day?[.88,1.015,1.15]:HDR_TINT[id]||HDR_TINT.ginestre,k=night?.085:id==='forest'?.10:.31;
+   const src=day?[.88,1.015,1.15]:HDR_TINT[id]||HDR_TINT.ginestre,k=sky?.layerHaze?0:night?.085:id==='forest'?.10:.31;
    h.r*=1+k*(src[0]-1);h.g*=1+k*(src[1]-1);h.b*=1+k*(src[2]-1);
    // Regional sky shader is tone mapped; match its visible horizon instead of
    // forcing all hills to a generic grey. Coastal capture is a display-referred plate.
@@ -104,7 +104,16 @@ export function installHeightAtmosphere(T,scene,terrain,track,{weather='clear'}=
   const micro=day?[78,.24,1,.36,-.018]:MICRO[id]||MICRO.ginestre,clear=mode==='clear';
   if(clear){ // chromatic adaptation of captured illumination at the horizon
    const w=micro[4];h.r*=1+w;h.g*=1+.11*w;h.b*=1-w*.94;}
+  if(clear&&sky?.seaHaze){
+   sky.seaHaze.value.copy(h);
+   sky.solarHaze.value.copy(target);
+  }
   U.coastAirSunK.value=clear?micro[3]:(night?.025:p[3]);
+  if(clear&&sky?.layerHaze){
+   sky.layerHaze.value.copy(h);
+   sky.solarHaze.value.copy(target);
+   sky.forwardHaze.value=U.coastAirSunK.value;
+  }
   const sc=clear?micro[0]:p[1]*(id==='city'?.66:id==='ginestre'?.78:1)*(night?1.09:1);
   // The sea-level marine layer originates at the rendered water plane, not
   // the 32nd percentile of a road that climbs the coastal bluff.

@@ -50,6 +50,7 @@ export function buildAlpineGallery(T,group,{track,ground,block,pole,local}) {
   const rubber=new T.MeshStandardMaterial({color:0x4d4f48,roughness:.91,metalness:0});
   const steel=new T.MeshStandardMaterial({color:0x848887,roughness:.75,metalness:.48});
   const glass=new T.MeshStandardMaterial({color:0xdbd2b5,roughness:.42,emissive:0xffdb9b,emissiveIntensity:1.35});
+  const paintedSteel=new T.MeshStandardMaterial({roughness:.84,metalness:.22,envMapIntensity:.46});
   const roadAt=(s,lift,d)=>{
     const {x,y,z,yaw}=track.sample(s);
     return [x+d*Math.cos(yaw),y+lift,z-d*Math.sin(yaw)];
@@ -87,6 +88,21 @@ export function buildAlpineGallery(T,group,{track,ground,block,pole,local}) {
   ribbon('Avalanche gallery / downhill edge beam',[[9.56,5.62],[10.35,5.64],[10.66,5.18],[9.88,5.18]],concrete);
   ribbon('Avalanche gallery / stormwater gutter',[[10.54,6.68],[10.73,6.71],[10.92,6.59],[10.84,6.45]],steel);
   ribbon('Avalanche gallery / maintenance footway',[[-9.79,-.74],[-8.85,-.74],[-8.85,.10],[-9.78,.16]],concrete);
+  ribbon('Avalanche gallery / wall drainage channel',[[-9.72,.10],[-9.42,.08],[-9.42,.105],[-9.71,.135]],rubber);
+  ribbon('Avalanche gallery / protected cable tray',[[-9.73,3.86],[-9.46,3.86],[-9.46,3.95],[-9.73,3.95]],steel);
+  for(let distance=2.5;distance<LENGTH-2;distance+=5.1){
+    const o=basisAt(start+distance);
+    block('Avalanche gallery / inspection tray brackets',steel,o,-9.55,3.85,0,.30,.13,.10,0x72766f);
+    block('Avalanche gallery / casting joints',rubber,o,-9.77,2.00,0,.029,3.87,.022,0x726c60);
+  }
+  for(const distance of [7.8,69.4]){
+    const o=basisAt(start+distance);
+    block('Avalanche gallery / road maintenance cabinet',paintedSteel,o,-9.60,1.28,0,.29,.81,.57,0x77695a);
+    block('Avalanche gallery / cabinet seam',rubber,o,-9.439,1.30,0,.022,.49,.42,0x535349);
+    block('Avalanche gallery / high-visibility fire cabinet',paintedSteel,o,-9.415,1.30,0,.037,.46,.39,0xa0442d);
+    block('Avalanche gallery / cabinet latch',steel,o,-9.384,1.28,.12,.031,.075,.041,0xc1bdb0);
+    pole('Avalanche gallery / electrical conduit',steel,o,[-9.60,1.68,-.11],[-9.61,3.87,-.11],.052,0x9a9b8f);
+  }
   for(const s of [start+14,start+38,start+63]){
     const o=basisAt(s);
     block('Avalanche gallery / shielded lamp housings',steel,o,-5.38,5.49,0,.38,.18,1.24,0x888782);

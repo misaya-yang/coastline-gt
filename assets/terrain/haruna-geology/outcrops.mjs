@@ -1,3 +1,4 @@
+import {installHarunaLedges} from './saddle-ledges.mjs';
 import {coastalTexture,decodeCoastalGeometry} from '../coastal-scans.mjs';
 
 const forms=['split','brow','broken'];
@@ -16,6 +17,21 @@ const exposures=[
  [3363,1,15,45,1.78],[3378,1,24,28],[3406,1,15,46,1.61],[3430,1,19,27],
  [3534,1,16,23],[3702,1,23,24],
  [3862,1,16,26],[4010,-1,15,25],
+ // Lower seams at the west spurs. The toes continue down to the apron
+ // instead of stopping at the visual transition from stony to wooded soil.
+ [3919,1,11,25,1.25],[3944,1,12,31,1.65],[3964,1,10,42,1.70],
+ [3995,1,12,36,1.60],[4024,1,12,43,1.45],[4047,1,10,33,1.40],
+ [4061,1,11,26,1.38],[4084,1,12,23,1.16],
+ // Colluvium at the mouth of the drainages. Avoid isolated rounded
+ // boulders set high on a concrete cut.
+ [1908,1,8,17,.57],[1926,1,9,18,.68],[1982,1,8,17,.75],[2022,1,11,20,.72],
+ [1927,-1,14,19,.66],[1970,-1,11,20,.95],[2027,-1,16,19,.74],
+ // Volcanic noses and broken seams across the lower traverse. The rocks
+ // expose the flank of the same incised slope rather than masking its toe.
+ [1816,-1,12,34,1.33],
+ [2102,1,15,28,1.85],[2162,1,11,34,1.48],[2293,-1,16,25,1.44],
+ [2392,-1,21,34,1.86],[2492,-1,15,32,1.47],[2542,1,9,37,1.41],
+ [2671,1,12,30,1.33],[2694,-1,10,34,1.58],
 ];
 
 function localGround(surface,x,z,span){
@@ -130,9 +146,13 @@ export async function installHarunaOutcrops(T,group,{track,groundY,datum,low=fal
  if(!placed)throw Error('No Haruna outcrop could be seated');
  // Retire the procedural stand-ins after all real rock geometry is seated.
  for(const object of group.getObjectsByProperty('name','Verge boulders / weathered joints'))object.removeFromParent();
+ const ledges=await installHarunaLedges(T,group,track,ground,datum,low,weather).catch(e=>{
+  console.warn('Haruna ledge scan unavailable',e);return null;
+ });
  group.userData.harunaOutcrops={placed,sectors:sectors.size,high:!low};
  function update(camera){
   if(!camera?.position)return;
+  ledges?.(camera);
   const {x,z}=camera.position;
   for(const {near,far} of layers){
    const {center,radius}=far.boundingSphere;

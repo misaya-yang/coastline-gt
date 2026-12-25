@@ -1,3 +1,5 @@
+import {sculptAprons} from './aprons.mjs';
+
 // Redistribute run-off on the measured rock after the road cut. Nonuniform
 // sampling outside the inner field requires metric distances, not cell counts.
 const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
@@ -40,6 +42,7 @@ export function weatherBeds(axis,bed,distance){
   channels[k*2+1]=Math.round(fan*255);
   cut[k]=notch*(.42+4.83*slope)-fan*.32;
  }
+ sculptAprons(axis,distance,cut,channels);
  // A channel is narrowest in resistant sandstone, with softer banks
  // broadening towards the foot. Preserve the original shoulder exactly.
  for(let i=1;i<n-1;i++)for(let j=1;j<n-1;j++){

@@ -8,12 +8,16 @@ export function requireShowroomCar(item,car){
 // Only retain two complete showroom rigs. Individual loaders may cache source
 // buffers for the session, but obsolete rigs no longer own live GPU objects.
 export function createShowroomCache(limit=2){
- const entries=new Map();let serial=0;
+ const entries=new Map();let serial=0,closed=false;
  async function get(key,build,retire,isSelected){
+  if(closed)throw new Error('showroom closed');
   let e=entries.get(key);
   if(!e){
-   e={pending:null,root:null,stamp:0};entries.set(key,e);
-   e.pending=Promise.resolve().then(build).then(root=>{e.root=root;return root;});
+   e={pending:null,root:null,stamp:0,retire};entries.set(key,e);
+   e.pending=Promise.resolve().then(build).then(root=>{
+    if(closed){retire(root,[]);throw new Error('showroom closed');}
+    e.root=root;return root;
+   });
   }
   e.stamp=++serial;
   try{
@@ -27,14 +31,27 @@ export function createShowroomCache(limit=2){
    return root;
   }catch(error){if(entries.get(key)===e)entries.delete(key);throw error;}
  }
- return {get,get retained(){return [...entries.values()].filter(e=>e.root).length;}};
+ function dispose(){
+  closed=true;
+  for(const [key,e] of entries){
+   entries.delete(key);
+   if(e.root)e.retire(e.root,[...entries.values()].map(o=>o.root).filter(Boolean));
+  }
+ }
+ return {get,dispose,get retained(){return [...entries.values()].filter(e=>e.root).length;}};
 }
 export function retireShowroomCar(root,retained){
  const keep=new Set(),retired=new Set();
  const refs=(object,yieldRef)=>object.traverse(o=>{
   if(o.geometry)yieldRef(o.geometry);
-  for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){
-   yieldRef(mat);for(const val of Object.values(mat))if(val?.isTexture)yieldRef(val);
+  // The tyre flex pass owns a custom shadow material shared by the
+  // four corners. Follow the same references on both sides of an eviction.
+  for(const source of [o.material,o.customDepthMaterial,o.customDistanceMaterial]){
+   if(!source)continue;
+   for(const mat of Array.isArray(source)?source:[source]){
+    if(!mat)continue;
+    yieldRef(mat);for(const val of Object.values(mat))if(val?.isTexture)yieldRef(val);
+   }
   }
  });
  for(const a of retained)refs(a,v=>keep.add(v));

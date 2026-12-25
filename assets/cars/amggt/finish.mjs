@@ -8,7 +8,7 @@ export function finishAMG(m){
   peel:.000078,skyKnee:.39,skySpread:1.39,solarSpread:1.79
  });
  laminatedGlazing(m.glass,'amg-neutral-glass',{
-  color:0x343c3d,opacity:.35,rough:.118,weathering:.000093,rearDiffusion:.044
+  color:0x293b37,opacity:.191,rough:.071,weathering:.000064,rearDiffusion:.055
  });
  forgedWheel(m.alloy,'amg-smoke-finish',{radius:.33561,shoulder:.72,color:0x75756c,finish:.346,satin:.052});
  tyreRubber(m.tyre,'amg-coated-rubber',.33561,{dust:[.041,.037,.033],sidewall:.26,patchWidth:.72});

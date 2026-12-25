@@ -97,12 +97,14 @@ function driveGroup(group, rpm, volume, slide) {
   }
 }
 
-export function mountNativeEngine(ctx, bedOutput, eventOutput, spec) {
+export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = null) {
   const loaded = [];
   const unloaded = [];
   const active = new Set();
   const shots = new Map();
   const request = new AbortController();
+  const induction = tuning?.induction ?? (spec.spool ? 'turbo' : 'na');
+  const exhaust = tuning?.exhaust;
   let status = 'unloaded';
   let spoolNode;
   let reflectionTime = 0;
@@ -165,6 +167,13 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec) {
   impulseColour.Q.value = .63;
   const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
   const eventPan = pan ? ctx.createStereoPanner() : null;
+  const compressor = tuning && tuning.intakeId !== 'stock' && induction !== 'na' ? ctx.createBiquadFilter() : null;
+  if (compressor) {
+    compressor.type = 'bandpass';
+    compressor.frequency.value = 3150;
+    compressor.Q.value = .60;
+    compressor.connect(cutoff);
+  }
   cutoff.connect(presence);
   presence.connect(body);
   body.connect(pan ?? bedOutput);
@@ -172,14 +181,14 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec) {
   pan?.connect(bedOutput);
   eventPan?.connect(eventOutput);
 
-  function loopNode(buffer, {rpm, gain = 1}) {
+  function loopNode(buffer, {rpm, gain = 1}, output = cutoff) {
     const source = ctx.createBufferSource();
     const level = ctx.createGain();
     source.buffer = buffer;
     source.loop = true;
     level.gain.value = 0;
     source.connect(level);
-    level.connect(cutoff);
+    level.connect(output);
     source.start();
     return {source, level, rpm, gain};
   }
@@ -194,16 +203,22 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec) {
     loaded.length = 0;
     unloaded.length = 0;
   }
+  async function decode(source) {
+    const response = await fetch(source.url, {signal: request.signal});
+    if (!response.ok) throw new Error('Missing engine bank');
+    const bytes = await response.arrayBuffer();
+    if (request.signal.aborted || ctx.state === 'closed') return null;
+    return ctx.decodeAudioData(bytes);
+  }
   async function start() {
     if (status !== 'unloaded') return status;
     status = 'loading';
     try {
-      const response = await fetch(spec.url, {signal: request.signal});
-      if (!response.ok) throw new Error('Missing engine bank');
-      const bytes = await response.arrayBuffer();
-      if (request.signal.aborted || ctx.state === 'closed') return status;
-      const bank = await ctx.decodeAudioData(bytes);
-      if (request.signal.aborted || ctx.state === 'closed') return status;
+      const [bank, supplementary] = await Promise.all([
+        decode(spec),
+        tuning?.airBank ? decode(tuning.airBank).catch(() => null) : null
+      ]);
+      if (!bank || request.signal.aborted || ctx.state === 'closed') return status;
       const prepared = region => loopNode(prepareSlice(ctx, bank, region, true), region);
       for (const key of ['idle', 'low', 'mid', 'high']) {
         loaded.push(prepared(spec[key]));
@@ -215,12 +230,19 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec) {
           if (group[i].rpm <= group[i - 1].rpm) throw new Error('Engine sound RPM anchors overlap');
         }
       }
-      for (const key of ['up', 'down', 'lift', 'vent']) {
-        if (key === 'vent' && !spec.vent) continue;
+      for (const key of ['up', 'down', 'lift']) {
         const region = spec[key];
         shots.set(key, {buffer: prepareSlice(ctx, bank, region, false), gain: region.gain ?? 1});
       }
-      if (spec.spool) spoolNode = prepared(spec.spool);
+      const airSpec = supplementary ? tuning.airBank : spec;
+      const airPCM = supplementary ?? bank;
+      if (induction === 'turbo' && airSpec.vent) {
+        const region = airSpec.vent;
+        shots.set('vent', {buffer: prepareSlice(ctx, airPCM, region, false), gain: region.gain ?? 1});
+      }
+      if (induction !== 'na' && airSpec.spool) {
+        spoolNode = loopNode(prepareSlice(ctx, airPCM, airSpec.spool, true), airSpec.spool, compressor ?? cutoff);
+      }
       status = 'ready';
     } catch {
       clearLoops();
@@ -243,24 +265,29 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec) {
     const coastMix = .96 * coverage * smooth(.08, .55, engineBrake);
     const exhaustLevel = (.35 + .68 * pedal + .12 * engineBrake) * (.8 + .37 * rev);
     const close = view === 'low';
-    const hood = view === 'hood';
+    const hood = view === 'hood', cabin = view === 'cockpit';
     const quarter = view === 'quarter';
-    const distance = hood ? (frontMounted ? .78 : .55) : close ? 1.10 : quarter ? .94 : 1;
-    const volume = distance * exhaustLevel * (.70 + .30 * nearIdle);
+    const distance = cabin ? .63 : hood ? (frontMounted ? .78 : .55) : close ? 1.10 : quarter ? .94 : 1;
+    const volume = distance * exhaustLevel * (.70 + .30 * nearIdle) * (exhaust?.level ?? 1);
     driveGroup(loaded, rpm, volume * power(1 - coastMix), slide);
     driveGroup(unloaded, rpm, volume * power(coastMix), slide);
     if (spoolNode) {
       const second = stagedTurboRpm ? smooth(stagedTurboRpm-330,stagedTurboRpm+260,rpm) : 1;
       const boost = smooth(.10, .92, boostPressure)*(.57+.43*second);
-      slide(spoolNode.level.gain, volume * boost * spoolNode.gain * (hood ? .35 : .24), .053);
-      slide(spoolNode.source.playbackRate, .76 + .27 * boost+.08*second, .065);
+      const belt = induction === 'supercharger';
+      const custom = tuning && tuning.intakeId !== 'stock';
+      const airLevel = custom ? (hood ? .50 : .38) : (hood ? .35 : .24);
+      slide(spoolNode.level.gain, volume * boost * spoolNode.gain * airLevel, belt ? .033 : .053);
+      const speed = belt ? clamp(rpm / (spoolNode.rpm * .82), .58, 1.63) : .76 + .27 * boost + .08 * second;
+      slide(spoolNode.source.playbackRate, speed, belt ? .032 : .065);
+      if (compressor) slide(compressor.frequency, belt ? 2050 + 2350 * rev : 2600 + 1040 * boost, .072);
     }
-    const transmission = hood ? (frontMounted ? .78 : .47) : close ? 1.06 : 1;
-    slide(cutoff.frequency, transmission * (1900 + 3800 * pedal + 1150 * rev), .075);
-    slide(presence.gain, -2.1 - 1.9 * rev - (hood && !frontMounted ? 1.4 : 0), .12);
-    slide(impulseColour.frequency, 4800 * transmission, .075);
+    const transmission = cabin ? .43 : hood ? (frontMounted ? .78 : .47) : close ? 1.06 : 1;
+    slide(cutoff.frequency, transmission * (1900 + 3800 * pedal + 1150 * rev) * (exhaust?.cutoff ?? 1), .075);
+    slide(presence.gain, -2.1 - 1.9 * rev - (cabin ? 2.4 : hood && !frontMounted ? 1.4 : 0) + (exhaust?.presence ?? 0), .12);
+    slide(impulseColour.frequency, 4800 * transmission * (exhaust?.cutoff ?? 1), .075);
     if (pan) {
-      const azimuth = quarter ? -.22 : 0;
+      const azimuth = cabin ? .055 : quarter ? -.22 : 0;
       slide(pan.pan, azimuth, .096);
       slide(eventPan.pan, azimuth, .096);
     }
@@ -271,7 +298,8 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec) {
     const node = ctx.createBufferSource();
     const level = ctx.createGain();
     const entry = {node, level};
-    level.gain.value = clamp(strength * shot.gain, 0, .92);
+    const amount = key === 'vent' ? strength : strength * (exhaust?.transient ?? 1);
+    level.gain.value = clamp(amount * shot.gain, 0, .92);
     node.playbackRate.value = rate;
     node.buffer = shot.buffer;
     node.connect(level);
@@ -297,7 +325,7 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec) {
     active.clear();
     shots.clear();
     for (const path of reflections) if (path) for (const node of Object.values(path)) node.disconnect();
-    for (const node of [cutoff, presence, body, impulseColour, pan, eventPan]) node?.disconnect();
+    for (const node of [cutoff, presence, body, impulseColour, pan, eventPan, compressor]) node?.disconnect();
   }
   return {start, update, event, dispose, get status() { return status; }};
 }

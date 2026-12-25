@@ -29,9 +29,10 @@ const path=(points,tolerance)=>simplify(points,tolerance).map((p,i)=>(i?'L':'M')
 
 // The same sampled centreline used for timing and tyre contact. Passing no
 // scene makes this a survey query and skips every mesh and texture.
-export function routeArt(circuitId){
-  if(cache.has(circuitId))return cache.get(circuitId);
-  const track=createTrack({CatmullRomCurve3,Vector3},null,{circuitId});
+export function routeArt(circuitId,layout){
+  const key=circuitId+':'+(layout??'classic');
+  if(cache.has(key))return cache.get(key);
+  const track=createTrack({CatmullRomCurve3,Vector3},null,{circuitId,layout});
   const outlinePoints=Array.from({length:241},(_,i)=>track.sample(track.length*i/240));
   const range=(axis)=>[Math.min(...outlinePoints.map(p=>p[axis])),Math.max(...outlinePoints.map(p=>p[axis]))];
   const [x0,x1]=range('x'),[z0,z1]=range('z');
@@ -45,9 +46,11 @@ export function routeArt(circuitId){
   const mini=path(outlinePoints.map(project),.65)+'Z';
   const profile=path(outlinePoints.map(({y},i)=>[i*220/240,44-(y-low)*39/Math.max(1,rise)]),.25);
   const result=Object.freeze({length:track.length,rise,outline,mini,profile,start:project(outlinePoints[0]),cps:track.checkpoints.map(s=>project(track.sample(s)))});
-  cache.set(circuitId,result);
+  cache.set(key,result);
   return result;
 }
+
+export const formatDistance=metres=>(metres/1000).toFixed(2)+' km';
 
 function element(doc,tag,attributes){
   const el=doc.createElementNS(SVG,tag);

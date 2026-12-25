@@ -1,3 +1,9 @@
+import {onWorldExit,releaseWorld} from '../render/lifetime.mjs';
+import {enableCockpitButton} from '../presentation/cockpit-control.mjs';
+import {padEdges,menuPad} from '../presentation/menu-pad.mjs';
+import {economyRaster,economyClock,renderProfile} from '../render/targets.mjs';
+import {sectorBook} from '../race/sector-book.mjs';
+import {driverSettings,installPaddles} from '../driving/driver-settings.mjs';
 import {touchSteeringResponse} from '../presentation/touch-driving.mjs';
 import {createEntryLens} from '../presentation/entry-camera.mjs';
 import {createPhoneLandscape} from '../presentation/phone-landscape.mjs';
@@ -19,10 +25,11 @@ import {CAR_CHARACTER} from '../catalog/tour-profile.mjs';
 import {createCornerCoach} from '../race/corner-coach.mjs';
 import * as T from 'three';
 import {GAME_CATALOG as catalog,GAME_PROVIDERS as providers} from '../catalog/game-catalog.mjs';
-import {readSelection} from './selection.mjs';
+import {readSelection,selectionHref} from './selection.mjs';
 import {createTerrain} from '../world/terrain.mjs';
 import {createVehicle} from '../driving/physics.mjs';
 import {createHUD} from '../presentation/ui.mjs';
+import {hasBook,hasWorkshop,readBook,readStorage} from '../workshop/build.mjs';
 import {createAudio} from '../presentation/audio.mjs';
 import {wrap} from '../race/race.mjs';
 import {settleGrid,freeRecovery} from '../driving/grid-contact.mjs';
@@ -41,11 +48,7 @@ function showRecovery(title,description){
  panel.setAttribute('role','alert');panel.className='renderer-failure';h.textContent=title;p.textContent=description;
  const actions=document.createElement('div'),retry=document.createElement('button'),garage=document.createElement('a');
  retry.type='button';retry.textContent='重新载入';retry.addEventListener('click',()=>window.location.reload());
- const chosen=new URLSearchParams(window.location?.search??''),car=chosen.get('car'),circuit=chosen.get('circuit');
- const safe=new URLSearchParams({car:catalog.cars.some(x=>x.id===car)?car:catalog.defaultCarId,circuit:catalog.circuits.some(x=>x.id===circuit)?circuit:catalog.defaultCircuitId});
- if(safe.get('circuit')==='akina'&&chosen.get('time')==='day')safe.set('time','day');
- const atmosphere=weatherId(chosen.get('weather'));if(atmosphere!=='clear')safe.set('weather',atmosphere);
- garage.href='./garage.html?'+safe;garage.textContent='查看车库';actions.append(retry,garage);
+ garage.href=selectionHref(catalog,readSelection(catalog,window.location?.search??''),'garage');garage.textContent='查看车库';actions.append(retry,garage);
  panel.append(h,p,actions);document.body.append(panel);recoveryPanel=panel;const hud=document.getElementById('hud');if(hud)hud.inert=true;retry.focus();
 }
 let renderer;
@@ -57,40 +60,59 @@ let launchReady=!actualGPU,worldPaintAllowed=!actualGPU;
 const loadingMark={scene:0,road:0,terrain:0,geometry:0,ready:0,firstFrame:0,hdr:0,art:0,warm:0,assets:0,shaders:0,firstGpuMs:0};
 const began=performance.now(), elapsed=()=>Math.round(performance.now()-began);
 const params=new URLSearchParams(window.location?.search??'');
-const {carId:selectedCar,circuitId:selectedCircuit,time:sessionTime}=readSelection(catalog,params);
+const selection=readSelection(catalog,params);
+const {carId:selectedCar,circuitId:selectedCircuit,time:sessionTime,layout}=selection;
 // The course, timing and record IDs never change with the lighting rig.
 const day=sessionTime==='day';
 const skyId=day?'haruna':selectedCircuit;
 const mesa=params.get('scene')==='mesa'&&selectedCircuit==='desert'&&actualGPU;
 const weather=weatherId(params.get('weather'));
-const quality=actualGPU&&(params.get('quality')==='low'||(!params.has('quality')&&smaller))?'low':'high';
-const low=quality==='low',storm=actualGPU&&weather==='rain';
-const detail=drivingDetail(low,smaller,mesa);
+const eco=actualGPU&&selection.quality==='eco'?economyClock():null;
+const quality=eco?'eco':actualGPU&&(selection.quality==='low'||(!selection.quality&&smaller))?'low':'high';
+const low=quality!=='high',storm=actualGPU&&weather==='rain';
+const profile=actualGPU?renderProfile(renderer,selection,smaller,()=>{
+ const w=Math.max(1,canvas.clientWidth||window.innerWidth),h=Math.max(1,canvas.clientHeight||window.innerHeight);
+ const ratio=nativePixelRatio(w,h,devicePixelRatio);
+ return [Math.floor(w*ratio),Math.floor(h*ratio)];
+}):{compact:smaller,ultra:false};
+const {compact,ultra}=profile;
+const detail=drivingDetail(low,compact,mesa);
 const regionalStorm=storm&&!mesa;
-const native=actualGPU&&!low&&!smaller&&params.get('resolution')==='native';
+const fixed=profile.fixed;
+const native=!!fixed||!!profile.native;
 const sampleLink=document.getElementById('mesaLink');
 if(actualGPU&&sampleLink){
- if(mesa){sampleLink.href='./';sampleLink.textContent='返回巡游';}
- if(low)sampleLink.href+=(sampleLink.href.includes('?')?'&':'?')+'quality=low';
+ const {quality:requestedQuality,resolution,grip,abs,tcs,esp,manual}=selection;
+ const prefs={quality:requestedQuality,lighting:selection.lighting,resolution,grip,abs,tcs,esp,manual};
+ if(mesa)sampleLink.textContent='返回巡游';
+ sampleLink.href=selectionHref(catalog,{...prefs,...(mesa?{}:{scene:'mesa',carId:'f40',circuitId:'desert'})});
  const alternate=new URLSearchParams(params);
  alternate.set('quality',low?'high':'low');
  const toggle=document.createElement('a');
  toggle.id='mesaQuality';toggle.href='./?'+alternate;
- toggle.textContent=low?'画质 · 低':'画质 · 高';
+ toggle.textContent=eco?'续航 · 30':low?'画质 · 低':'画质 · 高';
  toggle.title=low?'切换高画质并重新载入':'切换低画质并重新载入';
  sampleLink.before(toggle);
 }
 const lensRain=storm&&!low?(await import('../render/lens-rain.mjs')).installLensRain:null;
-const vehicleReturn=storm&&!low&&!smaller?(await import('../render/vehicle-return.mjs')).installVehicleReturn:null;
-const optics=createOptics(T,renderer,{circuit:selectedCircuit,day,weather,coarse:smaller,mesa,low,lensRain,vehicleReturn,native});
+const vehicleReturn=storm&&!low&&!compact?(await import('../render/vehicle-return.mjs')).installVehicleReturn:null;
+const optics=createOptics(T,renderer,{circuit:selectedCircuit,day,weather,coarse:compact,mesa,low,lensRain,vehicleReturn,native,ultra});
 const eventId=mode=>selectedCircuit===catalog.defaultCircuitId?mode:selectedCircuit+'-'+mode;
 const visualOptions={progressive:true,carId:selectedCar};
 const rainLight=regionalStorm?import('../weather/regional-rain.mjs'):null;
-const sunlight=actualGPU&&!low&&!smaller?import('../render/sky-visibility.mjs'):null;
-const localProbe=actualGPU&&!mesa&&!smaller&&!low?import('../render/reflections.mjs'):null;
-const coastArtTask=actualGPU&&selectedCircuit==='ginestre'?import('../../assets/terrain/ginestre-outcoast.mjs'):null;
+const sunlight=actualGPU&&!low&&!compact?import('../render/sky-visibility.mjs'):null;
+const localProbe=actualGPU&&!mesa&&!compact&&!low?import('../render/reflections.mjs'):null;
+const coastArtTask=actualGPU&&selectedCircuit==='ginestre'
+ ?import('../../assets/terrain/ginestre-outcoast.mjs').catch(error=>{
+  console.warn('Using local coastal relief without optional outcrops',error);
+  return null;
+ }):null;
+// Start the optional outer valley while the car and road are being built.
+const divideTask=actualGPU&&layout==='grand'&&selectedCircuit==='forest'
+ ?import('../../assets/terrain/grand/divide.mjs').then(m=>m.loadDivide())
+   .catch(e=>{console.warn('Using the local logging-road relief',e);return null;}):null;
 const carTask=providers.createCar(T,scene,visualOptions);
-const registeredSky=actualGPU&&!mesa&&weather==='clear'&&renderer.extensions.has('EXT_color_buffer_float')&&['ginestre','akina','city'].includes(selectedCircuit)
+const registeredSky=actualGPU&&!mesa&&weather==='clear'&&renderer.extensions.has('EXT_color_buffer_float')&&['ginestre','akina','city','forest','desert'].includes(selectedCircuit)
  ?await import('../../assets/lighting/sky/registered-light.mjs'):null;
 const sunDirection=registeredSky?.celestialDirection(skyId);
 const captureTask=!registeredSky&&selectedCircuit==='ginestre'&&weather==='clear'?loadEquirectCapture(T,renderer,{deadlineMs:18000}):Promise.resolve(null);
@@ -98,9 +120,11 @@ if(phase) phase.textContent='正在搭建赛道…';
 // Let the loading poster paint before synchronous world assembly. Node's
 // renderer shim bypasses the browser frame and keeps the regressions deterministic.
 if(renderer.isWebGLRenderer)await new Promise(resolve=>setTimeout(resolve,0));
-renderer.shadowMap.enabled=!smaller;renderer.shadowMap.type=T.PCFSoftShadowMap;
-const camera=new T.PerspectiveCamera(smaller?67:57,1,.12,mesa?5400:3100);
-const track=providers.createTrack(T,scene,{quickArt:!!renderer.isWebGLRenderer,circuitId:selectedCircuit});
+renderer.shadowMap.enabled=!compact;renderer.shadowMap.type=T.PCFSoftShadowMap;
+// Include the outer watershed when looking across the full grassland.
+const farPlane=mesa?5400:selectedCircuit==='bayin'&&layout==='grand'?3650:3100;
+const camera=new T.PerspectiveCamera(smaller?67:57,1,.12,farPlane);
+const track=providers.createTrack(T,scene,{quickArt:!!renderer.isWebGLRenderer,circuitId:selectedCircuit,layout});
 if(day)track.day=true;
 loadingMark.road=elapsed();
 const cornerCoach=createCornerCoach(track,{circuitId:selectedCircuit,weather});
@@ -115,16 +139,35 @@ async function makeSample(){
   console.error(error);throw error;
  }
 }
+if(divideTask)track.divideElevation=await divideTask;
 const terrain=mesa?await makeSample():createTerrain(T,scene,track,{photographicSky:selectedCircuit==='ginestre',quickArt:!!renderer.isWebGLRenderer,low,weather,coastArt:await coastArtTask,sunDirection});
+// Fit to the final triangular surface before the sky-visibility pass
+// photographs the static geometry. The classic layouts load none of it.
+let routeFeature;
+if(actualGPU&&track.layout==='grand'&&selectedCircuit!=='city'){
+ terrain.scansReady=Promise.all([terrain.scansReady,import('../../assets/terrain/grand/places.mjs')])
+  .then(([,m])=>m.buildGrandPlace(T,terrain,track,{low,weather}))
+  .then(place=>{routeFeature=place;})
+  .catch(e=>console.warn('Extra route structures unavailable',e));
+}
 applyCoastalLight(T,renderer,scene,terrain,null);
 terrain.light?.(renderer);
-const skyExposure=registeredSky?.installCelestial(T,renderer,scene,terrain,skyId,low)
- .catch(e=>console.warn('Using local fallback sky',e));
+const skyExposure=registeredSky?.installCelestial(T,renderer,scene,terrain,skyId,low,track.layout)
+ .catch(async e=>{
+  console.warn('Using local fallback sky',e);
+  if(selectedCircuit==='ginestre')return;
+  // The registered route skipped its packed probe. Recover it if the HDR
+  // hemisphere or prefilter fails, keeping the original dome on screen.
+  try{
+   const {captureRegion}=await import('../../assets/terrain/region-light.mjs');
+   await captureRegion(T,scene,terrain.sky,selectedCircuit);
+  }catch(error){console.warn('Regional probe unavailable',error);}
+ });
 if(low&&terrain.sun?.shadow)terrain.sun.shadow.mapSize.set(768,768);
-else if(sunlight&&!mesa)focusSun(terrain,track,weather);
+else if(sunlight&&!mesa)focusSun(terrain,track,weather,ultra);
 if(localProbe){
  const {localReflections}=await localProbe;
- terrain.reflections=(renderer,vehicle)=>localReflections(T,renderer,scene,vehicle,{regional:true,woodland:selectedCircuit==='akina'});
+ terrain.reflections=(renderer,vehicle)=>localReflections(T,renderer,scene,vehicle,{regional:true,woodland:selectedCircuit==='akina',ultra});
 }
 let reflections=null,siteLighting=null,practicals=null;
 const wx=applyWeather(T,scene,terrain,track,{weather:storm&&mesa?'clear':weather,physicalRain:regionalStorm,reducedEffects:matchMedia('(prefers-reduced-motion: reduce)').matches});
@@ -154,6 +197,27 @@ catch(error){
 loadingMark.geometry=elapsed();
 car.setTrack(track);
 terrain.prepareCar?.(car);
+const store=readStorage();
+let equipment=null,setup=null,installedRig=null;
+if(!car.fallback&&hasBook(store,car.model)){
+ const {performanceFor,donorsFor}=await import('../workshop/performance.mjs');
+ const build=readBook(store,car.model,donorsFor(car.model)).current;
+ if(hasWorkshop(build)){
+  const {createRig}=await import('../workshop/rig.mjs');
+  const rig=createRig(T,car,{low});
+  try{
+   await rig.update(build);
+   setup=performanceFor(car.model,build);equipment=build;installedRig=rig;
+  }catch(error){
+   rig.dispose();
+   console.warn('Could not install selected parts',error);
+   const warning=document.getElementById('setupWarning');
+   if(warning){warning.textContent='改件未能载入，本次使用原厂车。';warning.hidden=false;}
+  }
+ }
+}
+// Only the installed transmission and parts determine the timing class.
+const tuned=setup?.stock===false;
 const beads=regionalStorm?(await import('../weather/rain-on-paint.mjs')).wetBodywork(car,weather):null;
 const rainSystem=storm?(await import('../weather/storm.mjs')).startStorm(T,scene,track,car,{low,resolve:!!optics,regional:regionalStorm,bankClock:terrain.air?.uniforms?.mesaWeatherClock}):null;
 if(optics)markBrakeHardware(car.root);
@@ -163,17 +227,20 @@ const eventCar=document.getElementById('eventCar');if(eventCar)eventCar.textCont
 const eventCircuit=document.getElementById('eventCircuit');if(eventCircuit)eventCircuit.textContent=catalog.circuit(selectedCircuit).localName;
 const requestedHandling=params.get('handling');
 const handling=['legacy','foundation','polished-v1','polished','grip-v96'].includes(requestedHandling)?requestedHandling:'grip-v96';
-const vehicle=createVehicle(track,{model:carEntry.physicsModel,handling,weather});
+const assists=driverSettings(params),wheelDynamics=selection.grip==='wheel';
+const vehicle=createVehicle(track,{model:carEntry.physicsModel,handling,weather,assists,wheelDynamics,roadsidePosts:true,...(tuned?{performance:setup,build:equipment}:{})});
 night=createNightLighting(T,scene,track,{terrain,weather,footprint:car.footprint,reducedEffects:matchMedia('(prefers-reduced-motion: reduce)').matches});
 const contactShadow=makeContactShadow(T,car,{lowValance:mesa&&car.model==='f40'});
 const props=createSkillProps(T,scene,track,{footprint:car.footprint}),heat=createCarHeatFX(T,car,{shortBursts:mesa});
 const gripCamera=createGripCamera();
 const cameraOffsets=CAR_CHARACTER[car.model]?.camera??[0,0];
 const audio=createAudio({model:car.model,arcade:true,recorded:true,weather,low,
+ ...(tuned?{performance:setup,build:equipment}:{}),
  reflectionSurface:selectedCircuit==='akina'?terrain.renderedGroundY:null});
 const speedFX=createSpeedFX(T,scene,{track,footprint:car.footprint});
-let store;try{store=window.localStorage}catch{}
-const createEvent=mode=>providers.createEvent(track,{eventId:eventId(mode),carId:car.model,storage:store,handling,weather});
+
+const createEvent=mode=>providers.createEvent(track,{eventId:eventId(mode),carId:car.model,storage:store,handling,weather,tuned,advanced:!!assists,wheelDynamics});
+const sectors=sectorBook(store,catalog.recordKey({eventId:eventId('solo'),carId:car.model,handling,weather,layout:track.layout,tuned,advanced:!!assists,wheelDynamics}));
 const soloRace=createEvent('solo'),gridRace=createEvent('rivals'),practiceRace=createEvent('practice');
 let race=soloRace,raceMode='solo',rivalRun=null,rivalView=null,rivalLoad=null,rivalPace='sport',rivalModule=null,rivalVisualModule=null;
 let currentStandings=[],modeGeneration=0;
@@ -237,6 +304,7 @@ function openPractice(id){if(mode!=='menu'||!launchReady)return;practiceRace.cho
 function goMenu(){
  if(mode!=='finished'&&mode!=='paused')return;
  phoneGrid.leave();
+ cabinPending=null;if(view===3)view=exterior;
  const exiting=metrics();
  rivalView?.cancelPending?.();modeGeneration++;mode='menu';selectRace('solo');hardReset();audio.pause(true);ui.setMode('menu',exiting);
 }
@@ -247,8 +315,11 @@ if(terrain?.groundY)track.conformShoulderToGround?.(terrain.renderedGroundY??ter
 let cornerHint=null,coachMode='practice';
 try{const pref=store?.getItem('coast-gt-corner-hints');if(['practice','all','off'].includes(pref))coachMode=pref;}catch{}
 function setCoach(value){if(!['practice','all','off'].includes(value))return;coachMode=value;cornerHint=null;cornerCoach.reset();try{store?.setItem('coast-gt-corner-hints',value);}catch{}}
-const keys={};
-const views=['追车','低机位','引擎盖'];
+const keys={},padKey=padEdges();
+const paddles=installPaddles(document,assists?.manual);
+const views=['追车','低机位','引擎盖','驾驶舱'];
+const hasCockpit=actualGPU&&!car.fallback;
+let cockpit,cabinPending=null,exterior=0,retired=false;
 let quarterSide=0;
 const look=new T.Vector3(),want=new T.Vector3(),target=new T.Vector3(),v=new T.Vector3(),cameraAnchor=new T.Vector3(),cameraShift=new T.Vector3();
 let cameraInitialized=false,ui,smoothedSpeed=0,carYaw=0,steering='balanced',boostView=0;
@@ -281,14 +352,14 @@ function resetVisual(){
 try{muted=store?.getItem('coast-gt-mute')==='1';const stored=store?.getItem('coast-gt-steer');if(['smooth','balanced','sharp'].includes(stored))steering=stored}catch{}
 audio.mute(muted);
 function invokeAudio(){try{Promise.resolve(audio.start()).catch(()=>{})}catch{}}
-function hardReset(){telemetry.reset();skills.reset();lastSkillSerial=0;vehicle.reset(race.start);race.reset(race.start);props.reset(state);heat.reset();if(raceMode==='rivals')race.state.progress=race.start;resetVisual();car.update(state,0);}
+function hardReset(){paddles?.reset();sectors.reset();telemetry.reset();skills.reset();lastSkillSerial=0;vehicle.reset(race.start);race.reset(race.start);props.reset(state);heat.reset();if(raceMode==='rivals')race.state.progress=race.start;resetVisual();car.update(state,0);}
 function start(next=raceMode){
  if(!launchReady)return;
  if(phoneGrid.gate(()=>start(next)))return;
  modeGeneration++;selectRace(next);hardReset();if(next==='solo'&&soloRace.best&&!ghostCarBuilt){const m=buildGhostCar(T,car.root);if(m)ghost.add(m);ghostCarBuilt=true;}rankRacers();countdown=catalog.event(eventId(next)).countdown;mode='drive';audio.pause(false);invokeAudio();ui.setMode('drive',metrics());audio.cue('countdown');last=0;
 }
 function togglePause(){
- if(mode==='drive'){mode='paused';ui.setMode('paused',metrics());audio.pause(true);for(const k of Object.keys(keys))delete keys[k];}
+ if(mode==='drive'){cabinPending=null;mode='paused';ui.setMode('paused',metrics());audio.pause(true);for(const k of Object.keys(keys))delete keys[k];}
  else if(mode==='paused'&&launchReady){
   if(phoneGrid.gate(togglePause,true))return;
   mode='drive';ui.setMode('drive',metrics());audio.pause(false);invokeAudio();last=0;
@@ -305,40 +376,87 @@ function resetActive(){if(mode==='drive'){
    s=freeRecovery(track,s,lo,hi,rivalRun.rivals.filter(e=>!e.race.state.done).map(e=>e.state),{halfWidth:vehicle.halfWidth,halfLength:vehicle.halfLength});
    if(s===null){ui.recoveryNotice?.(false);return;}
   }
-  skills.drop();vehicle.reset(s,{refillBoost:false});props.relocate?.(state);heat.reset();race.relocate(s);resetVisual();car.update(state,0);audio.cue('reset');
+  skills.drop();vehicle.reset(s,{refillBoost:false});props.relocate?.(state);sectors.relocate();heat.reset();race.relocate(s);resetVisual();car.update(state,0);audio.cue('reset');
   ui.recoveryNotice?.();
  }
 }
-function changeView(){view=(view+1)%views.length;cameraInitialized=false;}
+function changeView(){
+ cabinPending=null;view=view===3?exterior:(view+1)%3;cameraInitialized=false;
+}
+async function toggleCockpit(){
+ if(!hasCockpit||mode!=='drive'||retired)return;
+ if(view===3){changeView();return;}
+ if(cabinPending){cabinPending=null;return;}
+ const request=cabinPending={};
+ try{
+  if(!cockpit){
+   const [{createCockpit},fitting]=await Promise.all([
+    import('../render/cockpit.mjs'),
+    import('../vehicles/cabin-fit.mjs').then(m=>m.loadCabin(car.model))
+   ]);
+   if(retired||cabinPending!==request||mode!=='drive')return;
+   cockpit=createCockpit(T,car,camera,storm,!low&&!mesa,
+    selectedCircuit==='city'||(selectedCircuit==='akina'&&!day),fitting);
+  }
+  exterior=view;view=3;cameraInitialized=false;
+ }catch(error){console.warn('Cockpit unavailable',error.message);}
+ finally{if(cabinPending===request)cabinPending=null;}
+}
+if(hasCockpit)enableCockpitButton(document.getElementById('viewBtn'),toggleCockpit);
 function toggleMute(){muted=!muted;audio.mute(muted);if(!muted)invokeAudio();try{store?.setItem('coast-gt-mute',muted?'1':'0')}catch{}}
 function setSteering(preset){if(['smooth','balanced','sharp'].includes(preset)){steering=preset;try{store?.setItem('coast-gt-steer',preset)}catch{}}}
 const phoneGrid=createPhoneLandscape({window,document,coarse:smaller,driving:()=>mode==='drive',
  onPortrait(){togglePause();phoneGrid.gate(togglePause,true);}});
-ui=createHUD({catalog,carId:car.model,carFallback:!!car.fallback,track,onStart:()=>start(mode==='menu'?'solo':raceMode),onRivals:openRivals,onPractice:openPractice,onMenu:goMenu,onPause:togglePause,onReset:resetActive,onView:changeView,onMute:toggleMute,onSteering:setSteering,onReducedEffects:setReducedEffects,reducedEffects,steering,onCoach:setCoach,coachMode});
+ui=createHUD({tuned,installed:setup,catalog,carId:car.model,carFallback:!!car.fallback,track,onStart:()=>start(mode==='menu'?'solo':raceMode),onRivals:openRivals,onPractice:openPractice,onMenu:goMenu,onPause:togglePause,onReset:resetActive,onView:changeView,onMute:toggleMute,onSteering:setSteering,onReducedEffects:setReducedEffects,reducedEffects,steering,onCoach:setCoach,coachMode});
 ui.setMode('menu');hardReset();
 function setLaunchLoading(waiting,label){for(const id of ['startBtn','raceAiBtn','practiceBtn']){const e=document.getElementById(id);if(e){e.disabled=waiting;e.setAttribute('aria-busy',String(waiting));}}if(phase)phase.textContent=label;}
 if(actualGPU)setLaunchLoading(true,'正在准备高画质环境…');
 const hasHudStart=!!document.getElementById('startSequence');
 const callout=document.createElement('div');callout.id='legacyStartCallout';callout.setAttribute('aria-hidden','true');callout.style.cssText='pointer-events:none;position:fixed;left:50%;top:28%;transform:translate(-50%,-50%);font:italic 900 clamp(48px,10vw,108px)/1 system-ui;color:#fff3e0;text-shadow:0 5px 24px #141d22b0;z-index:14;display:none';document.body.appendChild(callout);
 const validKeys=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','KeyR','KeyC','KeyV','Escape','KeyM','KeyN','Enter','KeyP']);
+if(hasCockpit)validKeys.add('KeyB');
+if(paddles){validKeys.add('KeyQ');validKeys.add('KeyE');}
 addEventListener('keydown',e=>{
  if(recoveryPanel||!validKeys.has(e.code)||e.altKey||e.metaKey||e.ctrlKey)return;
  if(mode!=='drive'&&e.code!=='Escape'&&['SELECT','INPUT','TEXTAREA'].includes(e.target?.tagName))return;
  if((e.code==='Enter'||(e.code==='Space'&&mode!=='drive'))&&e.target instanceof HTMLButtonElement)return;
  e.preventDefault();keys[e.code]=true;if(e.repeat)return;
+ if(mode==='drive'&&countdown<=0)paddles?.press(e.code);
  if(e.code==='Enter'&&(mode==='menu'||mode==='finished'))start();
  else if(e.code==='Enter'&&mode==='paused')togglePause();
  else if(e.code==='Escape'||e.code==='KeyP'){
   togglePause();
- }else if(e.code==='KeyR')resetActive();else if(e.code==='KeyC')changeView();else if(e.code==='KeyM')toggleMute();
+ }else if(e.code==='KeyR')resetActive();else if(e.code==='KeyC')changeView();else if(e.code==='KeyB')toggleCockpit();else if(e.code==='KeyM')toggleMute();
 });
 addEventListener('keyup',e=>{delete keys[e.code]});
 function clear(){for(const k in keys)delete keys[k];if(mode==='drive')togglePause();}
 addEventListener('blur',clear);document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
+function menuButtons(){
+ let pad;try{pad=Array.from(navigator.getGamepads?.()||[]).find(x=>x?.connected)}catch{}
+ const pressed=padKey(pad,performance.now());
+ if(pressed>=0&&actualGPU){
+  const dialog=document.querySelector('dialog[open]');
+  if(dialog){
+   if(pressed===1)dialog.close();
+   else menuPad(pad,pressed,dialog,document.getElementById('applySetup'));
+  }else if(pressed===9&&(mode==='drive'||mode==='paused'))togglePause();
+  else if(mode==='menu'&&pressed===2)document.getElementById('garageLink')?.click();
+  else if(mode==='drive'&&pressed===3)changeView();
+  else if(mode==='drive'&&pressed===11)toggleCockpit();
+  else if(mode==='paused'&&pressed===1)togglePause();
+  else if(mode==='menu'||mode==='paused'){
+   const home=document.getElementById(mode==='menu'?'startBtn':'resumeBtn');
+   if(pressed===0&&!document.activeElement?.getClientRects?.().length)home?.click();
+   else menuPad(pad,pressed,document.body,home);
+  }else if(mode==='finished'&&pressed===0)start();
+ }
+ return pad;
+}
 function input(){
  const t=ui?.touch||mobileInput;
- let pad;try{pad=Array.from(navigator.getGamepads?.()||[]).find(x=>x?.connected)}catch{}
+ const pad=menuButtons();
  const p=(idx)=>pad?.buttons[idx]?.value||0;
+ paddles?.poll(p,mode==='drive'&&countdown<=0);
  const x=pad?.axes[0]||0;
  const stick=Math.sign(x)*Math.max(0,(Math.abs(x)-.13)/.87);
  const keysTurn=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
@@ -375,6 +493,14 @@ function renderCamera(dt,state){
  const cut=!cameraInitialized,blend=(rate)=>-Math.expm1(-dt*rate);
  const feel=gripCamera.step(state,dt,mode==='drive'&&countdown===0&&!reducedEffects,view===2);
  if(camera.userData.roadLift){camera.position.sub(camera.userData.roadLift);camera.userData.roadLift.set(0,0,0);}
+ if(view===3&&!quarter&&cockpit&&mode!=='menu'){
+  entryLens.clear();
+  if(cut)optics?.resetMotion();
+  cockpit.update(state,mode==='drive'?dt:0,cut,reducedEffects);
+  cameraInitialized=true;
+  return;
+ }
+ cockpit?.hide();
  if(!cameraInitialized){carYaw=state.yaw;smoothedSpeed=Math.abs(state.speed);pursuitOffset=0;pursuitLag=0;}
  boostView+=((!reducedEffects && mode==='drive' && countdown===0 && state.boostActive ? 1 : 0)-boostView)*blend(5);
  smoothedSpeed+=((Math.abs(state.speed)||0)-smoothedSpeed)*(blend(3.3));
@@ -438,7 +564,9 @@ function renderCamera(dt,state){
 function metrics(lastInput){
  const rank=raceMode==='rivals'?1+currentStandings.findIndex(e=>e.id==='player'):null;
  const practice=raceMode==='practice'?{name:practiceRace.section.name,id:practiceRace.section.id,start:practiceRace.section.start,end:practiceRace.section.end,remaining:(1-race.state.lapProgress)*(practiceRace.section.end-practiceRace.section.start),contact:race.state.impact,result:race.state.result,peakAngle:race.state.maxSlip,apexSpeed:race.state.apexKmh,apexKmh:race.state.apexKmh,peakSpeed:race.state.peakSpeed}:null;
- return {telemetry:telemetry.snapshot(),weather,skill:skills.snapshot(),roadSegment:state.roadSegment,roadSectionName:state.roadSectionName,roadSurface:state.roadSurface,roadRoughness:state.roadRoughness,altitude:state.y,airborne:state.airborne,gutter:state.gutterSupport,raceMode,rivalPace:raceMode==='rivals'?rivalPace:null,practice,rank,standings:currentStandings,speed:Math.abs(state.speed)*3.6,gear:state.gear,rpm:state.rpm,redline:state.redline,time:race.state.time,
+ return {sector:raceMode==='solo'?sectors.last:null,manual:!!assists?.manual,
+ activeAid:!assists?'':state.absActive?'ABS':state.espActive?'ESP':state.tcsActive?'TCS':'',
+ telemetry:telemetry.snapshot(),weather,skill:skills.snapshot(),roadSegment:state.roadSegment,roadSectionName:state.roadSectionName,roadSurface:state.roadSurface,roadRoughness:state.roadRoughness,altitude:state.y,airborne:state.airborne,gutter:state.gutterSupport,raceMode,rivalPace:raceMode==='rivals'?rivalPace:null,practice,rank,standings:currentStandings,speed:Math.abs(state.speed)*3.6,gear:state.gear,rpm:state.rpm,redline:state.redline,time:race.state.time,
  best:race.state.best,splitDelta:raceMode==='solo'?(race.state.splitDelta??null):null,splitTime:raceMode==='solo'?(race.state.splitTime??null):null,lap:1,checkpoint:race.state.next,checkpointTotal:race.marks.length,
  s:state.s,yaw:state.yaw,lapProgress:race.state.lapProgress,impact:state.impact,surface:state.surface,onCourse:state.onCourse,roadSurface:state.roadSurface,
  paused:mode==='paused',camera:quarterSide?'侧后跟拍':views[view],muted,steering,drift:state.drift||0,drifting:!!state.drifting,driftAngle:state.driftAngle||0,handbrake:!!lastInput?.handbrake,slip:state.slip||0,wrongWay:race.state.wrongWay,countdown:Math.max(0,countdown),newBest:race.state.newBest,nitro:state.boostReserve??1,nitroLocked:!!state.boostLocked,nitroActive:mode==='drive'&&countdown===0&&!!state.boostActive,boostReserve:state.boostReserve??1,boostActive:mode==='drive'&&countdown===0&&!!state.boostActive,throttle:lastInput?.throttle||0,brake:lastInput?.brake||0,steer:lastInput?.steer||0,impactType:state.impactMaterial,reducedEffects,cornerHint};
@@ -446,26 +574,46 @@ function metrics(lastInput){
 let renderedOnce=false,frameInput;
 let fastWindows=0;
 let renderScale=1, frameSamples=0, frameTotal=0, shadowAt=-1,shadowX=Infinity,shadowZ=Infinity,shadowYaw=Infinity,shadowCX=Infinity,shadowCZ=Infinity,drawAt=-1,lowPaint=false,slowWindows=0,qualityAge=0;
+let nativeClamped=false;
 function resize(){
  // Measure the displayed canvas. On mobile, URL bars and safe-area changes
  // need not change the layout viewport at the same time as the visible one.
  const w=Math.max(1,canvas.clientWidth||window.innerWidth),h=Math.max(1,canvas.clientHeight||window.innerHeight);
- const ratio=native?nativePixelRatio(w,h,devicePixelRatio)
-  :drawingPixelRatio(w,h,devicePixelRatio,renderScale,smaller,!!optics);
- renderer.setPixelRatio(low?Math.min(ratio,renderScale*Math.sqrt(1280*720/(w*h))):ratio);
- renderer.setSize(w,h,false);optics?.resize();camera.aspect=w/h;camera.updateProjectionMatrix();entryLens.resize();
+ const requestedRatio=native?nativePixelRatio(w,h,devicePixelRatio)
+  :drawingPixelRatio(w,h,devicePixelRatio,renderScale,compact,!!optics);
+ const [maxWidth,maxHeight]=profile.maxRaster??[Infinity,Infinity];
+ const ratio=Math.min(requestedRatio,maxWidth/w,maxHeight/h);
+ nativeClamped=profile.native&&ratio<requestedRatio;
+ if(fixed||eco){
+  const [targetWidth,targetHeight]=fixed??economyRaster(w,h,eco.level);
+  const fit=Math.min(1,maxWidth/targetWidth,maxHeight/targetHeight);
+  const width=Math.max(1,Math.floor(targetWidth*fit)),height=Math.max(1,Math.floor(targetHeight*fit));
+  renderer.setDrawingBufferSize(width,height,1);
+  renderScale=width/w;
+ }else{
+  const drawRatio=low?Math.min(ratio,renderScale*Math.sqrt(1280*720/(w*h))):ratio;
+  if(actualGPU)renderer.setDrawingBufferSize(w,h,drawRatio);
+  else{renderer.setPixelRatio(drawRatio);renderer.setSize(w,h,false);}
+ }
+ optics?.resize();camera.aspect=w/h;camera.updateProjectionMatrix();entryLens.resize();
 }
 addEventListener('resize',resize);resize();
-if(smaller&&typeof ResizeObserver==='function')new ResizeObserver(resize).observe(canvas);
+const sizeObserver=smaller&&typeof ResizeObserver==='function'?new ResizeObserver(resize):null;
+sizeObserver?.observe(canvas);
 let lastSceneTick=0;
 function step(now,force=false){
  // Idle scene ticks use a separate clock; relaunch/resume still resets 'last'
  // so the driver's countdown doesn't inherit any parked/menu elapsed time.
- if(actualGPU&&!force&&!wantsSceneTick(mode,now,lastSceneTick,!renderedOnce))return;
+ if(actualGPU&&!force&&!wantsSceneTick(mode,now,lastSceneTick,!renderedOnce)){
+  if(mode!=='drive')menuButtons();
+  return;
+ }
+ if(eco&&!force&&mode==='drive'&&!eco.due(now))return;
  lastSceneTick=now;
  const actual=last?Math.max(.001,(now-last)/1000):.016;
  const dt=Math.min(actualGPU&&mode!=='drive'?.5:.15,actual);last=now;clock+=dt;hudT+=dt;
- if(!native&&mode==='drive'&&actual<.50){
+ if(eco&&mode==='drive'&&actual<.50&&eco.observe(actual))resize();
+ if(!native&&!eco&&mode==='drive'&&actual<.50){
    frameTotal+=actual;frameSamples++;qualityAge+=dt;
    if(frameSamples>=24){const average=frameTotal/frameSamples;
      slowWindows=average>.028?slowWindows+1:0;
@@ -476,7 +624,7 @@ function step(now,force=false){
        slowWindows=0;fastWindows=0;qualityAge=0;
      }else if(fastWindows>=8&&qualityAge>5){
        if(renderScale<.99){renderScale=Math.min(1,renderScale*1.12);resize();}
-       else if(lowPaint&&!smaller){lowPaint=false;renderer.shadowMap.enabled=true;if(terrain?.sun)terrain.sun.shadow.needsUpdate=true;}
+       else if(lowPaint&&!compact){lowPaint=false;renderer.shadowMap.enabled=true;if(terrain?.sun)terrain.sun.shadow.needsUpdate=true;}
        fastWindows=0;qualityAge=0;
      }
      frameSamples=0;frameTotal=0;
@@ -493,11 +641,13 @@ function step(now,force=false){
    while(accumulator>=sub&&i++<19){
     capturePose();
     const priorImpact=state.impact;
+    paddles?.consume(k);
     vehicle.update(sub,k);telemetry.tick(state,sub);
+    let wreckage=0;props.update(state,sub,()=>{wreckage++;});
     if(raceMode!=='practice'){
      const side=Math.sign(state.lateral)||1;let nearRail=false;
      if(Math.abs(state.lateral)>track.width-3.1){const face=track.barrierFaces?.(state.s).find(v=>v.side===side&&v.type==='rail');if(face){const gap=face.inner-Math.abs(state.lateral)-vehicle.halfWidth;nearRail=gap>=0&&gap<.85;}}
-     let wreckage=0;props.update(state,sub,()=>{wreckage++;});skills.tick(state,sub,{nearRail,wreckage});
+     skills.tick(state,sub,{nearRail,wreckage});
      const chain=skills.snapshot();if(chain.serial!==lastSkillSerial){lastSkillSerial=chain.serial;if(chain.last==='bank')audio.cue('skill-bank');else if(chain.last!=='lost')audio.cue('skill');}
     }
     if(state.impact>.072&&state.impact>priorImpact+.035)audio.hit?.({severity:state.impact,side:Math.sign(state.lateral)*.45,material:state.impactMaterial??'rail'});
@@ -512,6 +662,7 @@ function step(now,force=false){
      if(hit?.impulse>1.05)audio.hit?.({severity:Math.min(1,hit.impulse/5.5),side:hit.side,material:'car'});
     }
     const event=race.update(sub,state);
+    if(raceMode==='solo')sectors.tick(state,event,race.state);
     if(event==='checkpoint')audio.cue('checkpoint');
     if(event==='finish'){skills.bank();rankRacers();audio.cue('finish');mode='finished';ui.setMode('finished',metrics(k));queueGhost();break;}
    }
@@ -535,6 +686,7 @@ function step(now,force=false){
  gate.position.set(p.x,p.y,p.z);gate.rotation.y=p.yaw;
  renderCamera(dt,visiblePose);
  terrain?.update?.(clock,camera,visiblePose,reducedEffects);
+ routeFeature?.update?.(clock,camera,reducedEffects);
  if(regionalStorm){
   terrain.air.update(reducedEffects?0:clock);
   beads?.(visiblePose.speed,reducedEffects?0:clock);
@@ -550,11 +702,11 @@ function step(now,force=false){
   const moved=(visiblePose.x-shadowX)**2+(visiblePose.z-shadowZ)**2;
   const camShift=(camera.position.x-shadowCX)**2+(camera.position.z-shadowCZ)**2;
   const changed=moved>.055**2||camShift>.36**2||Math.abs(visiblePose.yaw-shadowYaw)>.012;
-  if(changed&&(moved>.11**2||clock-shadowAt>=.030)){terrain.sun.shadow.needsUpdate=true;shadowAt=clock;
+  if(changed&&(moved>.11**2||clock-shadowAt>=(eco ? .061 : .030))){terrain.sun.shadow.needsUpdate=true;shadowAt=clock;
    shadowX=visiblePose.x;shadowZ=visiblePose.z;shadowYaw=visiblePose.yaw;shadowCX=camera.position.x;shadowCZ=camera.position.z;}
  }
- audio.setView?.(quarterSide?'quarter':view===2?'hood':view===1?'low':'chase');
- audio.update(mode==='drive'?state:{rpm:900,speed:0,gear:0,throttle:0,slip:0,impact:0,surface:'asphalt'},dt);
+ audio.setView?.(quarterSide?'quarter':view===3?'cockpit':view===2?'hood':view===1?'low':'chase');
+ audio.update(mode==='drive'?state:{rpm:900,speed:0,gear:0,throttle:0,slip:0,impact:0,surface:'asphalt'},dt,rainSystem?.pickup);
  if(hudT>.035){hudT=0;rankRacers();
   cornerHint=cornerCoach.update({s:state.s,speed:Math.abs(state.speed),brake:k.brake,
    direction:state.speed<0||race.state.wrongWay?-1:1,
@@ -562,6 +714,7 @@ function step(now,force=false){
    active:mode==='drive'&&countdown===0&&(state.onCourse??state.surface==='asphalt')&&(coachMode==='all'||coachMode==='practice'&&raceMode==='practice')});ui.update(metrics(k));}
  if(worldPaintAllowed&&(actualGPU||mode==='drive'||clock-drawAt>(mode==='menu'?.23:.32))){const firstAt=renderedOnce?0:performance.now();
    reflections?.update(visiblePose,renderScale);
+   if(camera.userData.cockpit&&mode==='drive')cockpit.rearView(renderer,scene,dt);
    if(optics)optics.render(scene,camera,!!photographicLight,visiblePose,dt,mode==='drive'&&!reducedEffects&&countdown===0,car,track);
    else renderer.render(scene,camera);
    drawAt=clock;
@@ -586,7 +739,8 @@ const hdrApplied=captureTask.then(capture=>new Promise(resolve=>{
 })).catch(e=>console.warn('Using lightweight sky fallback',e));
 // Do not start a race while its real scene, final shader/material flags and initial
 // GPU uploads are still arriving. The interactive menu remains visible while loading.
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();phoneGrid.leave();clear();});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();phoneGrid.leave();
+ cabinPending=null;if(view===3)view=exterior;clear();});
 if(actualGPU){
  const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(resolve));
  const conformDone=async()=>{while(track.vergeConforming)await new Promise(r=>setTimeout(r,40));};
@@ -596,7 +750,7 @@ if(actualGPU){
  const gate=createLaunchFrame({assets,nextPaint,
   prepare(){setLaunchLoading(true,'正在预热光照…');wx.refresh();heightAir.refresh();night.refresh();
    terrain.illuminate?.();
-   if(terrain.reflections&&!smaller&&!low){reflections??=terrain.reflections(renderer,car);reflections.reset();}
+   if(terrain.reflections&&!compact&&!low){reflections??=terrain.reflections(renderer,car);reflections.reset();}
    worldPaintAllowed=false;last=0;step(performance.now(),true);},
   async compile(){
    if(optics&&night.rainProjectors&&!low){
@@ -643,7 +797,23 @@ const tyreSnapshot=()=>({
   frontLoad:state.frontLoad,frontDriveShare:state.frontDriveShare,normalLoad:state.normalLoad
 });
 // Read-only QA state snapshot; no controls or privileged routes are exposed.
-window.__coastState=()=>({mode,countdown,handling,quality,
+window.__coastState=()=>({mode,countdown,handling,quality,layout:track.layout,
+ lighting:profile.lighting,limited:!!(profile.limited||nativeClamped),probeSize:reflections?.size??null,sunSize:terrain.sun?.shadow.mapSize.x,
+ gpuMemory:{...renderer.info?.memory,programs:renderer.info?.programs?.length??null},
  timeOfDay:selectedCircuit==='akina'?(day?'day':'night'):null,
- engineAudioStatus:audio.engineStatus,shifting:state.shifting,shiftDirection:state.shiftDirection,
- resolution:native?'fixed':'adaptive',scene:mesa?'mesa':'regional',launchReady,longitudinalAccel:state.longitudinalAccel,lateralAccel:state.lateralAccel,landingImpact:state.landingImpact,...metrics(frameInput),carModel:car.model,requestedCarModel:selectedCar,carFallback:!!car.fallback,circuitId:selectedCircuit,tyres:tyreSnapshot(),rivals:raceMode==='rivals'?(rivalRun?.rivals??[]).map(e=>({id:e.id,s:e.state.s,speed:e.state.speed*3.6,next:e.race.state.next,done:e.race.state.done,time:e.race.state.time,x:e.state.x,z:e.state.z})):[],loading:{...loadingMark},position:[state.x,state.y,state.z],visualPosition:[visiblePose.x,visiblePose.y,visiblePose.z],cameraPosition:camera.position.toArray(),cameraFov:camera.fov,trackLength:track.length,renderScale,shadows:renderer.shadowMap.enabled,photographicSky:!!photographicLight||!!terrain.sky?.userData.photographicSky,contactOcclusion:!!contactShadow.parent,depthOptics:!!optics?.active,drawingBuffer:[canvas.width,canvas.height],drawCalls:(optics?.stats??renderer.info.render).calls,triangles:(optics?.stats??renderer.info.render).triangles??null,pixelRatio:renderer.getPixelRatio?.()??null});
+ waterPickup:rainSystem?.pickup??null,cockpit:cockpit?.snapshot()??null,cameraNear:camera.near,
+ grip:selection.grip??'classic',wheels:state.wheels?.map(w=>({...w})),
+ assists:assists??null,absActive:!!state.absActive,tcsActive:!!state.tcsActive,espActive:!!state.espActive,manualTransmission:!!state.manualTransmission,
+ postHits:state.postHits,lastPostHit:state.lastPostHit,workshop:equipment?{tuned,engine:setup.donorId,power:setup.peakHp,drive:setup.layout,mass:setup.mass,
+   aero:equipment.aero,rims:equipment.rims,tires:equipment.tires,paint:Object.keys(equipment.paint),layers:equipment.decals.length}:null,
+ engineAudioDonor:audio.engineDonorId,engineAudioStatus:audio.engineStatus,shifting:state.shifting,shiftDirection:state.shiftDirection,
+ targetHz:eco?30:null,resolution:native?'fixed':'adaptive',scene:mesa?'mesa':'regional',launchReady,longitudinalAccel:state.longitudinalAccel,lateralAccel:state.lateralAccel,landingImpact:state.landingImpact,...metrics(frameInput),carModel:car.model,requestedCarModel:selectedCar,carFallback:!!car.fallback,circuitId:selectedCircuit,tyres:tyreSnapshot(),rivals:raceMode==='rivals'?(rivalRun?.rivals??[]).map(e=>({id:e.id,s:e.state.s,speed:e.state.speed*3.6,next:e.race.state.next,done:e.race.state.done,time:e.race.state.time,x:e.state.x,z:e.state.z})):[],loading:{...loadingMark},position:[state.x,state.y,state.z],visualPosition:[visiblePose.x,visiblePose.y,visiblePose.z],cameraPosition:camera.position.toArray(),cameraFov:camera.fov,trackLength:track.length,renderScale,shadows:renderer.shadowMap.enabled,photographicSky:!!photographicLight||!!terrain.sky?.userData.photographicSky,contactOcclusion:!!contactShadow.parent,depthOptics:!!optics?.active,drawingBuffer:[canvas.width,canvas.height],drawCalls:(optics?.stats??renderer.info.render).calls,triangles:(optics?.stats??renderer.info.render).triangles??null,pixelRatio:renderer.getPixelRatio?.()??null});
+
+if(actualGPU)onWorldExit(window,()=>mode==='drive'||mode==='paused',()=>{
+ renderer.setAnimationLoop(null);
+ sizeObserver?.disconnect();entryLens.dispose();retired=true;cockpit?.dispose();
+ window.removeEventListener('resize',resize);
+ audio.dispose();props.dispose();installedRig?.dispose();
+ siteLighting?.dispose();reflections?.dispose?.();optics?.dispose();terrain.disposeSky?.();
+ releaseWorld(scene,renderer);
+});

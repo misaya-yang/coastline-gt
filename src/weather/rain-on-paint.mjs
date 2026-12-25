@@ -65,6 +65,98 @@ const droplets=`
  }
 `;
 
+const movingPaintWater=`
+ // Drops live in the car's coordinates. Gravity draws them down the door;
+ // airflow carries the larger drops toward the back once they overcome
+ // adhesion. The growth and release fade out at the cell edges.
+ vec3 paintWaterCell(vec2 cells,vec2 direction,float catchment){
+  vec2 id=floor(cells),at=fract(cells)-.5;
+  vec3 seed=beadHash(id),shape=beadHash(id+vec2(17.1,56.8));
+  float footprint=max(length(dFdx(cells)),length(dFdy(cells)));
+  float cluster=.52+.31*sin(dot(id,vec2(.241,.326)))*sin(dot(id,vec2(.131,-.234))+1.7);
+  float occupied=smoothstep(.41,.85,seed.x+.26*cluster+.13*catchment);
+  float merged=smoothstep(.63,.92,shape.z);
+  float drifting=merged*smoothstep(.34,.84,shape.y+.34*length(direction));
+  float age=fract(shape.x+beadTime*(.27+.36*seed.x)+beadTravel*(.49+.61*seed.y));
+  float lifetime=smoothstep(.035,.19,age)*(1.-smoothstep(.72,.95,age));
+  float dropRadius=.027+.088*pow(seed.z,2.6)+.064*merged;
+  vec2 trail=normalize(direction+vec2(.0001,-.0001));
+  vec2 tangent=vec2(-trail.y,trail.x);
+  float width=dropRadius*mix(1.,.81,drifting);
+  float lengthDrop=dropRadius*(1.+drifting*(.46+.48*beadAirflow));
+  float wakeLength=.11+.11*drifting;
+  float margin=.491-max(lengthDrop,.099+wakeLength);
+  vec2 centre=(vec2(seed.y,shape.x)*2.-1.)*margin*.56;
+  centre+=direction*drifting*(age-.43)*margin*.60;
+  vec2 relative=at-centre;
+  vec2 q=vec2(dot(relative,tangent),dot(relative,trail));
+  float occupancy=occupied*mix(1.,lifetime,drifting);
+  float height=occupancy*(.00029+.0080*dropRadius);
+  vec2 cap=beadCap(q,vec2(width,lengthDrop),height,footprint);
+  // The thin, partly detached trail is much shallower than its moving head.
+  vec2 wake=vec2(q.x+.006*sin(19.*q.y+seed.y*13.),q.y+.099);
+  cap+=beadCap(wake,vec2(.47*width,wakeLength),height*.39*drifting,footprint);
+  vec2 capPosition=q/vec2(width,lengthDrop);
+  float water=1.-smoothstep(.47,1.28,dot(capPosition,capPosition));
+  // Keep the optical coverage when a distant drop is too small to resolve.
+  // Use its average footprint there so tiny heads do not strobe.
+  float resolved=1.-smoothstep(.53,1.42,footprint/width);
+  water=mix(width*lengthDrop*2.8,water,resolved)*occupancy;
+  return vec3(tangent*cap.x+trail*cap.y,water);
+ }
+
+ vec3 paintRunoff(vec2 cells,float density){
+  vec2 id=floor(cells),q=fract(cells)-.5;
+  vec3 shape=beadHash(id+vec2(29.4,18.8));
+  float running=smoothstep(.66,.94,shape.y+.15*density);
+  float age=fract(shape.x+beadTime*.19+beadTravel*.49);
+  float life=smoothstep(.08,.24,age)*(1.-smoothstep(.65,.90,age));
+  q-=vec2((shape.z-.5)*.37,(shape.x-.5)*.11-.20*age);
+  q.x+=.025*sin(q.y*16.5+shape.x*7.);
+  vec2 size=vec2(.081+.050*shape.y,.14+.13*shape.z);
+  float footprint=max(length(dFdx(cells)),length(dFdy(cells)));
+  float strength=running*life;
+  vec2 gradient=beadCap(q,size,.00078*strength,footprint);
+  float water=1.-smoothstep(.35,1.06,dot(q/size,q/size));
+  return vec3(gradient,strength*water);
+ }
+
+ vec4 movingPaintLayer(vec3 n){
+  vec3 axis=normalize(beadAxis);
+  float crown=smoothstep(.28,.87,axis.y);
+  vec2 lid=beadP.xz*vec2(26.,25.);
+  vec2 door=vec2(beadP.z,beadP.y)*vec2(23.,27.);
+  // Local +Z is the nose on all cars. On the doors the trail also runs
+  // downward, and its angle changes smoothly with the measured airflow.
+  vec2 lidFlow=vec2(-axis.x*.20,-.12-.74*beadAirflow-axis.z*.26);
+  vec2 doorFlow=vec2(-.44*beadAirflow,-.67+.16*beadAirflow);
+  vec3 top=paintWaterCell(lid,lidFlow,.88);
+  vec3 side=paintWaterCell(door,doorFlow,.42);
+  vec2 topSlope=vec2(dot(top.xy,dFdx(lid)),dot(top.xy,dFdy(lid)));
+  vec2 sideSlope=vec2(dot(side.xy,dFdx(door)),dot(side.xy,dFdy(door)));
+  vec2 dh=mix(sideSlope,topSlope,crown);
+  // Longer flows are occasional coalesced drops, chiefly on the upper
+  // shoulder and hood. Their widths are set in metres like the small beads.
+  vec2 doorPaths=vec2((beadP.z-beadP.y*.42*beadAirflow)*14.,beadP.y*6.8);
+  vec2 lidPaths=vec2((beadP.x+.065*beadP.z)*13.,beadP.z*5.8);
+  vec2 paths=mix(doorPaths,lidPaths,crown);
+  vec3 runoff=paintRunoff(paths,.54+.46*crown);
+  dh+=vec2(dot(runoff.xy,dFdx(paths)),dot(runoff.xy,dFdy(paths)));
+  vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+  vec3 u=cross(dy,n),v=cross(n,dx);
+  float area=dot(dx,u);
+  vec3 bend=sign(area)*(dh.x*u+dh.y*v)/max(abs(area),1.e-10);
+  // Water in runoff paths and low areas changes the existing specular
+  // response. The layer does not emit light or change the paint colour.
+  float drainage=.53+.29*sin(dot(beadP,vec3(15.5,10.7,5.9)))
+                       *sin(dot(beadP,vec3(-8.3,7.7,10.2))+1.7);
+  float retained=(.38+.40*crown*(1.-.42*beadAirflow))*
+                 smoothstep(.29,.82,drainage);
+  float film=clamp(retained+.63*mix(side.z,top.z,crown)+runoff.z*.56,0.,1.);
+  return vec4(normalize(n-bend/max(1.,length(bend)*3.7)),film);
+ }
+`;
+
 const canyonDroplets=`
  varying vec3 beadP,beadAxis;
  uniform float beadAirflow,beadTime,beadTravel;
@@ -140,7 +232,11 @@ const active=new WeakMap();
 const porscheMaps=['map','aoMap','roughnessMap','normalMap','clearcoatRoughnessMap','clearcoatNormalMap'];
 
 export function setCanyonPaintRain(car,enabled){
- active.get(car)?.setCanyon(enabled);
+ active.get(car)?.setProfile(enabled?'canyon':'base');
+}
+
+export function setForestPaintRain(car){
+ active.get(car)?.setProfile('forest');
 }
 
 export function wetBodywork(car,weather,selectSurface=exteriorSurface){
@@ -153,7 +249,7 @@ export function wetBodywork(car,weather,selectSurface=exteriorSurface){
  if(current)return current.update;
  const flow={value:0},time={value:0},travel={value:0},copies=new Map(),mounted=[];
  const lateMaps=car.model==='930'?new Map():null;
- let canyon=false;
+ let profile='base';
  function layer(original,mesh){
   if(!original?.isMeshStandardMaterial)return original;
   const kind=selectSurface(car.model,original,mesh);
@@ -164,7 +260,7 @@ export function wetBodywork(car,weather,selectSurface=exteriorSurface){
   const material=original.clone(),previous=original.onBeforeCompile,key=original.customProgramCacheKey();
   copies.set(original,material);
   lateMaps?.set(original,original.version);
-  material.customProgramCacheKey=()=>key+'|rain-film-'+kind+(canyon?'|canyon':'');
+  material.customProgramCacheKey=()=>key+'|rain-film-'+kind+(profile==='base'?'':'|'+profile);
   material.onBeforeCompile=function(shader,renderer){
    previous.call(this,shader,renderer);
    shader.uniforms.beadAirflow=flow;
@@ -173,11 +269,24 @@ export function wetBodywork(car,weather,selectSurface=exteriorSurface){
    shader.vertexShader=shader.vertexShader
     .replace('#include <common>','#include <common>\nvarying vec3 beadP,beadAxis;')
     .replace('#include <begin_vertex>','#include <begin_vertex>\nbeadP=position;beadAxis=normal;');
+   const flowing=kind==='paint'&&profile==='forest';
    shader.fragmentShader=shader.fragmentShader
-    .replace('#include <common>','#include <common>\n'+(canyon?canyonDroplets:droplets))
-    .replace('#include <lights_physical_fragment>',(kind==='paint'?
-      '#ifdef USE_CLEARCOAT\nclearcoatNormal=beadNormal(clearcoatNormal,1.);\n#endif\n':
-      'normal=beadNormal(normal,.58);\n')+'#include <lights_physical_fragment>');
+    .replace('#include <common>','#include <common>\n'+(profile==='canyon'?canyonDroplets:droplets)+(flowing?movingPaintWater:''));
+   if(flowing){
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',`
+     #ifdef USE_CLEARCOAT
+      vec4 flowingPaint=movingPaintLayer(clearcoatNormal);
+      clearcoatNormal=flowingPaint.xyz;
+      material.clearcoatRoughness=mix(material.clearcoatRoughness,.091+geometryRoughness,flowingPaint.w*.73);
+      material.clearcoatF0=mix(material.clearcoatF0,vec3(.026),flowingPaint.w*.68);
+     #endif
+     #include <lights_fragment_begin>`);
+   }else{
+    const shade=kind==='paint'?'#ifdef USE_CLEARCOAT\nclearcoatNormal=beadNormal(clearcoatNormal,1.);\n#endif\n':
+     'normal=beadNormal(normal,.58);\n';
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',
+     shade+'#include <lights_physical_fragment>');
+   }
   };
   return material;
  }
@@ -227,11 +336,11 @@ export function wetBodywork(car,weather,selectSurface=exteriorSurface){
   for(const material of copies.values())material.dispose();
   active.delete(car);
  }
- function setCanyon(enabled){
-  if(enabled===canyon)return;
-  canyon=enabled;
+ function setProfile(next){
+  if(next===profile)return;
+  profile=next;
   for(const material of copies.values())material.needsUpdate=true;
  }
- active.set(car,{update,restore,setCanyon});
+ active.set(car,{update,restore,setProfile});
  return update;
 }

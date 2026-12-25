@@ -226,13 +226,13 @@
       "runtime": [
         {
           "file": "assets/cars/chiron/meta.mjs",
-          "bytes": 1498,
-          "sha256": "dd3cee7a1415cad101470a2e6270c281b12e1d054c67f46d96f9dadd36997e8b"
+          "bytes": 1502,
+          "sha256": "0d9d96f644d369f1a8ba51a43edeb10b3e63b989084eaf885ccb83cb3badd9e4"
         },
         {
           "file": "assets/cars/chiron/model.bin.gz",
-          "bytes": 458119,
-          "sha256": "f4503bbe219027bbbb62db65491599771e5d5842dcad6cda0c1ec0ed202b75d2"
+          "bytes": 512284,
+          "sha256": "5732b91201f5f15bd547e4c27276839f18314e8a32fe82879f71573f3bf13cc0"
         }
       ]
     },

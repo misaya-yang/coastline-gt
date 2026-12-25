@@ -94,6 +94,11 @@ export function buildAlpineLodge({block,inst,local,ground},materials,site){
   for(const sign of [-1,1]){
     const q=local(o,sign*span/2,h+rise-span/2*Math.tan(rafterAngle),0);
     inst('Alpine lodges / deep pitched roof', 'box',metal,...q,span/Math.cos(rafterAngle),.15,d+.87,o[3],roofColor,0,-sign*rafterAngle);
+    for(let z=-d*.5+.20;z<d*.5+.26;z+=.58){
+      const seam=local(o,sign*span/2,h+rise-span/2*Math.tan(rafterAngle)+.087,z);
+      inst('Alpine lodges / standing-seam roof folds','box',metal,...seam,
+        (span-.13)/Math.cos(rafterAngle),.028,.032,o[3],0x606865,0,-sign*rafterAngle);
+    }
     const y=h+rise-span*Math.tan(rafterAngle);
     put('dark eaves and gutters',trim,sign*span,y-.045,0,.115,.16,d+.87,0x5f645e);
     for(const z of [-d*.38,-d*.13,d*.14,d*.38]){
@@ -108,6 +113,17 @@ export function buildAlpineLodge({block,inst,local,ground},materials,site){
   put('entrance reveals',trim,entrance*w*.502,doorH/2+.03,doorB,.12,doorH+.16,doorW+.22,0x3e3730);
   put('board entrance doors',timber,entrance*(w*.5+.093),doorH/2+.011,doorB,.065,doorH,doorW,0x726047);
   put('covered entrance lintel',trim,entrance*(w*.5+.18),doorH+.1,doorB,.39,.135,doorW+.40,woodwork);
+  if(kind==='refuge'){
+    const canopyPitch=.165, reach=1.36;
+    const canopy=local(o,entrance*(w*.5+reach*.42),doorH+.49,doorB);
+    inst('Alpine lodges / folded doorway canopy','box',metal,...canopy,reach,.105,doorW+1.33,o[3],
+      roofColor,0,-entrance*canopyPitch);
+    for(const side of [-1,1]){
+      const brace=local(o,entrance*(w*.5+.32),doorH+.16,doorB+side*(doorW*.5+.21));
+      inst('Alpine lodges / canopy knee braces','box',trim,...brace,.83,.095,.11,o[3],
+        woodwork,0,entrance*.77);
+    }
+  }
   const windowB=kind==='refuge'?[-d*.25,d*.29]:[-d*.24,d*.24];
   for(const side of [-1,1])for(const b of windowB){
     const W=kind==='refuge'?1.18:.85,Y=kind==='refuge'?2.37:1.97, H=kind==='byre'?.59:1.13;

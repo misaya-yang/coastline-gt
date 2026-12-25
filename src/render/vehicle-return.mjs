@@ -112,7 +112,7 @@ const shader=`
   return mix(background,asphalt,alpha*fade)+effective*(max(reflected.rgb,vec3(0.))-alpha*asphalt);
  }`;
 
-export function installVehicleReturn(T,renderer,material,uniforms,{port=false}={}){
+export function installVehicleReturn(T,renderer,material,uniforms,{port=false,ultra=false}={}){
  const layerTarget=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,
   generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,depthBuffer:true});
  layerTarget.texture.name=port?'Port Meridian / reflected waterfront':'Wheel wells and sill reflections';
@@ -155,7 +155,7 @@ export function installVehicleReturn(T,renderer,material,uniforms,{port=false}={
  }
  return {
   resize(width,height){
-   const scale=Math.min(port?.54:.44,864/width,540/height);
+   const scale=ultra?Math.min(.67,1536/width,960/height):Math.min(port?.54:.44,864/width,540/height);
    layerTarget.setSize(Math.max(1,Math.floor(width*scale)),Math.max(1,Math.floor(height*scale)));
   },
   update(scene,camera,pose,car,track){

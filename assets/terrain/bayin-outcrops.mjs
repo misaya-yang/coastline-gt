@@ -23,6 +23,39 @@ const sites=[
  [1931,1,23.6,11.9,.77,.19],
 ];
 const rockTints=[0xcfc3ad,0xddd0bc,0xbfbaa9,0xb2a899,0xd4c7b6];
+const fanShelves=[
+ // Actual X/Z footprints: partially buried fragments on separate scarps.
+ [221,288,13.2,.62],[228,268,17.4,.51],[236,246,13.1,.64],
+ [237,203,11.9,.57],[256,167,14.2,.56],[275,109,15.8,.63],
+ [317,-119,12.8,.52],[164,-625,12.0,.63],[-251,-520,14.1,.65],
+];
+// Fractured carbonate breaks sit back inside the new bank faces. These are
+// isolated windows in the same beds, separated by turf and chute sediment.
+const exposedBeds=[
+ // X/Z, extent, vertical compression, strike adjustment
+ [-398,373,15.2,.48,-.31],[-385,390,12.7,.51,.22],
+ [454,418,13.4,.51,-.18],[429,412,17.6,.62,.16],
+ [453,282,10.8,.46,-.21],[469,290,9.7,.44,.13],[425,281,13.8,.42,.10],
+ [355,257,11.3,.44,-.16],[331,270,7.8,.46,.28],[539,294,13.4,.43,.11],
+ [339,-55,19.8,.62,-.32],[366,-94,22.1,.57,.24],[143,-77,15.3,.62,-.23],
+ [682,-354,16.8,.57,-.31],[717,-352,14.4,.49,.26],[869,-553,18.6,.62,.27],
+ [423,-992,19.7,.53,.23],[376,-1026,13.5,.66,-.22],[166,-830,19.5,.61,.30],
+ [-344,-784,14.4,.51,-.14],[-386,-778,19.0,.54,.13],[-415,-765,15.5,.48,-.29],
+ [-543,-718,13.9,.52,.13],[-579,-735,18.1,.59,-.29],[-620,-725,15.9,.47,.37],
+ // Short exposures flank the upper bay gullies; the rock faces sit
+ // above the wash floor and merge into the intervening sod.
+ [593,702,11.3,.57,.27],[615,715,13.2,.57,-.31],
+ [644,661,12.0,.54,-.31],[651,655,15.3,.60,.14],[658,670,12.7,.61,-.11],
+ [682,670,12.4,.51,.26],[728,656,10.8,.59,-.21],[748,665,15.0,.55,.14],
+ // Beds separating the upper till from its sheltered grazed rib.
+ [243,-848,15.6,.51,-.31],[272,-866,12.9,.55,.24],[241,-953,13.6,.54,-.32],
+ [18,-791,13.3,.53,.23],[-199,-847,15.9,.56,-.24],[-218,-847,13.4,.51,.19],
+ [-259,-873,19.2,.55,.17],
+ // Windward exposures follow the two scarps down to the same talus bench.
+ [-210,-855,17.3,.55,.16],[-232,-854,18.4,.57,-.24],[-248,-875,19.3,.61,.12],
+ [-270,-862,16.0,.49,.21],[-283,-843,10.8,.55,-.24],[-302,-857,17.8,.51,.24],
+ [-325,-867,11.3,.54,-.21],[-345,-856,15.3,.48,.23],
+];
 
 export function bayinOutcropPlan(T,track,datum,ground,geometry,{low=false}={}){
  const envelope=rockEnvelope(geometry),fit=rockSeater(T,{ground,near:datum.near});
@@ -52,6 +85,30 @@ export function bayinOutcropPlan(T,track,datum,ground,geometry,{low=false}={}){
    break;
   }
  }
+ const beds=track.layout==='grand'?[...fanShelves,...exposedBeds]:fanShelves;
+ for(const [i,[x,z,span,up,strike=0]] of beds.entries()){
+  const sculpted=i>=fanShelves.length;
+  if(low&&(sculpted?i%3===1:i%2))continue;
+  if(datum.near(x,z).d<track.width+20)continue;
+  const hx=(ground(x+2,z)-ground(x-2,z))*.25,hz=(ground(x,z+2)-ground(x,z-2))*.25;
+  if(Math.hypot(hx,hz)<.085)continue;
+  const aspect=Math.atan2(-hx,-hz);
+  pose.rotation.set(-.48-.11*Math.sin(i*2.19),aspect+strike+.33*Math.sin(i*3.2),.25*Math.cos(i*2.81),'YXZ');
+  pose.scale.set(span*1.05,span*up,span*.89);
+  pose.position.set(x,ground(x,z)-span*.17,z);
+  pose.updateMatrix();
+  const support=fit(pose,envelope,{clearance:track.width+11,buried:.83,limitUp:.02,limitDown:.63,
+   minVisible:.095,minimumSupport:.60,maxFrontGap:.053});
+  if(!support||support.highest>span*.47)continue;
+  if(sculpted){
+   const embed=Math.min(.053*span,.31*support.highest);
+   pose.position.y-=embed;
+   pose.updateMatrix();
+   support.highest-=embed;
+  }
+  const tint=rockTints[(i+2)%rockTints.length];
+  rows.push({matrix:pose.matrix.clone(),s:track.project(x,z).s,x,z,tint,fan:true,sculpted,...support});
+ }
  return rows;
 }
 
@@ -76,17 +133,27 @@ export async function installBayinPhotogrammetry(T,parent,{track,datum,groundY,l
    diffuseColor.rgb=.88*rockColour+.36*brokenBed;
   `);
  };
- const tint=new T.Color();
- for(const region of [0,1,2]){
-  const part=rows.filter(p=>Math.min(2,Math.floor((p.s-1470)/141))===region);
-  if(!part.length)continue;
-  const mesh=new T.InstancedMesh(source.geometry,material,part.length);
-  mesh.name='Bayin / attached photogrammetric gorge faces';
+ const tint=new T.Color(),freshFace=new T.Color(0xece8d9);
+ const regions=new Map();
+ for(const row of rows){
+  const key=row.sculpted?'cut-'+Math.floor(row.s/250):row.fan?(row.z< -350?'southern-fans':'northern-fans'):
+   Math.min(2,Math.floor((row.s-1470)/141));
+  if(!regions.has(key))regions.set(key,[]);
+  regions.get(key).push(row);
+ }
+ for(const part of regions.values()){
+  const wall=!part[0].fan;
+  const geometry=wall?source.geometry:(source.farGeometry??source.geometry);
+  const mesh=new T.InstancedMesh(geometry,material,part.length);
+  mesh.name=wall?'Bayin / attached photogrammetric gorge faces':
+   part[0].sculpted?'Bayin / limestone windows within incised terraces':'Bayin / fallen limestone beds seated in the fan';
   mesh.receiveShadow=true;
-  mesh.castShadow=true;
+  mesh.castShadow=wall;
   for(const [i,site] of part.entries()){
    mesh.setMatrixAt(i,site.matrix);
-   mesh.setColorAt(i,tint.setHex(site.tint));
+   tint.setHex(site.tint);
+   if(site.sculpted)tint.lerp(freshFace,.57);
+   mesh.setColorAt(i,tint);
   }
   mesh.computeBoundingSphere();
   parent.add(mesh);

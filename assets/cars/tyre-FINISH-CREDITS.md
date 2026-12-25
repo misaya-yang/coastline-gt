@@ -1,0 +1,5 @@
+# Tyre and wheel surface finish
+
+Coastline GT authored the casing grain, molded transitions, tread scrub, contact shading and machined metal treatments in `tyre-finish.mjs` and `tyre-hardware.mjs`. They are generated on the selected vehicle's existing meshes under the project terms. The six relief atlases and the F40 and 930 source materials retain their existing vehicle credits. [Vehicle and material credits](FLEET-CREDITS.md) · [Workshop wheel geometry credits](../workshop/wheels/CREDITS.md)
+
+The dry rubber finish uses distinct sidewall, shoulder, bead and tread zones. Section construction diagrams supplied the design reference. The current rig's deformation sets the contact region independently of wheel rotation. Rings on steel brake faces follow the swept pad area. The carbon ceramic finish adds small grain and a less reflective swept face. All added surface data is synthesized in the runtime material. [Continental tyre construction](https://www.continental-tires.com/tire-knowledge/tire-components/) · [Yokohama tyre nomenclature](https://www.y-yokohama.com/global/product/tire/learn/knowledge/nomenclature/)

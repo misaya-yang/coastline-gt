@@ -7,6 +7,9 @@ float opticalHash(vec3 p){
  return fract((p.x+p.y)*p.z);
 }
 float opticalGrain(vec3 p){
+ vec3 w=fwidth(p);
+ float fade=smoothstep(.42,1.35,max(w.x,max(w.y,w.z)));
+ if(fade>=1.)return .5;
  vec3 grid=floor(p),t=fract(p);
  t=t*t*(3.-2.*t);
  float s=mix(
@@ -14,8 +17,7 @@ float opticalGrain(vec3 p){
       mix(opticalHash(grid+vec3(0,1,0)),opticalHash(grid+vec3(1,1,0)),t.x),t.y),
   mix(mix(opticalHash(grid+vec3(0,0,1)),opticalHash(grid+vec3(1,0,1)),t.x),
       mix(opticalHash(grid+vec3(0,1,1)),opticalHash(grid+vec3(1,1,1)),t.x),t.y),t.z);
- vec3 w=fwidth(p);
- return mix(s,.5,smoothstep(.42,1.35,max(w.x,max(w.y,w.z))));
+ return mix(s,.5,fade);
 }
 vec3 opticalBump(vec3 n,float height){
  vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
@@ -47,7 +49,8 @@ export function layeredEnamel(material,key,{metal,rough,gloss,coat,flop,peel,sky
  material.metalness=metal;
  material.roughness=rough;
  material.clearcoat=coat;
- material.clearcoatRoughness=gloss;
+ material.clearcoatRoughness=gloss*.92;
+ material.userData.coastLacquerNormal=true;
  // Pigment buried within the spray binder contributes a weaker, broad lobe.
  material.specularIntensity=.31;
  return opticalMaterial(material,key,{
@@ -64,8 +67,8 @@ export function layeredEnamel(material,key,{metal,rough,gloss,coat,flop,peel,sky
   clearcoat_normal_fragment_maps:`
    #ifdef USE_CLEARCOAT
     float lacquer=opticalGrain(opticPoint*vec3(137.,165.,152.))-.5;
-    clearcoatNormal=opticalBump(clearcoatNormal,lacquer*${peel}+
-      (paintFilm-.5)*.00024*upwardPanel);
+    clearcoatNormal=opticalBump(clearcoatNormal,lacquer*${peel*.72}+
+      (paintFilm-.5)*.00015*upwardPanel);
    #endif`,
   lights_physical_fragment:`
    float filmGlance=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.);
@@ -81,9 +84,10 @@ export function layeredEnamel(material,key,{metal,rough,gloss,coat,flop,peel,sky
     vec3 coatRay=inverseTransformDirection(reflect(-geometryViewDir,geometryClearcoatNormal),viewMatrix);
     float coatSky=smoothstep(-.056,.21,coatRay.y);
     float coatLevel=dot(clearcoatRadiance,vec3(.2126,.7152,.0722));
-    float coatHigh=max(0.,coatLevel-${skyKnee});
-    float coatResponse=min(coatLevel,${skyKnee})+coatHigh/(1.+${skySpread}*coatHigh);
-    clearcoatRadiance*=mix(1.,coatResponse/max(.00001,coatLevel),coatSky);
+    float coatKnee=${.32+skyKnee};
+    float coatHigh=max(0.,coatLevel-coatKnee);
+    float coatResponse=min(coatLevel,coatKnee)+coatHigh/(1.+${skySpread*.71}*coatHigh);
+    clearcoatRadiance*=mix(1.,coatResponse/max(.00001,coatLevel),coatSky*.82);
    #endif`,
   ...(solarSpread?{lights_fragment_end:`
    #ifdef USE_CLEARCOAT
@@ -98,7 +102,7 @@ export function layeredEnamel(material,key,{metal,rough,gloss,coat,flop,peel,sky
 }
 
 export function laminatedGlazing(material,key,{
- color,opacity,rough,ior=1.52,weathering=.00012,rearDiffusion=0,solarSpread=0
+ color,opacity,rough,ior=1.52,weathering=.00012,rearDiffusion=0,solarSpread=0,specReturn=.41
 }){
  material.color.setHex(color);
  material.metalness=0;
@@ -106,7 +110,10 @@ export function laminatedGlazing(material,key,{
  material.ior=ior;
  material.opacity=opacity;
  material.roughness=rough;
- material.specularIntensity=.92;
+ material.specularIntensity=1;
+ material.transparent=true;
+ material.depthWrite=false;
+ material.forceSinglePass=true;
  return opticalMaterial(material,key,{
   ...(rearDiffusion||solarSpread?{
    roughnessmap_fragment:`
@@ -139,7 +146,23 @@ export function laminatedGlazing(material,key,{
    float reflectS=(paneCos-ior*innerCos)/(paneCos+ior*innerCos);
    float reflectP=(ior*paneCos-innerCos)/(ior*paneCos+innerCos);
    float paneReflectance=.5*(reflectS*reflectS+reflectP*reflectP);
-   diffuseColor.a=min(.94,opacity+(1.-opacity)*paneReflectance);`
+   float paneLoss=1.-pow(1.-diffuseColor.a,1./max(innerCos,.64));
+   diffuseColor.a=min(.97,paneLoss+(1.-paneLoss)*paneReflectance);
+   outgoingLight+=(reflectedLight.directSpecular+reflectedLight.indirectSpecular)*
+    (1./max(.165,diffuseColor.a)-1.)*${specReturn};`
+ },paintGrain);
+}
+
+export function cabinSurface(material,key,{nap=.15,scale=115,zone='1.'}={}){
+ return opticalMaterial(material,'cabin-'+key,{
+  map_fragment:`
+   float cabinArea=${zone};
+   float fibre=opticalGrain(opticPoint*vec3(.91,1.,1.09)*${scale}.);
+   diffuseColor.rgb*=1.+cabinArea*((fibre-.5)*.19+.022);`,
+  roughnessmap_fragment:`roughnessFactor+=cabinArea*(fibre-.5)*.067;`,
+  lights_physical_fragment:`
+   float softEdge=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.5);
+   material.diffuseColor*=1.+cabinArea*softEdge*${nap};`
  },paintGrain);
 }
 

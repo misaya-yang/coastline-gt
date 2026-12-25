@@ -11,18 +11,24 @@ const plates=Object.freeze({
  bayin:['bayin.sky.webp',.600341796875,.4775390625]
 });
 
+export function regionalPlateFile(id){return plates[id][0];}
+
+export function solarRegistration(T,id,sun){
+ const [,u,elevation]=plates[id];
+ const azimuth=Math.atan2(sun.z,sun.x)/(2*Math.PI)+.5;
+ return new T.Vector3(u-azimuth,elevation,Math.asin(sun.y)/(Math.PI/2));
+}
+
 export async function mountRegionalSky(T,sky,id,loadTexture){
  if(!Object.hasOwn(plates,id))return null;
- const [file,u,elevation]=plates[id];
+ const [file]=plates[id];
  const plate=await loadTexture(file);
  plate.name=id+' / CC0 photographic sky';
  plate.colorSpace=T.NoColorSpace;plate.wrapS=T.RepeatWrapping;
  plate.minFilter=plate.magFilter=T.LinearFilter;plate.generateMipmaps=false;
  const mat=sky.material,sun=mat.uniforms.sdir.value;
- const azimuth=Math.atan2(sun.z,sun.x)/(2*Math.PI)+.5;
- const sunAltitude=Math.asin(sun.y)/(Math.PI/2);
  mat.uniforms.plate={value:plate};
- mat.uniforms.plateSolar={value:new T.Vector3(u-azimuth,elevation,sunAltitude)};
+ mat.uniforms.plateSolar={value:solarRegistration(T,id,sun)};
  mat.defines={...mat.defines,HAS_LINEAR_SKY:1};
  mat.needsUpdate=true;
  sky.userData.photographicSky=true;

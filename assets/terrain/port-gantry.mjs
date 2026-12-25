@@ -111,6 +111,29 @@ function boxSection(T,k,from,to,start,end,color){
   k.face('paint',color,[...a].reverse());k.face('paint',color,b);
 }
 
+function portalIdentifier(k,slot,x,z,close){
+  const plateX=x+.67,plateY=10.84,plateZ=z*.925;
+  // The berth nameplate sits on stand-offs on the landside portal. Plate
+  // graphics are sized to remain legible from the truck lane.
+  k.slab('metal',0x52594e,[plateX-.12,plateY,plateZ],[.38,1.76,2.42]);
+  k.slab('metal',0x374b51,[plateX+.12,plateY,plateZ],[.12,1.59,2.18]);
+  const strokes=[
+    [[-.37,-.40],[-.37,.38],[-.01,.38],[-.01,-.40],[-.37,-.40]],
+    slot===0 ? [[.15,.25],[.33,.39],[.33,-.40]] :
+    slot===1 ? [[.14,.36],[.51,.36],[.51,.06],[.14,-.40],[.52,-.40]] :
+    [[.15,.38],[.51,.38],[.51,-.39],[.15,-.39],[.51,-.39],[.51,-.02],[.22,-.02]]
+  ];
+  for(const digit of strokes){
+    for(let i=1;i<digit.length;i++){
+      const point=([u,v])=>[plateX+.193,plateY+v,plateZ+u*1.41-.10];
+      k.beam('metal',0xc1bca6,point(digit[i-1]),point(digit[i]),.028,.081);
+    }
+  }
+  if(close)for(const v of [-.69,.69])for(const u of [-.95,.95]){
+    k.round('metal',0xa29a86,[plateX+.182,plateY+v,plateZ+u],[plateX+.225,plateY+v,plateZ+u],.043);
+  }
+}
+
 /** Original ship-to-shore crane, world-aligned X gantry travel span and unscaled rail contact. */
 export function createPortGantry(T,slot,{close=false}={}){
   const profile=layouts[slot];
@@ -129,6 +152,17 @@ export function createPortGantry(T,slot,{close=false}={}){
     if(x>0&&z<0)fitRailClamp(k,x,z,steel,close);
     const leanX=x*.96,leanZ=z*.79;
     boxSection(T,k,[x,1.25,z],[leanX,lift-1.78,leanZ],[1.46,1.25],[1.24,1.06],steel);
+    if(x>0){
+      portalIdentifier(k,slot,leanX+.34,z,close);
+      for(const h of [1.68,5.94]){
+        const p=(h-1.25)/(lift-3.03);
+        const seamX=x+(leanX-x)*p,seamZ=z+(leanZ-z)*p;
+        log(seamX,h,seamZ,1.49,.115,1.31,0x6f6e61);
+        if(close)for(const offset of [-.36,.36]){
+          k.round('metal',0x959080,[seamX+.738,h+.075,seamZ+offset],[seamX+.783,h+.075,seamZ+offset],.041);
+        }
+      }
+    }
     if(boxBoom){
       log(x,2.19,z,.98,.46,1.28,deck);
       chord([x,3.23,z],[leanX,lift-1.95,leanZ],.66,.52,roof);

@@ -37,7 +37,7 @@ export const ENGINE_ORDERS = Object.freeze({
     texture(410,.061,.26,5.5), [2670,720,.18,.32], false)
 });
 
-// Exterior listening positions. Each camera balances real source families
+// Listening positions. Each camera balances real source families
 // separately, preserving the distinct rear/mid and front-engine placement.
 const exterior = (exhaust, intake, mechanics, road, focus, pan) =>
   Object.freeze({exhaust,intake,mechanics,road,focus,pan});
@@ -45,5 +45,6 @@ export const ENGINE_LISTENERS = Object.freeze({
   chase: exterior(1,.76,.79,1,0,.30),
   quarter: exterior(.92,.96,.95,.91,.20,.46),
   low: exterior(1.10,.68,1.08,1.25,-.19,.36),
-  hood: exterior(.57,1.29,1.13,.79,.32,.17)
+  hood: exterior(.57,1.29,1.13,.79,.32,.17),
+  cockpit: exterior(.56,.71,.97,.48,-.32,.11)
 });

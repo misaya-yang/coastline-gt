@@ -14,20 +14,39 @@ parser.add_argument('--circuit',choices=(*REGIONAL_CARS,'desert'),help='Drive an
 parser.add_argument('--car',help='Override the course fixture with a catalog vehicle ID')
 parser.add_argument('--native',action='store_true',help='Use the desktop native drawing buffer throughout the shot')
 parser.add_argument('--time', choices=['day','night'],help='Time on the Akina pass')
+parser.add_argument('--full-hd',action='store_true',help='1920 by 1080 native WebGL video')
+parser.add_argument('--kit',choices=['street','track','drift','rally'],help='Install a game workshop preset in the isolated profile')
+parser.add_argument('--grand',action='store_true',help='Drive the long regional loop')
+parser.add_argument('--cockpit',action='store_true',help='Use the fitted cockpit, real wheel solver and live audio')
+parser.add_argument('--station', type=int, help='Local scenery check. Spawn parked at this metre before the countdown.')
+parser.add_argument('--span', type=int, default=225, help='Length of a station take in metres')
+parser.add_argument('--speed', type=float, help='Speed target of the Gamepad fixture in km/h')
 parser.add_argument('--loop',action='store_true',help='Capture a complete timed lap with native sound and a compact driving trace')
 parser.add_argument('--hud',action='store_true',help='Record the whole browser surface with the live stereo bus. Requires ffmpeg.')
 parser.add_argument('--section', choices=['coastal','ridge','hairpin'],
                     help='Drive a complete built-in practice section instead of starting at the grid')
 args=parser.parse_args()
+if args.station is not None and (not args.circuit or args.station<0 or args.span<90 or args.loop or args.section):
+    parser.error('Use a regional circuit, a nonnegative station and a span of at least 90 m without --loop or --section')
+if args.speed is not None and not 30<=args.speed<=240:
+    parser.error('Choose a speed target in the range 30–240 km/h')
+if args.cockpit and (args.loop or args.section):
+    parser.error('Choose a driver rig and a grid start for the cockpit film')
+if args.full_hd:
+    if args.hud: parser.error('Full HD captures the WebGL canvas without the separate HUD')
+    args.native=True
 if args.time and args.circuit!='akina':
     parser.error('--time requires --circuit akina')
 if args.section and (not args.circuit or args.loop):
     parser.error('Practice footage needs a circuit and cannot be combined with --loop')
 case=dict(scene='regional' if args.circuit else 'mesa',circuit=args.circuit or 'desert',
           car=args.car or REGIONAL_CARS.get(args.circuit,'f40'),weather=args.weather,quality='high')
+if args.grand:case['layout']='grand'
 DEST=args.directory
 DEST.mkdir(parents=True,exist_ok=True)
-MOVIE=args.weather+('-'+args.section if args.section else '')+('-hud' if args.hud else '')
+MOVIE=args.weather+('-driver' if args.cockpit else '')+('-grand' if args.grand else '')+('-'+args.section if args.section else '')+('-hud' if args.hud else '')
+if args.station is not None:
+    MOVIE+='-s'+str(args.station)
 RIG="""(()=>{
 const connect=AudioNode.prototype.connect;
 AudioNode.prototype.connect=function(destination,...args){
@@ -39,21 +58,51 @@ AudioNode.prototype.connect=function(destination,...args){
 };
 })()"""
 with sync_playwright() as p:
-  browser=p.chromium.launch(executable_path=args.chrome,headless=True,args=['--enable-gpu','--autoplay-policy=no-user-gesture-required'])
-  page=browser.new_page(viewport={'width':1440,'height':810},accept_downloads=True)
+  browser=p.chromium.launch(executable_path=args.chrome,headless=True,args=['--enable-gpu','--mute-audio','--autoplay-policy=no-user-gesture-required'])
+  viewport={'width':1920,'height':1080} if args.full_hd else {'width':1440,'height':810}
+  page=browser.new_page(viewport=viewport,accept_downloads=True)
   issues=[]
   page.on('pageerror',lambda e:issues.append(str(e)))
   page.on('console',lambda m:issues.append(m.text) if m.type=='error' else None)
   page.add_init_script(RIG)
-  url=case_url(args.url,case)+('&time='+args.time if args.time else '')+('&resolution=native' if args.native else '')
+  url=case_url(args.url,case)+('&grip=wheel' if args.cockpit else '')+('&time='+args.time if args.time else '')+('&resolution=native' if args.native else '')
+  if args.kit:
+    # Use the normal preset and library logic, preserving the actual race's bootstrap.
+    page.goto(args.url.rstrip('/')+'/garage.html?car='+case['car'])
+    page.evaluate('''async ([id,kit])=>{
+     const {library,preset}=await import('/src/workshop/build.mjs');
+     const b=preset(kit);
+     b.paint={body:{color:'#184951',finish:'metallic'},rims:{color:'#bca084',finish:'satin'}};
+     b.decals=[{zone:'left',shape:'number',text:'48',color:'#faf0d0',mirror:true}];
+     library(localStorage,id,[]).apply(b);
+    }''',[case['car'],args.kit])
+  if args.station is not None:
+    # The hook only selects a starting point in the isolated test profile.
+    # No scripted animation, pose resets, or fixed-timestep playback during a take.
+    def expose_station(route):
+      response=route.fetch()
+      source=response.text()
+      assert 'window.__coastState=' in source
+      route.fulfill(response=response,body=source+'''
+window.startSceneryFilm=station=>{
+ if(countdown<=0||mode!=='drive')throw Error('Require a fresh race countdown');
+ vehicle.reset(station);race.reset(station);resetVisual();
+ delete window.startSceneryFilm;
+};''')
+    page.route('**/src/app/main.mjs',expose_station)
   page.goto(url, wait_until='domcontentloaded')
   page.wait_for_function('window.__coastReady&&__coastState().launchReady')
-  verify_case(page.evaluate('__coastState()'),case)
+  initial=page.evaluate('__coastState()')
+  verify_case(initial,case)
+  if args.station is not None and args.station+args.span+8>=initial['trackLength']:
+    parser.error('The camera take must fit inside a single lap')
+  if args.kit:
+    assert initial['workshop']['aero']==args.kit and initial['workshop']['tuned']
   if args.time and page.evaluate('__coastState().timeOfDay') != args.time:
     raise RuntimeError('Time of day mismatch')
   hardware=read_hardware_webgl(page)
   print(hardware['renderer'],case,flush=True)
-  page.evaluate(Path(__file__).with_name('line-driver.js').read_text(),146)
+  page.evaluate(Path(__file__).with_name('line-driver.js').read_text(),args.speed or (106 if args.cockpit else 146))
   if args.section:
     page.locator('#bendPreset').select_option(args.section, force=True)
     page.locator('#practiceBtn').dispatch_event('click')
@@ -62,6 +111,8 @@ with sync_playwright() as p:
       raise RuntimeError('Unexpected practice section')
   else:
     page.locator('#startBtn').click()
+    if args.station is not None:
+      page.evaluate('s=>startSceneryFilm(s)',args.station)
   page.evaluate("""()=>{
     const drive=window.driveLog={peakKmh:0,impact:0,offroad:0,frames:0,trace:[],buffers:{}};
     function steer(){
@@ -79,7 +130,10 @@ with sync_playwright() as p:
     }
     requestAnimationFrame(steer);
   }""")
-  if args.weather=='rain':page.keyboard.down('v')
+  if args.cockpit:
+   page.keyboard.press('b')
+   page.wait_for_function("__coastState().cockpit?.driver")
+  elif args.weather=='rain' and args.station is None:page.keyboard.down('v')
   if args.hud:
    from page_film import PageFilm
    screen=PageFilm(page)
@@ -98,12 +152,22 @@ with sync_playwright() as p:
      recorder.start(1000);
    }""")
   def wait(s):
-   page.wait_for_function('__coastState().s>='+str(s),timeout=52000)
+   page.wait_for_function('__coastState().s>='+str(s),timeout=100_000 if args.grand else 52_000)
    q=page.evaluate('window.__coastState()')
    print(MOVIE,'at',round(q['s']),round(q['speed']),q['camera'],q['onCourse'],q['telemetry']['rail'],flush=True)
    if not q['onCourse'] or q['telemetry']['rail'] or q['telemetry']['offroad']:
     raise RuntimeError(f'Drive lost at {s}m')
-  if args.section:
+  if args.station is not None:
+   wait(args.station+.30*args.span)
+   page.keyboard.down('v')
+   wait(args.station+.53*args.span)
+   page.keyboard.up('v')
+   if not args.cockpit:
+    page.keyboard.press('c')
+    page.keyboard.press('c')
+   wait(args.station+args.span)
+   if args.cockpit:assert page.evaluate('!!__coastState().cockpit?.driver')
+  elif args.section:
    start,span=section['start'],section['end']-section['start']
    wait(start+.14*span)
    page.keyboard.up('v')
@@ -113,6 +177,11 @@ with sync_playwright() as p:
    page.keyboard.press('c')
    wait(start+.86*span)
    page.wait_for_function("__coastState().mode==='finished'",timeout=20_000)
+  elif args.cockpit:
+   wait(145);page.keyboard.down('v')
+   wait(189);page.keyboard.up('v')
+   wait(308)
+   assert page.evaluate("!!__coastState().cockpit?.driver && __coastState().engineAudioStatus==='native-ready'")
   elif args.circuit:
    wait(32)
    if args.weather=='clear':page.keyboard.down('v')
@@ -168,10 +237,15 @@ with sync_playwright() as p:
     page.screenshot(path=str(DEST/f'{MOVIE}-finish.png'))
    result['surface']=screen.stop()
    print(result['surface'],flush=True)
+  result['kit']=args.kit
+  if args.station is not None:
+   result['sceneryTake']={'stationM':args.station,'spanM':args.span,'speedTargetKmh':args.speed or (106 if args.cockpit else 146),
+                          'clock':'requestAnimationFrame','input':'Gamepad fixture','start':'parked before countdown'}
+   assert abs(log['trace'][0][1]-args.station)<3
   (DEST/f'{MOVIE}.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
   if log['frames']<=0 or end['muted'] or log['offroad'] or log['impact']>=.05:
    raise RuntimeError('Invalid driving trace or muted audio')
-  if args.native and (end['resolution']!='fixed' or log['buffers']!={'1440x810':log['frames']}):
+  if args.native and (end['resolution']!='fixed' or log['buffers']!={f"{viewport['width']}x{viewport['height']}":log['frames']}):
    raise RuntimeError('Unexpected drawing buffer change during native recording')
   if args.section:
    if end['raceMode']!='practice' or end['practice']['contact'] or end['lapProgress']!=1:

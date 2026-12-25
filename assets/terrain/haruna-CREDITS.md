@@ -46,3 +46,13 @@ The existing **Pine Tree 01** bark and **Rock Face** textures provide material
 relief. All signage and geometry were drawn for the game.
 
 The [roadside architecture](haruna-architecture/CREDITS.md) adds an original Blender water tower, Takane-inspired lookout and authentic-scale road furniture.
+
+## Slope-foot drains and movement joints
+
+Coastline GT authored the precast U-section, flared hillside inlets, open grates, catch boxes and separately cast toe panels. The installations sit behind the crash rail. The regional survey controls the grade and seating of each panel and chute. The concrete samples the luminance of Rob Tuytel’s CC0 Forest Ground 01 derivative already loaded for Akina. [Construction module](haruna-drainage.mjs) · [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01)
+
+Gunma Prefecture’s guidance informed the relationship between hillside drains, slope toe collection and discharge. MLIT’s construction specifications informed the precast modules and junction boxes. The shipped geometry, layout and colors were drawn for this fictional course. [Gunma Prefecture surface drainage guidance](https://www.pref.gunma.jp/uploaded/attachment/678888.pdf#page=5) · [MLIT construction specifications](https://www.mlit.go.jp/tec/r08dobokukoujikyoutsuusiyousyo/honbun10_syo02_setsu05.html)
+
+## Western return
+
+Coastline GT regraded the surveyed outer bank above the Takane return into two lava spurs, shallow saddles and talus aprons. The layout follows the existing route and takes regional cues from the Geological Survey of Japan’s descriptions of Haruna’s thick lava bodies, eroded tributaries and volcanic breccia. The western bands reuse the existing triplanar rock and soil maps, the embedded andesite uses the existing CC0 rock derivatives, and the new forest stands reuse the local sugi and broadleaf models at both quality tiers. [GSJ Haruna overview](https://gbank.gsj.jp/volcano/Act_Vol/haruna/) · [Original source map report](https://www.gsj.jp/data/50KGM/PDF/GSJ_MAP_G050_08004_2012_D.pdf#page=38) · [Elevation and scans](haruna-geology/CREDITS.md)

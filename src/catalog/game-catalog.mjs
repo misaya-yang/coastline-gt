@@ -1,3 +1,4 @@
+import {grandRoute} from '../../assets/track/grand-routes.mjs';
 import {weatherId} from '../weather/weather-profile.mjs';
 // Packaged game content: static data, validated references, and local factories.
 // Never load JS or textures from catalogue text. Providers are trusted code
@@ -105,11 +106,14 @@ export function createCatalog(data){
   car(value=defaultCarId){return find(byCar,value,'car');},
   circuit(value=defaultCircuitId){return find(byCircuit,value,'circuit');},
   event(value=defaultEventId){return find(byEvent,value,'event');},
-  recordKey({eventId=defaultEventId,carId=defaultCarId,handling='polished',weather='clear'}={}){
+  recordKey({eventId=defaultEventId,carId=defaultCarId,handling='polished',weather='clear',layout,tuned=false,advanced=false,wheelDynamics=false}={}){
    const car=find(byCar,carId,'car'),event=find(byEvent,eventId,'event');
    const original=['polished','grip-v96'].includes(handling)&&event.mode==='time-trial'?persistedKeys.get(event.id).get(car.id):undefined;
    const base=original&&handling==='grip-v96'?original+':grip-v96':original;
-   const climate=weatherId(weather);return base&&climate!=='clear'?base+':'+climate:base;
+   const route=base&&layout==='grand'&&grandRoute(event.circuitId)?base+':grand-v1':base;
+   const equipped=route&&tuned?route+':workshop-v1':route;
+   const slot=equipped&&wheelDynamics?equipped+':wheel-v1':equipped&&advanced?equipped+':grip-advanced':equipped;
+   const climate=weatherId(weather);return slot&&climate!=='clear'?slot+':'+climate:slot;
   }
  });
 }
@@ -144,8 +148,8 @@ export function createProviders(catalog,{cars,circuits,timing}){
    }
    return car;
   },
-  createTrack(T,scene,{circuitId=catalog.defaultCircuitId,quickArt=false}={}){
-   const entry=catalog.circuit(circuitId),track=trackFactories.get(entry.id)(T,scene,{quickArt});
+  createTrack(T,scene,{circuitId=catalog.defaultCircuitId,quickArt=false,layout}={}){
+   const entry=catalog.circuit(circuitId),track=trackFactories.get(entry.id)(T,scene,layout==='grand'&&grandRoute(entry.id)?{quickArt,layout}:{quickArt});
    if(!Number.isFinite(track?.length)||!(track.length>0)||!Number.isFinite(track.width)||!(track.width>0)||
       typeof track.sample!=='function'||typeof track.project!=='function'||typeof track.surfaceY!=='function')
     throw new Error(`Circuit provider "${entry.provider}" did not supply "${entry.id}" as a playable track`);
@@ -154,14 +158,14 @@ export function createProviders(catalog,{cars,circuits,timing}){
    trackIds.set(track,entry.id);
    return track;
   },
-  createEvent(track,{eventId=catalog.defaultEventId,carId=catalog.defaultCarId,storage,handling='polished',weather='clear'}={}){
+  createEvent(track,{eventId=catalog.defaultEventId,carId=catalog.defaultCarId,storage,handling='polished',weather='clear',tuned=false,advanced=false,wheelDynamics=false}={}){
    const event=catalog.event(eventId);
    knownTrack(track,event.circuitId);
-   const key=catalog.recordKey({eventId,carId,handling,weather});
+   const key=catalog.recordKey({eventId,carId,handling,weather,layout:track.layout,tuned,advanced,wheelDynamics});
    // Practice has a small, separate clean-sector book; it never opens the
    // time-trial record or ghost. Read only after a player completes a bend.
    return event.mode==='practice'
-    ?makePractice(track,{storage,key:`coast-gt-practice-v1:${event.id}:${carId}:${handling}:${weatherId(weather)}`})
+    ?makePractice(track,{storage,key:`coast-gt-practice-v1:${event.id}:${carId}:${handling}:${weatherId(weather)}${track.layout==='grand'?':grand-v1':''}${tuned?':workshop-v1':''}${wheelDynamics?':wheel-v1':advanced?':grip-advanced':''}`})
     :makeLap(track,key?storage:null,key);
   }
  });

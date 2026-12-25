@@ -70,6 +70,8 @@ function standPatch(x,z,scale,seed) {
   mix(noise(i,j+1,seed),noise(i+1,j+1,seed),smooth(0,1,u-i)),smooth(0,1,v-j));
 }
 
+const woodlandAtlases=new WeakMap();
+
 export function ginestreWoodlandMaterial(T,low){
  const material=new T.MeshStandardMaterial({
   color:0xf3f0df,vertexColors:true,roughness:.97,envMapIntensity:.32,
@@ -78,18 +80,26 @@ export function ginestreWoodlandMaterial(T,low){
  });
  material.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
-   float faceWeight=smoothstep(.08,.42,abs(dot(normalize(vNormal),normalize(vViewPosition))));
+   float faceWeight=smoothstep(.28,.67,abs(dot(normalize(vNormal),normalize(vViewPosition))));
+   // Atlas already contains diffuse occlusion. Avoid applying that loss twice.
+   diffuseColor.rgb=pow(diffuseColor.rgb,vec3(.73))*vec3(1.04,.98,.96);
    diffuseColor.a*=faceWeight;
    #include <alphatest_fragment>`).replace('#include <normal_fragment_maps>',`
    #include <normal_fragment_maps>
    normal=normalize(mat3(viewMatrix)*vec3(.035,.98,.14)+.14*normal);`);
  };
- const ready=canLoadCoastal()?coastalTexture(T,'ginestre-upland-crowns.webp').then(atlas=>{
+ if(canLoadCoastal()&&!woodlandAtlases.has(T)){
+  woodlandAtlases.set(T,coastalTexture(T,'ginestre-upland-crowns.webp').catch(error=>{
+   woodlandAtlases.delete(T);
+   throw error;
+  }));
+ }
+ const ready=woodlandAtlases.get(T)?.then(atlas=>{
   material.map=atlas;
   material.needsUpdate=true;
   material.visible=true;
   return true;
- }).catch(()=>false):Promise.resolve(false);
+ }).catch(()=>false)??Promise.resolve(false);
  material.visible=false;
  return {material,ready};
 }

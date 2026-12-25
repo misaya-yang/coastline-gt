@@ -21,6 +21,15 @@ const shoulder=(_,z)=>100+.1*z;
 assert.equal(alpineCuts(shoulder,20,18,70,65),0,'do not cut linear slopes');
 assert.equal(alpineCuts(()=>0,20,18,70,19),0,'preserve near road');
 assert.equal(alpineCuts(()=>0,20,18,70,180),0,'fade before distant ridge');
+// An actual cut in the measured grade runs beneath the raised Blender
+// deposits at the north approach and the first return moraine apron.
+const planar=()=>90;
+assert(alpineCuts(planar,-296,447,102,54)<-4.9);
+assert(alpineCuts(planar,495,-1016,88,126)<-8.8);
+assert(alpineCuts(planar,512,-1102,79,205)<-7.7);
+assert.equal(alpineCuts(planar,-296,447,102,18),0);
+assert.equal(alpineCuts(planar,495,-1016,88,19),0);
+assert.equal(alpineCuts(planar,495,-1016,88,370),0);
 assert.equal(alpineHeadwall(shoulder,20,18,190,280),0,'a linear face stays planar');
 assert.equal(alpineHeadwall(sample,20,18,190,70),0,'no summit displacement in the road corridor');
 const summitTexture=bakeAlpineHeadwall(T,sample,true);

@@ -241,7 +241,7 @@ vec2 mesaRainRing(vec2 p,float time,float spacing,float rate,vec2 phase,float pi
  return rel/r*env*sin(delta*186.)*.081;
 }`;
 
-function attach(T,material,field,uniforms,{low,shoulder,channel}){
+function attach(T,material,field,uniforms,{low,shoulder,channel,grandDesert}){
  const compile=material.onBeforeCompile,key=material.customProgramCacheKey;
  const unit=shoulder?2:2.1,along=field.length/Math.round(field.length/unit);
  const air=uniforms.sky;
@@ -398,7 +398,7 @@ float mesaWaterFresnel=.0204+.9796*pow(1.-mesaCos,5.);
 // Keep the integrated sky for sub-pixel grain. When a depth resolve is
 // available, let its ray see the actual cliff rather than the sky behind it.
 float mesaWetted=mesaSheet*mix(.64,1.,mesaPebble)*mix(.74,1.,mesaWater.b);
-float mesaReflectedSky=mesaWaterFresnel*mesaWetted*${low?'.43':'.22'};
+float mesaReflectedSky=mesaWaterFresnel*mesaWetted*${low?'.43':grandDesert?'.30':'.22'};
 ${low||field.independent?'':`// Resolve an image only where water joins between chips. Fractional
 // coverage replaces part of the diffuse cloud lobe at the same point.
 float mesaInterface=smoothstep(.00055,.0043,mesaDepth)*
@@ -473,7 +473,13 @@ float mesaSideReflection=smoothstep(.12,.70,mesaTraceWet)*(.72+.24*mesaWaterFres
 // grain. Angular reflectance is resolved separately at the water interface.
 float mesaTraceHorizon=(.15*mesaBrokenFilm+.55*mesaPool)*(.48+.52*mesaPebble);
 float mesaTraceConfidence=max(max(.34*mesaTrace,mesaTraceHorizon),mesaNearCar*mesaSideReflection);
-${field.independent?`// Reflection coverage falls between individual rivulets. Avoid tracing
+${grandDesert?`// Damp chip seal scatters the cloud light in its broad lobe above.
+// Joined water returns an image of the bright sky or shaded canyon rim.
+float mesaStanding=smoothstep(.0024,.0087,mesaDepth)*(.43+.29*mesaPool);
+float mesaVisibleStanding=mesaStanding*(1.-smoothstep(14.,37.,length(vViewPosition)));
+float mesaContact=mesaNearCar*(.20+.18*mesaPore+.32*mesaPool)*mesaSideReflection;
+mesaTraceConfidence=max(mesaVisibleStanding,mesaContact);
+`:field.independent?`// Reflection coverage falls between individual rivulets. Avoid tracing
 // a full, equally polished second car on exposed binder.
 float mesaCoherent=clamp(.20+.19*mesaMarginal+.28*mesaBrokenFilm+.56*mesaPool,0.,1.);
 mesaTraceConfidence*=mesaCoherent;
@@ -524,7 +530,7 @@ mesaTraceConfidence=clamp(.66*mesaPool+.26*portInterior*portCrests+portSeep,0.,.
 `:field.port?`mesaTraceConfidence*=.83+.16*mesaPool;`:''}
 gl_FragColor.a=1.-mesaTraceConfidence;`}`);
  };
- material.customProgramCacheKey=function(){return key.call(this)+'|mesa-drainage-11/'+Number(field.port)+'/'+Number(field.independent)+'/'+Number(low)+'/'+Number(shoulder)+(waterCourse?'/regional-course':'')+(portFilm?'/quay-pools':'')+(field.pass?'/haruna':'')+(channel?'/U-channel':'');};
+ material.customProgramCacheKey=function(){return key.call(this)+'|mesa-drainage-11/'+Number(field.port)+'/'+Number(field.independent)+'/'+Number(low)+'/'+Number(shoulder)+(waterCourse?'/regional-course':'')+(portFilm?'/quay-pools':'')+(field.pass?'/haruna':'')+(channel?'/U-channel':'')+(grandDesert?'/joined-mesa-film':'');};
  material.needsUpdate=true;
  return ()=>{
   material.onBeforeCompile=compile;material.customProgramCacheKey=key;material.needsUpdate=true;
@@ -554,8 +560,9 @@ export function installWaterFilm(T,track,{low=false,regional=track?.circuitId!==
  const uniforms={texture,clock:{value:0},sky:{value:skyColor()?.clone()??new T.Color(0x85919b)},car:{value:new T.Vector3()}};
  const course=regional?roadCourses[track.circuitId]:null;
  if(course)uniforms.wearingCourse={rain:{value:new T.Vector4(...course.rain)},lobes:{value:new T.Vector3(...course.wetLobes)}};
+ const grandDesert=!low&&regional&&track.circuitId==='desert'&&track.layout==='grand';
  const restores=[];
- for(const [material,kind] of targets)restores.push(attach(T,material,field,uniforms,{low,shoulder:kind==='shoulder',channel:kind==='channel'}));
+ for(const [material,kind] of targets)restores.push(attach(T,material,field,uniforms,{low,shoulder:kind==='shoulder',channel:kind==='channel',grandDesert}));
  const prior=track.roadWetness,tmp=new Float32Array(4);
  function wetness(s,d,x,z){
   if(!Number.isFinite(s)||!Number.isFinite(d)){

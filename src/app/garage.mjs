@@ -1,12 +1,20 @@
+import {fittedSpecs,savedSetup} from '../presentation/workshop-specs.mjs';
+import {onWorldExit,releaseWorld} from '../render/lifetime.mjs';
+import {bindGaragePad} from '../presentation/menu-pad.mjs';
+import {createStudioCamera} from '../presentation/studio-camera.mjs';
 import {createShowroomCache,retireShowroomCar,requireShowroomCar} from '../../assets/lighting/garage-cache.mjs';
 import {CAR_CHARACTER, ROUTE_DETAIL} from '../catalog/tour-profile.mjs';
 import * as T from 'three';
-import {readSelection,selectionHref,fillOptions} from './selection.mjs';
+import {readSelection,selectionHref,fillOptions,routeLayout} from './selection.mjs';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GAME_CATALOG as catalog,GAME_PROVIDERS as providers} from '../catalog/game-catalog.mjs';
 import {createShowroomStudio} from '../../assets/lighting/studio/showroom.mjs';
 import {VEHICLE_DYNAMICS} from '../driving/physics.mjs';
-import {routeArt} from '../presentation/tour-graphics.mjs';
+import {grandRoute} from '../../assets/track/grand-routes.mjs';
+import {routeArt,formatDistance} from '../presentation/tour-graphics.mjs';
+
+import {readStorage,stockBuild} from '../workshop/build.mjs';
+import {createRig,restoreShowroomBuild} from '../workshop/rig.mjs';
 
 const canvas=document.querySelector('#garage-view');
 const status=document.querySelector('#garage-status');
@@ -16,10 +24,67 @@ const doc=document;
 const cars=catalog.cars,tracks=catalog.circuits;
 const stage=doc.getElementById('garage-stage'),lineup=doc.getElementById('garage-lineup');
 const routePicker=doc.querySelector('#garage-circuit'),buttons=[...doc.querySelectorAll('[data-view]')];
+const layoutPicker=doc.querySelector('#garage-layout'),layoutGroup=doc.querySelector('#garage-layout-group');
 const badge=doc.querySelector('#studio-badge'),camLabel=doc.querySelector('#cam-readout');
 const offline=doc.querySelector('#offline-view'),offlineImage=doc.querySelector('#offline-image'),empty=doc.querySelector('#no-preview');
 const initial=readSelection(catalog,location.search),selection={...initial};
 let active=null,offlineMode=false,view='front',generation=0,controller=null,deviceLost=false;
+const workshopButton=doc.getElementById('garage-workshop'),host=doc.getElementById('workshop');
+const parked=new WeakMap();
+let editor,noticeTimer,restoring;
+function warnWorkshop(e,fallback=false){
+ const notice=doc.getElementById('workshop-notice');
+ notice.textContent=fallback?'改件未能载入，暂用原厂车。已保留原方案，重新选择车辆可重试。':
+  e?.message?.startsWith('当前浏览器')?e.message:'未能装配改件，请检查资源载入后重试。';
+ notice.hidden=false;clearTimeout(noticeTimer);
+ noticeTimer=setTimeout(()=>{notice.hidden=true;},4600);
+ console.warn('Workshop',e);
+}
+function cardDrive(car,info){
+ const card=carCards[cars.indexOf(car)],drive=info?.layout??statsFor(car).layout;
+ card.querySelector('.car-card-drive').textContent=drive;
+ card.setAttribute('aria-label',car.label+'，'+drive+(info?'，改装':''));
+}
+function specs(perf){
+ const info=fittedSpecs(selection.carId,perf);
+ cardDrive(catalog.car(selection.carId),info);
+ workshopButton.querySelector('span').textContent=info?'改装工坊 · 已调校':'改装工坊';
+ if(!info)return;
+ doc.getElementById('garage-power').textContent=info.kw;
+ doc.getElementById('garage-weight').textContent=info.kg;
+ doc.getElementById('garage-redline').textContent=info.red;
+ doc.getElementById('garageDriveProfile').textContent=info.engine+' / '+info.layout+' · 改装';
+}
+function exposeEditor(open){
+ doc.body.classList.toggle('workshop-open',open);
+ host.hidden=!open;
+ for(const el of doc.querySelectorAll('.garage-header,.model-info,.drive-settings,.studio-controls,.lineup,.garage-footer'))el.inert=open;
+}
+workshopButton.addEventListener('click',async()=>{
+ if(editor||!active||offlineMode||deviceLost)return;
+ const id=selection.carId,root=active;
+ workshopButton.disabled=true;
+ try{
+  const {openSession}=await import('../workshop/session.mjs');
+  if(active!==root||deviceLost)return;
+  const entry=parked.get(root);
+  const palette=await entry.rig.factoryPalette();
+  if(active!==root||deviceLost)return;
+  const factoryPaint=zone=>palette[['body','hood','mirrors'].includes(zone)?'shell':zone]??null;
+  exposeEditor(true);
+  editor=openSession({host,carId:id,factoryPaint,mountedBuild:entry.build,mount:entry.rig.update,onError:warnWorkshop,
+   camera:which=>controller.frame(which),
+   onExit(build,perf){
+    editor=null;exposeEditor(false);
+    entry.build=build;entry.performance=perf;
+    label();specs(perf);
+    controller.resize();controller.frame('front');
+    workshopButton.focus({preventScroll:true});
+   }});
+  controller.resize();controller.frame('front');
+ }catch(e){exposeEditor(false);warnWorkshop(e);}
+ finally{if(root===active)workshopButton.disabled=false;}
+});
 const fmt=n=>String(n).padStart(2,'0');
 const statsFor=car=>VEHICLE_DYNAMICS[car.physicsModel];
 
@@ -68,8 +133,15 @@ function updateDriveLinks(){
  for(const id of ['garage-drive','garage-back','garage-home'])doc.getElementById(id).href=selectionHref(catalog,selection);
 }
 function updateRoute(){
- const art=routeArt(selection.circuitId),detail=ROUTE_DETAIL[selection.circuitId];
- const captions=[(art.length/1000).toFixed(2)+' km',detail.surface,detail.difficulty];
+ const {circuitId,scene}=selection;
+ const alternate=routeLayout(circuitId,'grand',scene)?grandRoute(circuitId):null;
+ selection.layout=routeLayout(circuitId,selection.layout,scene);
+ layoutGroup.hidden=!alternate;
+ if(alternate)fillOptions(doc,layoutPicker,[{id:'classic',label:'经典线'},{id:'grand',label:'长线'}],
+   entry=>entry.label+' · '+formatDistance(routeArt(circuitId,entry.id).length),selection.layout??'classic');
+ const art=routeArt(circuitId,selection.layout),detail=ROUTE_DETAIL[circuitId];
+ const routeName=selection.layout==='grand'?alternate.localName:null;
+ const captions=[alternate?routeName:formatDistance(art.length),detail.surface,detail.difficulty].filter(Boolean);
  doc.getElementById('garage-route-info').textContent=captions.join(' · ');
  doc.getElementById('garage-route-path').setAttribute('d',art.mini);
  const start=doc.getElementById('garage-route-start');
@@ -79,7 +151,10 @@ function updateRoute(){
  updateDriveLinks();
 }
 fillOptions(doc,picker,cars,e=>e.label,selection.carId);
-fillOptions(doc,routePicker,tracks,e=>e.id==='akina'?'秋名山':e.localName,selection.circuitId);
+function fillRoutes(){
+ fillOptions(doc,routePicker,tracks,e=>e.id==='akina'?'秋名山':e.id==='desert'&&selection.scene==='mesa'?'赤岩峡谷':e.localName,selection.circuitId);
+}
+fillRoutes();
 label();
 updateRoute();
 function remember(){
@@ -87,7 +162,7 @@ function remember(){
  try{history.replaceState(history.state,'',selectionHref(catalog,selection,'garage'));}catch{}
 }
 function noteCamera(){
- const names={front:'前 45°',side:'侧面',rear:'后 45°',orbit:'自由视角'};
+ const names={front:'前 45°',side:'左侧',sideRight:'右侧',rim:'轮圈',hood:'车头',rear:'后 45°',orbit:'自由视角'};
  camLabel.textContent=names[view]||names.orbit;
  camLabel.setAttribute('data-orbit',String(view==='orbit'));
  for(const b of buttons)b.setAttribute('aria-pressed',String(view===b.dataset.view));
@@ -115,13 +190,17 @@ function plate(){
  loadStill(item,face,++generation,true);
 }
 function fallback(message){
- offlineMode=true;controller?.pauseSpin();spin.disabled=true;canvas.hidden=true;offline.hidden=false;
+ workshopButton.disabled=true;
+ if(editor){restoring=editor.dispose();editor=null;exposeEditor(false);}
+ offlineMode=true;controller?.setCar(null);controller?.pauseSpin();spin.disabled=true;canvas.hidden=true;offline.hidden=false;
  stage.dataset.model='';
  status.textContent=message;doc.querySelector('#garage-retry').hidden=!controller||deviceLost;plate();
 }
 async function showCar(){
+ workshopButton.disabled=true;
  const serial=++generation,obj=catalog.car(selection.carId);
  if(!controller||deviceLost){if(offlineMode)plate();return;}
+ clearTimeout(noticeTimer);doc.getElementById('workshop-notice').hidden=true;
  offlineMode=false;offline.hidden=true;canvas.hidden=false;spin.disabled=true;
  doc.querySelector('#garage-retry').hidden=true;
  buttons.forEach(b=>b.disabled=true);
@@ -135,15 +214,30 @@ async function showCar(){
    loadStill(obj,'front',serial,false);
  },160);
  try{
+   const priorEdit=restoring;
+   if(priorEdit){await priorEdit;if(restoring===priorEdit)restoring=null;}
+   if(serial!==generation||deviceLost)return;
    const root=await controller.get(obj);
    // Other promises may finish later; only the latest selection becomes visible.
-   if(serial!==generation)return;
-   active=root;root.visible=true;controller.setCar(root);status.textContent='';controller.resize();controller.frame('front');
+   if(serial!==generation||deviceLost)return;
+   const entry=parked.get(root),priorBuild=entry.build;
+   const error=await restoreShowroomBuild(entry,readStorage());
+   if(serial!==generation||deviceLost)return;
+   if(error)warnWorkshop(error,true);
+   if(!root.userData.showroomBounds||priorBuild!==entry.build){
+    const bounds=new T.Box3().setFromObject(root,true);
+    if(!bounds.isEmpty())root.userData.showroomBounds=bounds;
+   }
+   active=root;root.visible=true;controller.setCar(root);controller.resize();controller.frame('front',true);
+   const current=()=>serial===generation&&!deviceLost&&!offlineMode;
+   if(!await controller.present(root,current)||!current())return;
+   status.textContent='';
    offline.hidden=true;
    badge.textContent='实时 3D';
    spin.disabled=false;
    buttons.forEach(b=>b.disabled=false);
    stage.dataset.model=obj.id;
+   specs(entry.performance);workshopButton.disabled=false;
  }catch(error){
    if(serial!==generation)return;
    console.warn('Vehicle preview failed:',obj.id,error.message);
@@ -178,7 +272,12 @@ lineup.addEventListener('keydown',e=>{
  carCards[next].focus();
  selectCar(cars[next].id);
 });
-routePicker.addEventListener('change',()=>{selection.circuitId=routePicker.value;updateRoute();remember();});
+routePicker.addEventListener('change',()=>{
+ selection.circuitId=routePicker.value;
+ if(selection.scene==='mesa'&&selection.circuitId!=='desert'){delete selection.scene;fillRoutes();}
+ updateRoute();remember();
+});
+layoutPicker.addEventListener('change',()=>{selection.layout=layoutPicker.value;updateRoute();remember();});
 for(const b of buttons)b.addEventListener('click',()=>{
  if(offlineMode){view=b.dataset.view;plate();}else controller?.frame(b.dataset.view);
 });
@@ -200,63 +299,44 @@ async function run(){
 
   // The entire scene is static while the dealership is idle. Render only when
   // orbit controls, the turntable, resizing or a model change invalidates it.
-  let dirty=true,loop=0;
+  let dirty=true,loop=0,paintSubject=null,firstPaint=null;
   const invalidate=()=>{dirty=true;if(!loop&&!document.hidden&&!offlineMode)loop=requestAnimationFrame(draw);};
-  function draw(){
-   loop=0;if(document.hidden||offlineMode)return;
-   const moving=orbit.update();
-   if(dirty||moving||orbit.autoRotate){studio.prepare();renderer.render(scene,camera);dirty=false;}
+  function draw(now){
+   loop=0;if(document.hidden||offlineMode||!active||paintSubject!==active)return;
+   const traveling=lens.advance(now);
+   const moving=orbit.update()||traveling;
+   if(dirty||moving||orbit.autoRotate){
+    lens.limitDistance();studio.prepare();renderer.render(scene,camera);dirty=false;
+    if(firstPaint){const finish=firstPaint;firstPaint=null;requestAnimationFrame(()=>finish(true));}
+   }
    if(moving||orbit.autoRotate)invalidate();
   }
+  const lens=createStudioCamera(T,camera,orbit,{canvas,stage,subject:()=>parked.get(active)?.car,invalidate});
   orbit.addEventListener('change',invalidate);
-  orbit.addEventListener('start',()=>{view='orbit';noteCamera();});
-  const views={front:[.82,.23,.90],side:[1,.13,.02],rear:[-.80,.22,-.90]};
-  const defaultBounds=new T.Box3(new T.Vector3(-1,0,-2.35),new T.Vector3(1,1.3,2.35));
-  const centre=new T.Vector3(),size=new T.Vector3(),vertex=new T.Vector3();
-  const back=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3();
+  orbit.addEventListener('start',()=>{lens.interrupt();pauseSpin();view='orbit';noteCamera();});
   function pauseSpin(){orbit.autoRotate=false;spin.setAttribute('aria-pressed','false');}
-  function frame(which){
-   pauseSpin();view=which;const pos=views[which]||views.front;
-   // A preset should start at its named angle even if a drag was still damping.
-   orbit.enableDamping=false;
-   orbit.update();
-   const bounds=active?.userData?.showroomBounds??defaultBounds;
-   bounds.getCenter(centre);
-   bounds.getSize(size);
-   // Fit the projected bounds against both axes. A wide, short phone canvas
-   // can reach its vertical limit first, especially on the tall GT-R.
-   centre.y-=size.y*.025;
-   const lowAngle=canvas.clientHeight<260&&camera.aspect>2;
-   back.set(pos[0],lowAngle?pos[1]*.74:pos[1],pos[2]).normalize();
-   right.crossVectors(camera.up,back).normalize();
-   up.crossVectors(back,right).normalize();
-   const fovY=Math.tan(camera.fov*Math.PI/360);
-   const fitX=fovY*camera.aspect*.99,fitY=fovY*(lowAngle?1.04:.93);
-   let distance=5.2;
-   for(let i=0;i<8;i++){
-     vertex.set(i&1?bounds.min.x:bounds.max.x,i&2?bounds.min.y:bounds.max.y,i&4?bounds.min.z:bounds.max.z).sub(centre);
-     distance=Math.max(distance,vertex.dot(back)+Math.max(Math.abs(vertex.dot(right))/fitX,Math.abs(vertex.dot(up))/fitY));
-   }
-   orbit.target.copy(centre);
-   camera.position.copy(back).multiplyScalar(distance).add(centre);
-   orbit.update();
-   orbit.enableDamping=true;
-   noteCamera();invalidate();
+  function frame(which,jump=false){
+   pauseSpin();view=which;lens.move(which,!!editor,jump);noteCamera();
   }
+  window.addEventListener('coast-studio-frame',()=>{
+   if(active&&editor&&view!=='orbit')frame(view);
+  });
   let lastW=0,lastH=0;
   function resize(){
    if(!canvas.clientWidth||!canvas.clientHeight)return;
    const w=canvas.clientWidth,h=canvas.clientHeight;if(lastW===w&&lastH===h)return;
    lastW=w;lastH=h;
-   const pixels=small?690000:1900000;
+   const pixels=small?960000:3686400;
    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2,Math.sqrt(pixels/(w*h))));
    renderer.setSize(w,h,false);
    camera.aspect=w/h;camera.updateProjectionMatrix();
-   if(view==='orbit')invalidate();else frame(view);
+   if(view==='orbit')invalidate();else frame(view,true);
   }
   const observer=new ResizeObserver(resize);observer.observe(canvas);
   orbit.autoRotateSpeed=.65;
   const models=createShowroomCache(2);
+  const storage=readStorage();
+  for(const car of cars)if(car.id!==selection.carId)cardDrive(car,fittedSpecs(car.id,savedSetup(storage,car.id)));
   async function get(item){
    return models.get(item.id,async()=>{
      const car=await providers.createCar(T,scene,{carId:item.id});
@@ -269,21 +349,81 @@ async function run(){
          console.warn('Optional F40 coachwork unavailable:',error.message);
        }
      }
-     car.update({x:0,y:0,z:0,yaw:0,gear:1,speed:0,surface:'asphalt'},0);
-     const bounds=new T.Box3().setFromObject(root,true);
-     if(!bounds.isEmpty())root.userData.showroomBounds=bounds;
+     car.park();
+     const rig=createRig(T,car,{low:small,draw:rebuild=>{
+       if(root!==active)return;
+       if(rebuild)studio.setCar(root);
+       else studio.invalidateAppearance();
+       invalidate();
+     }});
+     parked.set(root,{car,rig,build:stockBuild()});
      return root;
-   },retireShowroomCar,key=>key===selection.carId);
+   },(root,keep)=>{
+     parked.get(root)?.rig.dispose();
+     parked.delete(root);retireShowroomCar(root,keep);
+   },key=>key===selection.carId);
   
   }
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();deviceLost=true;fallback('图形上下文已中断，暂时显示离线视图。');});
+  canvas.addEventListener('webglcontextlost',e=>{
+   e.preventDefault();deviceLost=true;generation++;studio.loseContext();
+   fallback('图形上下文已中断，暂时显示离线视图。');
+  });
   canvas.addEventListener('webglcontextrestored',()=>{if(!deviceLost)return;try{studio.restore();setStudioExposure();deviceLost=false;showCar();}
    catch(e){console.warn('Showroom lighting restore failed:',e.message);fallback('灯光恢复失败，暂时显示静态车辆。');}});
-  const toggleSpin=()=>{if(offlineMode)return;orbit.autoRotate=!orbit.autoRotate;spin.setAttribute('aria-pressed',String(orbit.autoRotate));if(orbit.autoRotate){view='orbit';noteCamera();}invalidate();};
-  controller={get,resize,frame,toggleSpin,pauseSpin,setCar:studio.setCar};
+  const toggleSpin=()=>{if(offlineMode)return;lens.interrupt();orbit.autoRotate=!orbit.autoRotate;spin.setAttribute('aria-pressed',String(orbit.autoRotate));if(orbit.autoRotate){view='orbit';noteCamera();}invalidate();};
+  function setCar(root){
+   paintSubject=null;firstPaint?.(false);firstPaint=null;studio.setCar(root);
+  }
+  const lightingReady=studio.load(()=>{setStudioExposure();invalidate();}).then(()=>{stage.dataset.light='ready';});
+  async function present(root,current){
+   await lightingReady;
+   if(!current())return false;
+   orbit.update();
+   try{await studio.compileAsync(camera,current);}
+   catch(error){if(current())console.warn('Optional showroom shader warm-up unavailable:',error.message);}
+   if(!current())return false;
+   paintSubject=root;
+   return new Promise(resolve=>{firstPaint=resolve;invalidate();});
+  }
+  controller={get,resize,frame,toggleSpin,pauseSpin,setCar,present,
+   joystick(x,y,z,dt){
+    pauseSpin();
+    if(view!=='orbit'){view='orbit';noteCamera();}
+    lens.joystick(x,y,z,dt);
+   }
+  };
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(loop)cancelAnimationFrame(loop);loop=0;}else invalidate();});
-  resize();frame('front');requestAnimationFrame(revealActiveCard);
-  studio.load(()=>{setStudioExposure();invalidate();}).then(()=>{stage.dataset.light='ready';});
+  const stepCar=dir=>{
+   const i=cars.findIndex(c=>c.id===selection.carId);
+   selectCar(cars[(i+dir+cars.length)%cars.length].id);
+  };
+  const cycleCamera=()=>{
+   const options=['front','side','rear','sideRight'];
+   const next=options[(options.indexOf(view)+1)%options.length];
+   const button=editor?doc.getElementById('wk-camera-'+next):null;
+   if(button)button.click();else frame(next);
+  };
+  const unbindPad=bindGaragePad({workshop:host,advance:stepCar,look:cycleCamera,move:controller.joystick});
+  window.__coastStudioState=()=>({car:active?.userData.model,retained:models.retained,
+    gpuMemory:{...renderer.info.memory,programs:renderer.info.programs?.length},
+    drawingBuffer:[canvas.width,canvas.height]});
+  onWorldExit(window,()=>!!editor,()=>{
+   offlineMode=true;
+   firstPaint?.(false);firstPaint=null;
+   if(loop)cancelAnimationFrame(loop);
+   unbindPad();observer.disconnect();orbit.dispose();editor?.dispose();
+   studio.dispose();models.dispose();releaseWorld(scene,renderer);
+  });
+  doc.addEventListener('keydown',e=>{
+   if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,select,textarea,[contenteditable]'))return;
+   if(e.code==='KeyC')cycleCamera();
+   else if(!editor&&e.code==='KeyX')workshopButton.click();
+   else if(!editor&&e.code==='BracketLeft')stepCar(-1);
+   else if(!editor&&e.code==='BracketRight')stepCar(1);
+   else return;
+   e.preventDefault();
+  });
+  resize();frame('front',true);requestAnimationFrame(revealActiveCard);
   await showCar();
 }
 run().catch(e=>{console.warn('3D showroom unavailable:',e.message);fallback('此设备暂时无法打开 3D 车库。');});

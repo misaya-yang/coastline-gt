@@ -74,3 +74,15 @@ drawn hillside. These authored landforms are independent of the measured
 The cold store, workshops, receiving stages, service lanes and both stationary
 tractor trailers are original Coastline GT work. The loading sites reuse the
 existing [harbour scans and ISO containers](architecture95/SOURCES.json).
+
+## Ginestre north fields
+
+The north ascent uses original plot layouts, stone courses and planting plans.
+Slope stands reuse the Blender pine meshes by Rico Cilliers, the original
+Coastline GT broadleaf branch forms, and their credited CC0 foliage photography.
+The broadleaf shapes are local woodland stand-ins. Crown dimensions and
+placement vary by exposure and terrain grade. [Woodland asset sources and rebuild details](woodland-v98/PINE-FOREST-SOURCES.md)
+
+The unmanaged field edges reuse the adapted Bermuda grass and Searsia shrub
+geometries. The field walls and soil reuse the existing road masonry and coastal
+ground scans. [Coastline understory credits](coast-understory/CREDITS.md)

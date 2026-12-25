@@ -1,6 +1,7 @@
 import {forgedWheel,laminatedGlazing,layeredEnamel,opticalMaterial,tyreRubber} from '../optical-materials.mjs';
 
 export function finishR8(m){
+ m.reverse.color.setHex(0x988f87);m.reverse.roughness=.27;m.reverse.metalness=.28;
  // The yellow panel is pigmented lacquer. Only the mica below its polished
  // face carries metallic response. The black sideblade is woven composite.
  m.coat.color.setHex(0xde9b28);
@@ -8,7 +9,7 @@ export function finishR8(m){
   metal:.21,rough:.347,gloss:.111,coat:.94,flop:[1.057,.974,.91],
   peel:.000103,skyKnee:.39,skySpread:1.04,sillDust:.22
  });
- laminatedGlazing(m.glass,'r8-clear-tint',{color:0x35404a,opacity:.28,rough:.105,weathering:.00010});
+ laminatedGlazing(m.glass,'r8-clear-tint',{color:0x2b3d43,opacity:.154,rough:.072,weathering:.000075});
 
  m.blade.color.setHex(0x333536);
  m.blade.metalness=.18;

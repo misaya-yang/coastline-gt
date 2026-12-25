@@ -1,7 +1,10 @@
 import {buildLigurianParapets} from '../../assets/track/ginestre-masonry.mjs';
+import {hinge} from './roadside-posts.mjs';
 import {railProperties,finishRails} from '../../assets/track/rail-finish.mjs';
 import {regionalSignArt,finishSignPanels} from '../../assets/track/road-sign-art.mjs';
 import {installRoadHardware} from '../../assets/track/road-hardware.mjs';
+import {alderBridge,extendedBarriers} from '../../assets/track/grand-crossings.mjs';
+import {grandRoute} from '../../assets/track/grand-routes.mjs';
 import {courses,makeSections} from '../../assets/track/routes.mjs';
 import {applyRoadScan} from './road-scans.mjs';
 import {installUnsealedFinish} from '../../assets/track/asphalt/unsealed.mjs';
@@ -145,9 +148,9 @@ function barriers(length,ranges,sample,parapets=PARAPETS){
  }
  return {barrierFaces,barrierFaceAt,barrierSegmentsIn,nearBarrierEnd};
 }
-function route(T,circuitId='ginestre'){
+function route(T,circuitId='ginestre',extension){
  if(circuitId!=='ginestre'&&!Object.hasOwn(courses,circuitId))throw new RangeError('Unknown circuit '+circuitId);
- const meta=circuitId==='ginestre'?null:courses[circuitId];
+ const meta=extension??(circuitId==='ginestre'?null:courses[circuitId]);
  const c=new T.CatmullRomCurve3((meta?meta.points:anchors).map(p=>new T.Vector3(...p)),true,'centripetal');
  c.arcLengthDivisions=16384;c.updateArcLengths();
  const length=c.getLength(),N=Math.ceil(length/2),ds=length/N, P=[];
@@ -161,21 +164,50 @@ function route(T,circuitId='ginestre'){
   const a=P[(i+N-1)%N],b=P[(i+1)%N];
   P[i].yaw=Math.atan2(b.x-a.x,b.z-a.z);
  }
+ for(let i=0;i<N;i++)seg[i].yawDelta=angular(P[(i+1)%N].yaw-P[i].yaw);
  function sample(s){const k=wrap(s,length)/ds,i=Math.min(N-1,k|0),f=k-i,a=P[i],b=P[(i+1)%N];
-   return{x:lerp(a.x,b.x,f),y:lerp(a.y,b.y,f),z:lerp(a.z,b.z,f),yaw:a.yaw+angular(b.yaw-a.yaw)*f};}
+   return{x:lerp(a.x,b.x,f),y:lerp(a.y,b.y,f),z:lerp(a.z,b.z,f),yaw:a.yaw+seg[i].yawDelta*f};}
+ function elevation(s){const k=wrap(s,length)/ds,i=Math.min(N-1,k|0);
+   return lerp(P[i].y,P[(i+1)%N].y,k-i);}
  // Nearest line-segment, not nearest vertex; ensures smooth speed and lateral contact.
  const cellSize=36,grid=new Map(),key=(x,z)=>x*4096+z;
  for(let i=0;i<N;i++){const a=P[i],b=P[(i+1)%N],x0=Math.floor(Math.min(a.x,b.x)/cellSize),x1=Math.floor(Math.max(a.x,b.x)/cellSize),z0=Math.floor(Math.min(a.z,b.z)/cellSize),z1=Math.floor(Math.max(a.z,b.z)/cellSize);
   for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const k=key(x,z);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(i);}}
+ // Precompute the occupied neighborhoods once. Keep the original cell
+ // visit order so the first segment still wins any equal-distance tie.
+ const offsets=[];
+ for(let z=-1;z<=1;z++)for(let x=-1;x<=1;x++)offsets.push(key(x,z));
+ const neighborhoods=new Map(),seen=new Uint32Array(N),allSegments=P.map((_,i)=>i);
+ for(const occupied of grid.keys())for(const offset of offsets){
+  const cell=occupied-offset;
+  if(neighborhoods.has(cell))continue;
+  const candidates=[],stamp=neighborhoods.size+1;
+  for(const delta of offsets){
+   const bucket=grid.get(cell+delta);
+   if(!bucket)continue;
+   for(const i of bucket)if(seen[i]!==stamp){seen[i]=stamp;candidates.push(i);}
+  }
+  neighborhoods.set(cell,candidates);
+ }
  function project(x,z){
    let best=Infinity,I=0,F=0;
-   const consider=i=>{const a=P[i],b=seg[i],ax=x-a.x,az=z-a.z,f=clamp((ax*b.x+az*b.z)/b.len2,0,1),dx=ax-f*b.x,dz=az-f*b.z,d=dx*dx+dz*dz;
-     if(d<best){best=d;I=i;F=f;}};
    const gx=Math.floor(x/cellSize),gz=Math.floor(z/cellSize);
-   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const bucket=grid.get(key(gx+i,gz+j));if(bucket)for(let k=0;k<bucket.length;k++)consider(bucket[k]);}
-   const clearance=Math.min(x-(gx-1)*cellSize,(gx+2)*cellSize-x,z-(gz-1)*cellSize,(gz+2)*cellSize-z);
-   if(clearance*clearance<best)for(let i=0;i<N;i++)consider(i);
-   const a=P[I],b=P[(I+1)%N],yaw=a.yaw+angular(b.yaw-a.yaw)*F,px=lerp(a.x,b.x,F),pz=lerp(a.z,b.z,F);
+   let candidates=neighborhoods.get(key(gx,gz));
+   if(candidates||Number.isFinite(gx)&&Number.isFinite(gz)){
+    candidates??=allSegments;
+    for(;;){
+     for(let k=0;k<candidates.length;k++){
+      const i=candidates[k],a=P[i],b=seg[i],ax=x-a.x,az=z-a.z;
+      const f=clamp((ax*b.x+az*b.z)/b.len2,0,1),dx=ax-f*b.x,dz=az-f*b.z,d=dx*dx+dz*dz;
+      if(d<best){best=d;I=i;F=f;}
+     }
+     if(candidates===allSegments)break;
+     const clearance=Math.min(x-(gx-1)*cellSize,(gx+2)*cellSize-x,z-(gz-1)*cellSize,(gz+2)*cellSize-z);
+     if(!(clearance*clearance<best))break;
+     candidates=allSegments;
+    }
+   }
+   const a=P[I],b=P[(I+1)%N],yaw=a.yaw+seg[I].yawDelta*F,px=lerp(a.x,b.x,F),pz=lerp(a.z,b.z,F);
    return{s:wrap((I+F)*ds,length),lateral:(x-px)*Math.cos(yaw)-(z-pz)*Math.sin(yaw),y:lerp(a.y,b.y,F),yaw,x:px,z:pz};
  }
  const width=6.2;
@@ -183,7 +215,8 @@ function route(T,circuitId='ginestre'){
  // Coast preserves the original turnout breaks. The new courses are closed-road
  // rallies: habitat, cut banks and furniture are behind demonstrably modeled steel.
  // Service openings on the approach straight stay clear of any structures.
- const ranges=meta?{'-1':[[.001,.071],[.077,.383],[.393,.778],[.785,.998]],'1':[[.001,.178],[.185,.547],[.554,.872],[.88,.998]]}:{'-1':[[.012,.178],[.19,.444],[.459,.621],[.704,.789],[.849,.976]],'1':[[.031,.116],[.204,.242],[.297,.387],[.423,.552],[.61,.745],[.806,.9]]};
+ const defaults=meta&&circuitId!=='ginestre'?{'-1':[[.001,.071],[.077,.383],[.393,.778],[.785,.998]],'1':[[.001,.178],[.185,.547],[.554,.872],[.88,.998]]}:{'-1':[[.012,.178],[.19,.444],[.459,.621],[.704,.789],[.849,.976]],'1':[[.031,.116],[.204,.242],[.297,.387],[.423,.552],[.61,.745],[.806,.9]]};
+ const ranges=extension?extendedBarriers(circuitId,defaults,length):defaults;
  const hasRail=(s,side)=>ranges[side>=0?'1':'-1'].some(([a,b])=>{const f=wrap(s,length)/length;return f>=a&&f<=b;});
  const checkpoints=[.155,.316,.491,.674,.84].map(v=>v*length);
  // Inside of each of five individually surveyed (in-game) turns. Both the
@@ -197,12 +230,12 @@ function route(T,circuitId='ginestre'){
  function longitudinal(q,s){const p=(s>=0&&s<length)?s:wrap(s,length);return Math.min(ease(q.start,q.start+12,p),1-ease(q.end-12,q.end,p));}
  function gutterDepth(s,d){if(!gutterRanges.length)return 0;const q=getChannel(s);if(!q)return 0;return q.maxDepth*longitudinal(q,s)*shape((d-q.center)*2/q.width);}
  const surfaceY=(s,lateral=0)=>{
-  const base=sample(s).y,d=Math.abs(lateral);
+  const base=elevation(s),d=Math.abs(lateral);
   if(d<=width)return base+deck(d)-gutterDepth(s,lateral);
   const edge=clamp((d-width)/1.95,0,1);return base+deck(width)-.02-.16*edge-.08*edge*edge;
  };
- const track={circuitId,length,width,sample,surfaceY,project,points:P,checkpoints,checkpointNames:meta?.places??['Capo Basso','Belvedere','Tornanti','Pietra Alta','Vigneti'],name:meta?.name??'Costa delle Ginestre',hasRail,railRanges:ranges,
-  ...barriers(length,ranges,sample,meta?[]:PARAPETS)};
+ const track={circuitId,layout:extension?'grand':'classic',length,width,sample,surfaceY,project,points:P,checkpoints,checkpointNames:meta?.places??['Capo Basso','Belvedere','Tornanti','Pietra Alta','Vigneti'],name:meta?.name??'Costa delle Ginestre',hasRail,railRanges:ranges,
+  ...barriers(length,ranges,sample,circuitId==='ginestre'?PARAPETS:[])};
  if(circuitId==='akina'){
   track.gutterRanges=Object.freeze(gutterRanges);track.gutterDepth=gutterDepth;
   track.gutterAt=s=>{const q=getChannel(s);return q?{...q,depth:q.maxDepth*longitudinal(q,s),profile:shape}:null;};
@@ -302,8 +335,11 @@ function paintStrip(arr,track,s1,s2,d1,d2,h=.026,variation=1,step=2.55,shift){
  for(let i=0;i<n;i++){const b=start+i*2;arr.idx.push(b,b+2,b+1,b+1,b+2,b+3);}
 }
 function closeMaterial(T,params){return new T.MeshStandardMaterial(params);}
-export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
- const track=route(T,circuitId),meta=circuitId==='ginestre'?null:courses[circuitId];if(!scene)return track;
+export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}={}){
+ const extension=layout==='grand'?grandRoute(circuitId):null;
+ const track=route(T,circuitId,extension);
+ if(!scene)return track;
+ const meta=circuitId==='ginestre'?null:courses[circuitId];
  const {length:L,sample,project,hasRail,width:W}=track,group=new T.Group();group.name=meta?meta.route+' • '+meta.name:'SP 24 • Costa delle Ginestre';scene.add(group);
  function mesh(label,a,mat,shadow=false,cast=false){if(!a.pos.length)return;const m=new T.Mesh(geometry(T,a),mat);m.name=label;m.receiveShadow=shadow;m.castShadow=cast;group.add(m);return m;}
  const scans=[];const addScan=(m,opts)=>{const p=applyRoadScan(T,m,opts);if(p)scans.push(p);};
@@ -408,7 +444,9 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
     extra=2.25+.24*drift,outer=foundationWidth+extra,mid=foundationWidth+.58*extra,edgeB=Math.min(outer-.13,Math.max(foundationWidth+.14,railOffset+.40));
    const offsets=[0,.30,.54,1.03,Math.min(1.43,railOffset-.42),foundationWidth,railOffset-.16,railOffset,railOffset+.15,edgeB,mid,foundationWidth+.81*extra,outer].sort((a,b)=>a-b);
    // Keep below the elevated Bayin bridge, not a filled ballast embankment across its river.
-   const gap=track.circuitId==='bayin'?Math.abs(s-.171*L):Infinity,bridgeCoverage=1-ease(12,22,gap),row=[];
+   const bridgeCoverage=track.circuitId==='bayin'?1-ease(12,22,Math.abs(s-.171*L)):
+    extension&&circuitId==='forest'?1-ease(alderBridge.halfSpan-3,alderBridge.halfSpan+6,Math.abs(s-alderBridge.centre)):0;
+   const row=[];
    for(let j=0;j<bands;j++){
     const x=offsets[side>0?j:bands-1-j],d=(W+x)*side,e=clamp(x/foundationWidth,0,1),lin=clamp((x-foundationWidth)/extra,0,1);
     const mountain=circuitId==='akina';
@@ -434,7 +472,8 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
   if(typeof ground!=='function'||this.vergeConformed||this.vergeConforming)return false;
   const g=apronSkirt.geometry,pos=g.getAttribute('position'),norm=g.getAttribute('normal');
   if(terrain?.scansReady)terrain.scansReady.then(()=>{let ref=null;terrain.group?.traverse?.(o=>{if(!ref)ref=o.material?.userData?.vergeScan;});
-   if(ref?.map){grit.userData.vergeScan=ref;if(grit.userData.vergeUniforms){const u=grit.userData.vergeUniforms;u.vgScan.value=ref.map;u.vgScale.value=ref.scale;u.vgNeutral.value=ref.neutral;u.vgSource.value=1;}}}).catch(()=>{});
+   if(ref?.map){grit.userData.vergeScan=ref;if(grit.userData.vergeUniforms){const u=grit.userData.vergeUniforms;u.vgScan.value=ref.map;u.vgScale.value=ref.scale;u.vgNeutral.value=ref.neutral;u.vgSource.value=1;
+    if(u.vgWash&&ref.wash&&ref.scree){u.vgWash.value=ref.wash;u.vgScree.value=ref.scree;u.vgMeasured.value=1;}}}}).catch(()=>{});
   // Terrain texture is optional. The physics foundation and full-width fallback
   // are visible immediately. In a browser, update the optional soil toe while in
   // menu/paused, in 3.5ms slices; no landscaping work runs inside a live lap.
@@ -445,7 +484,13 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
    const [top,row,bridge]=toeRows[index];
    if(pass===0){const toe=row.toe,x=xyz[toe*3],z=xyz[toe*3+2];site.y=NaN;if(readVertex)terrain.groundVertexAt(x,z,site);
     const exact=Number.isFinite(site.y),floor=exact?site.y:ground(x,z);if(!Number.isFinite(floor))return;const target=lerp(floor-.048,top-.36,bridge);
-    for(let k=0;k<row.length;k+=2){const ix=row[k],l=row[k+1],f=l*(.69+.31*l);xyz[ix*3+1]=lerp(top,target,f);
+    for(let k=0;k<row.length;k+=2){const ix=row[k],l=row[k+1],f=l*(.69+.31*l);
+     // Merge the outer embankment into the surveyed ground. Do not alter
+     // the sealed 1.95 m foundation, rail feet, bridge deck or buried toe.
+     const batter=circuitId==='desert'||circuitId==='forest';
+     const apron=batter?l*l*(3.-2.*l):f;
+     const runout=batter?.054*Math.sin(.72*xyz[ix*3]+.35*xyz[ix*3+2])*16*l*l*(1-l)*(1-l):0;
+     xyz[ix*3+1]=lerp(top,target,lerp(apron,f,bridge))+runout*(1-bridge);
      // The toe inherits the mesh's actual linear vertex colour, not a global biome colour.
      // Blend past the rail only, leave the suspended crossing and AO beneath the W-beam alone.
      if(exact){const w=ease(.28,1,l)*(1-bridge),j=ix*3;cc[j]=lerp(cc[j],site.r,w);cc[j+1]=lerp(cc[j+1],site.g,w);cc[j+2]=lerp(cc[j+2],site.b,w);
@@ -475,11 +520,23 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
  // Region paint follows actual changes in sight distance. Lanes and rail geometry are not altered.
  const freshRanges=meta?[[0,.045*L],...track.practiceSections.map(p=>[p.start,p.end]),[L-90,L]]:[[0,136],[267,351],[905,1116],[1363,1450],[1948,2028],[L-90,L]];
  const cuts=[...new Set([0,L,...freshRanges.flat()])].sort((a,b)=>a-b);
+ const bridgePaint=extension&&circuitId==='forest'?track.practiceSections.find(section=>section.id==='ridge'):null;
  for(const side of [-1,1])for(let i=0;i+1<cuts.length;i++){
    const a=cuts[i],b=cuts[i+1],mid=(a+b)*.5,fresh=freshRanges.some(([m,n])=>mid>=m&&mid<=n),w=dress.ew*(fresh?1:.83),d=side*(circuitId==='forest'?5.66:5.57);
    // Timber-road side stripes fade/intermit on straight, quiet sections between actual bends.
-   if(circuitId==='forest'&&!fresh){for(let u=a;u<b;u+=16.5){if(markingRun(track,braking,u)){paintStrip(line,track,u,Math.min(b,u+16.5),d-w,d+w,.018,.83,2.3);}
-     else{paintStrip(line,track,u,Math.min(b,u+5.2),d-w,d+w,.018,.65,2.3);}}}
+   if(circuitId==='forest'&&!fresh){
+    for(let u=a;u<b;u+=16.5){
+     const solid=markingRun(track,braking,u);
+     // Keep the dash pattern anchored to the existing intervals. Lengthen
+     // the last few dashes into the curve leading to the truss, and reverse
+     // the transition on the way out. Both joins share the new stripe's ink.
+     const bridgeJoin=bridgePaint?(u<bridgePaint.start?ease(bridgePaint.start-68,bridgePaint.start-15,u):
+      1-ease(bridgePaint.end,bridgePaint.end+48,u)):0;
+     const span=lerp(solid?16.5:5.2,16.5,bridgeJoin);
+     const halfWidth=lerp(w,dress.ew,bridgeJoin);
+     paintStrip(line,track,u,Math.min(b,u+span),d-halfWidth,d+halfWidth,.018,lerp(solid?.83:.65,.96,bridgeJoin),2.3);
+    }
+   }
    else if(circuitId==='akina')paintStrip(line,track,a,b,d-w,d+w,.012,fresh?.94:.84,1.22,
     s=>harunaEdgeOffset(track,s,side)-d);
    else paintStrip(line,track,a,b,d-w,d+w,.018,fresh?.96:.80,1.85);
@@ -619,7 +676,8 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
   housing=boxMat('Pale impact delineators',0xd6d4bc,.85),rubber=boxMat('Black reflector bezels',0x303334,.81),
   red=boxMat('Oxblood red retroreflectors',0xa7352c,.36,.04,0x9d1a10),
   pale=boxMat('Glass studs and face reflectors',0xf3efc8,.28,.08,0xcbc790), backMat=boxMat('Road sign posts',0x777d79,.55,.64);
- function bx(key,x,y,z,w,h,len,yaw=0,xRot=0){if(!boxes.has(key))boxes.set(key,[]);boxes.get(key).push([x,y,z,w,h,len,yaw,xRot]);}
+ let flex=null;
+ function bx(key,x,y,z,w,h,len,yaw=0,xRot=0){if(!boxes.has(key))boxes.set(key,[]);boxes.get(key).push([x,y,z,w,h,len,yaw,xRot,flex]);}
  function roadbox(type,s,d,h,w,height,len,r=0){const p=sample(s);bx(type,...off(p,d,h),w,height,len,p.yaw+r);}
  // The early road gets a real profiled parapet at every original physical
  // world barrier, not an invisible physics fence. Individually chipped and
@@ -708,9 +766,11 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
    if(barrier){if(Math.floor(s/14.3)%2===1){const d=7.90;roadbox(rubber,s,side*d,.507,.064,.161,.123);
       roadbox(side<0?red:pale,s-.071,side*d,.51,.049,.086,.023);}continue;}
    if(Math.floor(s/14.3)%2===0)continue;
-   const d=7.12;
+   const d=7.12,[x,,z]=off(sample(s),side*d,0),base=track.surfaceY(s,side*d);
+   flex=hinge(T,track,'edge:'+side+':'+s.toFixed(1),[x,base,z],sample(s).y+.93-base,[[x,z,.0745]]);
    roadbox(housing,s,side*d,.37,.145,1.12,.135);roadbox(rubber,s,side*d,.748,.149,.255,.14);
    roadbox(side<0?red:pale,s-.071,side*d,.746,.086,.134,.02);roadbox(side>0?red:pale,s+.071,side*d,.746,.086,.134,.02);
+   flex=null;
  }}
  // Low-profile road studs catch the headlamps without night-game glow.
  for(let s=4.2;circuitId!=='akina'&&s<L;s+=17){for(const side of [-1,1]){const dd=side*5.81;roadbox(rubber,s,dd,deck(dd)+.040,.075,.045,.10);roadbox(pale,s-.038,dd,deck(dd)+.058,.054,.02,.024);}}
@@ -772,10 +832,16 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
    }
  }
  function sign(s,d,kind,w,h,cy=2.0,ang=0){
-   furnitureSigns.push({s,d,kind,w,h,cy,ang});
+
    const p=sample(s),ctr=off(p,d,cy),yaw=p.yaw+PI+ang,tx=Math.cos(yaw),tz=-Math.sin(yaw),nx=Math.sin(yaw),nz=Math.cos(yaw);
    const dw=w>.95&&kind!=='left'&&kind!=='right'?w*.325:0;
-   for(const dx of dw?[-dw,dw]:[0])bx(backMat,ctr[0]+tx*dx-nx*.07,p.y+(cy-h*.37-.20)*.5,ctr[2]+tz*dx-nz*.07,.070,cy-h*.37+.22,.075,yaw);
+   const supports=dw?[-dw,dw]:[0];
+   const feet=supports.map(dx=>[ctr[0]+tx*dx-nx*.07,ctr[2]+tz*dx-nz*.07,.038]);
+   const base=track.surfaceY(s,d);
+   flex=hinge(T,track,'sign:'+furnitureSigns.length,[ctr[0],base,ctr[2]],p.y+cy+h*.5-base,feet,'sign');
+   furnitureSigns.push({s,d,kind,w,h,cy,ang,hinge:flex});
+   for(const dx of supports)bx(backMat,ctr[0]+tx*dx-nx*.07,p.y+(cy-h*.37-.20)*.5,ctr[2]+tz*dx-nz*.07,.070,cy-h*.37+.22,.075,yaw);
+   flex=null;
    const k=signNames.indexOf(kind),dI=signFaces.pos.length/3,x0=k%atlasCols/atlasCols+.00045,x1=(k%atlasCols+1)/atlasCols-.00045,y1=1-Math.floor(k/atlasCols)/atlasRows-.001,y0=y1-1/atlasRows+.002;
    for(const [xx,yy,u,vv] of [[-.5,-.5,x0,y0],[.5,-.5,x1,y0],[.5,.5,x1,y1],[-.5,.5,x0,y1]])vbuf(signFaces,ctr[0]+tx*xx*w,ctr[1]+yy*h,ctr[2]+tz*xx*w,u,vv);
    signFaces.idx.push(dI,dI+1,dI+2,dI,dI+2,dI+3);
@@ -784,11 +850,11 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
  for(const [s,d,k,w,h,y] of [[.016,-8.72,'blue',2.65,1.18,2.19],[.071,-8.71,'60',.69,.69,1.80],[.195,-8.8,'faro',2.26,1.05,2.18],[.275,-8.6,'danger',.88,.83,1.87],[.388,-8.6,'30',.66,.66,1.85],[.564,-8.7,'capo',2.16,1.0,2.18],[.676,-8.84,'route',1.04,.66,1.95],[.776,-8.7,'vigneti',2.15,1.0,2.1],[.927,-8.6,'blueKm',.81,.52,1.79],[.9956,-8.65,'start',2.14,1.05,2.22]])sign(s*L,d,k,w,h,y);
  // Distance boards exactly 120 / 60 m before the tight inland bend's apex,
  // measured at 100 / 50 metres before physical turn-in, not fractions of a lap.
- const apex=meta?track.practiceSections[1].apex:project(197,376).s, turnIn=apex-20;
+ const apex=track.practiceSections?track.practiceSections[1].apex:project(197,376).s, turnIn=apex-20;
  for(const metres of [100,50])sign(turnIn-metres,-8.66,String(metres),1.30,.71,1.48,.065);
  if(!meta)sign(hs-3.47,8.43,'bus',.86,.47,1.94,.08);
  // Stagger two warning plates in advance of the southern sweep, not on its apex.
- const southernApex=meta?track.practiceSections[2].apex:project(-145,-387).s;
+ const southernApex=track.practiceSections?track.practiceSections[2].apex:project(-145,-387).s;
  sign(southernApex-105,-8.65,'danger',.84,.82,1.85);
  // Place direction chevrons outside the bend, not on the driving surface.
  let lastCurve=-100;
@@ -800,10 +866,11 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre'}={}){
  }
  const signMat=closeMaterial(T,{color:atlas?0xffffff:0x677a74,map:atlas,alphaTest:.46,roughness:.56,metalness:.09,side:T.DoubleSide});
  finishSignPanels(signMat,circuitId);
- mesh('Direction plaques and curve chevrons',signFaces,signMat,true,true);
+ const plaques=mesh('Direction plaques and curve chevrons',signFaces,signMat,true,true);
+ furnitureSigns.forEach((e,i)=>e.hinge.face(plaques.geometry,i*4));
  const box=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
  for(const [key,material] of sets){const arr=boxes.get(key);if(!arr?.length)continue;const im=new T.InstancedMesh(box,material,arr.length);im.name=key;im.receiveShadow=true;im.castShadow=key===housing||key===postMat||key===backMat;
-   for(let i=0;i<arr.length;i++){const [x,y,z,w,h,len,yaw,rx]=arr[i];dummy.position.set(x,y,z);dummy.rotation.set(rx,yaw,0,'YXZ');dummy.scale.set(w,h,len);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix);}
+   for(let i=0;i<arr.length;i++){const [x,y,z,w,h,len,yaw,rx]=arr[i];dummy.position.set(x,y,z);dummy.rotation.set(rx,yaw,0,'YXZ');dummy.scale.set(w,h,len);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix);arr[i][8]?.mount(im,i);}
    im.instanceMatrix.needsUpdate=true;im.computeBoundingSphere();group.add(im);
  }
  installRoadHardware(T,group,track,{railBaseAt,deck,signs:furnitureSigns,steelMat});

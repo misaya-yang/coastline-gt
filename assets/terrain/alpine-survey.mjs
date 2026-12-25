@@ -1,5 +1,7 @@
+import {alpineBedProjection} from './alpine-schist/projection.mjs';
 import {coastalTexture} from './coastal-scans.mjs';
 import {alpineSouthernRidges} from './landform-surface.mjs';
+import {alpineReturnCut} from './alpine-return-cut.mjs';
 import {galibierGradeFragment,galibierSchistFragment,galibierSchistNormal} from './alpine-schist/loader.mjs';
 
 const limit = 1824;
@@ -38,19 +40,84 @@ export function decodeAlpineSurvey(buffer) {
   };
 }
 
+// Cross sections between the stacked Grand road arms. A nearest-road height
+// alone steps abruptly from one pavement elevation to the other. Here a single
+// colluvial slope joins their cut benches, while both road margins stay flush.
+const ascentSections=[
+  [[-262,468,97,624,139],[-232,508,101,621,140],[-208,518,103,619,140],
+   [-189,515,105,588,138],[-170,508,106,572,136],[-156,500,107,564,135],
+   [-132,486,109,555,133],[-108,472,111,546,132],[-82,458,113,538,130],[-63,449,114,533,128]],
+  [[-126,552,133,643,144],[-108,547,132,636,144],[-84,539,130,628,145],
+   [-60,532,128,621,146],[-36,523,126,613,147],[-12,516,124,610,148],
+   [12,496,122,615,149],[32,504,123,621,149],[56,509,125,639,150]],
+];
+
+function alpineAscentCut(x,z,elevation,clearance){
+  if(x<=-262||x>=56||z<446||z>641||clearance<=15.8||clearance>=88)return 0;
+  let delta=0;
+  for(const sections of ascentSections){
+    const first=sections[0][0],last=sections.at(-1)[0];
+    if(x<=first||x>=last)continue;
+    const next=sections.findIndex(row=>row[0]>=x),left=sections[next-1],right=sections[next];
+    const u=(x-left[0])/(right[0]-left[0]);
+    const [lowZ,lowY,highZ,highY]=left.slice(1).map((height,i)=>height+(right[i+1]-height)*u);
+    if(z<=lowZ+9||z>=highZ-9)continue;
+    const t=cubic(lowZ+14,highZ-14,z);
+    const fall=t*(1-t)*4;
+    const flute=(.60*Math.sin(.183*x+.084*z)+.32*Math.sin(.104*x-.156*z))**2;
+    const layers=.66*Math.sin(.077*x+.164*z+.62*Math.sin(x*.10));
+    const slope=lowY-.8+(highY-lowY)*t+fall*(layers-1.71*flute);
+    const joined=cubic(first,first+31,x)*(1-cubic(last-24,last,x))*
+      cubic(lowZ+9,lowZ+22,z)*(1-cubic(highZ-22,highZ-9,z));
+    delta+=joined*Math.max(-27,Math.min(17,slope-elevation));
+  }
+  return delta*cubic(15.8,24,clearance)*(1-cubic(69,88,clearance));
+}
+
+// Incised paths tie the new Blender runout fans to the surveyed bed. The
+// terminal flood slopes emerge beyond the road shoulder and its retaining rail.
+const alpineWatershedCuts=[
+ [[-345,-252,413,478], [[-324,467],[-311,454],[-296,447],[-279,443],[-265,433]], 10.9, 5.25],
+ [[-337,-240,467,540], [[-312,530],[-297,513],[-283,500],[-266,492],[-252,487]], 9.1, 4.27],
+ [[368,596,-1168,-980], [[392,-1008],[420,-1041],[449,-1065],[482,-1084],[513,-1105],[549,-1121],[579,-1141]], 19.0, 8.45],
+ [[434,585,-1234,-995], [[469,-1018],[482,-1055],[501,-1080],[519,-1110],[535,-1144],[550,-1196]], 12.6, 6.3],
+ [[425,571,-1109,-949], [[455,-1075],[472,-1055],[481,-1033],[496,-1015],[508,-998],[519,-981],[532,-966]], 19.6, 9.9],
+ [[196,379,-933,-772], [[211,-884],[228,-859],[231,-839],[235,-817],[245,-802]], 10.9, 5.1],
+];
+
+function alpineWatershedCut(x,z,clearance){
+  if(clearance<20||clearance>360||z>0&&clearance>112)return 0;
+  let deepest=0;
+  for(const [[x0,x1,z0,z1],path,width,depth] of alpineWatershedCuts){
+    if(x<x0||x>x1||z<z0||z>z1)continue;
+    let nearest=Infinity,position=0;
+    for(let i=1;i<path.length;i++){
+      const [ax,az]=path[i-1],[bx,bz]=path[i],dx=bx-ax,dz=bz-az;
+      const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));
+      const distance=Math.hypot(x-ax-t*dx,z-az-t*dz);
+      if(distance<nearest){nearest=distance;position=(i-1+t)/(path.length-1);}
+    }
+    const worn=width*(.68+.64*position),floor=1-cubic(.14*worn,worn,nearest);
+    const longitudinal=cubic(.01,.22,position)*(1-cubic(.78,.99,position));
+    deepest=Math.max(deepest,depth*floor*longitudinal);
+  }
+  return -deepest*cubic(20,34,clearance)*(1-cubic(z>0?94:301,z>0?112:360,clearance));
+}
+
 // The authored road grades the foot of the scanned mountain. Reapply the
 // survey's local ridges and cuts after grading so it does not create a bare,
 // perfectly smooth apron. Symmetric offsets keep a linearly inclined face
 // unchanged. Only the cut slope outside the road envelope may receive relief.
 export function alpineCuts(sample,x,z,elevation,clearance) {
   const weight=cubic(23,48,clearance)*(1-cubic(111,167,clearance))*cubic(17,38,elevation);
-  if(weight<.0001)return 0;
+  const groundCut=alpineAscentCut(x,z,elevation,clearance)+alpineWatershedCut(x,z,clearance)+alpineReturnCut(x,z,elevation,clearance);
+  if(weight<.0001)return groundCut;
   const a=sample(x-17,z-6),b=sample(x+17,z+6);
   const c=sample(x+9,z-19),d=sample(x-9,z+19);
   const local=sample(x,z);
   const curvature=local-.25*(a+b+c+d);
   const graded=curvature>0?Math.min(5.4,1.80*curvature):Math.max(-8.2,2.14*curvature);
-  return graded*weight;
+  return graded*weight+groundCut;
 }
 
 export function alpineHeadwall(sample,x,z,elevation,clearance) {
@@ -63,7 +130,12 @@ export function alpineHeadwall(sample,x,z,elevation,clearance) {
   const ridge=centre-wide;
   // Preserve the hard aretes between two chutes instead of averaging the
   // whole escarpment together. Leave the approach and planar slopes intact.
-  return weight*Math.min(9.6,Math.max(-11.8,ridge*.86+narrowRib*1.12));
+  const patch=1-cubic(.34,1,((x-919)/136)**2+((z+751)/174)**2);
+  const exposed=.105*x+.061*z+.54*Math.sin(z*.038+x*.023);
+  const rib=Math.abs(Math.cos(exposed))**1.54;
+  const fracture=Math.sin(.16*x-.091*z+.69*Math.sin(z*.071));
+  const lateIce=patch*(14.1*(rib-.46)+3.6*fracture*fracture*Math.sign(fracture));
+  return weight*(Math.min(9.6,Math.max(-11.8,ridge*.86+narrowRib*1.12))+lateIce);
 }
 
 export function bakeAlpineHeadwall(T, sample, low) {
@@ -143,7 +215,8 @@ export function applyAlpineCover(material, cover, headwall, grade, schist) {
     shader.vertexShader = 'attribute float alpineSurveyWeight;varying float galibierWeight;\n' +
       shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\ngalibierWeight=alpineSurveyWeight;');
-    shader.fragmentShader = `${grade?'uniform sampler2D galibierGrade;':''}${schist?'uniform sampler2D alpineSchist,alpineSchistRelief;':''}uniform sampler2D galibierCover,galibierRelief;varying float galibierWeight;\n` +
+    shader.fragmentShader = `${schist?alpineBedProjection:''}
+${grade?'uniform sampler2D galibierGrade;':''}${schist?'uniform sampler2D alpineSchist,alpineSchistRelief;':''}uniform sampler2D galibierCover,galibierRelief;varying float galibierWeight;\n` +
       shader.fragmentShader.replace('diffuseColor.rgb=terrainBase*', `
         vec4 colCover=texture2D(galibierCover,wp.xz/3648.+.5);
         float bedSlope=smoothstep(.055,.43,angleProxy);
@@ -153,8 +226,13 @@ export function applyAlpineCover(material, cover, headwall, grade, schist) {
         vec3 shortGrass=mix(vec3(.143,.146,.066),vec3(.069,.105,.040),sod96);
         vec3 realLand=mix(dust,shortGrass,alpineGrass*(1.-.89*bedSlope));
         float photoSnow=smoothstep(.034,.48,colCover.g);
+        vec2 newHeadwall=vec2((wp.x-919.)/136.,(wp.z+751.)/174.);
+        float headwallPatch=1.-smoothstep(.34,1.,dot(newHeadwall,newHeadwall));
+        float exposedRib=.105*wp.x+.061*wp.z+.54*sin(wp.z*.038+wp.x*.023);
+        float abradedWall=smoothstep(.39,.88,pow(abs(cos(exposedRib)),1.54)+.15*(rough96-.5));
         float snowHold=clamp(photoSnow*(1.-.83*smoothstep(.39,.71,angleProxy))+
           snow96*(.16+.39*photoSnow),0.,1.);
+        snowHold*=1.-headwallPatch*(.42+.43*abradedWall);
         vec3 oldSnow=mix(vec3(.39,.445,.487),vec3(.715,.728,.686),.4+.6*snowLight96);
         float textureContrast=clamp(.61+.78*colCover.a,.70,1.26);
         float rift=abs(2.*rgNoise(vec2(.082*wp.x+.029*wp.z+veins96*.64,
@@ -169,9 +247,9 @@ export function applyAlpineCover(material, cover, headwall, grade, schist) {
         // The medium-distance ridge is resolved from the same elevation grid.
         // Its high frequency slope is independent of the geometry's mesh LOD.
         vec4 erosion=texture2D(galibierRelief,wp.xz/3648.+.5);
-        float alpineHead=smoothstep(38.,132.,wp.y)*smoothstep(185.,440.,length(vViewPosition))*
+        float alpineHead=smoothstep(38.,128.,wp.y)*smoothstep(151.,415.,length(vViewPosition))*
           (1.-smoothstep(1790.,1910.,max(abs(wp.x),abs(wp.z))));
-        float cutRock=smoothstep(.21,.94,.61*erosion.a+.39*smoothstep(.052,.41,angleProxy));
+        float cutRock=smoothstep(.21,.94,.57*erosion.a+.43*smoothstep(.052,.41,angleProxy));
         float couloir=smoothstep(.48,.79,erosion.b);
         float divide=1.-smoothstep(.22,.54,erosion.b);
         float parallaxSun=clamp(dot(erosion.rg-.5,vec2(.76,-.64))*2.4,-.56,.56);
@@ -189,9 +267,14 @@ export function applyAlpineCover(material, cover, headwall, grade, schist) {
         float driftEdge=rgNoise(vec2(wp.x*.141+wp.z*.069,wp.y*.088-wp.z*.041)+veins96);
         float shelterBowl=couloir*mix(.66,1.,shelter);
         float deposition=clamp(.95*actualSnow+.55*perennial+.36*shelterBowl-.35*cutRock-.43*divide,0.,1.);
-        float snowTaper=smoothstep(.31,.63,deposition+.34*(upperCover.a-.5)+.23*(driftEdge-.5))*(1.-.87*cutRock);
+        float snowTaper=smoothstep(.33,.62,deposition+.48*(upperCover.a-.5)+.31*(driftEdge-.5))*(1.-.87*cutRock);
         float protectedGully=smoothstep(.57,.85,erosion.b)*smoothstep(117.,186.,wp.y)*
           (1.-smoothstep(.52,.98,erosion.a))*mix(.64,1.,shelter);
+        // Funnel residual snow into broken lee-side ribbons. Thin tongues
+        // expose lithology first along the sun-facing high edges.
+        float melt=rgNoise(vec2(.068*wp.x-.044*wp.z,.14*wp.y+.043*wp.x)+vec2(swale96,veins96));
+        float packEdge=smoothstep(.28,.69,.71*melt+.29*rough96);
+        protectedGully*=.63+.37*packEdge;
         snowTaper=max(snowTaper,protectedGully);
         // Project the actual rock photograph obliquely at a second scale. Warped
         // only on long wavelengths, so the joints survive the distant mip levels.
@@ -227,8 +310,12 @@ export function applyAlpineCover(material, cover, headwall, grade, schist) {
         headRock*=clamp(.71+parallaxSun+.43*upperCover.a-.35*couloir+.33*fracture,.31,1.57);
         headRock*=mix(.75,1.29,smoothstep(.15,.73,planeMix));
         headRock*=mix(.47,1.41,sharpTalus);
+        float parting=smoothstep(.15,.85,.36*rough96+.35*oxide+.29*melt);
+        headRock*=mix(.72,1.28,parting);
+        snowTaper*=1.-.56*smoothstep(.63,.82,parting)*cutRock;
         float windScoured=smoothstep(.35,.78,.28*divide+.41*sharpTalus+.44*cutRock);
         snowTaper*=1.-.89*windScoured;
+        snowTaper*=1.-headwallPatch*(.38+.49*abradedWall);
         // The foothills lose stone quite differently on convex dry ribs and
         // sheltered turf. Keep the blue-white high ridge behind this separate band.
         float lowerTurf=(1.-smoothstep(99.,185.,wp.y))*(1.-smoothstep(.30,.67,erosion.a))*
@@ -239,6 +326,31 @@ export function applyAlpineCover(material, cover, headwall, grade, schist) {
         vec3 drift=mix(vec3(.34,.442,.526),vec3(.73,.741,.688),clamp(.77-parallaxSun*.21-.27*shelter,0.,1.));
         drift*=.81+.35*upperCover.a+.11*couloir;
         terrainBase=mix(terrainBase,mix(headRock,drift,snowTaper),alpineHead*.98);
+        // Below the measured cliff rim, rockfall accumulates on flatter
+        // ground. Carry the exposed lithology into those tongues; turf breaks
+        // up the finer toe instead of ending at a uniform elevation stripe.
+        float valleyShoulder=galibierWeight*(1.-alpineHead)*smoothstep(11.,63.,wp.y);
+        float spill=clamp((.55+.45*fracture)*.65*couloir+.35*cutRock+.23*sharpTalus,0.,1.);
+        float deposited=smoothstep(.31,.75,spill)*(1.-.94*smoothstep(.30,.75,angleProxy));
+        float matrixValue=smoothstep(.17,.83,.49*sharpTalus+.32*planeMix+.19*divide);
+        vec3 depositedRock=mix(vec3(.105,.124,.119),vec3(.316,.272,.192),matrixValue);
+        float lowTurf=smoothstep(.32,.72,upperCover.r+.28*swale96-.36*matrixValue);
+        depositedRock=mix(depositedRock,summerSod*(.77+.29*matrixValue),lowTurf*.74);
+        terrainBase=mix(terrainBase,depositedRock,valleyShoulder*deposited*.83);
+        // The exposed east shoulder carries rust-stained pockets of till between
+        // the drainage runs. Drier windward faces lose vegetation and expose
+        // gray schist, tying the scanned blocks to the ground below them.
+        vec2 east=vec2((wp.x-742.)/265.,(wp.z-158.)/251.);
+        float eastApron=(1.-smoothstep(.54,1.,dot(east,east)))*(1.-smoothstep(89.,136.,wp.y));
+        if(eastApron>0.){
+          float rill=rgNoise(vec2(.088*wp.x-.039*wp.z,.021*wp.y+.033*wp.z)+vec2(swale96,.71*veins96));
+          float moisture=smoothstep(.45,.79,.35*colCover.r+.37*hollow96+.19*rill+.26*swale96);
+          float rockSlide=smoothstep(.23,.70,.34*cutRock+.25*couloir+.31*matrixValue+.33*rill);
+          vec3 ironTill=mix(vec3(.115,.102,.062),vec3(.242,.153,.088),clamp(.49*rill+.51*matrixValue,0.,1.));
+          vec3 eastTurf=mix(ironTill,summerSod*(.76+.49*slab),moisture*.93);
+          vec3 apron=mix(eastTurf,depositedRock,smoothstep(.22,.82,rockSlide));
+          terrainBase=mix(terrainBase,apron,eastApron*(.29+.53*rockSlide)*(1.-snowTaper));
+        }
         ${grade ? galibierGradeFragment : ''}
         ${schist ? galibierSchistFragment : ''}
         diffuseColor.rgb=terrainBase*`)
@@ -252,7 +364,7 @@ export function applyAlpineCover(material, cover, headwall, grade, schist) {
         vec3 peakSlope=vec3((erosion.r-.5)*-1.52,0.,(erosion.g-.5)*-1.52);
         vec3 fineSlope=mat3(viewMatrix)*peakSlope;
         normal=normalize(normal+(fineSlope-normal*dot(fineSlope,normal))*
-           alpineHead*(1.48-.98*snowTaper));
+           max(alpineHead*(1.48-.98*snowTaper),valleyShoulder*cutRock*.77));
         ${schist ? galibierSchistNormal : ''}
       `);
   };

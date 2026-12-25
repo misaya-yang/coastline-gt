@@ -1,64 +1,46 @@
 import {decodeProbe} from '../automotive-light.mjs';
 import {coastalTexture} from '../../terrain/coastal-scans.mjs';
 import {createStudioAreaShadow,STUDIO_SHADOW_SPAN} from './area-shadow.mjs';
+import {buildStudioHall,STUDIO_FLOOR_SIZE} from './hall.mjs';
+import {createStudioFloorReflection} from './floor-reflection.mjs';
+import {createStudioSpecular,studioCeilingStrip} from './specular-panels.mjs';
+import {loadFabrication} from './fabrication.mjs';
 
 const capturedLight=new URL('./studio-small-09.rgbe.gz',import.meta.url);
 const panels=[
-  {center:[-2.34,5.65,1.12],width:4.16,length:8.35,tilt:.92,radiance:[2.94,2.77,2.54]},
-  {center:[3.55,4.32,-2.22],width:1.90,length:6.52,tilt:-1.14,radiance:[1.10,1.28,1.47]}
+  {center:[-2.04,5.05,.88],width:4.98,length:8.87,tilt:1.09,radiance:[4.10,3.90,3.59]},
+  {center:[4.18,4.01,-.54],width:1.52,length:7.68,tilt:-2.29,radiance:[1.71,1.53,1.22]}
 ];
 
-function cyclorama(T) {
-  const positions=[],normals=[],indices=[];
-  const sections=96,radius=15.4,sweep=3.65,floorY=-.012;
-  const rings=[[0,floorY,0],[radius,floorY,0]];
-  for(let j=1;j<=12;j++) {
-    const a=j*Math.PI/24;
-    rings.push([radius+sweep*Math.sin(a),floorY+sweep*(1-Math.cos(a)),a]);
-  }
-  rings.push([radius+sweep,11,Math.PI/2]);
-  for(const [r,y,slope] of rings) for(let i=0;i<sections;i++) {
-    const a=i/sections*Math.PI*2;
-    positions.push(r*Math.cos(a),y,r*Math.sin(a));
-    normals.push(-Math.sin(slope)*Math.cos(a),Math.cos(slope),-Math.sin(slope)*Math.sin(a));
-  }
-  for(let j=0;j<rings.length-1;j++) for(let i=0;i<sections;i++) {
-    const a=j*sections+i,b=j*sections+(i+1)%sections,c=a+sections,d=b+sections;
-    indices.push(a,b,d,a,d,c);
-  }
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
-  geo.setIndex(indices);
-  geo.computeBoundingSphere();
-  return geo;
-}
-
-function materialForStudio(T,shadow,small) {
+function materialForStudio(T,shadow,reflection,small,light) {
   const scan={value:null},relief={value:null};
   const floor=new T.MeshStandardMaterial({
-    name:'Showroom / painted concrete sweeping up the cove',
-    color:0x565a5f,roughness:.81,metalness:0,envMapIntensity:.74
+    name:'Showroom / satin sealed concrete',
+    color:light?0x666967:0x353838,roughness:.68,metalness:0,envMapIntensity:.49
   });
   floor.userData.setMaps=(color,packed)=>{
     scan.value=color;relief.value=packed;floor.needsUpdate=true;
   };
-  floor.customProgramCacheKey=()=>'studio-cove-'+Boolean(scan.value)+Number(small);
+  floor.customProgramCacheKey=()=>'studio-concrete-'+Boolean(scan.value)+Number(small);
   floor.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{
-      studioBlocked: {value:shadow.texture},studioActive:shadow.active,
+      studioBlocked: {value:shadow.texture},studioActive:shadow.active,studioPatch:shadow.contact,
       studioSpan:{value:new T.Vector2(...STUDIO_SHADOW_SPAN)},
-      studioKey:{value:new T.Vector3(...panels[0].center)}
+      studioKey:{value:new T.Vector3(...panels[0].center)},
+      studioReflection:{value:reflection.texture},studioProjection:{value:reflection.matrix}
     });
     if(scan.value)Object.assign(shader.uniforms,{studioConcrete:scan,studioSurface:relief});
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec3 vCyc;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvCyc=position;');
+      .replace('#include <common>','#include <common>\nvarying vec3 vCyc;varying vec4 studioRefUv;uniform mat4 studioProjection;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvCyc=position;studioRefUv=studioProjection*vec4(position,1.);');
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
 varying vec3 vCyc;
+varying vec4 studioRefUv;
 uniform sampler2D studioBlocked;
+uniform sampler2D studioReflection;
 uniform vec2 studioSpan;
+uniform vec4 studioPatch[4];
 uniform vec3 studioKey;
 uniform float studioActive;
 ${scan.value?'uniform sampler2D studioConcrete,studioSurface;':''}
@@ -66,25 +48,23 @@ ${scan.value?'uniform sampler2D studioConcrete,studioSurface;':''}
       .replace('#include <color_fragment>',`#include <color_fragment>
 vec2 metre=vCyc.xz;
 vec2 scanP=mat2(.936,-.352,.352,.936)*metre/2.10;
-float horizontal=1.-smoothstep(.014,.44,vCyc.y);
-// Leveled matte paint blurs the caster's footprint. The real substrate
-// stays behind near aggregate detail and fades out up the cove wall.
-float baseTone=.92+.042*sin(metre.x*.73+metre.y*.21)+.053*cos(metre.y*.35-metre.x*.29);
-float wallTone=mix(.69,.85,smoothstep(-2.,7.,vCyc.y));
-float wear=(.48+.52*sin(metre.y*.701+cos(metre.x*.42)*.46))*.058;
-float joints=1.-smoothstep(.004,.014+fwidth(metre.x),abs(abs(metre.x)-5.38));
-joints*=1.-smoothstep(.28,.75,sin(metre.y*.69)*.49+.40);
-diffuseColor.rgb*=mix(wallTone,baseTone-wear-.046*joints,horizontal);
+float baseTone=.95+.031*sin(metre.x*.73+metre.y*.21)+.033*cos(metre.y*.35-metre.x*.29);
+vec2 saw=mat2(.964,.267,-.267,.964)*metre;
+float seam=abs(mod(saw.x+4.52,9.04)-4.52);
+float bay=abs(mod(saw.y+4.18,8.36)-4.18);
+float joints=(1.-smoothstep(.008,.018+fwidth(seam),seam))*smoothstep(2.6,4.5,abs(saw.y));
+float bayJoint=(1.-smoothstep(.008,.017+fwidth(bay),bay))*smoothstep(2.4,4.3,abs(saw.x));
+diffuseColor.rgb*=baseTone-.128*max(joints,bayJoint);
 ${scan.value?`vec3 measured=texture2D(studioConcrete,scanP).rgb;
 float grain=dot(measured,vec3(.2126,.7152,.0722));
-diffuseColor.rgb*=mix(1.,clamp(.762+grain*.90,.84,1.16),horizontal*.70);`:''}
+diffuseColor.rgb*=clamp(.81+grain*.78,.85,1.16);`:''}
 `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
 ${scan.value?`vec3 relief=texture2D(studioSurface,scanP).rgb;
-roughnessFactor=mix(roughnessFactor,.50+relief.b*.46,horizontal*.46);`:''}
+roughnessFactor=mix(roughnessFactor,.41+relief.b*.45,.48);`:''}
 `)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-${scan.value&&!small?`float nAmt=horizontal*.166*(1.-smoothstep(10.,23.,length(vViewPosition)));
+${scan.value&&!small?`float nAmt=.115*(1.-smoothstep(10.,23.,length(vViewPosition)));
 vec2 slope=mat2(.936,.352,-.352,.936)*(relief.rg*2.-1.);
 normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y)*nAmt);`:''}
 `)
@@ -93,14 +73,42 @@ vec2 uv=vCyc.xz/studioSpan+.5;
 float a=texture2D(studioBlocked,uv).r;
 float b=texture2D(studioBlocked,uv+vec2(.00225,.00155)).r;
 float c=texture2D(studioBlocked,uv-vec2(.00225,.00155)).r;
-float block=(a*.64+(b+c)*.18)*studioActive*horizontal;
-float contact=block*block;
+float block=(a*.72+(b+c)*.14)*studioActive;
+// Resolve the last few centimetres of occlusion at each loaded tyre.
+ // The large visibility map only has one texel per 26-54 mm. An analytic
+ // casing cross-section also occludes light and the floor reflection.
+ float rubber=0.;
+ if(abs(metre.x)<1.65&&abs(metre.y)<2.2&&studioActive>.5){
+  for(int i=0;i<4;i++){
+   vec4 wheel=studioPatch[i];
+   vec2 d=abs(metre-wheel.xy)-wheel.zw;
+   vec2 outside=max(vec2(0.),d+vec2(.028,.012));
+   vec2 spread=outside/vec2(.083,.147);
+   float edge=length(spread);
+   float penumbra=(1.-smoothstep(.2,2.6,edge));
+   rubber=max(rubber,step(.014,wheel.w)*penumbra*penumbra);
+  }
+ }
+ float contact=block*block;
 vec3 distanceToKey=studioKey-vCyc;
 float falloff=clamp((studioKey.y*studioKey.y+14.)/(dot(distanceToKey,distanceToKey)+14.),.06,1.);
-reflectedLight.directDiffuse *= (1.-.92*block)*(.23+.77*falloff);
-reflectedLight.indirectDiffuse *= (1.-.42*block-.25*contact)*(.78+.22*falloff);
-reflectedLight.indirectSpecular *= 1.-.84*block;
+reflectedLight.directDiffuse *= (1.-.92*block)*(.14+.86*falloff);
+reflectedLight.indirectDiffuse *= (1.-.42*block-.25*contact)*(.55+.45*falloff);
+reflectedLight.indirectSpecular *= (1.-.77*block)*.81;
 reflectedLight.directSpecular *= 1.-.95*block;
+vec2 refUV=studioRefUv.xy/studioRefUv.w;
+float border=smoothstep(0.,.035,min(min(refUV.x,1.-refUV.x),min(refUV.y,1.-refUV.y)));
+float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+float polishedArea=1.-smoothstep(6.8,14.5,length(metre));
+float reflectance=.032+.105*grazing*grazing;
+vec3 echo=texture2D(studioReflection,refUV,2.55+roughnessFactor*2.20).rgb;
+float glare=max(0.,max(echo.r,max(echo.g,echo.b))-.38);
+echo/=1.+.52*glare;
+reflectedLight.indirectSpecular+=echo*border*polishedArea*reflectance*(1.-.38*block)*studioActive;
+reflectedLight.directDiffuse*=1.-.76*rubber;
+reflectedLight.indirectDiffuse*=1.-.91*rubber;
+reflectedLight.directSpecular*=1.-.85*rubber;
+reflectedLight.indirectSpecular*=1.-.95*rubber;
 `);
   };
   return floor;
@@ -130,8 +138,8 @@ function diffusionPanel(T,p) {
   return mesh;
 }
 
-async function photographicLight(T) {
-  const response=await fetch(capturedLight,{signal:AbortSignal.timeout(10000)});
+async function photographicLight(T,signal) {
+  const response=await fetch(capturedLight,{signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])});
   if(!response.ok)throw Error('Photographic studio light '+response.status);
   const bytes=new Uint8Array(await response.arrayBuffer());
   const raw=bytes[0]===31&&bytes[1]===139
@@ -142,22 +150,36 @@ async function photographicLight(T) {
   return tex;
 }
 
-export function createShowroomStudio(T,renderer,scene,makeProbe,{small=false}={}) {
-  scene.background=new T.Color(0x343c44);
+export function createShowroomStudio(T,renderer,scene,makeProbe,{small=false,light=false}={}) {
+  const previousBackground=scene.background,previousEnvironment=scene.environment;
+  const background=new T.Color(light?0x525654:0x21292d);
+  scene.background=background;
   const rig=new T.Scene();
-  const ambient=new T.Color(.26,.238,.224);
+  const ambient=new T.Color(.15,.16,.17);
   rig.background=ambient;
-  for(const panel of panels)rig.add(diffusionPanel(T,panel));
+  const lighting=new T.Group();
+  lighting.name='Showroom / isolated photography rig';
+  scene.add(lighting);
+  const geometricHall=buildStudioHall(T,lighting,rig,{light});
+  for(const panel of panels){
+    rig.add(diffusionPanel(T,{...panel,radiance:panel.radiance.map(channel=>channel*.59)}));
+    lighting.add(diffusionPanel(T,panel));
+  }
+  lighting.add(studioCeilingStrip(T));
   const shadow=createStudioAreaShadow(T,renderer,panels,small);
-  const floor=new T.Mesh(cyclorama(T),materialForStudio(T,shadow,small));
-  floor.name='Showroom / matte concrete cyclorama';
-  scene.add(floor);
-  const hemi=new T.HemisphereLight(0xf2f1ed,0x434953,.58);
-  scene.add(hemi);
+  const reflection=createStudioFloorReflection(T,renderer,{small});
+  const specular=createStudioSpecular(T);
+  const slab=new T.PlaneGeometry(...STUDIO_FLOOR_SIZE).rotateX(-Math.PI*.5);
+  const floor=new T.Mesh(slab,materialForStudio(T,shadow,reflection,small,light));
+  floor.name='Showroom / polished concrete and live contact reflection';
+  floor.onBeforeRender=(_,world,camera)=>reflection.update(world,camera,floor);
+  lighting.add(floor);
+  const hemi=new T.HemisphereLight(0xf3f3ef,0x3f4347,.39);
+  lighting.add(hemi);
   // A modest resolved key also provides shadowing on the car itself. The
   // broad studio panels supply most reflected light. The cove receives the
   // area-averaged shadow independently from car-to-car shadow mapping.
-  const key=new T.DirectionalLight(0xfff2e1,1.47);
+  const key=new T.DirectionalLight(0xfff1e5,1.37);
   key.position.fromArray(panels[0].center);
   key.castShadow=true;
   key.shadow.mapSize.set(small?512:1024,small?512:1024);
@@ -165,18 +187,32 @@ export function createShowroomStudio(T,renderer,scene,makeProbe,{small=false}={}
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias=.018;key.shadow.bias=-.00044;key.shadow.radius=2;
   key.shadow.autoUpdate=false;
-  scene.add(key,key.target);
-  const rim=new T.DirectionalLight(0xe6eeff,.48);
-  rim.position.fromArray(panels[1].center);scene.add(rim);
+  lighting.add(key,key.target);
+  const rim=new T.DirectionalLight(0xffe5c4,.69);
+  rim.position.fromArray(panels[1].center);lighting.add(rim);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
-  let capture=null,probe=null,model=null,dirty=false;
+  let capture=null,probe=null,model=null,pending=null,dirty=false,disposed=false,contextLost=false;
+  const assets=new AbortController(),concrete=[];
+
+  function loseContext() {
+    if(disposed||contextLost)return;
+    contextLost=true;
+    // Detach the target's old renderer listeners before Three initializes
+    // the replacement context. Its CPU-side source can rebuild the probe.
+    if(probe){
+      if(scene.environment===probe.texture)scene.environment=previousEnvironment;
+      probe.dispose();probe=null;
+    }
+  }
 
   function restore(contextRestored=true) {
+    if(disposed||contextLost&&!contextRestored)return;
+    if(contextRestored)contextLost=false;
     const bake=makeProbe();
     try {
       rig.background=capture||ambient;
-      const next=bake.fromScene(rig,.049,.1,20,{size:small?64:128});
+      const next=bake.fromScene(rig,.033,.1,24,{size:small?64:128});
       scene.environment=next.texture;
       scene.environmentIntensity=1.0;
       probe?.dispose();
@@ -185,28 +221,53 @@ export function createShowroomStudio(T,renderer,scene,makeProbe,{small=false}={}
       bake.dispose();
     }
     if(contextRestored){
-      dirty=!!model;key.shadow.needsUpdate=true;
+      dirty=!!model;key.shadow.needsUpdate=true;reflection.invalidate();
     }
   }
   restore();
   function load(ready) {
+    if(disposed)return Promise.resolve([]);
+    if(pending)return pending;
+    // Architectural detail can arrive independently of the first live car.
+    // If optional data fails, the existing shell remains in and around view.
+    loadFabrication(T,{small,light,signal:assets.signal}).then(hall=>{
+      if(!hall)return;
+      if(disposed){
+        for(const mesh of hall.children){mesh.geometry.dispose();mesh.material.dispose();}
+        return;
+      }
+      lighting.add(hall);geometricHall.visible=false;
+      reflection.invalidate();ready();
+    }).catch(error=>{if(!disposed)console.warn('Optional showroom structure unavailable:',error.message);});
     // Interactive fallback is already lit. All network failures keep it
     // usable, including a context loss during texture decode.
-    const probeTask=photographicLight(T).then(tex=>{
+    const probeTask=photographicLight(T,assets.signal).then(tex=>{
+      if(disposed){tex.dispose();return;}
       capture=tex;
-      if(!renderer.getContext().isContextLost())restore(false);
+      if(!contextLost&&!renderer.getContext().isContextLost())restore(false);
+      reflection.invalidate();
       ready();
-    }).catch(e=>console.warn('Optional showroom HDRI unavailable:',e.message));
-    const finishTask=Promise.all([
+    }).catch(e=>{if(!disposed)console.warn('Optional showroom HDRI unavailable:',e.message);});
+    const finishTask=Promise.allSettled([
       coastalTexture(T,'regions/city-albedo.webp',true,true),
       coastalTexture(T,'regions/city-relief.webp',false,true)
-    ]).then(([a,b])=>{
-      floor.material.userData.setMaps(a,b);ready();
-    }).catch(e=>console.warn('Optional showroom surface unavailable:',e.message));
-    return Promise.all([probeTask,finishTask]);
+    ]).then(results=>{
+      const loaded=results.filter(result=>result.status==='fulfilled').map(result=>result.value);
+      const error=results.find(result=>result.status==='rejected');
+      if(disposed||error){
+        for(const tex of loaded)tex.dispose();
+        if(!disposed)console.warn('Optional showroom surface unavailable:',error.reason.message);
+        return;
+      }
+      concrete.push(...loaded);
+      floor.material.userData.setMaps(...loaded);reflection.invalidate();ready();
+    });
+    pending=Promise.all([probeTask,finishTask]);
+    return pending;
   }
   function setCar(root) {
-    model=root;dirty=!!root;
+    if(disposed)return;
+    model=root;dirty=!!root;reflection.invalidate(!!root);specular.mount(root);
     if(!root)shadow.active.value=0;
     key.shadow.needsUpdate=true;
   }
@@ -216,5 +277,56 @@ export function createShowroomStudio(T,renderer,scene,makeProbe,{small=false}={}
     shadow.bake(model);
     key.shadow.needsUpdate=true;
   }
-  return {load,restore,setCar,prepare};
+  async function compileAsync(camera,current) {
+    if(disposed||contextLost||!current())return;
+    const programs=new Set();
+    const compile=(view,mirror=false)=>{
+      // Compile the meshes actually drawn by this camera. The scene supplies
+      // the lights and environment without including parked or hidden cars.
+      const subject={traverse:visit=>scene.traverseVisible(object=>{
+        if(object.isMesh&&(!mirror||object!==floor))visit(object);
+      }),traverseVisible(){}};
+      for(const material of renderer.compile(subject,view,scene)){
+        for(const program of renderer.properties.get(material).programs?.values()??[])programs.add(program);
+      }
+    };
+    camera.updateMatrixWorld();
+    compile(camera);
+    reflection.compile(camera,view=>compile(view,true));
+    const deadline=performance.now()+4500;
+    // Three's compileAsync polls each material's mutable currentProgram and
+    // leaves uniform reflection until the first render. Keep both program
+    // variants and stop polling on selection changes or context loss.
+    while(programs.size&&current()&&!disposed&&performance.now()<deadline){
+      const budget=performance.now()+5;
+      for(const program of programs){
+        if(!program.program||program.isReady()){
+          if(program.program)program.getUniforms();
+          programs.delete(program);
+        }
+        if(performance.now()>budget)break;
+      }
+      if(programs.size)await new Promise(requestAnimationFrame);
+    }
+  }
+  function invalidateAppearance(){if(!disposed){specular.mount(model);reflection.invalidate();}}
+  function dispose() {
+    if(disposed)return;
+    disposed=true;dirty=false;model=null;
+    assets.abort();
+    specular.dispose();reflection.dispose();shadow.dispose();key.shadow.dispose();
+    if(scene.environment===probe?.texture)scene.environment=previousEnvironment;
+    if(scene.background===background)scene.background=previousBackground;
+    probe?.dispose();capture?.dispose();
+    for(const texture of concrete)texture.dispose();
+    const geometries=new Set(),materials=new Set();
+    for(const stage of [lighting,rig])stage.traverse(object=>{
+      if(!object.isMesh)return;
+      geometries.add(object.geometry);materials.add(object.material);
+    });
+    for(const geometry of geometries)geometry.dispose();
+    for(const material of materials)material.dispose();
+    lighting.removeFromParent();lighting.clear();rig.clear();
+  }
+  return {load,loseContext,restore,setCar,prepare,compileAsync,invalidateAppearance,dispose};
 }

@@ -1,7 +1,9 @@
+import {redMesaApronMouths} from './aprons.mjs';
 import {plantWashGroves} from './groves.mjs';
 import {mountPlantBatches} from '../mesa-flora/index.mjs';
 import {noteCanopy} from '../../../src/render/ground-cover.mjs';
 import {loadOutcrops} from '../mesa-outcrops/loader.mjs';
+import {visitGrandShoulderPlants} from './grand-shoulders.mjs';
 
 const turn=Math.PI*2;
 const RNG=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -50,7 +52,7 @@ export function redMesaVergeSites({track,datum,ground,profile,low}){
   roots.set(id,p);
   return true;
  };
- function plant(x,z,species,loose,outer=false){
+ function plant(x,z,species,loose,outer=false,foot){
   const hit=datum.near(x,z),g=siteMeasurements(ground,x,z,1.8);
   if(hit.d<track.width+5.4||hit.d>(outer?163:99)||g.grade>1.09||g.y>hit.y+(outer?85:23))return;
   const sc=species==='scrub'?mix(.42,1.61,random()**1.53):species==='grass'?
@@ -60,7 +62,7 @@ export function redMesaVergeSites({track,datum,ground,profile,low}){
   const settle=species==='scrub'?Math.min(.18,g.grade*.13):species==='grass'?.036:.092;
   const {y,dx,dz}=g,aspect=mix(.78,1.23,random()),yaw=random()*turn;
   const shades=hues[species],color=shades[Math.floor(random()*shades.length)];
-  rows.push({x,z,species,height,y:y-settle,variant:species==='wood'?0:Math.floor(3*random()),dx,dz,aspect,yaw,color});
+  rows.push({x,z,species,height,y:(foot??y)-settle,variant:species==='wood'?0:Math.floor(3*random()),dx,dz,aspect,yaw,color});
  }
  for(const zone of sectors)for(const side of [-1,1]){
   const end=Math.min(zone.end,track.length-9);
@@ -122,6 +124,7 @@ export function redMesaVergeSites({track,datum,ground,profile,low}){
    if(!low&&cover>.45)plant(x+(random()-.5)*8,z+(random()-.5)*8,'scrub',.91,true);
   }
  }
+ visitGrandShoulderPlants(track,ground,datum,low,plant);
  return rows;
 }
 const fans=[
@@ -135,13 +138,13 @@ const fans=[
 // Follow the drawn surface downhill. Stones spread laterally where a chute
 // reaches the shallower apron and stop at the engineered cut.
 const mouths=[
- [-373,-10],[-369,18],[-368,54],[-355,78],[-357,125],[-352,167],
+ [-373,-10],[-369,18],[-352,167],
  [-238,393],[-190,436],[-147,429],[53,-269],[63,-221],[68,-195],
  [42,-185],[-218,67],[-190,120]
 ];
 export function clastTrains(ground,datum,track,low){
  const rand=RNG(943141),sites=[];
- for(const [headX,headZ] of mouths){
+ for(const [headX,headZ] of [...mouths,...redMesaApronMouths()]){
   let x=headX,z=headZ;
   const bearing=rand()-.5;
   for(let j=0;j<9;j++){
@@ -152,7 +155,9 @@ export function clastTrains(ground,datum,track,low){
    x+=u*reach-v*slip;z+=v*reach+u*slip;
    const scatter=(rand()-.5)*(4+j*1.3),px=x-v*scatter,pz=z+u*scatter;
    const s=siteMeasurements(ground,px,pz,1.45);
-   const width=(.83+rand()**2*4.5)*(1-.046*j);
+   // Matching sediment is split into a few coherent caprock blocks and
+   // progressively smaller fragments on the wider, gentler lower fan.
+   const width=(.72+rand()**2*3.6)*(1-.058*j)*(.76+.24*Math.min(1,grade));
    const turn=Math.atan2(u,v)+1.1*(rand()-.5);
    const variant=Math.floor(rand()*4);
    if(s.grade>1.32||datum.near(px,pz).d<track.width+6+width||low&&width<2.47)continue;
@@ -170,7 +175,7 @@ export function spreadScree(T,group,geometry,material,ground,datum,track,low){
  const temp=new T.Object3D(),up=new T.Vector3(0,1,0),n=new T.Vector3(),q=new T.Quaternion();
  const colors=[0x97694e,0x7e5240,0xb7815f,0x965d44,0x6b4736].map(c=>new T.Color(c));
  for(const src of clastTrains(ground,datum,track,low)){
-  const count=low?4:11;
+  const count=low?3:8;
   for(let i=0;i<count;i++){
    const u=rand()*2-1,v=rand(),d=src.width*(.41+2.3*v);
    const x=src.x+d*Math.sin(src.turn+u),z=src.z+d*Math.cos(src.turn+u);
@@ -214,6 +219,9 @@ async function washFragments(T,group,{track,ground,low,datum,wet}){
  // The same scanned stones and material are shared with the smaller deposits.
  // Partition the long slopes separately so rearward trains are frustum culled.
  for(const site of clastTrains(ground,datum,track,low)){
+  // The fragmented bed already supplies the fine gravel. Reserve the
+  // multi-thousand-triangle stone scans for individually legible blocks.
+  if(site.width<1.56)continue;
   const {x,z,y,turn,width,dx,dz,variant}=site,scan=selected[variant];
   normal.set(-dx,1,-dz).normalize();
   temp.quaternion.setFromUnitVectors(axis,normal).multiply(rot.setFromAxisAngle(axis,turn));
@@ -222,7 +230,7 @@ async function washFragments(T,group,{track,ground,low,datum,wet}){
   temp.updateMatrix();
   const k=variant+'/slope/'+Math.floor(x/190)+'/'+Math.floor(z/190);
   if(!clusters.has(k))clusters.set(k,{scan,items:[],slope:true});
-  const pigment=tint.setHex(colors[variant]).clone().multiply(new T.Color(.66,.58,.51));
+  const pigment=tint.setHex(colors[variant]).clone().multiply(new T.Color(.72,.64,.54));
   clusters.get(k).items.push([temp.matrix.clone(),pigment]);
  }
  for(const [s,side,offset,length,count] of fans){

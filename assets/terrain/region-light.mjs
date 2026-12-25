@@ -217,6 +217,19 @@ vec3 tephra=mix(vec3(.017,.014,.010),vec3(.070,.051,.034),.51*aggregate+.49*duff
 vec3 green=mix(vec3(.021,.036,.017),vec3(.058,.100,.041),.48*moss+.52*broadN);
 vec3 hLandCover=mix(tephra,green,.42+.51*canopy);
 vec3 banks=mix(hLandCover,exposedStone,bank*(.17+.73*rockPocket)*(1.-.42*canopy));
+// The central saddle has an undulating tuff / lava contact. Use the
+// face projection to keep the fractured mineral bands and the accumulated
+// moss at their measured metre scale on the steep flanks.
+float flank=smoothstep(-140.,-80.,wp.x)*(1.-smoothstep(95.,143.,wp.x))*
+ smoothstep(-147.,-99.,wp.z)*(1.-smoothstep(-38.,-8.,wp.z));
+float bedH=wp.y-.196*wp.x+.073*wp.z;
+float ashJoint=rgNoise(vec2(.074*wp.x+.10*wp.z,.26*bedH+.91*fall));
+float seepage=smoothstep(.37,.73,.31*fall+.23*ashJoint+.42*moss+.16*hollow);
+float basalAsh=flank*smoothstep(.04,.20,angleProxy);
+vec3 joint=vec3(.047,.046,.034)*(.49+.74*ashJoint+.75*stone);
+vec3 overhang=mix(joint,vec3(.081,.083,.069),.43*detailLuma);
+vec3 tuff=mix(overhang,vec3(.026,.044,.017),seepage*.89);
+banks=mix(banks,tuff,basalAsh*(.42+.21*rockPocket+.25*seepage));
 terrainBase=mix(terrainBase,banks,mix(.89,.96,bank));
 `:'')+(measured?`
  // Survey macro materials: snow settles in concave sheltered headwalls, not on every

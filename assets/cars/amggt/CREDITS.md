@@ -7,3 +7,5 @@
 - Unofficial representation, not affiliated with or endorsed by Mercedes-Benz or AMG.
 
 Coastline GT authored the touring green metallic lacquer, tinted laminated glazing, subdued forged-wheel finish and scaled tyre relief. These finishes retain the original model licence and require no extra images.
+
+The shaped seat-back inserts and bolsters are Coastline GT geometry fitted to this donor's window apertures. The laminate and upholstery finishes are original, procedural derivatives.

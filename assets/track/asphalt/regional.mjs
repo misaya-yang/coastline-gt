@@ -121,7 +121,7 @@ vec4 regionalMaintenance(vec2 local,vec2 pixel,float seed){
  return here;
 }`;
 
-const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina)=>`
+const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
    const mat2 regionalRotation=mat2(.765,-.644,.644,.765);
    const mat2 regionalSecond=mat2(.385,.923,-.923,.385);
    const vec3 regionalLuma=vec3(.2126,.7152,.0722);
@@ -148,7 +148,8 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina)=>`
     (.31+.69*smoothstep(.19,.71,regionalWeathering));
    ${akina?'#define HARUNA_CHIP_SCAN':''}
    vec4 regionalClose=vec4(0.,0.,.5,.78);
-   float regionalScanNear=(1.-smoothstep(17.,46.,viewRange))${detail?'*regionalGrainReady':''};
+   float aggregateFoot=max(length(dFdx(regionalWorld)),length(dFdy(regionalWorld)));
+   float regionalScanNear=(1.-smoothstep(.035,.225,aggregateFoot))${detail?'*regionalGrainReady':''};
    float regionalBinderLuma=.065;
    #ifdef USE_MAP
    vec3 photographed=sampledDiffuseColor.rgb;
@@ -158,7 +159,16 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina)=>`
    }
    regionalBinderLuma=clamp(dot(photographed,regionalLuma),.022,.185);
    float stoneColour=clamp((regionalBinderLuma-.065)*7.9,-.44,.74);
-   vec3 compactBinder=regionalSurface*vec3(1.,.995,.986)*diffuse*(1.+stoneColour*(.62+.45*regionalProfile.x));
+   // The course specifies a linear reflectance. Use the dry material for
+   // its mineral tint, without multiplying the measured albedo by a second
+   // dark base colour. Keep traffic wear and long repairs visible.
+   float climateY=dot(diffuse,regionalLuma);
+   vec3 chipTint=mix(diffuse,diffuse/max(.20,climateY),.41);
+   chipTint=mix(chipTint,vec3(dot(chipTint,regionalLuma)),.47);
+   vec3 compactBinder=regionalSurface*chipTint*(1.+stoneColour*(.65+.46*regionalProfile.x));
+   #ifdef CGT_PAVING_SCAN
+    compactBinder*=clamp(1.+pavingVariation*pavementProfile.x*.29-.27*agedJoint,.65,1.34);
+   #endif
    // Keep the subdued 30 m scan visible through the binder. Microtexture does
    // not override wider course changes or contact shadow.
    diffuseColor.rgb=mix(diffuseColor.rgb,compactBinder,.59);
@@ -173,7 +183,7 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina)=>`
     chipB.rg=transpose(regionalSecond)*(chipB.rg*2.-1.);
     float mottled=smoothstep(.28,.74,regionalPatch*.72+edgeNoise*.28);
     regionalClose=mix(chipA,chipB,mottled);
-    float chips=(regionalClose.b-.5)*${wearing?'(1.25+.51*regionalCompaction.y)*(1.-.49*regionalTracks)':'1.41*(1.-.37*regionalTracks)'};
+    float chips=(regionalClose.b-.5)*${wearing?'(1.68+.55*regionalCompaction.y)*(1.-.49*regionalTracks)':'1.73*(1.-.37*regionalTracks)'};
     diffuseColor.rgb*=1.+clamp(chips,-.29,.42)*regionalScanNear;
    }`:''}
    float regionalCrack=0.;
@@ -221,6 +231,21 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina)=>`
    float harunaSilt=smoothstep(.30,.78,.49*regionalPatch+.51*regionalWeathering);
    vec3 harunaGround=mix(vec3(.73,.77,.72),vec3(1.31,1.26,1.13),harunaSilt);
    diffuseColor.rgb*=mix(vec3(1.),harunaGround,harunaCoarse*.71);
+   `:''}
+   ${alpine?`
+   // On the pass the left lift has been relaid below the winter rockfall
+   // zone. Edge seal, transverse saw cuts and crushed chalk have different
+   // widths and follow road station even on the tight U bends.
+   float galX=regionalLocal.x, galY=regionalLocal.y;
+   float winter=sin(galY*.035-.16)+.56*sin(galY*.019+1.2)+regionalWeathering*.34;
+   float cutWidth=max(.045,min(.51,regionalPixel.y*.57));
+   float passLift=smoothstep(.45-cutWidth,.45+cutWidth,winter)*smoothstep(.14,.31,galX+.14*regionalPatch);
+   float tar=1.-smoothstep(.011,.043+regionalPixel.x,abs(galX-.22+.14*regionalPatch));
+   float chalk=smoothstep(regionalRoadWidth-1.48,regionalRoadWidth-.03,abs(galX)+.67*regionalPatch);
+   float snowPlow=smoothstep(.23,.89,regionalPatch*.72+.28*regionalWeathering);
+   diffuseColor.rgb*=mix(vec3(1.11,1.145,1.17),vec3(.79,.807,.83),passLift)
+      *(1.-tar*.36*regionalNear)*(1.-regionalTracks*.19+.23*regionalWeathering);
+   diffuseColor.rgb+=vec3(.052,.049,.042)*chalk*snowPlow;
    `:''}
    // Fines intrude onto a sealed lift near the gravel transition.
    diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.197,.155,.101),
@@ -334,13 +359,24 @@ function bind(T,material,track,profile,kind,grain,low,repairs){
    }
    shader.fragmentShader=shader.fragmentShader
     .replace('#include <alphahash_fragment>',`#include <alphahash_fragment>
-   ${SUBSTRATE_GLSL(detail,low,wearing,bayin,track.circuitId==='akina')}`)
+   ${SUBSTRATE_GLSL(detail,low,wearing,bayin,track.circuitId==='akina',track.circuitId==='alpine')}`)
     .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-   roughnessFactor=clamp(roughnessFactor*(.99+.044*regionalWeathering-.155*regionalTracks+.064*regionalEdge)*
-     (1.+regionalRepair.x*mix(-.07,.06,regionalRepair.z))+
-     .44*(regionalClose.a-.78)*regionalScanNear${wearing?`+
-     .052*liftedStone-.19*regionalCompaction.w*actualRubber+.10*carriedGrit-.08*centralSeam+
-     .049*regionalDistressMask.z-.054*regionalDistressMask.x`:''},.04,1.);
+   // The two traffic masks describe the same aggregate. Choose their
+   // union once so the older wearing course cannot acquire two parallel
+   // strips of wet-looking specular on a dry road.
+   float trafficGlaze=${wearing?'max(.70*regionalTracks,regionalCompaction.w*actualRubber)':'.70*regionalTracks'};
+   // Scan A is absolute perceptual roughness, not a positive offset.
+   // Leave the fallback course and any water film in charge when absent.
+   float stoneRoughness=${detail?'mix(roughnessFactor,regionalClose.a,.68*regionalScanNear)':'roughnessFactor'};
+   float roughAsphalt=stoneRoughness*(.985+.037*regionalWeathering+.053*regionalEdge)*
+     (1.+regionalRepair.x*mix(-.07,.06,regionalRepair.z))${wearing?`+
+     .046*liftedStone+.093*carriedGrit-.054*centralSeam+
+     .048*regionalDistressMask.z-.029*regionalDistressMask.x`:''};
+   float polished=clamp(roughAsphalt-.079*trafficGlaze,.04,1.);
+   // Average the unresolved cross-slopes of the aggregate at grazing view.
+   // This conserves the energy of a rough surface as the normal map mips.
+   float subpixelVariance=.035*smoothstep(.020,.116,aggregateFoot)*(1.-.64*trafficGlaze);
+   roughnessFactor=min(1.,sqrt(polished*polished+subpixelVariance));
    ${bayin?'roughnessFactor=mix(roughnessFactor,.88,bayinBed.a);':''}`)
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    ${NORMAL_GLSL(detail)}
@@ -348,7 +384,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs){
   }
  };
  material.customProgramCacheKey=function(){
-  return key.call(this)+'|regional-pavement-5/'+track.circuitId+'/'+kind+'/'+Number(scanAvailable())+'/'+Number(!!grain.value&&!shoulder)+'/'+Number(low)+'/'+(rail?.length??0);
+  return key.call(this)+'|regional-pavement-7/'+track.circuitId+'/'+kind+'/'+Number(scanAvailable())+'/'+Number(!!grain.value&&!shoulder)+'/'+Number(low)+'/'+(rail?.length??0);
  };
  material.needsUpdate=true;
 }

@@ -53,11 +53,32 @@ const resolve = `
      }
      spoke=turn*spoke;
    }
+   #ifdef DEEP_LIGHT
+   // Near-field ring between the tyre and ground. Keep the same overall
+   // energy so more samples do not simply darken the entire frame.
+   if(-p.z<22.) {
+     float micro=0.;
+     vec2 dir=vec2(.7933533,.6087614);
+     float cutoff=clamp(r*.32,.08,.24);
+     for(int k=0;k<6;k++){
+       vec2 offset=round(dir*radius*.066/texel)*texel;
+       vec3 s=pointAt(uvScreen+offset)-p;
+       float d2=dot(s,s);
+       micro+=max(0.,dot(n,s)*inversesqrt(max(1.e-6,d2))-.125)*max(0.,1.-d2/(cutoff*cutoff));
+       dir=turn*dir;
+     }
+     occ=mix(occ,2.*micro,.31*(1.-smoothstep(12.,22.,-p.z)));
+   }
+   #endif
    return min(.51,occ*.19)*(1.-smoothstep(42.,98.,-p.z));
  }
  #ifdef ROAD_RAIN
  vec2 projectPoint(vec3 p){
    return .5-.5*p.xy/(p.z*tangent);
+ }
+ bool finiteReturn(vec3 light){
+   // An invalid HDR tap must not turn the receiving road pixel black.
+   return !any(isnan(light))&&!any(isinf(light));
  }
  vec3 skyReturn(vec3 base,vec3 p,vec3 dir,float facing,float film){
      vec2 uv=projectPoint(dir);
@@ -72,6 +93,7 @@ const resolve = `
      vec3 distant=.44*texture2D(radiance,uv).rgb
                   +.28*texture2D(radiance,uv+blur).rgb
                   +.28*texture2D(radiance,uv-blur).rgb;
+     if(!finiteReturn(distant))return base;
      float edge=1.-smoothstep(.39,.49,max(abs(uv.x-.5),abs(uv.y-.5)));
      float view=.02+.98*pow(1.-clamp(facing,0.,1.),5.);
      return mix(base,distant,edge*view*film*.57);
@@ -131,6 +153,7 @@ const resolve = `
                  +.22*texture2D(radiance,uv+vec2(fringe.x,0.)).rgb
                  +.22*texture2D(radiance,uv-fringe).rgb
                  +.22*texture2D(radiance,uv+vec2(0.,fringe.y)).rgb;
+       if(!finiteReturn(light))break;
        float fade=1.-smoothstep(.43,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
        float fresnel=.04+.96*pow(1.-clamp(facing,0.,1.),5.);
        // Fade grazing misses and partial intersections on thin rails.
@@ -297,7 +320,7 @@ export function markBrakeHardware(root){
  return seen.size;
 }
 
-export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,mesa=false,low=false,lensRain=null,vehicleReturn=null,native=false}){
+export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,mesa=false,low=false,lensRain=null,vehicleReturn=null,native=false,ultra=false}){
  if(coarse||!renderer.getContext)return null;
  const gl=renderer.getContext();
  if(!gl.getExtension('EXT_color_buffer_float')||
@@ -319,10 +342,10 @@ export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,
  };
  const surface=new T.ShaderMaterial({
    name:'Road optics / depth contacts and wet surface reflections',
-   defines:{...(!low&&weather==='rain'?{ROAD_RAIN:1}:{}),...(!mesa&&!low&&weather==='rain'?{ROUGH_WATER:1}:{}),...(mesa&&!low?{MESA_LENS:1}:{}),...(low?{LIGHT_PASS:1}:{})},vertexShader:fullscreen,fragmentShader:resolve,
+   defines:{...(ultra?{DEEP_LIGHT:1}:{}),...(!low&&weather==='rain'?{ROAD_RAIN:1}:{}),...(!mesa&&!low&&weather==='rain'?{ROUGH_WATER:1}:{}),...(mesa&&!low?{MESA_LENS:1}:{}),...(low?{LIGHT_PASS:1}:{})},vertexShader:fullscreen,fragmentShader:resolve,
    uniforms,depthTest:false,depthWrite:false,blending:T.NoBlending
  });
- const mirror=weather==='rain'&&!low?vehicleReturn?.(T,renderer,surface,uniforms,{port:circuit==='city'}):null;
+ const mirror=weather==='rain'&&!low?vehicleReturn?.(T,renderer,surface,uniforms,{port:circuit==='city',ultra}):null;
  const updateLens=lensRain?.(T,surface,uniforms);
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
@@ -402,7 +425,7 @@ export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,
    lastVp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    lastEye.copy(camera.position);
    continuous=!!drive;
-   updateLens?.(dt,pose,camera,drive);
+   updateLens?.(dt,pose,camera,drive&&!camera.userData.cockpit);
    renderer.render(screen,view);
    totals.calls+=renderer.info.render.calls;
    totals.triangles+=renderer.info.render.triangles;

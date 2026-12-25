@@ -1,6 +1,6 @@
 import {installRoomDepth,harbourBlocks,installGlazedReflection} from './port-interior.mjs';
 import {emitRecessedOffice} from './port-facades.mjs';
-import {dispatchUpperDetails,dressFreightEnd,exchangeBacklotBlock} from './port-industrial/backlot.mjs';
+import {cargoExchangeWarehouse,dispatchUpperDetails,dressFreightEnd,exchangeBacklotBlock} from './port-industrial/backlot.mjs';
 
 // Original Port Meridian building forms. Inputs and facade modules are in metres.
 export function meridianDistrict(x,z) {
@@ -312,6 +312,50 @@ function transferTower(body,mats,lot){
   }
 }
 
+function relayHouse(emit,materials,{x,y,z,w,d,floor,stories}){
+  const {stone,iron,sheet,office,masonryReturn,glass,warmGlazing}=materials;
+  const finishes=new Map([
+    [stone,'cast bands'],[iron,'structural steel'],[sheet,'roof flashing'],
+    [office,'glazed upper shell'],[masonryReturn,'solid walls'],[glass,'glazing'],[warmGlazing,'transoms']
+  ]);
+  // One instanced batch per finish across all the openings and structural
+  // pieces of this parcel. It remains in sight from North Transfer.
+  const body=(_part,material,...dimensions)=>
+    emit('relay house / '+finishes.get(material),material,...dimensions);
+  const lower=5,plinth=4.23,belt=plinth+lower*floor,crown=plinth+stories*floor;
+  const stonework=0x9e9685,trim=0x7c7f71,centralW=w*.72,centralD=d*.74;
+  body('relay house raised landing',stone,0,.13,0,w+.48,1.31,d+.57,0x847e70);
+  emitRecessedOffice(body,materials,
+    {y:.28,w,d,stories:1,floor:plinth-.28,facade:masonryReturn,wall:stonework,style:6});
+  emitRecessedOffice(body,materials,
+    {y:plinth,w:w*.94,d:d*.95,stories:lower,floor,facade:masonryReturn,wall:stonework,style:6});
+  body('relay house plinth lintel',stone,0,plinth-.04,0,w+.56,.35,d+.51,trim);
+  body('relay house upper shoulder',stone,0,belt+.018,0,w+.31,.37,d+.52,trim);
+  body('relay house stepped extension',office,w*.082,(belt+crown)*.5,-d*.059,
+    centralW,crown-belt,centralD,0x6d7f81);
+  body('relay house terrace screen',iron,w*.082,belt+.56,-d*.059,centralW+.41,1.10,centralD+.39,0x5e6e68);
+  body('relay house cap',stone,w*.082,crown,-d*.059,centralW+.65,.39,centralD+.60,trim);
+  body('relay house rooftop lift overrun',masonryReturn,w*.138,crown+1.44,-d*.115,w*.31,2.84,d*.39,0x8e9181);
+  body('relay house roof flashing',sheet,w*.138,crown+2.89,-d*.115,w*.34,.18,d*.43,trim);
+  materials.blocks?.add(x,y+belt,z,w*.94,d*.95,stonework);
+  materials.blocks?.add(x+w*.082,y+crown,z-d*.059,centralW,centralD,0x6d7f81);
+
+  // West is the public street front. The taller, narrow openings at the
+  // return are joined to the side by a layered stone bracket canopy.
+  const front=-w*.5,door=d*.185;
+  body('relay house vestibule liner',iron,front-.081,2.32,door,.29,3.36,4.45,0x525b51);
+  body('relay house vestibule glazing',glass,front-.249,1.88,door,.16,2.59,4.11,0x687876);
+  body('relay house glazed transom',warmGlazing,front-.232,3.47,door,.121,.67,4.07,0x8b8775);
+  body('relay house canopy fascia',iron,front-.79,4.02,door,1.70,.28,5.15,0x5d6e67);
+  body('relay house canopy limestone cap',stone,front-.82,4.192,door,1.79,.16,5.34,0x898777);
+  for(const t of [-1,1]){
+    body('relay house stone canopy bracket',stone,front-.40,3.75,door+t*2.09,.87,.55,.33,trim);
+    body('relay house door stiles',iron,front-.353,1.91,door+t*.72,.093,2.51,.091,0x515b54);
+    body('relay house left and right return piers',masonryReturn,front+.08,(belt+plinth)*.5,d*.417*t,
+      .63,belt-plinth,.89,stonework);
+  }
+}
+
 /**
  * Emit each building into the shared instanced batches. The former parcel
  * grid defines the outer footprint and preserves the route/prop clearance.
@@ -324,6 +368,12 @@ export function buildMeridianParcel({block,inst,local}, materials, lot) {
   const variant=Math.abs(Math.floor(x*71.19+z*107.03))%9;
   const district=meridianDistrict(x,z);
   const body=(key,mat,dx,y,dz,sx,sy,sz,color)=>block('Meridian / '+key,mat,origin,dx,y,dz,sx,sy,sz,color);
+  const chandlery=x>148&&x<161&&z>-356&&z<-343;
+  const refrigeration=x>103&&x<117&&z>-309&&z<-297;
+  if(district==='workshops'&&(chandlery||refrigeration)){
+    cargoExchangeWarehouse(body,materials,{w,d,refrigeration});
+    return district;
+  }
   const baseGround=-.62;
   const northWorks=district==='workshops'&&x>-106&&x<26&&z>83&&z<268;
   if(northWorks){
@@ -570,6 +620,11 @@ export function buildMeridianParcel({block,inst,local}, materials, lot) {
   const wall=modern ? civicMaterials[variant%civicMaterials.length] : [0xa49380,0x9b9393,0xb3a493,0x9b9d96,0xaad0cb][variant%5];
   const sailor=Math.abs(x-158.99)<.14&&Math.abs(z-120.89)<.14;
   const terminal=Math.abs(x-193.80)<.14&&Math.abs(z-217.70)<.14;
+  const relays=Math.abs(x-280.74)<.14&&Math.abs(z+25.90)<.14;
+  if(modern&&relays){
+    relayHouse(body,materials,{x,y:origin[1],z,w,d,floor,stories:upperStories});
+    return district;
+  }
   if(modern&&(sailor||terminal)){
     transferTower(body,materials,{x,y:origin[1],z,w,d,height:h,floor,kind:sailor?'marine-insurance':'freight-authority'});
     return district;

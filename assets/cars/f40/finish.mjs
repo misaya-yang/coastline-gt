@@ -67,8 +67,9 @@ function surface(material,key,{uniforms={},library='',color='',roughness='',norm
 }
 
 function paint(T,base){
- const material=new T.MeshPhysicalMaterial({...base,color:0x9d140e,metalness:0,roughness:.33,
-  specularIntensity:.22,clearcoat:.96,clearcoatRoughness:.106,ior:1.49,envMapIntensity:.94,shadowSide:T.BackSide});
+ const material=new T.MeshPhysicalMaterial({...base,color:0x9d140e,metalness:0,roughness:.32,
+  specularIntensity:.26,clearcoat:1,clearcoatRoughness:.088,ior:1.49,envMapIntensity:1.02,shadowSide:T.BackSide});
+ material.userData.coastLacquerNormal=true;
  return surface(material,'coachwork',{
   library:grainGLSL,
   color:`
@@ -95,7 +96,12 @@ function paint(T,base){
    vec2 cloth=mat2(.917,.398,-.398,.917)*vec2(f40Pos.x,f40Pos.z)*456.;
    vec2 footprint=fwidth(cloth);
    float resolved=1.-smoothstep(.28,1.1,max(footprint.x,footprint.y));
-   float woven=sin(cloth.x*6.283)*sin(cloth.y*6.283)*resolved*bonnet;
+   float printThrough=.64;
+   #ifdef WORKSHOP_AUTOPAINT
+    // The thin factory coat can reveal the cloth. Respray primer levels it.
+    printThrough*=1.-workshopMix;
+   #endif
+   float woven=sin(cloth.x*6.283)*sin(cloth.y*6.283)*resolved*bonnet*printThrough;
    // Recessed NACA pockets lose part of their sky exposure. Mask the
    // donor's actual pocket floor below the tangent to the outer bonnet.
    float bonnetSurface=.766-.261*(f40Pos.z-1.385)-.030*f40Pos.x*f40Pos.x;
@@ -122,16 +128,21 @@ function paint(T,base){
     // The underlying pigmented binder has a much smaller index step.
     material.clearcoatF0=vec3(.0387);
     material.clearcoat*=(1.-1.93*dust)*(1.-.67*ductShade-.84*intakeShade);
-    float layup=.030*bonnet+.019*sidePanel*(1.-doorPolish)+.026*(filmFlow-.5)+
+    float layup=.019*bonnet+.021*sidePanel*(1.-doorPolish)+.023*(filmFlow-.5)+
       wingUpright*(.044+.020*filmFlow)+(.022*roof+.026*spoiler+.013*rearDeck+.021*haunch)*(.65+.63*filmFlow);
-    material.clearcoatRoughness=clamp(material.clearcoatRoughness+.37*dust+layup-.014*doorPolish+.10*ductShade+.18*intakeShade,.083,.38);
+    material.clearcoatRoughness=clamp(material.clearcoatRoughness+.37*dust+layup-.011*doorPolish+.10*ductShade+.18*intakeShade,.070,.41);
    #endif`,
   coat:`
    #ifdef USE_CLEARCOAT
     float lacquer=f40Fine(f40Pos,220.);
     float polishedLayup=f40Grain(f40Pos*vec3(13.5,26.,17.3))-.5;
-    clearcoatNormal=f40Bump(clearcoatNormal,(lacquer-.5)*.000062+.000023*woven+
-     polishedLayup*(.00024*roof+.00031*spoiler));
+    float waviness=f40Grain(f40Pos*vec3(28.,35.,19.))-.5;
+    // The molded wing and its shoulders carry a smoother wet-sanded film.
+    // Keep the fine relief there while reducing larger highlight distortion.
+    float bridgePolish=smoothstep(.83,.98,f40Pos.y)*(1.-smoothstep(-1.76,-1.53,f40Pos.z));
+    clearcoatNormal=f40Bump(clearcoatNormal,(lacquer-.5)*mix(.000038,.000029,bridgePolish)+.000016*woven+
+     polishedLayup*(.00024*roof+.00031*spoiler)*mix(1.,.64,bridgePolish)+
+     waviness*(.00014+.00020*bonnet+.00016*sidePanel+.00024*haunch)*mix(1.,.43,bridgePolish));
    #endif`,
   reflection:`
    #if defined(USE_ENVMAP) && defined(USE_CLEARCOAT)
@@ -143,18 +154,18 @@ function paint(T,base){
     float skyFootprint=smoothstep(-.066,mix(.206,.101,broadPanel),coatDirection.y)*
       smoothstep(mix(.22,.065,haunch),mix(.80,.57,haunch),upFace);
     float skyLevel=dot(clearcoatRadiance,vec3(.2126,.7152,.0722));
-    float reflectionKnee=mix(.38,.255,broadPanel);
+    float reflectionKnee=mix(.94,.70,broadPanel);
     float crest=max(0.,skyLevel-reflectionKnee);
-    float polishedLevel=min(skyLevel,reflectionKnee)+crest/(1.+crest*(1.34+2.91*broadPanel));
-    clearcoatRadiance*=mix(1.,polishedLevel/max(.00001,skyLevel),skyFootprint*(.57+.43*broadPanel));
+    float polishedLevel=min(skyLevel,reflectionKnee)+crest/(1.+crest*(.51+1.57*broadPanel));
+    clearcoatRadiance*=mix(1.,polishedLevel/max(.00001,skyLevel),skyFootprint*(.50+.35*broadPanel));
    #endif`
  });
 }
 
 function lampCover(T,base){
- const material=new T.MeshPhysicalMaterial({...base,color:0x515455,metalness:0,
+ const material=new T.MeshPhysicalMaterial({...base,color:0x778688,metalness:0,
   ior:1.49,roughness:.089,specularIntensity:.86,transparent:true,
-  opacity:.38,depthWrite:false,forceSinglePass:true,envMapIntensity:.86});
+  opacity:.183,depthWrite:false,forceSinglePass:true,envMapIntensity:.86});
  return surface(material,'lamp cover glazing',{
   library:grainGLSL,
   color:`float glassDust=f40Grain(f40Pos*vec3(19.,23.,21.))*(1.-smoothstep(.63,.98,f40Pos.y));`,
@@ -162,16 +173,17 @@ function lampCover(T,base){
   output:`
    float glassView=max(0.,dot(normal,normalize(vViewPosition)));
    float glassEdge=pow(1.-glassView,3.2);
-   diffuseColor.a=min(.94,mix(diffuseColor.a,.88,glassEdge*.79));
+   diffuseColor.a=min(.84,mix(diffuseColor.a,.61,glassEdge*.78));
    diffuseColor.a*=1.+.043*glassDust;`
  });
 }
 
 function glazing(T,base,id){
- const deck=id===11,side=id===25||id===26;
- const material=new T.MeshPhysicalMaterial({...base,color:deck?0x313738:0x313c3b,metalness:0,
-  ior:deck?1.585:1.518,roughness:deck?.143:.090,specularIntensity:1,transparent:true,
-  opacity:deck?.21:side?.31:.24,depthWrite:false,forceSinglePass:true,envMapIntensity:deck?.76:.86});
+ const deck=id===11,frontLamp=id===26,windshield=id===25;
+ const material=new T.MeshPhysicalMaterial({...base,color:frontLamp?0x313c3b:deck?0x212e2f:0x273735,metalness:0,
+  ior:deck?1.490:1.518,roughness:frontLamp?.090:deck?.121:windshield?.065:.082,specularIntensity:1,transparent:true,
+  opacity:frontLamp?.31:deck?.173:windshield?.117:.178,depthWrite:false,forceSinglePass:true,
+  envMapIntensity:frontLamp?.86:deck?.81:.96});
  return surface(material,deck?'lexan engine cover':'laminated cabin glazing',{
   library:grainGLSL,
   color:`float glassDust=f40Grain(f40Pos*vec3(19.,23.,21.))*(1.-smoothstep(.63,.98,f40Pos.y));`,
@@ -183,10 +195,10 @@ function glazing(T,base,id){
   reflection:`
    #ifdef USE_ENVMAP
     vec3 glassDirection=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
-    float glassSky=smoothstep(.01,.35,glassDirection.y);
+   float glassSky=smoothstep(.01,.35,glassDirection.y);
     float glassLevel=dot(radiance,vec3(.2126,.7152,.0722));
-    float glassCrest=max(0.,glassLevel-.58);
-    float glassSafeLevel=min(glassLevel,.58)+glassCrest/(1.+.85*glassCrest);
+    float glassCrest=max(0.,glassLevel-${frontLamp?'.58':'.92'});
+    float glassSafeLevel=min(glassLevel,${frontLamp?'.58':'.92'})+glassCrest/(1.+${frontLamp?'.85':'.98'}*glassCrest);
     radiance*=mix(1.,glassSafeLevel/max(.00001,glassLevel),glassSky*${deck?'.96':'.61'});
    #endif`,
   output:`
@@ -198,8 +210,14 @@ function glazing(T,base,id){
    float pRatio=(ior*glassView-through)/(ior*glassView+through);
    float glassReflect=.5*(sRatio*sRatio+pRatio*pRatio);
    float edgeMask=${deck?'smoothstep(.532,.617,abs(f40Pos.x))':'0.'};
-   float filmLoss=diffuseColor.a+edgeMask*.20+.042*glassDust;
-   diffuseColor.a=min(.95,filmLoss+(1.-filmLoss)*glassReflect);`
+   ${frontLamp?'float filmLoss=diffuseColor.a+.042*glassDust;diffuseColor.a=min(.95,filmLoss+(1.-filmLoss)*glassReflect);':`
+   float filmLoss=1.-pow(1.-diffuseColor.a,1./max(through,.60));
+   filmLoss=min(.72,filmLoss+edgeMask*.22+.039*glassDust);
+   diffuseColor.a=min(.96,filmLoss+(1.-filmLoss)*glassReflect);
+   // Standard alpha blends the surface over the cabin. Recover the portion
+   // of the dielectric specular lobe that would also be attenuated by alpha.
+   outgoingLight+=(reflectedLight.directSpecular+reflectedLight.indirectSpecular)*
+     (1./max(.16,diffuseColor.a)-1.)*${deck?'.54':'.66'};`}`
  });
 }
 
@@ -352,6 +370,33 @@ function castHardware(T,base,red){
  });
 }
 
+function upholstery(T,base){
+ const material=new T.MeshStandardMaterial({...base,color:0x252421,metalness:0,roughness:.68});
+ return surface(material,'Vigogna cloth and steering wheel',{
+  library:grainGLSL,
+  color:`
+   // The two textile shells share a donor batch with the steering wheel.
+   // Its frontmost vertices are separate from the seats in car coordinates.
+   float seat=1.-step(.369,f40Pos.z);
+   float thread=f40Fine(f40Pos*vec3(1.01,.86,1.2),286.);
+   float nap=f40Grain(f40Pos*vec3(62.,40.,65.));
+   vec3 cloth=vec3(.225,.022,.025)*(.87+.24*thread+.11*nap);
+   diffuseColor.rgb=mix(diffuseColor.rgb,cloth,seat);`,
+  roughness:`roughnessFactor+=seat*(.154+.039*thread);`,
+ });
+}
+
+function cockpitTrim(T,base){
+ return surface(new T.MeshPhysicalMaterial({...base,color:0x383430,metalness:0,roughness:.81,
+  specularIntensity:.28,envMapIntensity:.55}),'matte vinyl dash and cabin trim',{
+  library:grainGLSL,
+  color:`float vinyl=f40Fine(f40Pos*vec3(.98,1.14,1.02),225.);
+   diffuseColor.rgb*=.97+.06*vinyl;`,
+  roughness:`roughnessFactor+=.053*(vinyl-.5);`,
+  normal:`normal=f40Bump(normal,(vinyl-.5)*.000052);`
+ });
+}
+
 export function finishF40Materials(T,descriptions){
  const materials=descriptions.map((desc,id)=>{
   const p=desc.pbrMetallicRoughness??{},[r,g,b,a]=p.baseColorFactor??[.75,.77,.78,1];
@@ -367,9 +412,10 @@ export function finishF40Materials(T,descriptions){
   if(id===13)return grille(T,base);
   if(id===24)return reflector(T,base);
   if(id===3)return chrome(T,base);
+  if(id===5)return cockpitTrim(T,base);
   if(id===1)Object.assign(base,{color:0x6c6a65,metalness:.73,roughness:.53});
   if(id===2)Object.assign(base,{color:0x28292b,metalness:.08,roughness:.68});
-  if(id===21)Object.assign(base,{color:0x252421,metalness:0,roughness:.68});
+  if(id===21)return upholstery(T,base);
   if(id===16||id===17)return castHardware(T,base,id===17);
   return new T.MeshStandardMaterial(base);
  });

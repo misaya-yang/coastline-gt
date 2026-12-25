@@ -62,9 +62,26 @@ function makeRoadHardware(T,group,track,ctx){
  reg('Headwall stenciled cap slab',cb,cement,150);
  reg('Maintenance stripe ivory',cb,mat('Aged safety paint',region.mark[0],.06,.76),180);reg('Maintenance stripe dark',cb,mat('Safety paint worn shadow',region.mark[1],.08,.71),180);
  const local=(p,d,h,z=0)=>[p.x+Math.cos(p.yaw)*d+Math.sin(p.yaw)*z,p.y+h,p.z-Math.sin(p.yaw)*d+Math.cos(p.yaw)*z];
- function add(key,s,pos,sc=unity,yaw=0,rx=0,rz=0,shade=1,quat){const ti=Math.floor(((s%L)+L)%L/218);let row=tileData.get(ti);if(!row)tileData.set(ti,row=new Map());if(!row.has(key))row.set(key,{matrices:[],shades:[],nearMin:[Infinity,Infinity,Infinity],nearMax:[-Infinity,-Infinity,-Infinity],pad:0});o.position.fromArray(pos);if(quat)o.quaternion.copy(quat);else o.rotation.set(rx,yaw,rz,'YXZ');Array.isArray(sc)?o.scale.fromArray(sc):o.scale.copy(sc);o.updateMatrix();const arr=row.get(key);for(let j=0;j<16;j++)arr.matrices.push(o.matrix.elements[j]);arr.shades.push(shade);for(let j=0;j<3;j++){arr.nearMin[j]=Math.min(arr.nearMin[j],pos[j]);arr.nearMax[j]=Math.max(arr.nearMax[j],pos[j]);}if(!spec[key].g.boundingSphere)spec[key].g.computeBoundingSphere();arr.pad=Math.max(arr.pad,(spec[key].g.boundingSphere.radius+spec[key].g.boundingSphere.center.length())*Math.max(o.scale.x,o.scale.y,o.scale.z));}
+ let flex=null;
+ function add(key,s,pos,sc=unity,yaw=0,rx=0,rz=0,shade=1,quat){const ti=Math.floor(((s%L)+L)%L/218);let row=tileData.get(ti);if(!row)tileData.set(ti,row=new Map());if(!row.has(key))row.set(key,{matrices:[],shades:[],nearMin:[Infinity,Infinity,Infinity],nearMax:[-Infinity,-Infinity,-Infinity],pad:0});o.position.fromArray(pos);if(quat)o.quaternion.copy(quat);else o.rotation.set(rx,yaw,rz,'YXZ');Array.isArray(sc)?o.scale.fromArray(sc):o.scale.copy(sc);o.updateMatrix();const arr=row.get(key);
+ if(flex&&key!=='Cast concrete footings')(arr.hinges??=[]).push([flex,arr.shades.length]);
+ for(let j=0;j<16;j++)arr.matrices.push(o.matrix.elements[j]);arr.shades.push(shade);for(let j=0;j<3;j++){arr.nearMin[j]=Math.min(arr.nearMin[j],pos[j]);arr.nearMax[j]=Math.max(arr.nearMax[j],pos[j]);}if(!spec[key].g.boundingSphere)spec[key].g.computeBoundingSphere();arr.pad=Math.max(arr.pad,(spec[key].g.boundingSphere.radius+spec[key].g.boundingSphere.center.length())*Math.max(o.scale.x,o.scale.y,o.scale.z));}
  function member(key,s,a,b,w,dep=w,shade=1){v0.fromArray(a);v1.fromArray(b).sub(v0);const n=v1.length();if(n<.0001)return;v0.addScaledVector(v1,.5);q0.setFromUnitVectors(T.Object3D.DEFAULT_UP,v1.multiplyScalar(1/n));add(key,s,v0.toArray(),[w,n,dep],0,0,0,shade,q0);}
  const edge=(s,d)=>{const p=sample(s),pos=local(p,d,0),a=Math.abs(d),outer=8.15+2.28,other=local(p,Math.sign(d)*outer,0),ground=track.groundY;if(typeof ground!=='function')return p.y-.45;return a<=8.15?track.surfaceY(s,d):a>=outer?ground(pos[0],pos[2]):(1-(a-8.15)/(outer-8.15))*(track.surfaceY(s,d))+((a-8.15)/(outer-8.15))*(ground(other[0],other[2])-.045);};
+ const verge=group.children.filter(m=>m.userData.vergeSector);
+ const footingRay=new T.Raycaster(),down=new T.Vector3(0,-1,0);
+ footingRay.far=24;
+ function signBed(x,z,reference){
+  footingRay.set(v0.set(x,reference+8,z),down);
+  let ground=-Infinity;
+  for(const m of verge){
+   const {min,max}=m.geometry.boundingBox;
+   if(x<min.x||x>max.x||z<min.z||z>max.z)continue;
+   const hit=footingRay.intersectObject(m,false)[0];
+   if(hit)ground=Math.max(ground,hit.point.y);
+  }
+  return Number.isFinite(ground)?ground:reference;
+ }
  function* fixtures(){
  for(const side of [-1,1])for(const [a,b] of track.railRanges[side]){const s0=a*L,s1=b*L;
   for(let s=s0+2.1;s<s1-1.3;s+=4.2){yield;const p=sample(s),h=deck(W)-.16,base=railBaseAt(s0,s1,s),pos=local(p,side*(base+.10),h-.12),tone=.87+.1*(.5+.5*Math.sin(s*.1723));add('Rolled C-section guardrail post',s,pos,[1,.91,1],p.yaw+(side===1?PI:0),0,0,tone);add('Formed spacer blocks',s,local(p,side*(base+.008),.327),[.139,.19,.156],p.yaw,0,0,.82+.13*tone);}
@@ -74,19 +91,25 @@ function makeRoadHardware(T,group,track,ctx){
    add('Panel clip straps',s,local(p,side*(base+.002),top+.575),[.012,.36,.057],p.yaw);}
   for(const s of [s0+.16,s1-.16]){const p=sample(s),bb=railBaseAt(s0,s1,s);add('Open beam ends',s,local(p,side*(bb-.065),-.002),[.57,1.15,.65],p.yaw+HALF,0,HALF);}
  }
- for(const e of signs){yield;const {s,d,kind,w,h,cy,ang}=e,p=sample(s),yaw=p.yaw+PI+ang,ctr=local(p,d,cy),face=(x,y,z)=>[ctr[0]+Math.cos(yaw)*x+Math.sin(yaw)*z,ctr[1]+y,ctr[2]-Math.sin(yaw)*x+Math.cos(yaw)*z],round=kind==='30'||kind==='60',tri=kind==='danger',dbl=w>.95&&kind!=='left'&&kind!=='right';
+ for(const e of signs){yield;flex=e.hinge;const {s,d,kind,w,h,cy,ang}=e,p=sample(s),yaw=p.yaw+PI+ang,ctr=local(p,d,cy),face=(x,y,z)=>[ctr[0]+Math.cos(yaw)*x+Math.sin(yaw)*z,ctr[1]+y,ctr[2]-Math.sin(yaw)*x+Math.cos(yaw)*z],round=kind==='30'||kind==='60',tri=kind==='danger',dbl=w>.95&&kind!=='left'&&kind!=='right';
   add(round?'Round sign sheet backs':tri?(warningShape(id)==='diamond'?'Diamond sign sheet backs':'Warning sign sheet backs'):'Back folded sign plates',s,ctr,[w,h,1],yaw,0,0,.90+.09*Math.sin(s*.12));
   for(const yy of [-.263,.24]){const frac=tri&&yy>0?.36:round?.71:.89;add('Fold edges of traffic signs',s,face(0,h*yy,-.035),[w*frac,.033,.042],yaw);for(const xx of dbl?[-w*.325,w*.325]:[0]){add('Sign mount clips',s,face(xx,h*yy,-.085),[.108,.052,.106],yaw);}}
   for(const xx of dbl?[-w*.325,w*.325]:[0]){
-   const basey=track.surfaceY(s,d)-.08,pt=face(xx,0,-.07);
-   add('Cast concrete footings',s,[pt[0],basey+.026,pt[2]],[.135,.097,.135],yaw);
+   const pt=face(xx,0,-.07),road=track.surfaceY(s,d),bed=signBed(pt[0],pt[2],road);
+   // The cast footing is fixed. Its steel socket moves with the existing
+   // hinged post, spanning the grade change below the road-aligned panel.
+   const top=bed+.053,bottom=Math.min(bed-.18,road-.235);
+   add('Cast concrete footings',s,[pt[0],(top+bottom)*.5,pt[2]],[.135,top-bottom,.135],yaw);
+   const shaftEnd=p.y-.21+.035,socketStart=top-.028;
+   if(shaftEnd>socketStart+.012)add('Sign mounting U-bars',s,[pt[0],(shaftEnd+socketStart)*.5,pt[2]],[.051,shaftEnd-socketStart,.051],yaw);
    for(const sign of [-1,1])add('Sign face hardware',s,face(xx,sign*h*.224,.004),unity,yaw,HALF,0,.8);
   }
  }
+ flex=null;
  }
  function* flush(){for(const [ti,row] of tileData){yield;const st=(ti+.5)*218,center=sample(Math.min(st,L-.1));const tiers=new Map();
   for(const [k,arr] of row){yield;const {g,m,near}=spec[k],bucket=near?Math.ceil(near/65)*65:0;const num=arr.shades.length,obj=new T.InstancedMesh(g,m,num);obj.name=k;obj.receiveShadow=true;obj.castShadow=false;
-   obj.instanceMatrix.array.set(arr.matrices);const colors=new Float32Array(num*3);for(let j=0;j<num;j++)colors[3*j]=colors[3*j+1]=colors[3*j+2]=arr.shades[j];obj.instanceColor=new T.InstancedBufferAttribute(colors,3);
+   obj.instanceMatrix.array.set(arr.matrices);for(const [part,index] of arr.hinges??[])part.mount(obj,index);const colors=new Float32Array(num*3);for(let j=0;j<num;j++)colors[3*j]=colors[3*j+1]=colors[3*j+2]=arr.shades[j];obj.instanceColor=new T.InstancedBufferAttribute(colors,3);
    const ca=new T.Vector3().fromArray(arr.nearMin),cbn=new T.Vector3().fromArray(arr.nearMax);obj.boundingSphere=new T.Sphere(ca.clone().add(cbn).multiplyScalar(.5),ca.distanceTo(cbn)*.5+arr.pad);if(!bucket){root.add(obj);continue;}if(!tiers.has(bucket))tiers.set(bucket,new T.Group());tiers.get(bucket).add(obj);}
   for(const [view,detail] of tiers){const lod=new T.LOD();lod.name='Spatial roadside fasteners / '+ti;lod.position.set(center.x,center.y,center.z);detail.position.copy(lod.position).multiplyScalar(-1);lod.addLevel(detail,0);lod.addLevel(new T.Group(),view+115,.075);root.add(lod);}
  }tileData.clear();}

@@ -16,6 +16,7 @@ from mathutils.bvhtree import BVHTree
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_stream import ROOT, read_vehicle
+from rear_bridge import rebuild_bridge
 
 UP=Vector((0,0,1))
 def to_blender(p):
@@ -161,10 +162,10 @@ def material(slot,name,info):
         shader.inputs['Roughness'].default_value=.065
     return m
 
-def encode(index,p,n,tri,shade,bent):
+def encode(index,p,n,tri,shade=None,bent=None):
     # Fixed point coordinates preserve the donor's units and sign. Delta
     # lanes are independently deflated for bounded decoding at selection.
-    assert len(p)<65536 and len(p)==len(n)==len(shade)
+    assert len(p)<65536 and len(p)==len(n)
     assert np.isfinite(p).all() and np.isfinite(n).all()
     attr=np.column_stack((p*10000,n*32767))
     v=np.rint(np.clip(attr,-32767,32767)).astype('<i2')
@@ -173,14 +174,19 @@ def encode(index,p,n,tri,shade,bent):
         d=np.diff(z.astype(np.int64),axis=0,prepend=np.zeros((1,z.shape[1]),dtype=np.int64)).astype('<i2').astype(np.int64)
         bits=((d<<1)^(d>>15)).astype('<u2')
         return bits[:,:,None].view(np.uint8).transpose(1,2,0).tobytes()
+    geometry=struct.pack('<III',index,len(p),a.size)+stream(v)+stream(a)
+    if shade is None:
+        return geometry
+    assert len(p)==len(shade)==len(bent)
     ao=np.rint(np.clip(shade,0,1)*255).astype(np.uint8)
     direction=np.rint(np.clip(bent,-1,1)*127).astype(np.int8)
-    return struct.pack('<III',index,len(p),a.size)+stream(v)+stream(a)+ao.tobytes()+direction.tobytes()
+    return geometry+ao.tobytes()+direction.tobytes()
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--blend',type=Path,required=True)
     parser.add_argument('--asset',type=Path,default=ROOT/'coachwork.bin.gz')
+    parser.add_argument('--base-rear',type=Path,default=ROOT/'rear-clip.bin.gz')
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene
@@ -194,15 +200,18 @@ def main():
     groups={}
     raw=[]
     parts=[]
+    base_rear=None
     def add_collection(key):
         group=bpy.data.collections.new(key)
         scene.collection.children.link(group)
         return group
     for id,slot,key,name,p,n,tri in vehicle:
         if slot not in materials:materials[slot]=material(slot,name,info)
-        title=(('Front clip, cabin and doors' if id==7 else 'Rear haunches, wing and bumper') if slot==0 else name+' / '+key)
+        title=(('Front clip, cabin and doors' if id==7 else 'Rear clamshell and molded bridge') if slot==0 else name+' / '+key)
         tag='01  Painted shells' if slot==0 else '03  Running gear' if key!='body' else '02  Donor fittings'
         if tag not in groups:groups[tag]=add_collection(tag)
+        if id==8:
+            p,n,tri=rebuild_bridge(p,n,tri)
         mesh=bpy.data.meshes.new(title)
         mesh.from_pydata(to_blender(p).tolist(),[],tri.tolist())
         mesh.materials.append(materials[slot])
@@ -211,6 +220,8 @@ def main():
         groups[tag].objects.link(obj)
         obj['Stream index']=id
         normal=to_blender(n)
+        if id==8:
+            base_rear=encode(id,to_game(vecs(mesh.vertices,'co')),to_game(normal),faces(mesh))
         if slot==0:
             normal,cage=surface_cage(mesh,normal)
             obj.shape_key_add(name='Profiled')
@@ -255,7 +266,8 @@ def main():
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(args.blend),compress=True)
     args.asset.write_bytes(gzip.compress(payload,compresslevel=8,mtime=0))
-    print(len(payload),args.asset.stat().st_size,'bytes',flush=True)
+    args.base_rear.write_bytes(gzip.compress(b'F40R'+base_rear,compresslevel=8,mtime=0))
+    print(args.asset.stat().st_size,args.base_rear.stat().st_size,'bytes',flush=True)
 
 if __name__=='__main__':
     main()

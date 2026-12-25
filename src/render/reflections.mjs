@@ -3,8 +3,9 @@ import {exteriorSurface} from '../vehicles/exterior.mjs';
 // A moving, linear HDR reflection for enamel and glazing. Keep the diffuse
 // irradiance and high-roughness PMREM lobes of the photographic sky. Render
 // one cube face at a time and only after moving, with the vehicle excluded.
-export function localReflections(T,renderer,scene,car,{regional=false,woodland=false}={}){
- const rt=new T.WebGLCubeRenderTarget(regional&&!woodland?128:192,{
+export function localReflections(T,renderer,scene,car,{regional=false,woodland=false,ultra=false}={}){
+ const size=ultra?256:regional&&!woodland?128:192;
+ const rt=new T.WebGLCubeRenderTarget(size,{
   type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,
   generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
  });
@@ -21,6 +22,9 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
  });
  for(const m of materials){
   const old=m.onBeforeCompile,key=m.customProgramCacheKey();
+  const guardPaint=car.model==='f40'&&exteriorSurface(car.model,m)==='paint';
+  // Fall back to the sky lobe for a non-finite half-float probe tap.
+  const probeFallback=guardPaint?'if(any(isnan(local))||any(isinf(local)))local=envMapColor.rgb*max(.45,envMapIntensity);':'';
   m.onBeforeCompile=function(s,r){
    old.call(this,s,r);
    s.uniforms.mesaProbe={value:rt.texture};
@@ -28,15 +32,16 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
    s.fragmentShader='uniform highp samplerCube mesaProbe;\n'+s.fragmentShader
     .replace('#include <envmap_physical_pars_fragment>',T.ShaderChunk.envmap_physical_pars_fragment)
     .replace('return envMapColor.rgb * envMapIntensity;',`
-       float blur=clamp(log2(1.+roughness*roughness*75.),0.,7.);
+       float blur=clamp(log2(1.+roughness*roughness*${ultra?'150.':'75.'}),0.,7.);
        vec3 local=textureLod(mesaProbe,reflectVec,blur).rgb;
+       ${probeFallback}
        float closeLobe=${regional?'.79*(1.-smoothstep(.18,.48,roughness))':'1.-smoothstep(.22,.60,roughness)'};
        // The live capture is scene-linear. Only the diffuse probe carries
        // the global skylight intensity adjustment.
        envMapColor.rgb=mix(envMapColor.rgb,local/max(.45,envMapIntensity),closeLobe);
        return envMapColor.rgb * envMapIntensity;`);
   };
-  m.customProgramCacheKey=()=>key+'|mesa-moving-probe';m.needsUpdate=true;
+  m.customProgramCacheKey=()=>key+'|mesa-moving-probe'+(guardPaint?'|f40-finite-paint':'');m.needsUpdate=true;
  }
  // The observer keeps the upright cliff sections. The 192px probe
  // resolves the co-located height field and nearby scans in their place.
@@ -50,15 +55,15 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
   for(const camera of cube.children)camera.layers.set(probeLayer);
   scene.traverse(o=>{
    if(o.isLight){o.layers.enable(probeLayer);return;}
-   if(!o.isMesh||o.isSprite||o.isPoints||o.material?.transparent)return;
+   if(!o.isMesh||!o.layers.isEnabled(0)||o.isSprite||o.isPoints||o.material?.transparent)return;
    const m=o.material;
    if(materials.has(m)||Array.isArray(m)&&m.some(item=>materials.has(item)))return;
-   if(o.isInstancedMesh&&o.geometry.attributes.position?.count>3600&&
+   if(o.isInstancedMesh&&o.geometry.attributes.position?.count>(ultra?6400:3600)&&
       !o.name.startsWith('Alder canopy /')&&!(woodland&&m?.userData?.harunaCanopy))return;
    if(!o.isInstancedMesh&&o.renderOrder>-9800){
     const g=o.geometry;
     if(!g.boundingSphere)g.computeBoundingSphere();
-    if(g.boundingSphere.radius<1.8)return;
+    if(g.boundingSphere.radius<(ultra?.95:1.8))return;
    }
    o.layers.enable(probeLayer);
   });
@@ -71,7 +76,7 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
   const root=car.root;
   if(!root.visible||!materials.size)return;
   const delta=(last.x-pose.x)**2+(last.z-pose.z)**2;
-  const step=regional?(scale<.88?3.8:1.58):(scale<.8?2.2:.94);
+  const step=ultra?.74:regional?(scale<.88?3.8:1.58):(scale<.8?2.2:.94);
   if(delta<step*step)return;
   last.set(pose.x,pose.y+1.12,pose.z);
   cube.position.copy(last);cube.updateMatrixWorld(true);
@@ -95,5 +100,5 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
    renderer.setRenderTarget(current);
   }
  }
- return {reset,update};
+ return {reset,update,size,dispose(){rt.dispose();materials.clear();}};
 }

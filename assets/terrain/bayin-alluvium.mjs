@@ -1,6 +1,10 @@
 import {bayinRiverFrame} from '../track/routes.mjs';
 import {bayinReturnGeology} from './bayin-return-geology.mjs';
 import {bayinMeadowProfile} from './bayin-meadow.mjs';
+import {bayinFootslope,terraceNoses} from './bayin-piedmont.mjs';
+import {bayinGravelBend} from './bayin-gravel-bend.mjs';
+import {bayinTerraceProfile} from './bayin-terraces.mjs';
+import {bayinFloodReach} from './bayin-reach.mjs';
 
 const smooth = (lo, hi, v) => {
  const t = Math.max(0, Math.min(1, (v-lo)/(hi-lo)));
@@ -60,6 +64,9 @@ export const bayinPools = [
  {x:49,z:239,rx:18,rz:25,c:.883,s:.469,y:13.85},
  {x:-288,z:-85,rx:11,rz:25,c:.935,s:-.355,y:17.25},
  {x:119,z:-526,rx:12,rz:32,c:.781,s:.625,y:28.75},
+ {x:-312,z:-28,rx:16,rz:33,c:.909,s:-.416,y:18.6,braid:true},
+ {x:32,z:188,rx:18,rz:37,c:.601,s:.799,y:18.6,braid:true},
+ {x:-78,z:-442,rx:15,rz:36,c:.549,s:.835,y:20.4,braid:true},
 ];
 
 export function bayinPoolSpan(pool,x,z){
@@ -75,6 +82,12 @@ export function bayinPoolSpan(pool,x,z){
   const bank=across>axis?1.04:.81+.18*smooth(.05,.58,v);
   return Math.hypot((across-axis)/(width*bank),v);
  }
+ if(pool.braid){
+  // Low spindle-shaped gravel bar divides the shallower part of the pool.
+  const axis=.17*Math.sin(4.4*v)+.13*Math.sin(9.2*v)*smooth(-.30,.37,v);
+  const width=.72+.17*Math.cos(4.8*v)-.19*smooth(.06,.67,v);
+  return Math.hypot((across-axis)/width,v);
+ }
  const u=across-.35*Math.sin(v*2.1);
  return Math.hypot(u/(.82+.13*Math.cos(v*2.7)),v);
 }
@@ -88,13 +101,16 @@ function bayinScrollBank(pool,x,z){
  return Math.max(1-smooth(.31,1,upstream),1-smooth(.23,1,downstream));
 }
 
-export function bayinAlluvium(track,survey){
+export function bayinAlluvium(track,survey,reaches){
  const river = bayinRiverFrame(track);
  const protectedCamp = track.sample(.043*track.length);
  const campX = protectedCamp.x+Math.cos(protectedCamp.yaw)*38;
  const campZ = protectedCamp.z-Math.sin(protectedCamp.yaw)*38;
- const local={};
- return function alluvium(x,z,base,clearance,out={}){
+ const stock = track.sample(1968);
+ const stockX = stock.x-Math.cos(stock.yaw)*53+4;
+ const stockZ = stock.z+Math.sin(stock.yaw)*53+13;
+ const local={},gravelBend={},terraces={},floodReach={},sculpt={};
+ function alluvium(x,z,base,clearance,out={}){
   const b = river.at(x,z);
   const bank = Math.abs(b.d)-b.width;
   const floodplain = 1-smooth(23,67,base);
@@ -183,13 +199,19 @@ export function bayinAlluvium(track,survey){
    bankMargin=Math.min(bankMargin,smooth(1.04,1.48,span));
    if(span>=1.33)continue;
    const scroll=pool.scroll?bayinScrollBank(pool,x,z):0;
+   let island=0;
+   if(pool.braid){
+    const dx=x-pool.x,dz=z-pool.z,u=(pool.c*dx-pool.s*dz)/pool.rx;
+    const v=(pool.s*dx+pool.c*dz)/pool.rz;
+    island=1-smooth(.28,.97,Math.hypot((u+.20-v*.19)/.34,(v-.44)/.42));
+   }
    const grade=Math.max(1-smooth(.42,1.31,span),scroll)*nearRoad*outsideRiver*outsideCamp;
    // Wet sediments rise smoothly through shore level, so the visible shore
    // is the intersection of the sculpted bed and a horizontal water plane.
-   const gradeHeight=pool.y-1.3+2.7*smooth(.29,1.03,span)+2.2*scroll;
+   const gradeHeight=pool.y-1.3+2.7*smooth(.29,1.03,span)+2.2*scroll+1.4*island;
    basinDelta+=grade*Math.max(-7,Math.min(2.5,gradeHeight-base));
    basinMarsh=Math.max(basinMarsh,(1-smooth(.67,1.29,span))*nearRoad);
-   if(pool.scroll){
+   if(pool.scroll||pool.braid){
     const damp=Math.max(smooth(.47,.70,span)*(1-smooth(.89,1.23,span)),scroll*.83);
     const thicket=.49+.51*smooth(-.23,.61,Math.sin(.17*x+.13*z)+.43*Math.cos(.38*z));
     wetSilt=Math.max(wetSilt,damp*(.86-.38*thicket)*nearRoad);
@@ -199,6 +221,10 @@ export function bayinAlluvium(track,survey){
   const approachMargin=smooth(track.width+31,track.width+57,clearance);
   bayinReturnGeology(x,z,out,survey,local,approachMargin);
   const allowed=nearRoad*outsideRiver*outsideCamp;
+  // A triangle can reach farther than the projected verge point. Keep the
+  // whole contact apron outside these new cuts, including diagonal cells.
+  const fanMargin=smooth(track.width+24,track.width+53,clearance);
+  bayinFootslope(x,z,base,fanMargin*outsideRiver*outsideCamp*bankMargin,out,track.layout==='grand');
   bayinMeadowProfile(x,z,base,smooth(track.width+31,track.width+63,clearance),
    outsideRiver*outsideCamp*bankMargin,out);
   out.meadowSilt=Math.max(out.meadowSilt,wetSilt);
@@ -207,11 +233,66 @@ export function bayinAlluvium(track,survey){
   const localDebris=Math.max(ravineDebris*grade,out.returnDeposit);
   const localCut=Math.max(ravine,out.returnCut);
   out.delta=(fan*grade+localDebris+resistantBed*grade-localCut-streamCut*floodplain+out.returnGrade)*allowed+
-   basinDelta+out.meadowHeight;
-  out.damp=Math.min(1,.77*oldChannels+.94*wetBank+.64*basinMarsh+.085*ravine+.54*piedmontDamp);
-  out.sediment=Math.min(1,Math.max((fan*grade+localDebris)/7.2,out.returnFines*.96*allowed,out.meadowGravel));
+   basinDelta+out.meadowHeight+out.footslopeHeight+(track.layout==='grand'?terraceNoses(x,z,clearance)*outsideRiver*outsideCamp:0);
+  out.damp=Math.min(1,.77*oldChannels+.94*wetBank+.64*basinMarsh+.085*ravine+.54*piedmontDamp+.63*out.footslopeSeep);
+  out.sediment=Math.min(1,Math.max((fan*grade+localDebris)/7.2,out.returnFines*.96*allowed,out.meadowGravel,out.footslopeDebris));
   out.riparian=Math.max(wetBank,.81*basinMarsh);
-  out.incision=Math.max(bankErosion,out.returnFace)*allowed;
+  out.incision=Math.max(Math.max(bankErosion,out.returnFace)*allowed,out.footslopeFace);
+  out.terraceSod=out.terraceSeep=0;
+  if(track.layout==='grand'){
+   const bend=bayinGravelBend(x,z,smooth(track.width+23,track.width+42,clearance)*outsideRiver,gravelBend);
+   out.delta+=bend.delta;
+   out.damp=Math.max(out.damp,bend.seep);
+   out.sediment=Math.max(out.sediment,bend.gravel);
+   out.incision=Math.max(out.incision,bend.shale);
+   out.meadowCover=Math.max(out.meadowCover,bend.sod);
+   out.meadowMud=Math.max(out.meadowMud,bend.seep*.73);
+   const terraceMargin=smooth(track.width+13.8,track.width+28,clearance)*outsideCamp*outsideRiver*bankMargin;
+   const terrace=bayinTerraceProfile(x,z,terraceMargin,terraces);
+   out.delta+=terrace.delta;
+   out.terraceSod=terrace.sod;
+   out.terraceSeep=terrace.seep;
+   out.damp=Math.max(out.damp,terrace.seep);
+   out.sediment=Math.max(out.sediment,terrace.gravel);
+   out.incision=Math.max(out.incision,terrace.cut);
+   out.meadowCover=Math.max(out.meadowCover,terrace.sod);
+   out.meadowMud=Math.max(out.meadowMud,terrace.wetLoam);
+   out.meadowSilt=Math.max(out.meadowSilt,.68*terrace.gravel+.31*terrace.seep);
+   out.meadowReeds=Math.max(out.meadowReeds,.79*terrace.sod*terrace.seep);
+   const stockMargin=smooth(14,33,Math.hypot(x-stockX,z-stockZ));
+   const broadMargin=smooth(track.width+14,track.width+32,clearance)*outsideCamp*outsideRiver*stockMargin;
+   const reach=bayinFloodReach(x,z,base+out.delta,broadMargin,floodReach);
+   out.delta+=reach.delta;
+   out.damp=Math.max(out.damp,reach.mire);
+   out.sediment=Math.max(out.sediment,reach.gravel);
+   out.incision=Math.max(out.incision,reach.cut);
+   out.meadowCover=Math.max(out.meadowCover,reach.turf,.71*reach.mire);
+   out.meadowMud=Math.max(out.meadowMud,.82*reach.bed);
+   out.meadowSilt=Math.max(out.meadowSilt,reach.silt);
+   out.meadowReeds=Math.max(out.meadowReeds,.63*reach.mire*(1-reach.bed));
+   // The shallow opening outlets extend beyond the built verge. The main
+   // river, camp and graded contact apron keep their own elevations.
+   const opening=smooth(-545,-514,x)*(1-smooth(-152,-94,x))*
+    smooth(248,283,z)*(1-smooth(570,609,z));
+   const eastMeadow=smooth(149,247,x)*(1-smooth(1077,1127,x))*
+    smooth(146,215,z)*(1-smooth(691,763,z));
+   const vergeInfluence=Math.max(opening*smooth(track.width+7,track.width+23,clearance),
+    eastMeadow*smooth(track.width+13,track.width+28,clearance));
+   const sculptMargin=Math.max(broadMargin,vergeInfluence*outsideCamp*outsideRiver*stockMargin);
+   if(reaches&&sculptMargin>0){
+    const edited=reaches.sample(x,z,sculpt);
+    out.delta+=edited.delta*sculptMargin*(1-.97*reach.bed);
+    out.damp=Math.max(out.damp,.87*edited.seep*sculptMargin);
+    out.sediment=Math.max(out.sediment,edited.gravel*sculptMargin);
+    out.incision=Math.max(out.incision,edited.cut*sculptMargin);
+    out.meadowCover=Math.max(out.meadowCover,edited.sod*sculptMargin);
+    out.meadowMud=Math.max(out.meadowMud,.62*edited.seep*sculptMargin);
+    out.meadowSilt=Math.max(out.meadowSilt,.74*edited.gravel*sculptMargin);
+    out.meadowReeds=Math.max(out.meadowReeds,.77*edited.seep*edited.sod*sculptMargin);
+   }
+  }
   return out;
- };
+ }
+ alluvium.reaches=reaches;
+ return alluvium;
 }

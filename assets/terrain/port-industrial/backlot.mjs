@@ -94,3 +94,106 @@ export function exchangeBacklotBlock(body,mats,{w,d,variant,z}){
   body('south exchange backlot tall riser coping',iron,-w*.31,h+1.75,-d*.243,w*.268,.192,d*.25,trim);
  }
 }
+
+// Existing cadastral footprints. This pair serves different decades and uses:
+// the water-side chandlery takes rail freight, the later exchange keeps cold stores.
+export function cargoExchangeWarehouse(body,mats,{w,d,refrigeration}){
+ const {stone,iron,sheet,masonryReturn,glass,warmGlazing,low}=mats;
+ const h=refrigeration?9.18:13.40;
+ const coal=refrigeration?0x6a7780:0x5b5d51,cap=refrigeration?0xa3a398:0xa99b87;
+ const brick=refrigeration?0xb0a393:0xae826d,frame=0x59635c;
+ const wall=masonryReturn;
+ const plinth=.37;
+ body('exchange warehouse sunk raft',stone,0,-.21,0,w+.23,1.16,d+.24,0x797668);
+ const front=(axis,sign,u,y,o,span,hh,depth,key,mat,tone)=>{
+  const width=axis==='x'?w:d,edge=sign*(width/2+o);
+  if(axis==='x')body(key,mat,edge,y,u,depth,hh,span,tone);
+  else body(key,mat,u,y,edge,span,hh,depth,tone);
+ };
+ function elevation(axis,sign,faces){
+  const size=(axis==='x'?d:w),outer=.36;
+  const half=size*.5;
+  const part=(u,y,o,span,hh,depth,key,mat,tone)=>front(axis,sign,u,y,o,span,hh,depth,key,mat,tone);
+  const levels=[plinth,h,...faces.flatMap(({bottom,top})=>[bottom,top])].sort((a,b)=>a-b);
+  for(let i=0;i<levels.length-1;i++){
+   const lo=levels[i],hi=levels[i+1];
+   if(hi-lo<.015)continue;
+   let edge=-half;
+   const ports=faces.filter(({bottom,top})=>bottom<hi-.001&&top>lo+.001).sort((a,b)=>a.u-b.u);
+   for(const {u,span} of ports){
+    const tip=u-span*.5;
+    if(tip>edge+.010)part((tip+edge)*.5,(lo+hi)*.5,-outer*.5,tip-edge,hi-lo,outer,'exchange bonded face',wall,brick);
+    edge=u+span*.5;
+   }
+   if(half-edge>.010)part((half+edge)*.5,(lo+hi)*.5,-outer*.5,half-edge,hi-lo,outer,'exchange bonded face',wall,brick);
+  }
+  for(const {u,bottom,top,span,type} of faces){
+   const hh=top-bottom,y=(bottom+top)*.5;
+   if(type==='open'){
+    part(u,y,-2.42,span+.19,hh+.04,.13,'exchange loading bay rear wall',wall,0x5d584e);
+    part(u,bottom-.078,-.86,span-.05,.16,2.68,'exchange loaded bay solid floor',stone,0x9e9785);
+    part(u,top+.07,.085,span+.34,.24,.51,'exchange high cargo lintel',stone,cap);
+   }else{
+    const shutter=type==='roll';
+    part(u,y,-.29,span-.03,hh-.025,.12,'exchange deep frame reveal',iron,frame);
+    part(u,y,-.198,span-.13,hh-.15,.090,shutter?'exchange door folded steel':'exchange workshop glazing',
+     shutter?sheet:glass,shutter?coal:type==='warm'?0x6c716a:0x536b6c);
+    if(shutter){
+     if(!low)for(let v=bottom+.23;v<top-.22;v+=.32)
+      part(u,v,-.143,span-.19,.082,.035,'exchange individual shutter folds',iron,0x6d7771);
+    }else{
+     for(const a of low?[0]:[-.24,.23])part(u+a*span,y,-.132,.071,hh-.11,.08,'exchange window stiles',iron,frame);
+     part(u,y+hh*.154,-.114,span-.12,.075,.081,'exchange headlight transom',iron,frame);
+    }
+   }
+   if(type!=='roll')part(u,bottom-.045,.061,span+.23,.125,.32,'exchange overhanging sill',stone,cap);
+   for(const a of [-1,1]){
+    part(u+a*(span*.50+.061),y,.052,.133,hh+.037,.209,'exchange edge and jamb brickwork',wall,brick);
+    if(type==='roll'||type==='open')
+     part(u+a*(span*.50+.25),bottom+.22,.44,.24,.50,.28,'exchange bollard and loading buffer',iron,0x88734d);
+   }
+  }
+  part(0,plinth+.005,.004,half*2+.06,.33,.21,'exchange rubbing skirt',stone,0x807969);
+  part(0,h-.211,.003,half*2+.07,.39,.22,'exchange eaves frieze',stone,cap);
+  for(const o of [-.43,.42]){
+   part(size*o,h*.49,.077,.085,h-.54,.133,'exchange clay-lined rain leader',iron,0x686953);
+   if(!low)part(size*o,h-.58,.123,.30,.32,.24,'exchange rain leader collector',iron,0x7b7866);
+  }
+ }
+ const holes=(width,records)=>records.map(([u,bottom,top,span,type])=>({u:u*width,bottom,top,span:span*width,type}));
+ if(refrigeration){
+  elevation('x',-1,holes(d,[[-.23,.58,3.63,.24,'roll'],[.18,.57,3.82,.26,'open'],
+   [-.14,5.2,7.18,.60,'warm'],[.315,5.2,7.18,.17,'window']]));
+  elevation('z',-1,holes(w,[[-.28,1.32,3.08,.24,'window'],[.17,.52,3.66,.24,'roll'],[.06,5.99,7.10,.55,'warm']]));
+  elevation('x',1,[]);elevation('z',1,[]);
+  body('exchange cooler roof stone deck',stone,0,h,0,w+.26,.26,d+.27,cap);
+  body('exchange refrigeration penthouse',sheet,-w*.218,h+1.32,-d*.178,w*.43,2.61,d*.48,coal);
+  body('exchange refrigeration penthouse cap',iron,-w*.218,h+2.68,-d*.178,w*.46,.17,d*.52,0x737b76);
+  for(const i of [-1,1]){
+   body('exchange paired cooling fans',iron,-w*.218+i*w*.102,h+1.37,-d*.421,w*.164,1.48,.26,frame);
+   if(!low)for(let j=0;j<6;j++)
+    body('exchange cooler louvers',sheet,-w*.218+i*w*.102,h+.727+j*.209,-d*.433,w*.151,.061,.24,0x777b71);
+  }
+  body('exchange freezer ramp landing',stone,-w*.5-.47,.30,d*.16,1.17,.61,d*.70,cap);
+  body('exchange freezer rain canopy',sheet,-w*.5-.62,4.19,d*.15,1.41,.22,d*.75,coal);
+ }else{
+  elevation('z',-1,holes(w,[[-.29,.53,4.31,.193,'roll'],[.065,.53,4.67,.253,'open'],[.40,1.35,3.05,.094,'warm'],
+   [-.29,6.25,8.46,.24,'window'],[.27,6.34,8.27,.25,'window'],[-.08,9.66,12.16,.153,'open'],
+   [.285,10.02,11.96,.213,'window']]));
+  elevation('x',-1,holes(d,[[-.18,.61,3.95,.32,'roll'],[.24,2.08,3.89,.22,'warm'],
+   [-.21,6.21,8.62,.26,'window'],[.18,9.88,12.0,.24,'window']]));
+  elevation('x',1,holes(d,[[-.23,5.36,8.19,.43,'window']]));
+  elevation('z',1,[]);
+  body('exchange chandlery old roof',sheet,0,h+.093,0,w+.38,.29,d+.34,coal);
+  body('exchange chandlery raised breast',wall,-w*.16,h+1.32,-d*.28,w*.46,2.68,d*.427,brick);
+  body('exchange chandlery hoist roof',iron,-w*.16,h+2.72,-d*.28,w*.50,.26,d*.45,coal);
+  body('exchange chandlery fixed lifting beam',iron,-w*.08,11.87,-d*.5-.43,.24,.31,1.27,frame);
+  body('exchange chandlery hoist hanging link',iron,-w*.08,10.97,-d*.5-.98,.059,1.68,.067,frame);
+  body('exchange chandlery projecting loading canopy',sheet,-w*.097,4.86,-d*.5-.66,w*.75,.21,1.49,coal);
+  for(const u of [-w*.414,w*.236]){
+   body('exchange chandlery dock-light housing',iron,u,4.55,-d*.5-.98,.34,.36,.23,frame);
+   body('exchange chandlery dock-light glass',warmGlazing,u,4.48,-d*.5-1.06,.25,.16,.062,0xaca19a);
+  }
+  body('exchange chandlery granite loading stage',stone,-w*.087,.295,-d*.50-.58,w*.80,.59,1.30,cap);
+ }
+}

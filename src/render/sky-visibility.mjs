@@ -41,7 +41,8 @@ function surveyScene(T,terrain,track){
  function add(o){
   if(!o.isMesh||o.isSkinnedMesh||o.geometry.isInstancedBufferGeometry)return;
   const instances=o.userData.skyOccluders,src=o.material;
-  if(Array.isArray(src)||src.transparent||src.isShaderMaterial||!src.depthWrite)return;
+  if(Array.isArray(src)||!src.visible||src.transparent||src.isShaderMaterial||!src.depthWrite)return;
+  if(!o.layers.isEnabled(0)||o.userData.auditMeshOnly||src.userData.subpixelShadow)return;
   const g=o.geometry;
   if(o.isInstancedMesh&&!instances){
    // Dynamic buffers here contain only objects visible to the *driver*.
@@ -100,8 +101,37 @@ const skyShader=`
    float lit=texture(siteDepth,vec3(uv,clip.z*.5+.5));
    return mix(lit,1.,smoothstep(.86,.997,rim));
  }
+ // The moving near shadow is an orthographic map. Let the static survey
+ // carry the outer edge, including along cliffs at a grazing sun angle.
+ float localShadowWeight(vec4 coord){
+   vec2 offset=abs(coord.xy/coord.w-.5);
+   return 1.-smoothstep(.395,.491,max(offset.x,offset.y));
+ }
+ // A single texel of the static sun map can cover more than a metre.
+ // Compare each texel centre against the corresponding point on the
+ // receiver's tangent plane. A constant depth for all taps bands the road.
+ uniform vec3 sunPixelX,sunPixelY;
+ float solarTap(vec3 centre,vec2 cell,vec2 slope,vec2 scale){
+   vec2 tap=floor(centre.xy)+cell;
+   float z=centre.z+dot(tap-centre.xy,slope);
+   return texture(siteDepth,vec3((tap+.5)*scale,z));
+ }
  float siteSunlight(vec3 p,vec3 n){
-   float solar=sector(0,p+.42*n+.26*siteDir[0],vec2(0.),2.);
+   vec3 dir=siteDir[0];
+   vec3 surface=cross(dFdx(p),dFdy(p));
+   float incidence=dot(surface,dir);
+   float divisor=sign(incidence)/max(1.e-12,abs(incidence));
+   vec2 slope=vec2(dot(surface,sunPixelX),dot(surface,sunPixelY))*divisor;
+   slope=clamp(slope,vec2(-.003),vec2(.003));
+   vec3 projected=(siteClip[0]*vec4(p+.055*n+.069*dir,1.)).xyz;
+   float rim=max(abs(projected.x),abs(projected.y));
+   if(rim>.997)return 1.;
+   vec2 scale=1./vec2(textureSize(siteDepth,0));
+   vec3 centre=vec3((projected.xy+1.)/(vec2(4.,3.)*scale)-.5,.5+.5*projected.z);
+   vec2 f=fract(centre.xy);
+   float a=mix(solarTap(centre,vec2(0.,0.),slope,scale),solarTap(centre,vec2(1.,0.),slope,scale),f.x);
+   float b=mix(solarTap(centre,vec2(0.,1.),slope,scale),solarTap(centre,vec2(1.,1.),slope,scale),f.x);
+   float solar=mix(mix(a,b,f.y),1.,smoothstep(.86,.997,rim));
    return mix(1.,solar,siteSun);
  }
  float skyAccess(vec3 p,vec3 n){
@@ -148,14 +178,19 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
  const size=1024;
  if(renderer.capabilities.maxTextureSize<4*size||!terrain.sun)return;
  const layout=skyViews(T,track,terrain.sun);
- const bounce=weather==='clear'&&(track.day||['ginestre','city','alpine','bayin','forest'].includes(track.circuitId))?
+ const bounce=weather==='clear'&&(track.day||['ginestre','city','alpine','bayin','forest'].includes(track.circuitId)||terrain.sky?.material?.uniforms?.layerHaze)?
   groundBounce(T,renderer,track,terrain.sun,layout[0]):null;
  const depth=new T.DepthTexture(size*4,size*3,T.UnsignedShortType);
  depth.compareFunction=T.LessEqualCompare;
  depth.minFilter=depth.magFilter=T.LinearFilter;
  depth.name='World / sunlight and open sky';
  const atlas=new T.WebGLRenderTarget(size*4,size*3,{depthTexture:depth,format:T.RedFormat,depthBuffer:true});
- const uniforms={siteDepth:{value:depth},siteClip:{value:layout.map(v=>v.projection)},
+ const {cam,size:tilesAcross}=layout[0];
+ const metresToDepth=1/((cam.far-cam.near)*tilesAcross*size);
+ const uniforms={
+  sunPixelX:{value:new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0).multiplyScalar((cam.right-cam.left)*metresToDepth)},
+  sunPixelY:{value:new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1).multiplyScalar((cam.top-cam.bottom)*metresToDepth)},
+  siteDepth:{value:depth},siteClip:{value:layout.map(v=>v.projection)},
   siteDir:{value:layout.map(v=>v.direction)},
   siteSun:{value:track.circuitId==='akina'&&!track.day?0:weather==='clear'?.90:.35}};
  const sky=weather==='clear'&&terrain.climate?cloudCover(T,track,terrain.sky,layout[0].direction):null;
@@ -174,8 +209,10 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
     s.defines={...s.defines,PASS_WET_APERTURE:1};
    // Scope the horizon to daylight. Fog lamps and headlamps must still
    // illuminate a shadowed corner even at the bottom of a ravine.
-   s.fragmentShader=skyShader+'\n'+s.fragmentShader
+   s.fragmentShader='#define STATIC_SITE_LIGHT\n'+skyShader+'\n'+s.fragmentShader
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
+    .replace('directionalLightShadow.shadowIntensity,',
+     'directionalLightShadow.shadowIntensity*localShadowWeight(vDirectionalShadowCoord[ i ]),')
     .replace(direct,direct+`
      directLight.color*=siteSunlight(cameraPosition+geometryPosition*mat3(viewMatrix),
                                     nonPerturbedNormal*mat3(viewMatrix));`)

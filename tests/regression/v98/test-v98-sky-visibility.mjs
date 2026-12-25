@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import * as T from '../../../vendor/three/build/three.module.js';
 import {skyViews,bakeSkyVisibility} from '../../../src/render/sky-visibility.mjs';
 import {estimateCover} from '../../../src/render/cloud-cover.mjs';
+import {solarRegistration,regionalPlateFile} from '../../../assets/lighting/sky/regional-sky.mjs';
 import {celestialDirection} from '../../../assets/lighting/sky/registered-light.mjs';
 import {closeCoachwork,focusSun} from '../../../src/render/sun-shadow.mjs';
 import {harunaMasts} from '../../../src/render/practical-light.mjs';
@@ -26,6 +27,15 @@ for(const [id,sky] of Object.entries(skies)){
  }
 }
 assert(estimateCover([.20,.36,.78])<.1&&estimateCover([.4,.45,.46])>.85);
+for(const [id,key,u,elevation] of [['desert','canyon',.6722412109375,.31396484375],
+ ['desert','canyonLow',.6722412109375,.31396484375],['forest','forest',.5999755859375,.82763671875]]){
+ const dir=new T.Vector3(...celestialDirection(id));
+ const plate=solarRegistration(T,key,dir);
+ assert(Math.abs((Math.atan2(dir.z,dir.x)/(2*Math.PI)+.5+plate.x)-u)<1e-8);
+ assert(Math.abs(plate.y-elevation)<1e-7);
+ assert(Math.abs(plate.z-Math.asin(dir.y)/(Math.PI/2))<1e-7);
+ assert((await readFile(new URL(regionalPlateFile(key),base))).length>500);
+}
 const scene=new T.Scene(),group=new T.Group(),sun=new T.DirectionalLight();
 sun.position.fromArray(celestialDirection('city')).multiplyScalar(124);
 group.add(sun);scene.add(group);
@@ -34,6 +44,11 @@ const part=new T.InstancedMesh(g,material,2);
 part.userData.skyOccluders=[new T.Matrix4(),new T.Matrix4().makeTranslation(-37,0,17)];
 part.count=0;part.visible=false;
 group.add(part);
+const audit=new T.Mesh(g,material),retired=new T.Mesh(g,material),wire=new T.Mesh(g,material.clone());
+audit.userData.auditMeshOnly=true;
+retired.layers.disable(0);
+wire.material.userData.subpixelShadow=true;
+group.add(audit,retired,wire);
 const terrain={group,sun},track=createTrack(T,null,{circuitId:'city'});
 track.root=new T.Group();
 const layout=skyViews(T,track,sun);
@@ -65,6 +80,12 @@ assert.equal(target,before);assert(renderer.autoClear);
 const s={...T.ShaderLib.standard,uniforms:{}};
 material.onBeforeCompile(s,renderer);
 assert.equal(s.uniforms.siteDepth.value,light.depth);
+assert.match(s.fragmentShader,/solarTap\(centre/);
+assert.match(s.fragmentShader,/shadowIntensity\*localShadowWeight/);
+const sunView=layout[0].cam;
+const xStep=s.uniforms.sunPixelX.value,yStep=s.uniforms.sunPixelY.value;
+assert(Math.abs(xStep.length()-(sunView.right-sunView.left)/2048/(sunView.far-sunView.near))<1e-10);
+assert(Math.abs(yStep.dot(layout[0].direction))<1e-10&&Math.abs(xStep.dot(yStep))<1e-10);
 assert.match(s.fragmentShader,/getDirectionalLightInfo\( directionalLight, directLight \);\s*directLight.color\*=siteSunlight/);
 assert(!s.fragmentShader.includes('reflectedLight.directDiffuse*=visibility'),'do not mask artificial lamps with the solar horizon');
 light.dispose();

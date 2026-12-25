@@ -61,4 +61,21 @@ for(let s=world.landmarks.gallery.start+.7;s<world.landmarks.gallery.end-.5;s+=1
     assert.equal(ray.intersectObjects([wall,support],false).length,0,'no retaining or support member in the lanes');
   }
 }
+// These cross-sections cross the former change of nearest road arm. The
+// largest rise in eight metres was more than twenty metres at both bends.
+const traverse=createTrack(T,new T.Scene(),{circuitId:'alpine',layout:'grand'});
+const hill=createTerrain(T,new T.Scene(),traverse).groundY;
+hill.setAlpineSurvey(survey,alpineCuts,alpineHeadwall,near.elevation);
+const ascentFaces=[[-184,540,548],[-132,516,524],[-60,572,580],[-36,564,572],[12,556,564]];
+for(const [x,lower,upper] of ascentFaces){
+  const rise=hill.rendered(x,upper)-hill.rendered(x,lower);
+  assert(rise> -2&&rise<11,'The graded runout must join the two approaches without a vertical cliff');
+}
+for(let s=880;s<=1480;s+=12){
+  const p=traverse.sample(s);
+  for(const direction of [-1,1]){
+    const d=direction*(traverse.width+3.2),x=p.x+Math.cos(p.yaw)*d,z=p.z-Math.sin(p.yaw)*d;
+    assert(Math.abs(hill.rendered(x,z)-traverse.surfaceY(s,d))<2.2,'Maintain the original road and shoulder height');
+  }
+}
 console.log('Alpine sculpt relief samples',differences.map(x=>x.toFixed(2)).join(', '));

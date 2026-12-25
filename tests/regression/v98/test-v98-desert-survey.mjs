@@ -6,6 +6,7 @@ import * as T from '../../../vendor/three/build/three.module.js';
 import {createTrack} from '../../../src/world/track.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
 import {decodeRedCanyon,surveyedRedCanyonHeight,weatherBeds} from '../../../assets/terrain/desert-survey/index.mjs';
+import {sculptAprons} from '../../../assets/terrain/desert-survey/aprons.mjs';
 import {washGroves} from '../../../assets/terrain/desert-survey/groves.mjs';
 import {redMesaVergeSites,clastTrains} from '../../../assets/terrain/desert-survey/verge.mjs';
 import {installSandstoneFins} from '../../../assets/terrain/desert-survey/fins.mjs';
@@ -58,6 +59,19 @@ const clearance=bed.map((_,i)=>Math.abs(axis[Math.floor(i/25)])*2),original=bed.
 weatherBeds(axis,bed,clearance);
 for(const [i,h] of bed.entries())if(clearance[i]<=24)assert.equal(h,original[i]);
 assert(bed.some((h,i)=>h<original[i]-.1));
+const apronAxis=Array.from({length:201},(_,i)=>-400+i*4);
+const apronSize=apronAxis.length;
+const apronCut=new Float32Array(apronSize**2),apronDrain=new Uint8Array(apronSize**2*2);
+const apronSetback=new Float32Array(apronSize**2).fill(80);
+const cell=(x,z)=>(x+400)/4+apronSize*(z+400)/4;
+apronSetback[cell(-344,152)]=22;
+sculptAprons(apronAxis,apronSetback,apronCut,apronDrain);
+assert(apronCut[cell(-348,152)]>4.5,'Western caprock chute cuts below the talus');
+assert(apronCut[cell(-336,96)]<-.5&&apronDrain[2*cell(-336,96)+1]>120,'Western foot deposits a distinct fan');
+assert(apronCut[cell(288,-196)]>4.5&&apronCut[cell(320,-96)]<-.5,'Eastern return contains both deep rills and raised runout');
+assert(apronCut[cell(-256,140)]>1&&apronCut[cell(-256,140)]<2.2,'Inside flats keep a shallow profile');
+assert.equal(apronCut[cell(-344,152)],0,'Authored incision stops at the engineered shoulder');
+assert.equal(apronDrain[2*cell(-344,152)],0,'Rockfall pigment stays off the same protected cell');
 for(const [x,z,old] of lane)assert.equal(terrain.groundY(x,z),old,'Survey movement under the vehicle or shoulder');
 assert(probe.filter(([x,z,old])=>Math.abs(terrain.groundY(x,z)-old)>4).length>280,
  'Measured profile must change substantial terrain beyond the surveyed shoulder');

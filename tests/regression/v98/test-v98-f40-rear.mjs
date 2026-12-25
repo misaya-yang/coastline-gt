@@ -34,7 +34,9 @@ for(const side of [-1,1]){
  const reverse=depth(reflector,side*.7406,.6737);
  assert.ok(reverse> -2.16&&reverse< -2.09);
 }
-assert.ok(amber.geometry.boundingBox.max.z>2,'The original front indicators remain in the same material slot');
+const amberPositions=amber.geometry.attributes.position;
+assert.ok(amber.geometry.index.array.every(i=>amberPositions.getZ(i)<-2),
+  'The rear indicator material addresses the retained rear lens');
 assert.equal(kit.brakes[0],red.material);
 assert.equal(kit.reverse[0],reflector.material);
 assert.equal(kit.wheelBase,2.522);

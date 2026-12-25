@@ -54,6 +54,8 @@ export function makeSections(track,meta){
  const {length:L,sample}=track,ids=['coastal','ridge','hairpin'];
  const bands=[[.13,.34],[.42,.63],[.69,.92]];
  return bands.map(([a,b],i)=>{
+  const span=meta.practice?.[ids[i]];
+  if(span)return Object.freeze({id:ids[i],name:meta.sectionNames[i],...span});
   let apex=L*a,max=-Infinity;
   for(let s=L*a;s<=L*b;s+=2){const v=Math.abs(arc(sample(s+21).yaw-sample(s-21).yaw))+.35*Math.abs(arc(sample(s+42).yaw-sample(s-42).yaw));if(v>max){max=v;apex=s;}}
   apex=Math.round(apex);return Object.freeze({id:ids[i],name:meta.sectionNames[i],start:apex-87,apex,end:apex+74});

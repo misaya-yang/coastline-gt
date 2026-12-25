@@ -4,10 +4,10 @@ export const HARUNA_CEDAR_AGES = ['old cedar', 'young cedar', 'crowded bole', 'b
 const tau = 2 * Math.PI;
 const cache = new WeakMap();
 const profiles = [
-  { base: .218, spread: .239, rings: 17, limbs: 5, lean: .029, cleft: .33, wood: .036 },
-  { base: .112, spread: .222, rings: 19, limbs: 5, lean: .021, cleft: .14, wood: .029 },
-  { base: .443, spread: .184, rings: 15, limbs: 4, lean: .052, cleft: .52, wood: .028 },
-  { base: .324, spread: .244, rings: 16, limbs: 5, lean: .081, cleft: .70, wood: .034 },
+  { base: .218, spread: .239, rings: 17, limbs: 5, lean: .029, cleft: .33, wood: .026 },
+  { base: .112, spread: .222, rings: 19, limbs: 5, lean: .021, cleft: .14, wood: .022 },
+  { base: .443, spread: .184, rings: 15, limbs: 4, lean: .052, cleft: .52, wood: .023 },
+  { base: .324, spread: .244, rings: 16, limbs: 5, lean: .081, cleft: .70, wood: .026 },
 ];
 
 export function shadeHarunaCanopy(T,material,bark=false,day=false) {
@@ -163,13 +163,16 @@ export function harunaCedar(T, variant = 0, far = false) {
       const bare = random(), incline = random(), grace = random(), width = random(), tint = random();
       const gap = windSide ** 3 * (.26 + .65 * Math.sin(i * 1.2 + heading) ** 2) * form.cleft;
       const r = form.spread * convexity * flare * (.72 + .62 * width) * (1 - gap);
+      // Older shaded leaders droop before the outer, sun-seeking tip.
+      // Lateral sub-branches attach to that bend and project down one
+      // side of it. Both detail levels preserve the same attachment.
       const sag = (.023 + .042 * incline) * (1 - .79 * f);
       const dir = point(Math.cos(a), 0, Math.sin(a));
       const cross = point(-dir.z, 0, dir.x);
       const elbow = base.clone().addScaledVector(dir, .47 * r).addScaledVector(cross, (grace - .5) * r * .29);
       const tip = base.clone().addScaledVector(dir, r).addScaledVector(cross, (grace - .53) * r * .52);
       elbow.y -= sag;
-      tip.y += sag * (.27 + .37 * incline) - .021 * (1 - f);
+      tip.y += sag * (.23 + .37 * incline) - .022 * (1 - f) + r*(.41*grace-.16+.19*f);
       if (bare < .065 + gap * .56 && f < .89) {
         const snapped = elbow.clone().lerp(base, .21);
         branch([base, snapped], [.0052, .0017], far ? 3 : 4, .62, true);
@@ -183,12 +186,12 @@ export function harunaCedar(T, variant = 0, far = false) {
       }
       const anchor = base.clone().lerp(elbow, .24);
       const tile = ((i + j) % 3) & 1, green = .80 + .40 * tint;
-      spray(anchor, tip, r * (far ? .39 : .36), (incline - .50) * (far ? 1.83 : 2.04), tile, green, .022);
-      if (!far || (i + j) % 4 === 0) {
+      spray(anchor, tip, r * (far ? .45 : .41), (incline - .50) * 2.26, tile, green, .013);
+      if (!far || (i + j) % 3 === 0) {
         const sign=j % 2 ? -1 : 1;
         const other = elbow.clone().addScaledVector(dir, (.32 + .12 * grace) * r)
           .addScaledVector(cross, .53 * r * sign);
-        other.y += (.032 + .036 * incline) * (1 - .42 * f);
+        other.y += (.038 + .049 * incline) * (1 - .42 * f);
         spray(base.clone().lerp(elbow, .52), other, .31 * r, .59 * sign, 1 - tile, green * .94, .012);
       }
       // Older twigs hang below the primary. Each one retains a rotated plane
@@ -198,7 +201,7 @@ export function harunaCedar(T, variant = 0, far = false) {
         const wing = Math.sin(i * 31.8 + j * 27.1) > 0 ? 1 : -1;
         const hanging = joint.clone().addScaledVector(dir, r * .38)
           .addScaledVector(cross, r * .22 * wing);
-        hanging.y += .020 - (.027 + .029 * incline) * (1 - f * .52);
+        hanging.y -= (.032 + .044 * incline) * (1 - f * .52);
         spray(elbow.clone().lerp(joint, .33), hanging, r * .34, wing * (1.18 + .79 * grace),
           1 - tile, green * .902, .018);
       }

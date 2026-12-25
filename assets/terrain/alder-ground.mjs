@@ -1,20 +1,36 @@
 // Contact and directional canopy occlusion occupy two channels of the woodland field.
 // A segmented local CPU bake is preferable to hundreds of shadow-only draw calls or another full terrain pass.
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
+import {alderCutbankShader} from './alder-cutbank.mjs';
+import {alderReachShader} from './alder-reaches.mjs';
+import {stampAlderWatershed} from './alder-watershed.mjs';
+import {stampAlderSouthReach} from './alder-south-reach.mjs';
+import {stampAlderNorthFork} from './alder-north-fork.mjs';
+import {stampAlderClassicRegrowth} from './alder-classic-regrowth.mjs';
+import {stampAlderEastFork} from './alder-east-fork.mjs';
+import {stampAlderCedarCreek} from './alder-cedar-creek.mjs';
+import {stampAlderOutwash} from './alder-outwash-basin.mjs';
+import {stampAlderOverlook} from './alder-overlook.mjs';
+import {stampAlderInterior} from './alder-interior.mjs';
 
 const litterBank=new WeakMap();
+const floorBank=new WeakMap();
+function alderFloorAtlas(T){
+ if(!floorBank.has(T)){
+  const uniforms={alderFloorMap:{value:null},alderFloorReady:{value:0}};
+  if(canLoadCoastal())coastalTexture(T,'woodland-v98/floor-atlas.webp',false).then(map=>{
+   uniforms.alderFloorMap.value=map;
+   uniforms.alderFloorReady.value=1;
+  }).catch(error=>console.warn('Alder Mill floor atlas unavailable',error));
+  floorBank.set(T,uniforms);
+ }
+ return floorBank.get(T);
+}
 export function alderLitter(T){
  if(!litterBank.has(T)){
-  const maps={
-   alderLitterColor:{value:null},alderLitterSurface:{value:null},alderLitterReady:{value:0}
-  };
-  const ready=canLoadCoastal()?Promise.all([
-   coastalTexture(T,'woodland-v98/leaf-litter-color.webp',true,true),
-   coastalTexture(T,'woodland-v98/leaf-litter-surface.webp',false,true)
-  ]).then(([color,surface])=>{
+  const maps={alderLitterColor:{value:null}};
+  const ready=canLoadCoastal()?coastalTexture(T,'woodland-v98/leaf-litter-color.webp',true,true).then(color=>{
    maps.alderLitterColor.value=color;
-   maps.alderLitterSurface.value=surface;
-   maps.alderLitterReady.value=1;
   }).catch(error=>console.warn('Alder Mill leaf litter unavailable',error)):Promise.resolve();
   litterBank.set(T,{maps,ready});
  }
@@ -22,7 +38,7 @@ export function alderLitter(T){
 }
 
 const shadeBank=new WeakMap();
-function shade(T,m){if(!shadeBank.has(m)){const black=new T.DataTexture(new Uint8Array([0,0]),1,1,T.RGFormat);black.needsUpdate=true;shadeBank.set(m,{tex:{value:black},rect:{value:new T.Vector4(0,0,1,1)},layers:new Map()});}return shadeBank.get(m);}
+function shade(T,m){if(!shadeBank.has(m)){const black=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);black.needsUpdate=true;shadeBank.set(m,{tex:{value:black},rect:{value:new T.Vector4(0,0,1,1)},layers:new Map()});}return shadeBank.get(m);}
 export function stampAlder(T,m,stands,layer='verge',ground){
  if(!m||!stands?.length)return 0;
  const s=shade(T,m);
@@ -30,10 +46,27 @@ export function stampAlder(T,m,stands,layer='verge',ground){
  // Rebuild the merged field so an earlier completed layer is never discarded.
  s.layers.set(layer,stands);
  if(ground)s.ground=ground;
- const all=[...s.layers.keys()].sort().flatMap(key=>s.layers.get(key)),n=384;
+ const all=[...s.layers.keys()].sort().flatMap(key=>s.layers.get(key));
  const minX=Math.min(...all.map(p=>p[0]-p[2]*1.4-(p[3]??0)*1.45))-2,minZ=Math.min(...all.map(p=>p[1]-p[2]*1.4-(p[3]??0)*1.55))-2,
   maxX=Math.max(...all.map(p=>p[0]+p[2]*1.4))+2,maxZ=Math.max(...all.map(p=>p[1]+p[2]*1.4))+2;
- const kx=n/(maxX-minX),kz=n/(maxZ-minZ),data=new Uint8Array(n*n*2);
+ const n=Math.max(maxX-minX,maxZ-minZ)>1050?512:384;
+ const kx=n/(maxX-minX),kz=n/(maxZ-minZ),data=new Uint8Array(n*n*4);
+ {
+  const key=[n,minX,minZ,kx,kz].join('/');
+  if(s.watershed?.key!==key){
+   if(m.userData.alderSouthCut){
+    stampAlderWatershed(data,n,minX,minZ,kx,kz);
+    stampAlderSouthReach(data,n,minX,minZ,kx,kz);
+    stampAlderNorthFork(data,n,minX,minZ,kx,kz);
+    stampAlderInterior(data,n,minX,minZ,kx,kz);
+    stampAlderOverlook(data,n,minX,minZ,kx,kz);
+    stampAlderOutwash(data,n,minX,minZ,kx,kz);
+    stampAlderCedarCreek(data,n,minX,minZ,kx,kz);
+    stampAlderEastFork(data,n,minX,minZ,kx,kz);
+   }else stampAlderClassicRegrowth(data,n,minX,minZ,kx,kz);
+   s.watershed={key,mask:data.slice()};
+  }else data.set(s.watershed.mask);
+ }
  for(const [x,z,rad,height] of all){
   const stemX=(x-minX)*kx,stemZ=(z-minZ)*kz,rx=Math.max(1,rad*kx*1.25),rz=Math.max(1,rad*kz*1.18),
    crownX=stemX+.09*rx,crownZ=stemZ+.14*rz;
@@ -42,7 +75,7 @@ export function stampAlder(T,m,stands,layer='verge',ground){
    const d=((i+.5-crownX)/rx)**2+((j+.5-crownZ)/rz)**2;
    const base=((i+.5-stemX)/rootX)**2+((j+.5-stemZ)/rootZ)**2;
    const h=.63*Math.max(0,1-d)**2+.31*Math.max(0,1-base)**2;
-   const v=2*(j*n+i);
+   const v=4*(j*n+i);
    data[v]=Math.min(255,data[v]+(255-data[v])*h);
   }
   if(height>4&&s.ground){
@@ -62,12 +95,12 @@ export function stampAlder(T,m,stands,layer='verge',ground){
     const a=(i+.5-dx)/kx,b=(j+.5-dz)/kz;
     const u=(a*.643+b*.766)/(rad+height*.27),v=(-a*.766+b*.643)/(rad*.77);
     const cover=Math.max(0,1-u*u-v*v);
-    const value=2*(j*n+i)+1;
+    const value=4*(j*n+i)+1;
     data[value]+=Math.round((255-data[value])*.89*cover*cover);
    }
   }
  }
- const t=new T.DataTexture(data,n,n,T.RGFormat);t.magFilter=t.minFilter=T.LinearFilter;t.generateMipmaps=false;
+ const t=new T.DataTexture(data,n,n,T.RGBAFormat);t.magFilter=t.minFilter=T.LinearFilter;t.generateMipmaps=false;
  t.name='Alder bole and canopy occlusion';t.needsUpdate=true;
  s.tex.value.dispose();s.tex.value=t;s.rect.value.set(minX,minZ,kx/n,kz/n);
  m.userData.alderContactCount=all.length;
@@ -78,16 +111,23 @@ export function stampAlder(T,m,stands,layer='verge',ground){
 // Here retain needle/leaf and moss mottling, two moisture states and manual canopy occlusion.
 export function alderGround(T,m){
  if(!m||m.userData.alderGrade)return;m.userData.alderGrade=true;const prev=m.onBeforeCompile.bind(m),key=m.customProgramCacheKey.bind(m);
- m.color.setRGB(.22,.23,.18);m.envMapIntensity=.23;
- const sh=shade(T,m),litter=alderLitter(T);
+ m.color.setRGB(.22,.23,.18);m.envMapIntensity=.34;
+ const southCut=m.userData.alderSouthCut,reach=southCut?alderReachShader():null;
+ const sh=shade(T,m),atlas=alderFloorAtlas(T);
  m.onBeforeCompile=shader=>{
  prev(shader);
- Object.assign(shader.uniforms,litter.maps,{alderAO:sh.tex,alderRect:sh.rect});
+ Object.assign(shader.uniforms,atlas,{alderAO:sh.tex,alderRect:sh.rect});
  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
  uniform highp sampler2D alderAO;
- uniform sampler2D alderLitterColor,alderLitterSurface;
- uniform float alderLitterReady;
- uniform vec4 alderRect;`);
+ uniform sampler2D alderFloorMap;
+ uniform float alderFloorReady;
+ uniform vec4 alderRect;
+ ${reach?.helpers??''}
+ vec3 sampleAlderFloor(vec2 uv,vec2 tile,mat2 footprint){
+  const float inner=.484375;
+  vec2 atlasUV=tile+vec2(.0078125)+fract(uv)*inner;
+  return textureGrad(alderFloorMap,atlasUV,footprint[0]*inner,footprint[1]*inner).rgb;
+ }`);
  const mark='diffuseColor.rgb=terrainBase*(.90+.17*broadN+.043*fineN);';
  if(!shader.fragmentShader.includes(mark))return;
  shader.fragmentShader=shader.fragmentShader.replace(mark,`// Albedo in scene-linear values. Bright captured leaves remain small highlights, not a uniform beige plane.
@@ -98,13 +138,14 @@ export function alderGround(T,m){
  needle=mix(needle,aa*vec3(.213,.174,.116)+vec3(.014,.009,.005),.52);
  needle+=vec3(.038,.016,.003)*leaf*leaf;
  vec3 mossFace=vec3(.037,.073,.021)*(.60+2.14*clamp(db,.036,.65));
- vec2 alderCover=texture2D(alderAO,clamp((wp.xz-alderRect.xy)*alderRect.zw,vec2(0.),vec2(1.))).rg;
+ vec4 alderCover=texture2D(alderAO,clamp((wp.xz-alderRect.xy)*alderRect.zw,vec2(0.),vec2(1.)));
  float stemCover=alderCover.r;
  // Open and wooded areas must read differently at driving speed, including in the
  // distant mip. A wet creek corridor, sunny regenerating meadow patches, and
  // occasional brown windthrow duff replace the previous constant dark green carpet.
  float creekAxis=12.+.22*wp.x+36.*sin(wp.x*.0091);
- float wetBank=1.-smoothstep(7.,35.,abs(wp.z-creekAxis));
+ float creekY=13.+3.*sin(wp.x*.005);
+ float wetBank=(1.-smoothstep(7.,39.,abs(wp.z-creekAxis)))*(1.-smoothstep(2.,11.,wp.y-creekY));
  float habitat=rgNoise(wp.xz*.022+vec2(17.,-8.));
  float smallPatch=rgNoise(wp.xz*.083+vec2(-11.,23.));
  float skylit=smoothstep(.32,.79,.68*habitat+.32*smallPatch)*(1.-.96*stemCover);
@@ -127,7 +168,7 @@ export function alderGround(T,m){
  vec2 alderRunoffUV=vec2((wp.x+.34*wp.z)*.062,(wp.z-.34*wp.x)*.031)+alderWarp*.70;
  float alderRunoff=rgNoise(alderRunoffUV);
  float alderStones=smoothstep(.39,.79,alderRunoff*.36+alderGravel*.41+smallPatch*.23+.19*alderSlope);
- float alderSwardCover=smoothstep(.21,.74,habitat*.45+.33*alderRunoff+.22*alderWarp.x);
+ float alderSwardCover=smoothstep(.18,.75,habitat*.43+.38*alderRunoff+.19*alderWarp.x);
  vec3 alderColluvium=mix(vec3(.068,.068,.054),vec3(.154,.134,.107),.39*alderGravel+.61*alderRunoff);
  vec3 alderSward=mix(vec3(.040,.067,.026),vec3(.113,.135,.059),.78*alderSwardCover+.22*alderGravel);
  vec3 alderHillside=mix(alderSward,alderColluvium,alderStones)*mix(.93,1.06,alderGravel);
@@ -135,6 +176,10 @@ export function alderGround(T,m){
  float alderWestFace=(1.-smoothstep(.54,1.06,length((wp.xz-vec2(-727.,40.))/vec2(255.,301.))));
  float alderHillsideWeight=alderOpenSoil*(.30+.32*alderSlope+.24*alderFarSlope)*(1.-.73*alderWestFace);
  woodland=mix(woodland,alderHillside,alderHillsideWeight);
+ // Damp toe slopes retain a mossy transition between creek shrubs and
+ // the freely drained, gravelly upper face.
+ float mossToe=wetBank*(1.-.73*alderSlope)*smoothstep(.26,.75,smallPatch*.46+.54*alderRunoff);
+ woodland=mix(woodland,bankMoss*(.87+.30*alderGravel),mossToe*.66);
  float alderFacing=dot(terrainAxis,normalize(vec3(.58,.53,.69)));
  float alderFaceLight=smoothstep(.18,.72,alderFacing);
  woodland*=mix(1.,mix(.75,1.10,alderFaceLight)*(.86+.24*habitat),alderWestFace*.61);
@@ -146,44 +191,143 @@ export function alderGround(T,m){
  float mineralPatch=(1.-smoothstep(.16,.84,mossChroma))*(1.-.63*wetBank);
  float fieldBreak=smoothstep(.20,.69,.45*smallPatch+.55*fineN);
  vec3 forestStone=mix(vec3(.048,.045,.036),vec3(.155,.141,.117),fieldBreak);
- woodland=mix(woodland,forestStone,min(.77,mineralPatch*(.45+.54*skylit)));
+ woodland=mix(woodland,forestStone,min(.77,mineralPatch*(.45+.54*skylit)*(1.-.86*stemCover)));
  woodland*=mix(vec3(1.),aerialHue*clamp(1.+1.25*(aerialRangeColor-1.),.47,1.55),aerialWeight*.64);
  `:''}
+ ${reach?.ground??''}
+ ${southCut?`
+ // Moisture and stand structure share the edited drainage geometry. Use
+ // the existing scanned fine material on exposed benches and dark soil.
+ wetBank=max(wetBank,alderCover.b*.75);
+ float watershedStone=alderCover.b*alderStones*(.28+.58*alderSlope);
+ float recentCut=smoothstep(.61,.91,alderCover.a)*(1.-.74*stemCover);
+ vec3 watershedWet=mix(alderColluvium*vec3(.67,.70,.63),bankMoss,.54+.33*alderRunoff);
+ woodland=mix(woodland,woodland*vec3(.62,.74,.60),alderCover.a*.66);
+ woodland=mix(woodland,watershedWet,alderCover.b*(1.-.44*stemCover)*.85);
+ woodland=mix(woodland,alderColluvium*.81,watershedStone*.73);
+ vec3 cutMineral=mix(alderColluvium*vec3(.94,.82,.69),alderSward*.74,alderRunoff*.53);
+ woodland=mix(woodland,cutMineral,recentCut*.74);
+ // The east drainage bed is shaded moss and broken needle litter. Use the
+ // authored moisture field only within the bridge exit's own subcatchment.
+ float eastFork=(1.-smoothstep(.52,1.05,length((wp.xz-vec2(814.,85.))/vec2(111.,76.))));
+ float eastWet=eastFork*smoothstep(.14,.67,alderCover.b+.46*alderCover.a);
+ woodland=mix(woodland,mix(bankMoss,needle*.84,.27+.42*alderRunoff),eastWet*.66);
+ // The exposed faces follow the sculpted banks. Use vertical rock
+ // projection where an aerial or horizontal sample would smear them.
+ float tillFace=smoothstep(.056,.245,angleProxy)*smoothstep(.09,.64,max(alderCover.b,alderCover.a))
+  *(1.-.75*stemCover)*(.52+.48*alderRunoff);
+ if(tillFace>.017){
+  vec2 wallUV=(abs(terrainAxis.x)>abs(terrainAxis.z)?bx:bz)*.82;
+  float tillPhoto=dot(texture2D(clA,wallUV).rgb,vec3(.21,.72,.07));
+  float bedding=rgNoise(vec2(wp.y*.63+.11*wp.x,.042*wp.z+.029*wp.x));
+  vec3 till=mix(vec3(.057,.052,.043),vec3(.158,.137,.108),smoothstep(.037,.25,tillPhoto)*.78+.22*bedding);
+  woodland=mix(woodland,till,tillFace*.81);
+ }
+ `:''}
+ ${southCut?`float southCutWet=0.,southCutStone=0.;${alderCutbankShader()}`:`
+ // Moss takes hold down in the shaded classic draw. Open crests still show
+ // dry gravel and leave the soil between retained timber readable.
+ wetBank=max(wetBank,alderCover.b*.82);
+ float classicDuff=alderCover.a*mix(.54,.94,smallPatch)*(1.-.42*alderStones);
+ vec3 bankSoil=mix(needle*.74,bankMoss*.83,.33+.55*alderRunoff);
+ woodland=mix(woodland,bankSoil,classicDuff*.82);
+ woodland=mix(woodland,mix(alderColluvium*.67,bankMoss,.58),alderCover.b*.73);
+ `}
  // The photograph covers three metres of moss, leaves and sticks at full
  // width. The rotated projection matches the leaf-litter normal maps below.
  vec2 leafUV=vec2(.91*wp.x-.414*wp.z,.414*wp.x+.91*wp.z)/3.;
  vec2 leafUV2=vec2(-leafUV.y,leafUV.x)+vec2(.27,.58);
  float leafTwist=smoothstep(.3,.68,smallPatch);
- float litterWeight=(1.-smoothstep(72.,172.,length(vViewPosition)))*(1.-.91*cliffMix)
-  *(.22+.60*max(wetBank,stemCover)+.51*fallenLitter)*alderLitterReady;
+ float alderRange=length(vViewPosition);
+ // Deposit duff on stable slope and beneath real stands. Read the soil
+ // response from the surveyed swales between stands and beneath the canopy.
+ float soilDrainage=max(wetBank,mossToe);
+ float rootsAndDuff=max(stemCover,.74*fallenLitter);
+ float exposedBank=smoothstep(.09,.35,angleProxy)*(1.-.73*rootsAndDuff);
+ float litterWeight=(1.-smoothstep(110.,248.,alderRange))*(1.-.82*cliffMix)
+  *mix(.24,.89,max(.58*fallenLitter,.88*rootsAndDuff))*(1.-.58*exposedBank)*alderFloorReady;
+ ${southCut?'litterWeight*=1.-.72*southCutStone;':''}
+ mat2 leafGrad=mat2(dFdx(leafUV),dFdy(leafUV));
+ mat2 leafGrad2=mat2(dFdx(leafUV2),dFdy(leafUV2));
  if(litterWeight>.005){
-  vec3 photographicDuff=mix(texture2D(alderLitterColor,leafUV).rgb,
-   texture2D(alderLitterColor,leafUV2).rgb,leafTwist);
-  photographicDuff*=mix(vec3(.85,.70,.65),vec3(.58,.65,.50),wetBank*.56);
-  woodland=mix(woodland,photographicDuff,litterWeight*.85);
+  vec3 leafA=sRGBTransferEOTF(vec4(sampleAlderFloor(leafUV,vec2(0.,.5),leafGrad),1.)).rgb;
+  vec3 leafB=sRGBTransferEOTF(vec4(sampleAlderFloor(leafUV2,vec2(0.,.5),leafGrad2),1.)).rgb;
+  vec3 photographicDuff=mix(leafA,leafB,leafTwist);
+  photographicDuff*=mix(vec3(.83,.77,.72),vec3(.48,.53,.44),soilDrainage*.67);
+  woodland=mix(woodland,photographicDuff,litterWeight);
  }
- diffuseColor.rgb=mix(woodland*(1.-.67*stemCover),terrainBase,.86*cliffMix);
+ // Fine washed material survives in low-grade rills and exposed openings
+ // under crowns. Dry convex shoulders keep their coarse stone and duff.
+ float lowGrade=1.-smoothstep(.20,.78,alderSlope);
+ float rills=smoothstep(.28,.75,.48*alderRunoff+.31*smallPatch+.21*wetBank);
+ float shadeSoil=smoothstep(.22,.82,stemCover+.33*alderCover.g)*(1.-.55*fallenLitter);
+ float mudWeight=alderFloorReady*(1.-smoothstep(95.,220.,alderRange))*(1.-.89*cliffMix)
+  *mix(.30,1.,lowGrade)*rills*mix(.31,.88,max(soilDrainage,shadeSoil))*(1.-.58*litterWeight);
+ ${southCut?'mudWeight*=1.-.80*southCutStone;':''}
+ vec2 mudUV=vec2(.658*wp.x+.753*wp.z,-.753*wp.x+.658*wp.z)/2.35;
+ mat2 mudGrad=mat2(dFdx(mudUV),dFdy(mudUV));
+ if(mudWeight>.005){
+  vec3 mudColor=sRGBTransferEOTF(vec4(sampleAlderFloor(mudUV,vec2(0.),mudGrad),1.)).rgb;
+  vec3 dampSoil=mudColor*mix(vec3(.82,.76,.69),vec3(.64,.69,.59),soilDrainage);
+  woodland=mix(woodland,dampSoil,mudWeight);
+ }
+ // Aerial hue gives slope-scale context. Keep the scan's measured contrast
+ // in diffuse terms; do not fold stem occlusion into pigment or final radiance.
+ // On the north slopes, moss spreads laterally between the lowest
+ // branches. Retain the mineral cracks from the local Mossy Rock scan.
+ float substrateOcclusion=smoothstep(.04,.74,stemCover);
+ float greenEdge=smoothstep(.21,.64,.27*alderCover.b+.23*alderCover.a+
+  .34*stemCover+.19*alderCover.g+.37*smallPatch+.17*moss);
+ float groundWindow=(1.-.82*cliffMix)*(1.-smoothstep(126.,338.,alderRange));
+ vec2 mossUV=vec2(wp.x*.129+wp.z*.081,wp.z*.129-wp.x*.081+wp.y*.023);
+ vec3 mossFloor=texture2D(gC,mossUV).rgb;
+ float mineralLuma=dot(mossFloor,vec3(.23,.68,.09));
+ float lichens=smoothstep(.02,.32,(mossFloor.g-mossFloor.b)/max(.061,mineralLuma));
+ float carpet=groundWindow*greenEdge*(.28+.35*lichens+.14*soilDrainage);
+ vec3 mossClump=mix(mossFloor*vec3(.45,.47,.29),vec3(.069,.100,.032)*
+  clamp(mineralLuma*4.9,.31,1.76),.27+.42*lichens);
+ woodland=mix(woodland,mossClump,carpet);
+ diffuseColor.rgb=mix(woodland*.82,terrainBase,.86*cliffMix${southCut?'*(1.-.82*southCutStone)':''});
  `).replace('#include <lights_physical_fragment>',`
   if(litterWeight>.005){
-   vec3 aLeaf=texture2D(alderLitterSurface,leafUV).rgb;
-   vec3 bLeaf=texture2D(alderLitterSurface,leafUV2).rgb;
-   vec3 leafNormalA=rgBasis(vb,-vViewPosition,leafUV)*rgNorm(aLeaf.rg,.51);
-   vec3 leafNormalB=rgBasis(vb,-vViewPosition,leafUV2)*rgNorm(bLeaf.rg,.51);
-   normal=normalize(mix(normal,mix(leafNormalA,leafNormalB,leafTwist),litterWeight*.83));
-   roughnessFactor=mix(roughnessFactor,clamp(mix(aLeaf.b,bLeaf.b,leafTwist),.63,.98),litterWeight);
+   vec3 aLeaf=sampleAlderFloor(leafUV,vec2(.5),leafGrad);
+   vec3 bLeaf=sampleAlderFloor(leafUV2,vec2(.5),leafGrad2);
+   float litterRelief=mix(.78,.35,smoothstep(35.,135.,alderRange));
+   vec3 leafNormalA=rgBasis(vb,-vViewPosition,leafUV)*rgNorm(aLeaf.rg,litterRelief);
+   vec3 leafNormalB=rgBasis(vb,-vViewPosition,leafUV2)*rgNorm(bLeaf.rg,litterRelief);
+   normal=normalize(mix(normal,mix(leafNormalA,leafNormalB,leafTwist),litterWeight));
+   float litterRough=mix(aLeaf.b,bLeaf.b,leafTwist);
+   roughnessFactor=mix(roughnessFactor,clamp(litterRough-.14*soilDrainage,.58,.99),litterWeight);
   }
+  if(mudWeight>.005){
+   vec3 surface=sampleAlderFloor(mudUV,vec2(.5,0.),mudGrad);
+   float soilRelief=mix(.78,.31,smoothstep(38.,137.,alderRange));
+   vec3 mudNormal=rgBasis(vb,-vViewPosition,mudUV)*rgNorm(surface.rg,soilRelief);
+   normal=normalize(mix(normal,mudNormal,mudWeight));
+   roughnessFactor=mix(roughnessFactor,clamp(surface.b-.16*soilDrainage,.49,.97),mudWeight);
+  }
+  vec3 wetRock=texture2D(gD,mossUV).rgb;
+  vec3 growthNormal=rgBasis(vb,-vViewPosition,mossUV)*rgNorm(wetRock.rg,.68*fade);
+  normal=normalize(mix(normal,growthNormal,carpet));
+  roughnessFactor=mix(roughnessFactor,clamp(wetRock.b-.09*soilDrainage,.61,.96),carpet);
+  ${southCut?'roughnessFactor=mix(roughnessFactor,.69,southCutWet*.53);':''}
   #include <lights_physical_fragment>`).replace('#include <aomap_fragment>',`
  #include <aomap_fragment>
  #if NUM_DIR_LIGHTS > 0
   float clearKey=smoothstep(.91,2.35,max(directionalLights[0].color.r,directionalLights[0].color.g));
-  float canopyShadow=clearKey*alderCover.g*smoothstep(27.,76.,length(vViewPosition));
-  reflectedLight.directDiffuse*=1.-.81*canopyShadow;
-  reflectedLight.directSpecular*=1.-.89*canopyShadow;
+  // Nearby crowns use the existing shadow map. The projected stand field
+  // carries direct sunlight attenuation where local shadow coverage ends.
+  float canopyShadow=clearKey*alderCover.g*smoothstep(29.,85.,alderRange);
+  reflectedLight.directDiffuse*=1.-.87*canopyShadow;
+  reflectedLight.directSpecular*=1.-.92*canopyShadow;
  #endif
- `).replace('#include <opaque_fragment>',`// In dense wood cover, the open-sky probe must not wash the entire floor with sky-specular.
- float nearFloor=1.-smoothstep(109.,282.,length(vViewPosition));outgoingLight*=mix(mix(vec3(.52,.61,.57),vec3(.94,.90,.75),skylit*.76),vec3(.75,.80,.72),1.-nearFloor);
-#include <opaque_fragment>`);
- };m.customProgramCacheKey=()=>key()+'-alder-litter-map';m.needsUpdate=true;
+ // The HDR probe contains an open sky. Occlude its diffuse and specular
+ // contributions separately from sun and preserve colour at root contact.
+ float localSky=1.-.83*substrateOcclusion;
+ reflectedLight.indirectDiffuse*=mix(vec3(.56,.62,.55),vec3(.97,.98,.94),localSky);
+ reflectedLight.indirectSpecular*=localSky*(1.-.52*alderCover.g);
+ `);
+ };m.customProgramCacheKey=()=>key()+'-alder-duff-response-1'+(southCut?'-south-cut':'');m.needsUpdate=true;
 }
 
 // High-traffic dock hardstand: large poured slab joints, stains near handling zones, subdued concrete vs freshly pale plaster.

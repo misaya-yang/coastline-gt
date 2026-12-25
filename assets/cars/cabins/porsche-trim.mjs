@@ -1,0 +1,157 @@
+// Rounded cabin surfaces are lofted between sections measured in car metres.
+function skin(T,kit,tag,rows,vertex,resolution=20,columns=12){
+ const points=[],indices=[];
+ const curves=Array.from({length:columns+1},(_,i)=>{
+  const u=i/columns*2-1;
+  return new T.CatmullRomCurve3(rows.map(row=>new T.Vector3(...vertex(row,u))),false,'centripetal');
+ });
+ for(let row=0;row<=resolution;row++){
+  for(const curve of curves)points.push(...curve.getPoint(row/resolution).toArray());
+  if(!row)continue;
+  for(let col=0;col<columns;col++){
+   const a=(row-1)*(columns+1)+col,b=a+columns+1;
+   indices.push(a,b,a+1,b,b+1,a+1);
+  }
+ }
+ kit.append(tag,points,indices);
+}
+
+function upholstery(T,kit,side){
+ const centre=side*.337;
+ const sections=[[.379,.193,-.465,.052],[.449,.183,-.479,.063],[.568,.178,-.505,.071],
+  [.704,.183,-.539,.059],[.821,.193,-.581,.042],[.904,.151,-.625,.015],
+  [.951,.107,-.641,.008],[.982,.069,-.650,.002]];
+ const point=([y,width,z,wing],u)=>[centre+u*width,y-.023*u*u,z+wing*Math.sqrt(Math.abs(u))];
+ skin(T,kit,'seat',sections,point,19);
+ skin(T,kit,'seatEdge',sections,([y,w,z,h],u)=>[centre+u*w,y-.023*u*u,z-.049+h*Math.sqrt(Math.abs(u))],17);
+ for(const u of [-1,1]){
+  const p=sections.map(row=>point(row,u));
+  const a=p.flatMap(([x,y,z])=>[x,y,z,x,y,z-.049]),tri=[];
+  for(let j=0;j<p.length-1;j++){const i=j*2;tri.push(i,i+1,i+2,i+1,i+3,i+2);}
+  kit.append('seatEdge',a,tri);
+  kit.cord('piping',sections.map(row=>point(row,u*.67)),.0018);
+ }
+ for(const u of [-.49,-.24,0,.24,.49])kit.cord('seatEdge',sections.slice(0,6).map(row=>{
+  const [x,y,z]=point(row,u);return [x,y,z+.0009];
+ }),.0010);
+ const bottom=[[-.491,.168,.354],[-.386,.195,.345],[-.25,.204,.347],[-.115,.194,.367],[-.034,.145,.361]];
+ skin(T,kit,'seat',bottom,([z,w,y],u)=>[centre+u*w,y+.051*u*u,z-.025*u*u],14);
+ skin(T,kit,'seatEdge',bottom,([z,w,y],u)=>[centre+u*w,y-.087,z-.025*u*u],12);
+ for(const u of [-.65,.65])kit.cord('piping',bottom.map(([z,w,y])=>[centre+u*w,y+.051*u*u+.002,z-.025*u*u]),.0017);
+}
+
+export function classicTrim(T,kit) {
+ // The street-shell donor has no dashboard, tub, seat form or front bulkhead.
+ // Close the cabin at the factory window-line and hide the exposed front tires.
+ const rows=[[.871,.622],[.866,.502],[.863,.372],[.849,.290],[.820,.246],
+  [.767,.235],[.705,.249],[.665,.287]];
+ skin(T,kit,'upper',rows,([y,z],u)=>{
+  const rake=Math.max(0,(z-.255)/(.622-.255));
+  return [u*.691,y-.025*u*u,z-.031*u*u-.242*rake*Math.abs(u)**3];
+ });
+ const edge=Array.from({length:17},(_,i)=>-1+i/8);
+ kit.cord('seatEdge',edge.map(u=>[u*.691,.766-.025*u*u,.234-.031*u*u]),.0084);
+ kit.cord('rim',edge.map(u=>[u*.691,.715-.024*u*u,.244-.031*u*u]),.0029);
+ kit.cord('rim',edge.map(u=>[u*.665,.868-.025*u*u,.613-.263*Math.abs(u)**3]),.009);
+ for(const side of [-1,1]){
+  const x=side*.292;
+  for(let i=0;i<10;i++)kit.solid('rim',new T.BoxGeometry(.008,.002,.038),x+i*.009,.867,.475,-.1);
+ }
+ skin(T,kit,'seatEdge',[[.714,.293],[.580,.422],[.394,.572],[.220,.59]],
+  ([y,z],u)=>[u*.712,y-.018*u*u,z-.068*u*u],9,10);
+ skin(T,kit,'floor',[[-.907,.244],[-.704,.206],[-.29,.195],[.10,.22],[.555,.224]],
+  ([z,y],u)=>[u*.692,y+.047*u*u,z],13,10);
+ skin(T,kit,'floor',[[.246,-.789],[.484,-.788],[.589,-.816],[.734,-.903],[.812,-.916]],
+  ([y,z],u)=>[u*.686,y+.008*u*u,z-.019*u*u],12);
+ skin(T,kit,'headliner',[[-.822,1.178],[-.601,1.226],[-.328,1.233],[-.049,1.231],[.119,1.211]],
+  ([z,y],u)=>[u*.557,y-.026*u*u,z-.04*u*u],9);
+ for(const side of [-1,1]){
+  const doors=[[-.725,.728,.645],[-.470,.810,.713],[-.205,.819,.720],[.102,.819,.718],[.333,.785,.667]];
+  skin(T,kit,'seatEdge',doors,([z,y,x],u)=>{
+   const h=(u+1)*.5;return [side*(x-.031*(1-h)**3),.246+h*(y-.246),z];
+  },12);
+  skin(T,kit,'door',doors,([z,y,x],u)=>{
+   const h=(u+1)*.5;return [side*(x-.021-.014*Math.sin(h*Math.PI)),.435+h*(y-.481),z];
+  },14);
+  kit.cord('upper',doors.map(([z,y,x])=>[side*(x-.009),y-.030,z]),.013);
+  kit.cord('seatEdge',[[side*.663,.632,-.434],[side*.681,.653,-.256],[side*.676,.647,-.048],
+   [side*.647,.631,.058]],.024);
+  kit.cord('rim',[[side*.667,.688,-.188],[side*.661,.695,-.108],[side*.669,.687,-.024]],.0056);
+  kit.cord('headliner',[[side*.688,.851,.365],[side*.675,.899,.315],[side*.655,.949,.277],
+   [side*.634,.999,.231],[side*.604,1.049,.192],[side*.582,1.101,.143],[side*.563,1.149,.086],
+   [side*.528,1.197,.057],[side*.532,1.211,.002]],.021);
+  kit.cord('seatEdge',[[side*.612,.801,-.548],[side*.584,.970,-.531],[side*.546,1.137,-.612],
+   [side*.526,1.185,-.732]],.026);
+  upholstery(T,kit,side);
+ }
+ kit.solid('floor',new T.BoxGeometry(.144,.111,.899),0,.260,-.030);
+ const bellows=[new T.Vector2(.065,0),new T.Vector2(.062,.014),new T.Vector2(.047,.021),
+  new T.Vector2(.052,.031),new T.Vector2(.038,.037),new T.Vector2(.041,.047),
+  new T.Vector2(.026,.052),new T.Vector2(.027,.063),new T.Vector2(.016,.070),new T.Vector2(0,.072)];
+ kit.solid('rim',new T.LatheGeometry(bellows,24),0,.308,.118);
+ kit.solid('steel',new T.CylinderGeometry(.008,.010,.137,16),0,.429,.117);
+ kit.solid('grip',new T.SphereGeometry(1,20,10).scale(.028,.027,.027),0,.502,.119);
+ const radio=[[-.195,.127],[-.374,.142]];
+ for(const [centre,w] of radio)kit.solid('rim',new T.BoxGeometry(w,.052,.021),centre,.749,.228);
+ kit.solid('radio',new T.BoxGeometry(.079,.014,.003),-.192,.756,.214);
+ for(const x of [-.243,-.140,-.410,-.322])kit.solid('steel',new T.CylinderGeometry(.009,.009,.011,18).rotateX(Math.PI/2),x,.743,.210);
+ for(let i=0;i<7;i++)kit.solid('seatEdge',new T.BoxGeometry(.008,.007,.004),-.229+i*.012,.735,.213);
+ for(const centre of [-.432,-.077,.558]){
+  kit.solid('rim',new T.BoxGeometry(.096,.042,.011),centre,.808,.227);
+  for(let j=0;j<4;j++)kit.solid('seatEdge',new T.BoxGeometry(.089,.002,.009),centre,.794+j*.008,.220);
+ }
+ for(const x of [.249,.332,.410]){
+  kit.solid('rim',new T.BoxGeometry(.028,.062,.012),x,.305,.483,-.22);
+  for(let j=0;j<3;j++)kit.solid('steel',new T.BoxGeometry(.023,.002,.001),x,.289+j*.014,.475);
+ }
+}
+
+export function gt3Trim(T,kit){
+ // Keep the donor's dash, door cards, seats and five recessed instrument
+ // housings. Add the separate PCM display and the silver PDK control panel.
+ const panel=[[.059,.523,.046],[.116,.541,.060],[.192,.577,.070],[.265,.612,.076],
+  [.332,.663,.075],[.386,.711,.073],[.415,.748,.067]];
+ skin(T,kit,'console',panel,([z,y,w],u)=>[u*w,y-.012*u*u,z],18);
+ for(const side of [-1,1]){
+  kit.cord('silver',panel.map(([z,y,w])=>[side*w*.92,y+.001,z]),.0031);
+  for(let n=0;n<5;n++){
+   const z=.147+.050*n,y=.558+.027*n;
+   kit.solid('rim',new T.BoxGeometry(.028,.006,.027),side*.039,y,z,-.38);
+   kit.solid('marks',new T.BoxGeometry(.010,.001,.002),side*.039,y+.004,z-.004);
+  }
+ }
+ kit.solid('rim',new T.BoxGeometry(.060,.009,.100),0,.614,.243,-.38);
+ kit.solid('grip',new T.SphereGeometry(1,22,12).scale(.022,.048,.022),0,.664,.248);
+ kit.solid('silver',new T.BoxGeometry(.027,.019,.031),0,.682,.247,-.29);
+ kit.solid('rim',new T.BoxGeometry(.247,.071,.010),0,.795,.407);
+ kit.solid('display',new T.BoxGeometry(.212,.050,.003),0,.797,.400);
+ // A vector map for the parked PCM panel, independent of the live TFT.
+ for(const shift of [-.049,0,.053]){
+  kit.cord('console',[[shift+.012,.774,.397],[shift,.791,.397],[shift+.013,.805,.397],
+   [shift+.025,.820,.397]],.00075);
+ }
+ kit.cord('console',[[.100,.805,.397],[.053,.811,.397],[.023,.803,.397],[-.044,.805,.397],
+  [-.071,.809,.397],[-.096,.815,.397]],.00065);
+ kit.cord('radio',[[.092,.788,.397],[.064,.790,.397],[.042,.784,.397],[.010,.789,.397],
+  [-.019,.784,.397],[-.064,.794,.397],[-.092,.790,.397]],.00078);
+ for(const side of [-1,1]){
+  const x=side*.071;
+  kit.solid('rim',new T.BoxGeometry(.122,.028,.012),x,.844,.414);
+  for(let i=0;i<4;i++)kit.solid('upper',new T.BoxGeometry(.111,.0017,.006),x,.836+i*.005,.405);
+  const centre=side*.335;
+  const panels=[
+   [[.466,.095,-.257],[.494,.109,-.267],[.532,.111,-.289],[.570,.109,-.308]],
+   [[.572,.108,-.309],[.606,.109,-.324],[.655,.109,-.343],[.692,.106,-.365]],
+   [[.694,.104,-.365],[.731,.102,-.380],[.770,.103,-.399],[.815,.101,-.412],[.865,.092,-.422]],
+  ];
+  function insertPoint([y,w,z],u){
+   return [centre+u*w,y-.012*u*u,z+.012*Math.cos(u*Math.PI*.5)**2];
+  }
+  for(const panel of panels){
+   skin(T,kit,'microsuede',panel,insertPoint,8,8);
+   for(const u of [-.95,.95])kit.cord('thread',panel.map(row=>{
+    const [x,y,z]=insertPoint(row,u);return [x,y,z+.0018];
+   }),.0010);
+  }
+ }
+}

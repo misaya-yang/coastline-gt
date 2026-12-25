@@ -137,6 +137,7 @@ export async function createMesaScene(T,scene,track,weather,{low=false,model}={}
  }
  return {group,sun,sky,air,climate:'desert',groundY:field.ground,renderedGroundY:field.ground,
   scansReady:Promise.resolve(material),light,refreshSky,
+  disposeSky(){probe?.dispose();probe=null;},
   illuminate(){illuminate?.(scene,material);indirect?.();},
   groundVertexAt(x,z,site){
    site.y=field.ground(x,z);

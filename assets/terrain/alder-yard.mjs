@@ -131,7 +131,7 @@ export function mountAlderYard(T,parent,track,surface,datum,low){
     aggregate.map=rock;aggregate.normalMap=normal;aggregate.normalScale.setScalar(.60);
     aggregate.needsUpdate=true;
   }).catch(error=>console.warn('Alder yard finishes unavailable',error)):Promise.resolve();
-  return {ready,update(camera){
+  return {ready,rockFinish:aggregate,update(camera){
     for(const {group,row:{x,z}} of locs){
       group.visible=Math.hypot(camera.position.x-x,camera.position.z-z)<(low?128:166);
     }

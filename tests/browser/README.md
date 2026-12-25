@@ -85,6 +85,8 @@ done
 
 八车实驾录音、台架与回放页还需要 NumPy。台架把真实混音器送入 OfflineAudioContext，模拟相同转速和车速下的不同负载。驾驶使用游戏内自动换挡。实车来源和各车建模范围见 [引擎说明](../../assets/audio/ENGINE.md)。
 
+实驾录音默认在静音 Chrome 进程中以内部分支采集。因设备调度出现采集问题时，可用 `--silent-sink` 让该次测试的 Web Audio 在无设备输出的情况下运行。两种模式使用相同的 PCM 完整性判定。 [Chrome 无设备输出说明](https://developer.chrome.com/blog/audiocontext-setsinkid)
+
 ```sh
 for version in before after; do
   url=http://127.0.0.1:8091
@@ -228,3 +230,98 @@ python3 tests/browser/mesa-drive.py --url "$base" --output "$out/perf" --circuit
 ```
 
 实机取帧和反打回放使用固定步进，不能把视频帧率换算成硬件表现。记录性能时关闭其他测试浏览器与渲染任务，再单独执行最后两条命令。手机视口和桌面低档不能替代真实设备。
+
+## 改装工坊
+
+```sh
+base=http://127.0.0.1:8090
+out=$(mktemp -d)
+python3 tests/browser/workshop-panel.py --url "$base" --output "$out/panel"
+python3 tests/browser/workshop-recovery.py --url "$base" --output "$out/recovery"
+```
+
+`workshop-panel.py` 在 Chrome WebGL 2 中用 F40 核对桌面键盘和模拟横屏触控，覆盖喷漆、贴花、动力和齿比、性能对比、估算任务取消、存档与应用。横屏会检查打开分区与漆面后，色相滑杆全部可见且能直接点按，并检查「更多调色」的滚动与焦点。加 `--drive` 还能实际驾车进入桤木林场长线，核对改装随车生效。输出包含原始 PNG 和 JSON。
+
+`workshop-recovery.py` 在隔离浏览器中模拟 F40 改件下载失败并取消，另测 930 从 GT3 供体切回原机之后的齿比、计时和原厂成绩。输出里的截图用于确认装车或发车状态，旧纪录由脚本在测试上下文中准备。触控结果来自桌面浏览器的设备模拟。
+
+## 长线回归、实际分辨率和持续驾驶
+
+先在仓库根目录构建发布目录。用 `python3 tools/serve-local.py --port 8090` 在本机提供静态包。性能脚本使用硬件加速 Chrome，缺少硬件 WebGL 2 时应排查环境。使用单独的浏览器配置。将以下变量替换为自己的本地地址和仓外空目录。
+
+```sh
+base=http://127.0.0.1:8090
+out=/tmp/coast-real-drive
+python3 tests/browser/grand-drive.py --url "$base" --classic --varied --speed 122 --hz 15 --width 960 --output "$out/classic"
+python3 tests/browser/grand-drive.py --url "$base" --varied --speed 122 --hz 15 --width 960 --weather rain --output "$out/grand"
+python3 tests/browser/mesa-film.py "$out/bridge" clear --url "$base" --grand --full-hd --section ridge --circuit ginestre
+python3 tests/browser/advanced-settings.py --url "$base" --output "$out/controls"
+python3 tests/browser/roadside-posts.py --url "$base" --output "$out/contacts"
+python3 tests/browser/workshop-recovery.py --url "$base" --output "$out/recovery"
+```
+
+整圈脚本经生产 Gamepad 入口控制，读取计时、检查点、幽灵和实际道路状态。为了在相同站位摄制所有布局，浏览器时钟按固定间隔推进。这里的游戏内用时只适合驾驶回归。原图和 MP4/WebM 不代表本机刷新率。下面各项必须分开运行，等待前一浏览器进程退出。
+
+`tour-film.py` 用于从发车到冲线看场景如何衔接。默认使用六条长线和秋名山，通过同一 Gamepad 入口连续驾驶。默认输出每图一段 1080p MP4、四张无损原图以及对应的时间、里程和镜位。影片按固定间隔取帧，以 3.6 倍速播放。前后对照使用相同参数、相同浏览器和独立输出目录。需要本地 FFmpeg。
+
+```sh
+python3 tests/browser/tour-film.py --url "$base" --output "$out/whole-map"
+```
+
+实机帧时间用下面的脚本单独测量。
+
+```sh
+python3 tests/browser/display-targets.py --url "$base" --output "$out/canvas"
+python3 tests/browser/display-targets.py --url "$base" --output "$out/ultra" --ultra --modes 1080p 1440p 2160p
+python3 tests/browser/mesa-drive.py --url "$base" --output "$out/raster" --circuit alpine --fixed 2160p --quality high --weather both --audio --reload --seconds 16
+python3 tests/browser/mesa-drive.py --url "$base" --output "$out/raster" --circuit alpine --fixed 2160p --quality high --weather both --audio --reload --ultra --seconds 16
+python3 tests/browser/endurance.py --url "$base" --circuit city --weather clear --quality eco --laps 2 --output "$out/endurance.json"
+python3 tests/browser/endurance.py --url "$base" --circuit city --weather rain --quality eco --seconds 45 --output "$out/wet.json"
+python3 tests/browser/scene-lifetime.py --url "$base" --output "$out" --label lifetime
+```
+
+`display-targets.py` 通过 WebGL 读回原生像素，核对 PNG 与绘制尺寸，用异步计时查询独立测量 GPU。性能记录应优先读 `mesa-drive.py` 或 `endurance.py` 的真实显示间隔。续航档以实际出帧数计算，跳过的刷新回调不会记成画面。后者为连续测量而在过线时重启同一场计分，保留车辆、镜头和地图，使用固定的赛道输入策略。单变量实验可用未改的旧站点配合 `--isolate-clock path/to/targets.mjs`，核对原始入口 SHA，保留正常基线。场景切换脚本独立发起 GC 观察回收后内存，强制回收的轮次与自然长测分开解释。
+
+### 无风扇设备实机
+
+确认设备可用及用户允许持续负载后再进行。记录芯片、内存、系统、浏览器版本、刷新率、电池供电模式、屏幕亮度、室温和背景工作。先试普通短局，随后在同一浏览器进行 30 分钟。脚本如运行于另一台电脑，仍应记录真正执行渲染的机器。Chrome 触屏仿真只覆盖输入路径。
+
+```sh
+python3 tests/browser/endurance.py --url "$base" --circuit city --weather rain --quality eco --seconds 1800 --deadline 1950 --output "$out/fanless-city.json"
+```
+
+分开汇总 0–5、10–15、25–30 分钟的逐帧 P50、P95、P99、最慢 1%、超过 40 和 50 毫秒的次数、实际像素档、GPU 计时、长任务与进程树 RSS。对照首尾相同赛段的温度或系统热压力记录，注意亮度改变、后台自动更新及系统限速。JS 堆突然下降只能作为 GC 线索。不要把 Chrome GPU 进程 RSS 写成显存占用。若连续明显降速、系统提示过热或用户需要设备，应提前终止并保留已测区间。纯浏览器标定不能取代对真机温升的观察。
+
+### 车内、装配与长线驾驶
+
+使用本地静态服务器和具备 WebGL 2 硬件加速的 Chrome。下列命令从项目根目录运行，输出只放项目之外。将 `base` 设为准备验证的静态包地址。
+
+```sh
+base=http://127.0.0.1:8090
+out=/tmp/coastline-drive
+for car in 930 f40 gt3 gtr svj chiron amggt r8
+do
+  python3 tests/browser/rally-drive.py --url "$base" --car "$car" --weather rain --output "$out/cabins/$car"
+done
+python3 tests/browser/rally-drive.py --url "$base" --car f40 --quality eco --phone --output "$out/touch"
+python3 tests/browser/workshop-fit.py "$base" "$out/axles" --axles
+python3 tests/browser/workshop-recovery.py --url "$base" --output "$out/saves"
+python3 tests/browser/grand-drive.py --url "$base" --circuits forest --car f40 --weather rain --grip wheel --feedback yaw --speed 103 --width 1920 --hz 15 --cockpit --reload-ghost --output "$out/lap"
+python3 tests/browser/mesa-film.py "$out/film" rain --url "$base" --circuit forest --car f40 --grand --full-hd --cockpit
+python3 tests/browser/mesa-drive.py --url "$base" --output "$out/high.json" --car f40 --weather rain --circuit forest --grand --audio --reload --cockpit --quality high --fixed 1080p --seconds 22
+```
+
+第一组使用原生浏览器时钟和 Gamepad 脚本输入。移动测试使用 Chrome 横屏触控仿真。轮舱固定镜位用于查验造型、间隙和转向，不能测驾驶性能。完整圈以受控时钟行驶，转向使用偏航反馈，不与固定输入雨弯混合统计。最后两项分别做原生驾驶录制和帧计时。性能测试单独运行，保留启动、渲染目标、退出驾驶及 GL 状态。相同地图上的续航试验可改用 `--quality eco` 并去掉 `--fixed`。原生 4K 试验使用 `--quality high --fixed 2160p --ultra`。
+
+从指定路线位置检查近景视差时，在本地测试页的倒计时内设置一次静止起点。随后由游戏手柄输入和真实浏览器时钟完成录制。例子从巴音长线 5510 米处发车，录制游戏的立体声混音、画幅和实际里程。此夹具只验片段，不产生完整圈证据。
+
+```sh
+python3 tests/browser/mesa-film.py "$out/gravel" clear --url "$base" --circuit bayin --car r8 --grand --full-hd --station 5510 --span 208 --speed 98
+```
+
+For a paired sunny full-route inspection, run the **same** command against each locally served snapshot, with different output roots. The chase camera remains unchanged. Terrain is loaded by the game. Capture time advances in controlled steps, so inspect real-time recording and frame intervals separately.
+
+```sh
+python3 tests/browser/grand-drive.py --url http://127.0.0.1:8090 --output /tmp/gt-reach --hz 15 --width 1920 --speed 111 --station-spacing 330 --circuits city bayin desert ginestre alpine
+python3 tests/browser/grand-drive.py --url http://127.0.0.1:8090 --output /tmp/gt-reach --hz 15 --width 1920 --speed 111 --station-spacing 330 --circuits forest --car f40
+python3 tests/browser/grand-drive.py --url http://127.0.0.1:8090 --output /tmp/gt-reach --hz 15 --width 1920 --speed 111 --station-spacing 330 --circuits akina --classic --time day
+```

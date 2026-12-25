@@ -13,7 +13,7 @@ export function estimateCover(rgb){
 }
 export function cloudCover(T,track,sky,direction){
  const climate=sky?.userData?.cloudLayer??banks[track.circuitId];
- const u=sky?.material?.uniforms,plate=u?.plate?.value,solar=u?.plateSolar?.value;
+ const u=sky?.material?.uniforms,plate=u?.plate?.value??u?.radiance?.value,solar=u?.plateSolar?.value;
  if(!climate||!plate?.image||!solar||typeof document==='undefined')return;
  const w=768,h=w/4,n=256,width=2250;
  const c=document.createElement('canvas');

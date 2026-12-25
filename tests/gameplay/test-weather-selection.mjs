@@ -3,6 +3,7 @@ import {GAME_CATALOG as catalog} from '../../src/catalog/game-catalog.mjs';
 import {WEATHER,weatherId} from '../../src/weather/weather-profile.mjs';
 import {selectionHref,readSelection} from '../../src/app/selection.mjs';
 import {createCornerCoach} from '../../src/race/corner-coach.mjs';
+import {grandRoute} from '../../assets/track/grand-routes.mjs';
 const keys=new Set();
 for(const circuit of catalog.circuits)for(const car of catalog.cars)for(const w of WEATHER){
  const ids={carId:car.id,circuitId:circuit.id,weather:w.id};
@@ -41,3 +42,30 @@ for (const time of ['day','night']) {
 }
 assert(!readSelection(catalog,'?circuit=akina&time=unknown').time);
 assert(!readSelection(catalog,'?circuit=city&time=day').time);
+for(const circuit of catalog.circuits){
+ const selected=readSelection(catalog,`?circuit=${circuit.id}&layout=grand&car=f40&weather=fog&quality=low&resolution=native`);
+ assert.equal(selected.layout,grandRoute(circuit.id)?'grand':undefined);
+ for(const destination of ['race','garage']){
+  const url=new URL(selectionHref(catalog,selected,destination),'https://race.example/build/');
+  assert.deepEqual(readSelection(catalog,url.search),selected);
+ }
+ const classic=readSelection(catalog,`?circuit=${circuit.id}&layout=classic`);
+ assert(!selectionHref(catalog,classic).includes('layout='),'classic links keep their original shape');
+}
+assert.equal(readSelection(catalog,'?scene=mesa&circuit=desert&layout=grand').layout,undefined);
+assert(!selectionHref(catalog,{circuitId:'desert',scene:'mesa',layout:'grand'},'garage').includes('layout='));
+assert.equal(readSelection(catalog,'?circuit=ginestre&layout=../../invalid').layout,undefined);
+for(const grip of ['advanced','wheel'])for(const quality of ['high','low','eco'])for(const resolution of ['native','1080p','1440p','2160p']){
+ const requested={carId:'r8',circuitId:'forest',layout:'grand',quality,resolution,weather:'rain',abs:false,tcs:false,esp:false,manual:true,grip};
+ const toGarage=new URL(selectionHref(catalog,requested,'garage'),'https://race.example');
+ const inGarage=readSelection(catalog,toGarage.search);
+ assert.deepEqual(inGarage,requested);
+ const back=new URL(selectionHref(catalog,{...inGarage,carId:'gt3',circuitId:'city'}),'https://race.example');
+ assert.deepEqual(readSelection(catalog,back.search),{...requested,carId:'gt3',circuitId:'city'});
+}
+assert.deepEqual(readSelection(catalog,'?manual=0&abs=1&tcs=1&esp=1&grip=classic'),readSelection(catalog,''));
+assert.deepEqual(readSelection(catalog,'?manual=1'),{...readSelection(catalog,''),manual:true,grip:'advanced'});
+assert.deepEqual(readSelection(catalog,'?esp=0'),{...readSelection(catalog,''),esp:false,grip:'advanced'});
+assert.deepEqual(readSelection(catalog,'?grip=advanced'),{...readSelection(catalog,''),grip:'advanced'});
+assert.deepEqual(readSelection(catalog,'?grip=wheel'),{...readSelection(catalog,''),grip:'wheel'});
+assert.deepEqual(readSelection(catalog,'?grip=secret'),readSelection(catalog,''));

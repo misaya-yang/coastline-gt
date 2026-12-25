@@ -52,20 +52,31 @@ export function ginestreSeaMaterial(T,{coastT,shores,seaLevel,sunlight,weather,s
     vec2 rg=texture2D(coastT,vec2(clamp((z+1500.)/3600.,0.,1.),.5)).rg;
     return -540.+620.*dot(rg,vec2(65280.,255.))/65535.;
    }
+   vec3 reflectedSkyPlate(vec2 uv){
+    #ifdef COAST_FINE_WAVES
+      // Angular equirectangular coordinates wrap at the west meridian.
+      // Preserve the local footprint so the reflection cannot jump mips.
+      vec2 dx=dFdx(uv),dy=dFdy(uv);
+      dx.x-=round(dx.x);dy.x-=round(dy.x);
+      return textureGrad(coastPlate,uv,dx,dy).rgb;
+    #else
+      return texture2D(coastPlate,uv).rgb;
+    #endif
+   }
    vec3 skyDir(vec3 d){
     d=normalize(vec3(d.x,max(d.y,.015),d.z));
     if(coastPlateOn>2.5){
      // A breaking crest reflects the same cloud and horizon as its shore.
      vec3 ray=normalize(d-vec3(coastShower.z,0.,coastShower.w)*coastFrontClock*.00013);
      vec2 uv=vec2(atan(ray.z,ray.x)*.159154943+.5+coastShower.x,asin(clamp(ray.y,0.,1.))*.636619772);
-     vec3 incoming=(exp2(texture2D(coastPlate,uv).rgb*7.6)-1.)*(.2*coastShower.y);
+     vec3 incoming=(exp2(reflectedSkyPlate(uv)*7.6)-1.)*(.2*coastShower.y);
      return mix(coastRainHorizon,incoming,smoothstep(.0,.144,d.y));
     }
     if(coastPlateOn>1.5){
      vec2 uv=vec2(atan(d.z,d.x)*.159154943+.5,asin(clamp(d.y,0.,1.))*.636619772);
-     return (exp2(texture2D(coastPlate,uv).rgb*7.6)-1.)*.2;
+     return (exp2(reflectedSkyPlate(uv)*7.6)-1.)*.2;
     }
-    if(coastPlateOn>.5) return texture2D(coastPlate,vec2(atan(d.z,d.x)*.159154943+.5,asin(d.y)*.318309886+.5)).rgb;
+    if(coastPlateOn>.5) return reflectedSkyPlate(vec2(atan(d.z,d.x)*.159154943+.5,asin(d.y)*.318309886+.5));
     vec3 overcast=vec3(.35,.41,.45)*mix(.97,1.04,smoothstep(.01,.8,d.y));
     return mix(vec3(.25,.43,.57),overcast,stormWind);
    }
@@ -92,6 +103,9 @@ export function ginestreSeaMaterial(T,{coastT,shores,seaLevel,sunlight,weather,s
     float run=nearReef?reefRun:coastRun;
     float depth=run*(.19+.052*run);
     float shallows=1.-smoothstep(.48,11.5,depth);
+    // The converging breakwaters shelter the inner marina from long swell.
+    float shelter=smoothstep(-222.,-174.,q.x)*smoothstep(-509.,-486.,q.y)
+      *(1.-smoothstep(-441.,-413.,q.y));
 
     float gust=noise(q*.012+clock*vec2(.037,.016));
     float phase=gust*1.87+noise(q*.035+vec2(-13.,37.));
@@ -113,7 +127,7 @@ export function ginestreSeaMaterial(T,{coastT,shores,seaLevel,sunlight,weather,s
     }
     vec2 surgeSlope=.070*cos(surge)*onshore*(1.-smoothstep(.95,2.75,fwidth(surge)));
     vec2 slope=mix(offshore,surgeSlope,.72*shallows)+ripple*(.78+.46*gust);
-    slope*=1.+stormWind*.40;
+    slope*=(1.+stormWind*.40)*(1.-shelter*.65);
     vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
 
     float incidence=max(.001,dot(normal,eye));
@@ -151,7 +165,7 @@ export function ginestreSeaMaterial(T,{coastT,shores,seaLevel,sunlight,weather,s
     float foamStrip=smoothstep(.04,.25,foamAge)*(1.-smoothstep(.30,.65,foamAge));
     float swash=smoothstep(.18,.90,run)*(1.-smoothstep(2.3,5.8+2.*stormWind,run));
     float lace=noise(q*vec2(.83,.62)+vec2(clock*.40,-clock*.23));
-    float foam=swash*foamStrip*smoothstep(.40,.84,pulse+.38*lace);
+    float foam=swash*foamStrip*smoothstep(.40,.84,pulse+.38*lace)*(1.-shelter*.83);
     float openCaps=stormWind*smoothstep(.74,.92,gust+.15*lace)*smoothstep(.093,.21,length(slope));
     sea=mix(sea,vec3(.53,.59,.60),clamp(.83*foam+.35*openCaps,0.,.87));
     float air=1.-exp(-pow(.00052*max(0.,dist-280.),2.0));

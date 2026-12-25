@@ -31,7 +31,44 @@ for(const v of [0,2,3]){
  const farTriangles=(farWood.index.count+far.index.count)/3;
  assert(far.index.count/primary>1.35,'far stands retain the inner sprays between the major branches');
  assert(farTriangles<1080&&farTriangles/nearTriangles<.46,'full crowns stay within the distant geometry budget');
+ assert(nearTriangles<8000,'the new needle volume replaces hidden twig polygons');
+ for(const tier of [near,far]){
+  const positions=tier.getAttribute('position'),uv=tier.getAttribute('uv'),indices=tier.index.array;
+  let needleHeight=0,needleTriangles=0;
+  for(let i=0;i<indices.length;i+=3){
+   const corners=indices.subarray(i,i+3);
+   if(!corners.every(index=>uv.getY(index)<0))continue;
+   const heights=Array.from(corners,index=>positions.getY(index));
+   needleHeight+=Math.max(...heights)-Math.min(...heights);
+   needleTriangles++;
+  }
+  assert(needleTriangles>160&&needleHeight/needleTriangles>.011,
+   'both tiers retain three-dimensional needle sheaths behind the cutout tips');
+ }
  assert(farWood.boundingBox.min.y<-.025,'opaque trunk feet extend below grade');
+ for(const bole of [wood,farWood]){
+  const p=bole.attributes.position,base=new Map(),index=bole.index.array;
+  for(let i=0;i<p.count;i++){
+   if(p.getY(i)<.05&&Math.hypot(p.getX(i),p.getZ(i))<.11)base.set(i,[]);
+  }
+  for(let i=0;i<index.length;i+=3){
+   const face=index.subarray(i,i+3);
+   for(let j=0;j<3;j++){
+    const a=face[j],b=face[(j+1)%3];
+    if(!base.has(a)||!base.has(b))continue;
+    base.get(a).push(b);base.get(b).push(a);
+   }
+  }
+  const open=[base.keys().next().value],seen=new Set(open);
+  while(open.length){
+   for(const i of base.get(open.pop())){
+    if(seen.has(i))continue;
+    seen.add(i);open.push(i);
+   }
+  }
+  assert(base.size>0&&seen.size===base.size,'roots and collar share a continuous bark surface');
+  assert(bole.boundingBox.min.y<-.06,'the downhill edge of the collar remains buried');
+ }
 }
 const im=await fs.readFile(new URL('../../../assets/terrain/woodland-v98/bough.webp',import.meta.url));assert.equal(im.toString('ascii',8,12),'WEBP');assert(im.length<100000);
 for(const kind of [0,1,2]){

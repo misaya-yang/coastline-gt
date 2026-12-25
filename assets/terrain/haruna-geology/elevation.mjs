@@ -1,10 +1,17 @@
 import {decodeSurvey95} from '../survey-relief.mjs';
 import {gradeHarunaCut} from './grade.mjs';
+import {harunaRavineRelief} from './ravines.mjs';
 
 export function decodeHarunaElevation(buffer){
  const sample=decodeSurvey95(buffer);
  sample.haruna=true;
- sample.nearCut=gradeHarunaCut;
+ sample.nearCut=(x,z,d,width,road,height,hollow,protectedWidth)=>{
+  const cut=gradeHarunaCut(x,z,d,width,road,height,hollow,protectedWidth);
+  const blend=Math.max(0,Math.min(1,(d-59)/95));
+  // Preserve the local landform as the base mesh is replaced by the DEM.
+  // The source elevations remain the same underneath this authored incision.
+  return cut+blend*blend*(3-2*blend)*harunaRavineRelief(x,z,d);
+ };
  return sample;
 }
 

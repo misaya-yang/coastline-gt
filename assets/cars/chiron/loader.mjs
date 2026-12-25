@@ -3,9 +3,12 @@ import meta from './meta.mjs';
 import {coachwork} from '../surface-finish.mjs';
 import {finishTailOptics} from '../tail-optics.mjs';
 import {finishRim} from './wheel-finish.mjs';
+import {loadFactoryWheels} from './wheel-factory.mjs';
 import {finishChiron} from './finish.mjs';
 import {rearAssembly,rearCoolingGrilles,retainBrightwork} from './rear-assembly.mjs';
 import {unpackStream} from '../geometry-stream.mjs';
+import {mountTwoSeatCabin,refitDetailedCabin} from '../two-seat-interiors.mjs';
+import {mountDriverWheel,separateDriverWheel} from '../steering-wheel-mount.mjs';
 const geoCache=new WeakMap();
 async function geometry(T){
  if(geoCache.has(T))return geoCache.get(T);
@@ -18,11 +21,15 @@ async function geometry(T){
    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(normal,3,true));g.setIndex(new T.BufferAttribute(new Uint16Array(ab,i,l),1));g.computeBoundingBox();g.computeBoundingSphere();(groups[key]??=[]).push({g,mat});
   }
   for(const part of groups.body)if(part.mat===7)part.g=retainBrightwork(T,part.g);
+  const refitted=refitDetailedCabin(T,'chiron',groups.body.map(({g,mat})=>[g,mat]));
+  const {body,wheel}=separateDriverWheel(T,'chiron',refitted);
+  groups.body=body.map(([g,mat])=>({g,mat}));
+  groups.steeringWheel=wheel;
   return groups;
  })();geoCache.set(T,promise);try{return await promise}catch(err){geoCache.delete(T);throw err}
 }
 export async function loadCar(T,{progressive=false}={}){
- const groups=await geometry(T);
+ const [groups,wheels]=await Promise.all([geometry(T),loadFactoryWheels(T).catch(()=>null)]);
  const M=(name,color,metalness,roughness,extra={})=>new T.MeshStandardMaterial({name,color,metalness,roughness,...extra});
  const coat=(name,color,roughness=.29)=>new T.MeshPhysicalMaterial({name,color,roughness,metalness:.47,clearcoat:.94,clearcoatRoughness:.11});
  const mats=[coat('Atelier blue · forward shell',0x1659a5),coat('Atlantic indigo · clamshell',0x0c1c32,.31),M('Blue graphite composite',0x22282b,.29,.43),M('Intake fillet and grille',0x151921,.18,.56),M('Cockpit leather',0x2b292a,.025,.71),M('Piped leather',0x293c56,.04,.61),M('Tyre rubber',0x242429,.012,.83),M('Machined wheels and signature C rails',0xabb3bd,.84,.265),M('Brake disc',0x63676e,.77,.49),M('Ceramic caliper',0x447ca2,.44,.34),M('Amber marker',0xd78535,.14,.33),new T.MeshPhysicalMaterial({name:'Blue-tinted glass',transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true}),M('Quad optics',0xd6e4ee,.23,.21,{emissive:0xd5f0ff,emissiveIntensity:.45}),M('Laser tail bar',0x711522,.22,.24,{emissive:0xdc1428,emissiveIntensity:.45})];
@@ -32,8 +39,12 @@ export async function loadCar(T,{progressive=false}={}){
  finishTailOptics(mats[13],'chiron');
  const rims=finishRim(T);
  const reverse=M('Rear reverse optics',0x89969a,.39,.32,{emissive:0xe3eff4,emissiveIntensity:0});
- function mount(key,parent){for(const {g,mat} of groups[key]??[]){const surface=mat===7&&key!=='body'?rims:mats[mat];const o=new T.Mesh(g,surface);o.name='Chiron / '+surface.name;o.castShadow=(mat<=2||mat===6);o.receiveShadow=!mats[mat].transparent;parent.add(o);}
+ function mount(key,parent){
+ if(wheels&&key!=='body'){wheels.mount(key,parent);return;}
+ for(const {g,mat} of groups[key]??[]){const surface=mat===7&&key!=='body'?rims:mats[mat];const o=new T.Mesh(g,surface);o.name='Chiron / '+surface.name;o.castShadow=(mat<=2||mat===6);o.receiveShadow=!mats[mat].transparent;parent.add(o);}
  if(key==='body'){
+  mountTwoSeatCabin(T,'chiron',parent,groups.body.map(({g,mat})=>[g,mat]));
+  mountDriverWheel(T,'chiron',parent,groups.steeringWheel,mats);
   parent.add(...rearAssembly(T),rearCoolingGrilles(T));
   // An actual perforated horseshoe inset: low-relief metal ribbons, not an alpha card.
   // The curve follows the forward sloping contour measured on the CC-BY mesh.

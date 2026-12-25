@@ -78,7 +78,7 @@ export function installPOI(T,parent,{id,track,groundY,datum,landmarks,low=false,
   mat.map=al;if(nm){mat.normalMap=nm;mat.normalScale.set(opts.normal||.59,opts.normal||.59);}mat.needsUpdate=true;
   for(const [kind,g]of models)for(const q of res)if(q.o.material===mat&&q.o.name.endsWith(' / '+kind)){q.o.geometry=g;q.o.computeBoundingSphere();}
   G.userData[prefix]=models.length;})().catch(e=>console.warn('Optional photographic outcrop/ground cover unavailable',e));};
- let exposedRock=null,alpineTalus=null,alpineOutcrops=null;
+ let exposedRock=null,alpineTalus=null,alpineOutcrops=null,cleavage=null;
  if(id==='alpine'||id==='desert'){
   // Post-first-paint, same regional PBR downloads as the existing art (local CC0).
   const sandstone=id==='desert',mat=new T.MeshStandardMaterial({name:'Erosion windows / '+id,color:0xffffff,vertexColors:true,roughness:.95,side:T.DoubleSide});
@@ -101,6 +101,8 @@ export function installPOI(T,parent,{id,track,groundY,datum,landmarks,low=false,
     try{
      const {installAlpineOutcrops}=await import('./alpine-outcrops/setting.mjs');
      alpineOutcrops=await installAlpineOutcrops(T,art.group,{track,groundY,datum,low,banks:art.banks});
+     const {installCleavage}=await import('./alpine-schist/cleavage.mjs');
+     cleavage=await installCleavage(T,art.group,{track,groundY,datum,low,rockMaterial:mat});
     }catch(e){console.warn('Optional Alpine cliff scans unavailable',e);}
    }
    return art.ready;
@@ -394,13 +396,55 @@ vec3 rNormal=normalize(vec3((.056*d1+.034*sideWave)*(.36+.64*waveNear),1.,(.039*
   // elevated dodecahedra are needed behind the already measured high country.
   const top=site('windRidge',.802,37,12,610);for(const i of [-1,0,1]){const x=i*6.4;bar(top,rough,[x,-.5,0],[x+Math.sin(i)*.25,7.8-Math.abs(i),0],.13,0x8c725c);box(top,pale,[x+.35,6.6-Math.abs(i)*.70,0],[.74,1.59,.12],[0xa59765,0xad836a,0x929488][i+1]);}
  } else if(id==='alpine'){
-  const lift=site('pendulumGondola',.338,37,6),pylon=site('gondolaPylon',.407,65,4);giantPylon(lift);giantPylon(pylon);
+  if(track.layout!=='grand'){
+  const lift=site('pendulumGondola',.338,37,6),pylon=site('gondolaPylon',.407,65,4);
+  const slope=groundY.rendered||groundY;
+  for(const tower of [lift,pylon]){
+   // Each foot follows the triangulated grade under the four raked legs.
+   // Build the common top first so the cable begins at the actual pulley.
+   const feet=[];
+   for(const x of [-2.6,2.6])for(const z of [-2.2,2.2]){
+    const [px,,pz]=motor(tower,x,0,z);
+    feet.push([x,z,slope(px,pz)]);
+   }
+   tower.y=Math.max(...feet.map(foot=>foot[2]))+.72;
+   landmarks[tower.key].y=tower.y;
+   for(const [x,z,y] of feet){
+    const depth=tower.y-y+.63;
+    box(tower,rough,[x,-.32-depth/2,z],[1.04,depth,1.04],0x807d72);
+    box(tower,metal,[x,-.35,z],[.84,.16,.84],0x676b69);
+   }
+   giantPylon(tower);
+  }
   // Sagged pair joins the actual world stations. Cable is always above the ridge;
   // both terminal structures are footprint-checked, never in the driving lane.
-  pylon.y=Math.max(lift.y,pylon.y);const a=motor(lift,0,13.33,0),b=motor(pylon,0,13.33,0);const dx=b[0]-a[0],dz=b[2]-a[2],co=Math.cos(lift.yaw),si=Math.sin(lift.yaw);
+  const a=motor(lift,0,13.33,0),b=motor(pylon,0,13.33,0);const dx=b[0]-a[0],dz=b[2]-a[2],co=Math.cos(lift.yaw),si=Math.sin(lift.yaw);
   const u=dx*co-dz*si,v=dx*si+dz*co,up=b[1]-a[1];for(const side of [-1.4,1.4]){let old=[side,13.33,0];for(let k=1;k<=12;k++){const t=k/12,cp=[side+u*t,13.33+up*t-1.62*4*t*(1-t),v*t];bar(lift,metal,old,cp,.090,0x586372);old=cp;}}
   for(let k=0;k<2;k++){const t=k?.64:.24,Y=13.33+up*t-1.62*4*t*(1-t);bar(lift,metal,[u*t,Y,v*t],[u*t,Y-2.2,v*t],.14,0x51585d);box(lift,pale,[u*t,Y-3.23,v*t],[2.1,2.2,2.65],0xae3e35);box(lift,glass,[u*t,Y-2.76,v*t],[2.16,1.06,2.72],0x8c9db0);}
-  const hut=site('meteorologicalStation',.768,-31,5);gabled(hut,5.45,3.25,6.4,.73,0x7d7973,0xb7bdc2);for(const a of [-1,1])bar(hut,metal,[a*1.45,3.1,0],[0,10.2,0],.12,0x87939b);make(hut,'ball',pale,0,9.52,0,4.5,4.5,4.5,0xcbcfd1);
+  }
+  const hut=site('meteorologicalStation',.768,track.layout==='grand'?-31:-20,5);
+  const base=groundY.rendered||groundY;
+  const pads=[];
+  for(const x of [-2.45,2.45])for(const z of [-2.9,2.9]){
+   const [px,,pz]=motor(hut,x,0,z);
+   pads.push([x,z,base(px,pz)]);
+  }
+  hut.y=Math.max(...pads.map(p=>p[2]))+.31;
+  landmarks.meteorologicalStation.y=hut.y;
+  for(const [x,z,y] of pads){
+   const depth=hut.y-y+.89;
+   box(hut,rough,[x,-depth/2,z],[.86,depth,.86],0x75726b);
+   bar(hut,metal,[x,.18,z],[x*.35,6.64,z*.26],.22,0x737973);
+   bar(hut,metal,[x*.35,6.64,z*.26],[-x*.62,3.35,z*.56],.11,0x616862);
+  }
+  gabled(hut,5.45,3.25,6.4,.67,0x696863,0xb7bdc2);
+  box(hut,metal,[0,6.63,0],[3.9,.28,3.6],0x727b7c);
+  make(hut,'rod',rough,0,6.94,0,2.57,.52,2.57,0x94958e);
+  make(hut,'ball',pale,0,8.05,0,3.08,3.08,3.08,0xbbc2c5);
+  for(const x of [-1,1]){
+   box(hut,glass,[x*2.74,1.94,0],[.065,1.10,3.78],0x778892);
+   box(hut,metal,[x*2.83,2.54,0],[.28,.12,4.17],0x626561);
+  }
  } else if(id==='desert'){
   const o=site('redRockArch',.236,84,25,800);
   const mesaGround=groundY.rendered||groundY;
@@ -429,8 +473,10 @@ vec3 rNormal=normalize(vec3((.056*d1+.034*sideWave)*(.36+.64*waveNear),1.,(.039*
   const l=site('timberLookout',.62,38,5,660);
   for(const a of [-1,1])for(const b of [-1,1]){bar(l,rough,[a*3.5,-.7,b*3.5],[a*2.45,17.5,b*2.45],.45,0x80674d);for(let k=0;k<2;k++){bar(l,rough,[a*(3.4-.45*k),1+7*k,b*(3.4-.45*k)],[-a*(2.95-.3*k),7.8+7*k,b*(3.14-.33*k)],.23,0x937452);}}
   box(l,rough,[0,17.7,0],[6.8,.47,6.8],0x867758);box(l,pale,[0,19.05,0],[4.65,2.4,4.65],0x8d8a71);box(l,glass,[0,19.5,0],[4.75,1.26,4.75],0x809b95);make(l,'pyramid',pale,0,21.54,0,7.5,2.2,7.5,0x706b62,.785);
-  const br=site('timberTrestle',.394,38,16,520);for(const a of [-1,1]){const z=a*13;for(const b of [-1,1])bar(br,rough,[b*2.42,-1,z],[b*1.49,4.85,z],.36,0x796a52);bar(br,rough,[-1.98,.4,z],[1.56,4.47,z],.24,0x8c7659);}
-  box(br,rough,[0,4.55,0],[3.7,.39,29.2],0x8c7057);for(const x of [-1.70,1.70]){bar(br,rough,[x,5.75,-14],[x,5.75,14],.15,0x9b8461);for(let z=-13;z<15;z+=3.3)bar(br,rough,[x,4.6,z],[x,5.85,z],.14,0x826d50);}
+  if(track.layout!=='grand'){
+   const br=site('timberTrestle',.394,38,16,520);for(const a of [-1,1]){const z=a*13;for(const b of [-1,1])bar(br,rough,[b*2.42,-1,z],[b*1.49,4.85,z],.36,0x796a52);bar(br,rough,[-1.98,.4,z],[1.56,4.47,z],.24,0x8c7659);}
+   box(br,rough,[0,4.55,0],[3.7,.39,29.2],0x8c7057);for(const x of [-1.70,1.70]){bar(br,rough,[x,5.75,-14],[x,5.75,14],.15,0x9b8461);for(let z=-13;z<15;z+=3.3)bar(br,rough,[x,4.6,z],[x,5.85,z],.14,0x826d50);}
+  }
  } else if(id==='ginestre'){
   // Transparent sails read against the rocky backshore. Main landmark: trabocco,
   // an Italian timber fishing machine with elevated deck, rigging and two booms.
@@ -446,7 +492,7 @@ vec3 rNormal=normalize(vec3((.056*d1+.034*sideWave)*(.36+.64*waveNear),1.,(.039*
  }
  const last=new T.Vector3(Infinity,Infinity,Infinity);
  function update(time,cam,pose){
-  eco?.update(time,cam);harunaRetaining?.update(cam);harunaMirrors?.update(cam);harunaStructures?.update(cam);alpineTalus?.update(cam,time);alpineOutcrops?.(cam);if(streamClock)streamClock.value=time;
+  eco?.update(time,cam);harunaRetaining?.update(cam);harunaMirrors?.update(cam);harunaStructures?.update(cam);alpineTalus?.update(cam,time);alpineOutcrops?.(cam);cleavage?.(cam);if(streamClock)streamClock.value=time;
   if(head){if(pose&&Number.isFinite(pose.x)&&Number.isFinite(pose.z)&&Number.isFinite(pose.yaw)){const sx=Math.sin(pose.yaw),sz=Math.cos(pose.yaw),px=pose.x+sx*1.9,pz=pose.z+sz*1.9;head.position.set(px,(pose.y||0)+.72,pz);const p=track.sample((pose.s||0)+28);head.target.position.set(px+sx*37,(p.y||0)-1.18,pz+sz*37);}
    else{head.position.copy(cam.position);if(typeof cam.getWorldDirection==='function')cam.getWorldDirection(target);else target.set(0,-.12,1);target.y-=.068;head.target.position.copy(head.position).addScaledVector(target,35);}head.target.updateMatrixWorld();head.updateMatrixWorld();}
   if(!Number.isFinite(last.x)||cam.position.distanceToSquared(last)>64){last.copy(cam.position);for(const q of res){const d=(last.x-q.x)**2+(last.z-q.z)**2;q.o.visible=d<q.range**2;if(q.o.name.endsWith(' / steppeGrass')||q.o.name.endsWith(' / photoGrass')){const S=q.o.boundingSphere;const rx=last.x-S.center.x,rz=last.z-S.center.z;q.o.visible=rx*rx+rz*rz<(30+S.radius)**2;}if(q.far){const cutoff=q.cutoff+(q.o.geometry===q.near?9:-9);q.o.geometry=d<cutoff*cutoff?q.near:q.far;}}}

@@ -105,11 +105,32 @@
       </header>
 
       <div class="setup-scroller">
+        <section class="setup-advanced" id="setupAdvanced" aria-label="画质与驾驶辅助" hidden>
+          <div class="setup-render-options">
+            <label>画质<select id="setupQuality"></select></label>
+            <label>绘制分辨率<select id="setupResolution" aria-describedby="setupResolutionNote"></select></label>
+            <label>光照与反射<select id="setupLighting" aria-describedby="setupResolutionNote"></select></label>
+            <label>抓地模型<select id="setupGrip" aria-describedby="setupGripNote"></select></label>
+          </div>
+          <p id="setupResolutionNote"><span id="setupActiveRendering" role="status" hidden></span> <span id="setupRenderingHint">高画质可固定分辨率。增强光照提升阴影、近车反射和雾层精度。</span></p>
+          <fieldset class="setup-drive-options">
+            <legend>驾驶辅助与换挡</legend>
+            <label><input id="setupABS" type="checkbox">ABS 防抱死</label>
+            <label><input id="setupTCS" type="checkbox">TCS 牵引控制</label>
+            <label><input id="setupESP" type="checkbox">ESP 车身稳定</label>
+            <label><input id="setupManual" type="checkbox">手动换挡</label>
+          </fieldset>
+          <p id="setupGripNote" role="status" hidden>当前辅助与换挡设置使用进阶抓地。</p>
+        </section>
         <div class="setup-grid">
           <section class="setup-routes" aria-labelledby="setupCircuitTitle">
             <header class="setup-section-heading"><h3 id="setupCircuitTitle">赛道</h3><span>ROUTES</span></header>
             <select id="setupCircuit" aria-label="赛道" hidden></select>
             <div id="setupCircuitCards" class="setup-route-cards" role="radiogroup" aria-labelledby="setupCircuitTitle"></div>
+            <div id="setupLayoutGroup" hidden>
+              <select id="setupLayout" aria-label="路线版本" hidden></select>
+              <div id="setupLayoutCards" class="setup-layout-cards" role="radiogroup" aria-label="路线版本"></div>
+            </div>
             <div id="setupRouteDetail" class="setup-route-detail">
               <div id="setupRouteMap" class="setup-route-map" role="img" aria-label="赛道路线预览"></div>
               <div class="setup-route-bio">
@@ -118,7 +139,7 @@
                 <div id="setupRouteTerritory"></div>
                 <p id="setupRouteCharacter"></p>
                 <div class="setup-elevation">
-                  <div><span>路面高差</span> <strong id="setupRouteRise"></strong></div>
+                  <div><span>全程 <strong id="setupRouteDistance"></strong></span><span>路面高差 <strong id="setupRouteRise"></strong></span></div>
                   <div id="setupRouteElevation"></div>
                 </div>
               </div>
@@ -159,6 +180,7 @@
           </div>
         </div>
         <div class="setup-actions">
+          <button type="button" id="setupAdvancedToggle" aria-expanded="false" aria-controls="setupAdvanced">画质与辅助 <svg aria-hidden="true"><use href="#cg-right"/></svg></button>
           <button type="button" id="applySetup" disabled>载入所选组合</button>
         </div>
       </footer>
@@ -167,25 +189,28 @@
 
   <section class="sheet" id="overlay" aria-labelledby="screenTitle">
     <div class="page index-menu">
-      <div class="section-rule"><i aria-hidden="true"></i><span><span id="seriesLabel">TOURING SERIES</span> <b>/</b> <span id="circuitIndex">ROUTE BOOK</span></span></div>
-      <h1 id="screenTitle"><span class="event-title-it"><span id="routeTitleLead">Grand</span><br><em id="routeTitleTail">Touring</em></span></h1>
-      <div class="event-detail"><strong id="eventCircuit">公路赛道</strong>
-        <div class="weather-badge"><svg viewBox="0 0 24 24" aria-hidden="true">
-          <use class="clear" href="#cg-clear"/><use class="night" href="#cg-night"/><use class="rain" href="#cg-rain"/><use class="fog" href="#cg-fog"/>
-        </svg><span id="eventWeather">晴 / 干地</span></div>
+      <div class="entry-overview">
+        <div class="section-rule"><i aria-hidden="true"></i><span><span id="seriesLabel">TOURING SERIES</span> <b>/</b> <span id="circuitIndex">ROUTE BOOK</span></span></div>
+        <h1 id="screenTitle"><span class="event-title-it"><span id="routeTitleLead">Grand</span><br><em id="routeTitleTail">Touring</em></span></h1>
+        <div class="event-detail"><strong id="eventCircuit">公路赛道</strong><span id="eventLayout" class="event-layout" hidden><span id="eventLayoutName"></span><span id="eventMobileLength"></span></span>
+          <div class="weather-badge"><svg viewBox="0 0 24 24" aria-hidden="true">
+            <use class="clear" href="#cg-clear"/><use class="night" href="#cg-night"/><use class="rain" href="#cg-rain"/><use class="fog" href="#cg-fog"/>
+          </svg><span id="eventWeather">晴 / 干地</span></div>
+        </div>
+
+        <div class="event-spec">
+          <div><span class="spec-name">全程</span><strong><b id="eventLength">—</b> <small>KM</small></strong></div>
+          <div><span class="spec-name">检查点</span><strong><b id="eventGates">—</b> <small>CP</small></strong></div>
+          <div><span class="spec-name">座驾</span><strong class="machine" id="eventCar">—</strong></div>
+        </div>
+        <p class="tour-route-note" id="routeCharacter"></p><p class="mode-error" id="setupWarning" role="status" hidden></p>
+        <p class="grid-tip">可以先在竖屏选车，发车时请横过手机。</p>
+        <nav class="paddock-links" aria-label="出发前">
+          <button type="button" id="setupBtn" aria-haspopup="dialog" aria-controls="setupDialog" disabled><svg aria-hidden="true"><use href="#cg-grid"/></svg><span>切换赛道与座驾<small id="contentSummary">7 条赛道 · 8 辆车</small></span></button>
+          <a id="routeLayoutLink" class="route-layout-link" hidden><svg aria-hidden="true"><use href="#cg-line"/></svg><span><span id="routeLayoutAction"></span><small id="routeLayoutDistance"></small></span></a>
+          <a id="garageLink" class="garage-link" href="./garage.html"><svg aria-hidden="true"><use href="#cg-arrow"/></svg><span>3D 车库</span></a>
+        </nav>
       </div>
-      
-      <div class="event-spec">
-        <div><span class="spec-name">全程</span><strong><b id="eventLength">—</b> <small>KM</small></strong></div>
-        <div><span class="spec-name">检查点</span><strong><b id="eventGates">—</b> <small>CP</small></strong></div>
-        <div><span class="spec-name">座驾</span><strong class="machine" id="eventCar">—</strong></div>
-      </div>
-      <p class="tour-route-note" id="routeCharacter"></p><p class="mode-error" id="setupWarning" role="status" hidden></p>
-      <p class="grid-tip">可以先在竖屏选车，发车时请横过手机。</p>
-      <nav class="paddock-links" aria-label="出发前">
-        <button type="button" id="setupBtn" aria-haspopup="dialog" aria-controls="setupDialog" disabled><svg aria-hidden="true"><use href="#cg-grid"/></svg><span>切换赛道与座驾<small id="contentSummary">7 条赛道 · 8 辆车</small></span></button>
-        <a id="garageLink" class="garage-link" href="./garage.html"><svg aria-hidden="true"><use href="#cg-arrow"/></svg><span>3D 车库</span></a>
-      </nav>
       <div class="menu-actions" role="group" aria-label="选择驾驶模式">
         <div class="race-choice race-choice-solo">
           <svg aria-hidden="true"><use href="#cg-stopwatch"/></svg>
@@ -294,9 +319,9 @@
 
   <div class="sheet-footer" aria-label="操作说明">
     <div class="control-keyboard">
-      <span><kbd>W</kbd><kbd>S</kbd> 油门 / 制动</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>Shift</kbd><span class="key-slash">/</span><kbd>Space</kbd> 手刹</span><span class="nitro-key"><kbd>N</kbd> 氮气加速</span><span><kbd>C</kbd> 视角</span><span><kbd>V</kbd> 按住侧拍</span><span><kbd>R</kbd> 复位</span><span><kbd>Esc</kbd> 暂停</span><span><kbd>H</kbd> 仪表</span>
+      <span><kbd>W</kbd><kbd>S</kbd> 油门 / 制动</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>Shift</kbd><span class="key-slash">/</span><kbd>Space</kbd> 手刹</span><span class="nitro-key"><kbd>N</kbd> 氮气加速</span><span><kbd>C</kbd> 视角</span><span data-cabin-hint hidden><kbd>B</kbd> 驾驶舱</span><span><kbd>V</kbd> 按住侧拍</span><span><kbd>R</kbd> 复位</span><span><kbd>Esc</kbd> 暂停</span><span><kbd>H</kbd> 仪表</span>
     </div>
-    <div class="control-touch">左手横滑转向，越靠外弯越急；右手按住油门或刹车，上滑轻踩。</div>
+    <div class="control-touch">左手横滑转向，越靠外弯越急；右手按住油门或刹车，上滑轻踩。<span data-cabin-hint hidden>长按相机进入驾驶舱。</span></div>
   </div>
 
   <section class="cockpit" aria-label="行驶仪表" hidden>
@@ -388,6 +413,13 @@
   <p class="sr-only" id="statusLive" role="status" aria-live="polite"></p>
 </main>
 <noscript>本游戏需要启用 JavaScript 和 WebGL 2。</noscript>
-<script type="module" src="./src/app/main.mjs"></script>
+<template id="startup-retry">
+  <section role="alert" class="renderer-failure">
+    <h2>赛道未能载入</h2>
+    <p>请检查网络后重试。已保存的成绩和改装方案会保留。</p>
+    <div><button type="button">重新载入</button><a href="./garage.html">查看车库</a></div>
+  </section>
+</template>
+<script type="module" src="./src/app/bootstrap.mjs"></script>
 </body>
 </html>

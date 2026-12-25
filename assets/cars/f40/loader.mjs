@@ -3,6 +3,10 @@ import meta from './meta.mjs';
 import {unpackStream} from '../geometry-stream.mjs';
 import {finishF40Materials} from './finish.mjs';
 import {refitF40Rear,makeF40RearFittings} from './rear-panel.mjs';
+import {refitF40Front,makeF40FrontFittings} from './front-lights.mjs';
+import {mountTwoSeatCabin,refitDetailedCabin} from '../two-seat-interiors.mjs';
+import {mountDriverWheel,separateDriverWheel} from '../steering-wheel-mount.mjs';
+import {loadBaseRear} from './coachwork.mjs';
 
 const cache=new WeakMap();
 const shadowSlots=new Set([0,2,5,16,17,19,21,27]);
@@ -11,11 +15,11 @@ async function geometry(T){
  if(cache.has(T))return cache.get(T);
  const task=(async()=>{
   const url=new URL('./model.bin.gz',import.meta.url);
-  // Skip the rearrangement and buffers for the donor grille and red lenses.
-  const parts=meta.entries.filter(([key,mat])=>key!=='body'||(mat!==13&&mat!==28));
+  // The rear clamshell, grille and red lenses are supplied by the local remesh.
+  const parts=meta.entries.filter(([key,mat],id)=>id!==8&&(key!=='body'||(mat!==13&&mat!==28)));
   const rows=[];
   for(const [,,v,n,i,l] of parts)rows.push([v,n,6,2],[i,l,1,2]);
-  const buffer=await unpackStream(url,rows,meta.rawBytes);
+  const [buffer,rear]=await Promise.all([unpackStream(url,rows,meta.rawBytes),loadBaseRear(T)]);
   const groups={};
   for(const [key,mat,v,n,i,l] of parts){
    const packed=new Int16Array(buffer,v,n*6);
@@ -35,8 +39,12 @@ async function geometry(T){
    mesh.computeBoundingSphere();
    (groups[key]??=[]).push([mesh,mat]);
   }
+  groups.body.push([rear,0]);
   groups.body=refitF40Rear(T,groups.body);
-  return groups;
+  const front=refitF40Front(T,groups.body);
+  const {body,wheel}=separateDriverWheel(T,'f40',refitDetailedCabin(T,'f40',front.body));
+  groups.body=body;
+  return {groups,front,wheel};
  })();
  cache.set(T,task);
  try{return await task}
@@ -44,7 +52,7 @@ async function geometry(T){
 }
 
 export async function loadF40(T){
- const groups=await geometry(T),{materials,frontTyre}=finishF40Materials(T,meta.materials);
+ const {groups,front,wheel}=await geometry(T),{materials,frontTyre}=finishF40Materials(T,meta.materials);
  function mount(key,parent){
   for(const [geometry,slot] of groups[key]??[]){
    const material=slot===27&&key.startsWith('f')?frontTyre:materials[slot];
@@ -54,9 +62,14 @@ export async function loadF40(T){
    mesh.castShadow=!material.transparent&&shadowSlots.has(slot);
    if(slot===16||slot===5)material.shadowSide=T.DoubleSide;
    mesh.receiveShadow=!material.transparent;
+   if(slot===14)mesh.renderOrder=2;
    parent.add(mesh);
   }
-  if(key==='body')parent.add(makeF40RearFittings(T));
+  if(key==='body'){
+   parent.add(makeF40RearFittings(T),makeF40FrontFittings(T,front));
+   mountTwoSeatCabin(T,'f40',parent,groups.body);
+   mountDriverWheel(T,'f40',parent,wheel,materials);
+  }
  }
  const {corners}=meta;
  const axles=['front','rear'].map(axle=>{

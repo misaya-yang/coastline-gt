@@ -1,4 +1,4 @@
-import {laminatedGlazing,layeredEnamel,tyreRubber} from '../optical-materials.mjs';
+import {cabinSurface,laminatedGlazing,layeredEnamel,tyreRubber} from '../optical-materials.mjs';
 import {prePregCarbon} from '../surface-finish.mjs';
 
 export function finishChiron(m){
@@ -15,6 +15,12 @@ export function finishChiron(m){
  m[2].color.setHex(0x282e36);
  m[2].metalness=.18;
  prePregCarbon(m[2],'chiron-blue-graphite',{pitch:.0039,satin:.24});
- laminatedGlazing(m[11],'chiron-laminated-blue',{color:0x344252,opacity:.29,rough:.103,weathering:.00008});
+ m[4].color.setHex(0x50463d);m[4].roughness=.82;m[4].envMapIntensity=.46;
+ m[5].color.setHex(0x334459);m[5].roughness=.76;m[5].envMapIntensity=.41;
+ cabinSurface(m[4],'chiron-saddle-leather',{nap:.049,scale:157});
+ cabinSurface(m[5],'chiron-blue-piping',{nap:.066,scale:177});
+ laminatedGlazing(m[11],'chiron-laminated-blue',{
+  color:0x293d51,opacity:.161,rough:.066,weathering:.000059,specReturn:.29
+ });
  tyreRubber(m[6],'chiron-road-rubber',.36736,{dust:[.048,.040,.034],sidewall:.21,patchWidth:.75});
 }

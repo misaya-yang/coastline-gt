@@ -25,10 +25,10 @@ export function followSun(T,sun,direction){
 
 // The site survey covers distant structures. Reserve the moving depth pass
 // for the wheel arches, posts and individual branches nearest the observer.
-export function focusSun(terrain,track,weather){
+export function focusSun(terrain,track,weather,ultra=false){
  const shadow=terrain.sun.shadow;
  const clear=weather==='clear',night=track.circuitId==='akina'&&!track.day;
- const size=clear&&!night?2048:1536,extent=clear?38:44;
+ const size=ultra?(clear&&!night?4096:3072):clear&&!night?2048:1536,extent=clear?38:44;
  shadow.mapSize.set(size,size);
  Object.assign(shadow.camera,{left:-extent,right:extent,bottom:-extent,top:extent});
  shadow.camera.updateProjectionMatrix();
