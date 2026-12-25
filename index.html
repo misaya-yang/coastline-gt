@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10151b">
+  <meta name="description" content="Coastline GT · 七条公路赛道、八款座驾。练习弯道、争夺发车格或挑战个人最佳。">
+  <title>Coastline GT · Grand Touring</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23151d20'/%3E%3Cpath d='M5 23 15 9h5L10 23zm9 0L24 9h4L18 23z' fill='%23ff935e'/%3E%3C/svg%3E">
+  <template id="preload930"><link rel="preload" as="fetch" crossorigin href="./assets/cars/930/body-cgt2.bin.gz"></template>
+  <script>
+    // A non-Porsche grid entry must not download or show the Porsche on startup.
+    const gridQuery=new URLSearchParams(location.search);
+    const gridCar=gridQuery.get('car')??(gridQuery.get('scene')==='mesa'?'f40':'930');
+    if (gridCar==='930') {
+      document.documentElement.classList.add('poster-930');
+      document.head.appendChild(document.getElementById('preload930').content.cloneNode(true));
+    }
+  </script>
+  <link rel="stylesheet" href="./assets/type/motorsport.css">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./src/presentation/instruments.css">
+  <link rel="stylesheet" href="./src/presentation/setup-panel.css">
+  <!-- Resolve the entry graph as soon as its import map is known; do not fetch
+       any unselected car, landscape or optional rival assets. -->
+  <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+  <link rel="modulepreload" href="./src/app/main.mjs">
+  <link rel="modulepreload" href="./vendor/three/build/three.core.js">
+  <link rel="modulepreload" href="./vendor/three/build/three.module.js">
+</head>
+<body>
+<div id="startup-poster" aria-hidden="true"></div>
+<script>
+  // Show the requested model immediately while the engine modules are loading.
+  // Paths come solely from a fixed allowlist, never arbitrary URL input.
+  {const ids=['930','svj','f40','gt3','chiron','r8','amggt','gtr'];
+   const request=gridCar;
+   if(ids.includes(request) && request!=='930'){
+     document.getElementById('startup-poster').style.backgroundImage='radial-gradient(ellipse at center, transparent 30%, #10171c99), url("./assets/cars/'+request+'/garage-front.webp")';
+   }}
+</script>
+<canvas id="world" tabindex="-1" aria-label="赛道驾驶画面，按 Esc 暂停"></canvas>
+<dialog id="phoneGrid" class="phone-grid" aria-labelledby="phoneGridTitle" aria-describedby="phoneGridHint">
+  <div class="phone-grid-card">
+    <div class="grid-caption"><i></i>COASTLINE GT <span>/</span> START GRID</div>
+    <svg class="grid-rotate" viewBox="0 0 84 62" fill="none" aria-hidden="true">
+      <path d="M16 32V14a8 8 0 0 1 8-8h17m-5-4 6 4-6 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="24" y="21" width="52" height="30" rx="5" stroke="currentColor" stroke-width="2.6"/>
+      <path d="M69 29v13M35 41l10-10h7l-10 10zm14 0 10-10h4L53 41z" stroke="currentColor" stroke-width="1.2"/>
+    </svg>
+    <h2 id="phoneGridTitle" tabindex="-1">横过手机，准备发车</h2>
+    <p id="phoneGridHint" aria-live="polite">竖屏也能选车和赛道，驾驶时请把手机横过来。</p>
+    <p class="grid-unlock">画面没转？关闭系统的竖屏锁定后再试。</p>
+    <div class="grid-actions">
+      <button type="button" class="primary" id="phoneGridGo" hidden>发车</button>
+      <button type="button" class="primary" id="phoneGridAuto" hidden>全屏并尝试横屏</button>
+      <button type="button" class="secondary" id="phoneGridBack">返回设置</button>
+    </div>
+  </div>
+</dialog>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="cg-mark" viewBox="0 0 44 24"><path fill="currentColor" d="M17 1h8L10 23H2zm13 0h5L20 23h-5zm9 0h3L27 23h-3z"/></symbol>
+  <symbol id="cg-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="cg-hud" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"><path d="M4 9V5h5m6 0h5v4m0 6v4h-5m-6 0H4v-4"/><path d="M8 9h8m-8 4h5"/></g></symbol>
+  <symbol id="cg-sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15.5 8.2a5.3 5.3 0 0 1 0 7.6M18 5.1a9.4 9.4 0 0 1 0 13.8"/></g></symbol>
+  <symbol id="cg-muted" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="m16 9 5 6m0-6-5 6"/></g></symbol>
+  <symbol id="cg-pause" viewBox="0 0 24 24"><path d="M7.5 5.5v13m9-13v13" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></symbol>
+  <symbol id="cg-camera" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M3 7.6h4.8l1.8-2.8h5l1.8 2.8H21V19H3z"/><circle cx="12" cy="12.8" r="3.6"/></g></symbol>
+  <symbol id="cg-reset" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.2 14.8a7.6 7.6 0 1 1-1.1-8.3l2.1 2.3"/><path d="M20.2 3.8v5.1h-5.1"/></g></symbol>
+  <symbol id="cg-flag" viewBox="0 0 24 24"><path d="M5 21V5m.1.5c4.6-5.6 9.2 4.4 14.5-1v10c-5.3 5.5-9.9-4.4-14.5 1" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="cg-line" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" d="M4 19c3-1 3-5 4-8s2-5 5-5h5m-3-3 3 3-3 3"/></symbol>
+  <symbol id="cg-stopwatch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"><circle cx="12" cy="13.5" r="6.45"/><path d="M12 13.5 14.5 11M12 6.9V3.4m-2.4 0h4.8M17 8.6l1.55-1.62"/></g></symbol>
+  <symbol id="cg-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.48" stroke-linejoin="round"><path d="M9 3h6l2 4v6h-2v2H9v-2H7V7zM9.4 8h5.2M5 9 3 12v6h2v2h5v-2m9-9 2 3v6h-2v2h-5v-2"/></g></symbol>
+  <symbol id="cg-left" viewBox="0 0 24 24"><path d="m15 4.5-7.5 7.5 7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="cg-right" viewBox="0 0 24 24"><path d="m9 4.5 7.5 7.5L9 19.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="cg-hand" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4.5 19.5h14l1.4-3.5h-7.4l-2.2-1.9 4.1-7.5M13.6 6.7l1-1.9 2.2 1.1-1 1.9z"/></g></symbol>
+  <symbol id="cg-clear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="4.2"/><path d="M2 12h2m16 0h2M12 2v2m0 16v2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g></symbol>
+  <symbol id="cg-night" viewBox="0 0 24 24"><path d="M20.4 14A9 9 0 0 1 10 3.6 8.7 8.7 0 1 0 20.4 14Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="cg-rain" viewBox="0 0 24 24"><path d="M4 14a4 4 0 0 1 2-7 6.5 6.5 0 0 1 12.6 1.3A3.6 3.6 0 0 1 20 15M8 14l-2 5m7-4-2 5m7-6-2 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"/></symbol>
+  <symbol id="cg-fog" viewBox="0 0 24 24"><path d="M3 6h11m4 0h3M6 10h13M3 14h5m4 0h9M4 18h13" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"/></symbol>
+  <symbol id="cg-nitro" viewBox="0 0 24 24"><path d="m13.7 2.8-8 10.7H11l-1 7.7 8.3-10.8h-5.6l1-7.6z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<main id="hud" data-mode="menu" aria-label="Coastline GT">
+  <div class="shade" aria-hidden="true"></div>
+  <div class="edge-alert" aria-hidden="true"></div>
+  <header class="mast">
+    <div class="brand" aria-label="Coastline GT"><svg viewBox="0 0 44 24" aria-hidden="true"><use href="#cg-mark"/></svg><span>COASTLINE <i>GT</i></span></div>
+    <nav class="tools" aria-label="驾驶控制">
+      <a id="mesaLink" href="./?scene=mesa&amp;circuit=desert&amp;car=f40">赤岩峡谷 · F40 ↗</a>
+      <button class="tool drive-tool" id="displayBtn" aria-keyshortcuts="H" type="button" aria-pressed="false" aria-label="切换驾驶仪表" title="隐藏 / 恢复仪表 · H"><svg aria-hidden="true"><use href="#cg-hud"/></svg></button>
+      <button class="tool drive-tool" id="resetBtn" aria-keyshortcuts="R" type="button" aria-label="就近回赛道，计时继续" title="就近回赛道 · R"><svg><use href="#cg-reset"/></svg></button>
+      <button class="tool drive-tool" id="viewBtn" aria-keyshortcuts="C" type="button" aria-label="切换视角" title="C 切换视角 · 按住 V 侧后跟拍"><svg><use href="#cg-camera"/></svg></button>
+      <button class="tool" id="soundBtn" aria-keyshortcuts="M" type="button" aria-label="关闭声音" title="声音 · M" aria-pressed="false"><svg><use id="soundIcon" href="#cg-sound"/></svg></button>
+      <button class="tool drive-tool" id="pauseBtn" aria-keyshortcuts="Escape" type="button" aria-label="暂停比赛" title="暂停 · Esc"><svg><use href="#cg-pause"/></svg></button>
+    </nav>
+  </header>
+
+  <dialog id="setupDialog" class="setup-dialog" aria-labelledby="setupTitle" aria-describedby="setupSummary">
+    <div class="setup-sheet">
+      <header class="setup-header">
+        <h2 id="setupTitle">发车设置</h2>
+        <p id="setupSummary"><span id="routeCount"></span><i></i><span id="carCount"></span></p>
+        <button type="button" id="cancelSetup">返回 <svg aria-hidden="true"><use href="#cg-left"/></svg></button>
+      </header>
+
+      <div class="setup-scroller">
+        <div class="setup-grid">
+          <section class="setup-routes" aria-labelledby="setupCircuitTitle">
+            <header class="setup-section-heading"><h3 id="setupCircuitTitle">赛道</h3><span>ROUTES</span></header>
+            <select id="setupCircuit" aria-label="赛道" hidden></select>
+            <div id="setupCircuitCards" class="setup-route-cards" role="radiogroup" aria-labelledby="setupCircuitTitle"></div>
+            <div id="setupRouteDetail" class="setup-route-detail">
+              <div id="setupRouteMap" class="setup-route-map" role="img" aria-label="赛道路线预览"></div>
+              <div class="setup-route-bio">
+                <div id="setupRouteLabel"></div>
+                <b id="setupRouteName"></b>
+                <div id="setupRouteTerritory"></div>
+                <p id="setupRouteCharacter"></p>
+                <div class="setup-elevation">
+                  <div><span>路面高差</span> <strong id="setupRouteRise"></strong></div>
+                  <div id="setupRouteElevation"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="setup-cars" aria-labelledby="setupVehicleTitle">
+            <header class="setup-section-heading"><h3 id="setupVehicleTitle">座驾</h3><span>GARAGE</span></header>
+            <select id="setupCar" aria-label="座驾" hidden></select>
+            <div class="setup-car-hero">
+              <img id="setupCarPhoto" alt="" decoding="async">
+              <div class="setup-car-name">
+                <b id="setupCarName"></b><span id="setupCarProfile"></span>
+              </div>
+            </div>
+            <dl class="setup-car-values" aria-label="游戏内车辆参数">
+              <div><dt>功率</dt><dd><span id="setupCarPower"></span> <small>kW</small></dd></div>
+              <div><dt>车重</dt><dd><span id="setupCarMass"></span> <small>kg</small></dd></div>
+              <div><dt>红线</dt><dd><span id="setupCarRedline"></span> <small>RPM</small></dd></div>
+            </dl>
+            <div id="setupCarCards" class="setup-car-cards" role="radiogroup" aria-labelledby="setupVehicleTitle"></div>
+          </section>
+        </div>
+      </div>
+
+      <footer class="setup-footer">
+        <div class="setup-conditions">
+          <div>
+            <h3 id="setupWeatherTitle">天气</h3>
+            <select id="setupWeather" aria-label="天气" hidden></select>
+            <div id="setupWeatherCards" class="setup-options" role="radiogroup" aria-labelledby="setupWeatherTitle" aria-describedby="weatherNote"></div>
+            <p id="weatherNote"></p>
+          </div>
+          <div id="setupTimeGroup" hidden>
+            <h3 id="setupTimeTitle">时间</h3>
+            <select id="setupTime" aria-label="秋名山时间" hidden></select>
+            <div id="setupTimeCards" class="setup-options" role="radiogroup" aria-labelledby="setupTimeTitle"></div>
+          </div>
+        </div>
+        <div class="setup-actions">
+          <button type="button" id="applySetup" disabled>载入所选组合</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
+  <section class="sheet" id="overlay" aria-labelledby="screenTitle">
+    <div class="page index-menu">
+      <div class="section-rule"><i aria-hidden="true"></i><span><span id="seriesLabel">TOURING SERIES</span> <b>/</b> <span id="circuitIndex">ROUTE BOOK</span></span></div>
+      <h1 id="screenTitle"><span class="event-title-it"><span id="routeTitleLead">Grand</span><br><em id="routeTitleTail">Touring</em></span></h1>
+      <div class="event-detail"><strong id="eventCircuit">公路赛道</strong>
+        <div class="weather-badge"><svg viewBox="0 0 24 24" aria-hidden="true">
+          <use class="clear" href="#cg-clear"/><use class="night" href="#cg-night"/><use class="rain" href="#cg-rain"/><use class="fog" href="#cg-fog"/>
+        </svg><span id="eventWeather">晴 / 干地</span></div>
+      </div>
+      
+      <div class="event-spec">
+        <div><span class="spec-name">全程</span><strong><b id="eventLength">—</b> <small>KM</small></strong></div>
+        <div><span class="spec-name">检查点</span><strong><b id="eventGates">—</b> <small>CP</small></strong></div>
+        <div><span class="spec-name">座驾</span><strong class="machine" id="eventCar">—</strong></div>
+      </div>
+      <p class="tour-route-note" id="routeCharacter"></p><p class="mode-error" id="setupWarning" role="status" hidden></p>
+      <p class="grid-tip">可以先在竖屏选车，发车时请横过手机。</p>
+      <nav class="paddock-links" aria-label="出发前">
+        <button type="button" id="setupBtn" aria-haspopup="dialog" aria-controls="setupDialog" disabled><svg aria-hidden="true"><use href="#cg-grid"/></svg><span>切换赛道与座驾<small id="contentSummary">7 条赛道 · 8 辆车</small></span></button>
+        <a id="garageLink" class="garage-link" href="./garage.html"><svg aria-hidden="true"><use href="#cg-arrow"/></svg><span>3D 车库</span></a>
+      </nav>
+      <div class="menu-actions" role="group" aria-label="选择驾驶模式">
+        <div class="race-choice race-choice-solo">
+          <svg aria-hidden="true"><use href="#cg-stopwatch"/></svg>
+          <div class="choice-copy"><strong>单圈计时</strong><small>刷新个人最佳</small></div>
+          <button id="startBtn" class="primary" type="button" disabled><span id="startText">正在载入赛道…</span></button>
+        </div>
+        <div class="race-choice rival-picker">
+          <svg aria-hidden="true"><use href="#cg-grid"/></svg>
+          <div class="choice-copy"><label for="rivalPace">四车竞速</label><small>三名对手 · 一圈决胜</small></div>
+          <select id="rivalPace" aria-label="AI 对手强度">
+            <option value="club">入门</option><option value="sport" selected>标准</option><option value="pro">高手</option>
+          </select>
+          <button id="raceAiBtn" type="button" class="secondary" disabled>与 AI 竞速</button>
+        </div>
+        <div class="race-choice practice-pick">
+          <svg aria-hidden="true"><use href="#cg-line"/></svg>
+          <div class="choice-copy"><label for="bendPreset">单弯练习</label><small id="practiceDistance">选一段弯道，不计入纪录</small></div>
+          <select id="bendPreset" aria-label="练习路段" aria-describedby="practiceDistance" disabled></select>
+          <button id="practiceBtn" type="button" class="secondary" disabled>进入练习</button>
+        </div>
+        <p class="mode-error" id="modeError" role="status" hidden></p>
+      </div>
+    </div>
+    <div class="page index-pause" hidden>
+      <div class="section-rule"><span>RACE PAUSED</span></div>
+      <h2 id="pauseTitle">暂停</h2>
+      <p class="panel-desc"><b id="pauseActivity">单圈计时</b> · 计时已暂停</p>
+      <div class="state-stats"><div><label id="pauseTimeLabel">本圈用时</label><strong id="pauseTime">0:00.000</strong></div><div><label id="pauseCPLabel">已过检查点</label><strong id="pauseCP">0 / 5</strong></div></div>
+      <div class="panel-buttons"><button id="resumeBtn" class="primary" type="button"><span>继续驾驶</span></button><button class="secondary" id="restartBtn" type="button">从起点再来</button><button class="secondary" id="pauseMenuBtn" type="button">返回选赛</button></div>
+      <details class="drive-guide" id="driveGuide">
+        <summary id="guideToggle">驾驶操作<span>键盘 · 手柄 · 触控</span></summary>
+        <dl>
+          <div><dt>加减速 / 转向</dt><dd>W、S / A、D 或方向键；手柄用 RT、LT 和左摇杆。</dd></div>
+          <div><dt>漂移</dt><dd>入弯前先减速，转向时轻点 Shift 或空格起漂，松手刹后给油、反打接住车尾。手柄用 A；触屏点「手刹」。</dd></div>
+          <div><dt>氮气</dt><dd>给油时按住 N；手柄按 B；触屏长按「氮气」。</dd></div>
+          <div><dt>复位</dt><dd id="guideReset">按 R 或右上复位，回到附近赛道，计时继续。</dd></div>
+        </dl>
+      </details>
+      <div class="pause-settings">
+      <div class="steer-tune" id="steeringTune" hidden>
+        <div class="tune-title" id="tuneTitle">转向灵敏度 <span>STEERING</span></div>
+        <div class="tune-options" role="group" aria-labelledby="tuneTitle" aria-describedby="steeringHelp">
+          <button type="button" id="steerSmooth" aria-pressed="false">低</button>
+          <button type="button" id="steerBalanced" aria-pressed="true">标准</button>
+          <button type="button" id="steerSharp" aria-pressed="false">高</button>
+        </div>
+        <p id="steeringHelp">平衡转向速度与稳定性。</p>
+      </div>
+      <div class="display-tune">
+        <div class="tune-title" id="hudTuneTitle">显示仪表 <span>DISPLAY</span><kbd>H</kbd></div>
+        <div class="tune-options" role="group" aria-labelledby="hudTuneTitle" aria-describedby="hudTuneHelp">
+          <button id="hudFull" type="button" aria-pressed="true">完整</button>
+          <button id="hudCompact" type="button" aria-pressed="false">精简</button>
+          <button id="hudHidden" type="button" aria-pressed="false">隐藏</button>
+        </div>
+        <p id="hudTuneHelp">按 H 隐藏或恢复驾驶仪表。</p>
+      </div>
+      <div class="motion-tune" id="motionTune">
+        <div class="tune-title" id="motionTuneTitle">动态效果 <span>MOTION</span></div>
+        <div class="tune-options" role="group" aria-labelledby="motionTuneTitle" aria-describedby="motionTuneHelp">
+          <button id="motionAuto" type="button" aria-pressed="true">跟随系统</button>
+          <button id="motionCalm" type="button" aria-pressed="false">减少</button>
+          <button id="motionFull" type="button" aria-pressed="false">完整</button>
+        </div>
+        <p id="motionTuneHelp">跟随系统的减少动态效果设置；不影响转向和物理。</p>
+      </div>
+      </div>
+      <div class="coach-tune">
+        <label for="cornerMode">弯前提示</label>
+        <select id="cornerMode" aria-describedby="cornerModeHelp"><option value="practice">仅练习</option><option value="all">全部模式</option><option value="off">关</option></select>
+        <span id="cornerModeHelp">按路段提示收油和入弯，不接管油门或转向。</span>
+      </div>
+    </div>
+    <div class="page index-finish" hidden>
+      <div class="section-rule"><svg aria-hidden="true"><use href="#cg-flag"/></svg><span>FINISH LINE</span></div>
+      <h2 id="finishTitle">完赛</h2>
+      <p id="resultText" class="panel-desc">单圈计时</p>
+      <ol id="gridBoard" class="grid-board" hidden aria-label="赛事排名"></ol>
+      <div class="state-stats"><div><label id="finishTimeLabel">本圈用时</label><strong id="finishTime">—</strong></div><div><label id="finishBestLabel">个人最佳</label><strong id="finishBest">—</strong></div></div>
+      <div class="finish-diagnostics" id="finishDiagnostics" hidden><div><label>弯心车速</label><strong id="finishApex">—</strong></div><div><label>最大侧滑角</label><strong id="finishDrift">—</strong></div><div><label>碰撞记录</label><strong id="finishContact">—</strong></div></div>
+      <div id="finishWeather" class="weather-badge"></div><div class="finish-skill" id="finishSkill" hidden></div><div class="finish-telemetry" id="finishTelemetry" hidden aria-label="本次驾驶记录"><div><label>最高车速</label><strong id="finishPeakSpeed">—</strong></div><div><label>碰撞次数</label><strong id="finishRailHits">—</strong></div><div><label>漂移时间</label><strong id="finishDriftTime">—</strong></div><div><label>离开路面</label><strong id="finishOffroadTime">—</strong></div></div>
+      <div class="panel-buttons"><button class="primary" id="againBtn" type="button"><span id="againText">再跑一圈</span></button><button class="secondary" id="soloBtn" type="button">返回选赛</button></div>
+    </div>
+    <aside id="roadBook" aria-labelledby="surveyTitle" hidden>
+      <div class="survey-heading"><span>ROAD BOOK</span><h3 id="surveyTitle"></h3><b id="surveyLength"></b></div>
+      <div id="surveyMount"></div>
+      <div class="profile-caption"><span>高差 <b id="profileRange"></b></span><span>坡度 <b id="profileGrade"></b></span><span>里程 <b id="profileLocation"></b></span></div>
+      <div class="profile-strip">
+        <svg viewBox="0 0 440 76" aria-hidden="true" fill="none">
+          <defs><linearGradient id="profileTint" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ffb13a" stop-opacity=".36"/><stop offset="1" stop-color="#ffb13a" stop-opacity=".035"/>
+          </linearGradient></defs>
+          <path id="profileArea" fill="url(#profileTint)"/>
+          <path id="profileGates" stroke="#f7f5ed77" stroke-dasharray="3 3"/>
+          <path id="profileLine" stroke="#ffb13a" stroke-width="1.9" stroke-linejoin="round"/>
+          <path id="profileStem" stroke="#faf8f2" d="M0 0V72"/>
+          <circle id="profilePoint" r="4.5" fill="#faf8f2" stroke="#151d24" stroke-width="1.5"/>
+        </svg>
+        <input id="roadCursor" type="range" min="0" max="1000" value="0" aria-label="沿高程图查看赛道位置和坡度"/>
+      </div>
+      <div class="profile-foot"><label for="roadCursor">拖动高程图查看弯道和坡度</label>
+        <button type="button" id="returnToTiming">返回计时页 ↑</button>
+      </div>
+    </aside>
+  </section>
+
+  <div class="sheet-footer" aria-label="操作说明">
+    <div class="control-keyboard">
+      <span><kbd>W</kbd><kbd>S</kbd> 油门 / 制动</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>Shift</kbd><span class="key-slash">/</span><kbd>Space</kbd> 手刹</span><span class="nitro-key"><kbd>N</kbd> 氮气加速</span><span><kbd>C</kbd> 视角</span><span><kbd>V</kbd> 按住侧拍</span><span><kbd>R</kbd> 复位</span><span><kbd>Esc</kbd> 暂停</span><span><kbd>H</kbd> 仪表</span>
+    </div>
+    <div class="control-touch">左手横滑转向，越靠外弯越急；右手按住油门或刹车，上滑轻踩。</div>
+  </div>
+
+  <section class="cockpit" aria-label="行驶仪表" hidden>
+    <div class="race-live">
+      <div class="live-mode"><svg viewBox="0 0 44 24" aria-hidden="true"><use href="#cg-mark"/></svg><span id="liveMode">单圈计时</span><span id="liveSegment">起跑直道</span></div>
+      <div class="timing"><div class="sr-only" id="timeLabel">计时</div><b id="lapTime">0:00.000</b></div>
+      <div class="position-line" id="positionLine" hidden><span>当前名次</span><b class="grid-rank" id="gridRank" aria-label="当前名次" hidden>— / 4</b></div>
+      <div class="pace"><svg aria-hidden="true"><use href="#cg-stopwatch"/></svg><span id="paceLabel">个人最佳</span><b id="lapBest">—</b></div>
+      <div class="split-row" id="splitRow" hidden><span id="splitLabel">到检查点</span><b id="lastSplit">—</b></div>
+    </div>
+    <div class="start-sequence" id="startSequence" aria-hidden="true" hidden>
+      <span>GRID <b>/</b> START</span>
+      <div class="start-lamps" aria-hidden="true"><i></i><i></i><i></i></div>
+      <b id="startPhase">3</b>
+    </div>
+    <div class="chain-plate" id="chainPlate" hidden><span id="chainKind">SKILL CHAIN</span><div><b id="chainPoints">0</b><strong id="chainMultiplier">× 1.00</strong></div><div class="chain-progress"><i id="chainTime"></i></div></div>
+    <div class="corner-note" id="cornerNote" hidden>
+      <span id="cornerDirection" class="corner-direction" aria-hidden="true"></span>
+      <div class="corner-description"><span id="cornerInstruction"></span><strong id="cornerDistance"></strong></div>
+      <strong class="coach-speed" id="cornerSpeed"></strong>
+    </div>
+    <div class="map-rail">
+      <div class="map-plate">
+        <div id="mapMount">
+          <button type="button" id="openRoadBook" aria-label="暂停并查看赛道和高程" title="暂停并查看赛道和高程" aria-controls="roadBook">
+            <svg viewBox="0 0 22 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 4h5v5m0-5-6 6M9 18H4v-5m0 5 6-6"/></svg>
+          </button>
+          <svg id="routeMap" viewBox="0 0 220 154" role="img" aria-label="赛道地图，箭头为当前车位">
+            <path id="mapBack" fill="none"/><path id="mapLine" fill="none"/><path id="mapPractice" fill="none" display="none"/><g id="mapGates"></g><g id="mapRivals" aria-hidden="true"></g>
+            <g id="playerPin"></g>
+          </svg>
+        </div>
+        <div id="stageTelemetry" class="stage-telemetry" hidden><strong id="stageLabel"></strong><small id="stageDetail"></small></div>
+        <div class="map-bottom">
+          <div class="map-top"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 22 4 12a9 9 0 1 1 16 0z" fill="currentColor"/><circle cx="12" cy="9" r="3.6" fill="#181b1e"/></svg><span class="sr-only" id="distanceCaption">距检查点</span><b id="distanceLeft">—</b></div>
+          <div class="map-gates"><span id="gateLabel">检查点</span><b id="gateCount">01 / 05</b></div>
+        </div>
+        <div class="route-progress" id="routeProgress" role="progressbar" aria-label="路线进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progressBar"></i></div>
+      </div>
+    </div>
+    <div class="speed-rail">
+      <div class="slide-plate" id="slidePlate" hidden aria-hidden="true">
+        <svg><use href="#cg-hand"/></svg>
+        <div class="slide-info">
+          <div class="slide-label"><b id="slideName">DRIFT</b><span id="slideCN">漂移</span><strong id="slideAngle">0°</strong></div>
+          <div class="slide-meter"><i id="slideBar"></i></div>
+        </div>
+      </div>
+      <div class="rev-counter" id="revCounter">
+        <svg class="analog-dial" viewBox="0 0 264 173" aria-hidden="true" fill="none">
+          <g id="tach"></g>
+          <path id="revFill" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000"/>
+          <path id="analogNeedle" d="M129 2h6l-1 22-2 10-2-10Z"/>
+        </svg>
+        <div class="speedline">
+          <div class="gear"><label class="sr-only">挡位</label><b id="gear">N</b></div>
+          <div class="speed"><b id="speed">0</b><span>KM/H</span></div>
+        </div>
+        <div class="rpm-line"><b id="rpmText">0 RPM</b></div>
+      </div>
+      <div class="drive-mode"><b id="surface">柏油</b><span> / </span><b id="cameraView">追车</b></div>
+      <div class="input-rail" id="inputRail" hidden aria-hidden="true">
+        <div class="input-track"><span>油</span><div><i id="gasStrip"></i></div></div>
+        <div class="input-track"><span>刹</span><div><i id="brakeStrip"></i></div></div>
+        <div class="input-track input-steer"><span>舵</span><div><i id="steerStrip"></i></div></div>
+      </div>
+      <div class="nitro-readout" id="nitroReadout" data-state="ready" hidden>
+        <div class="nitro-caption">
+          <svg aria-hidden="true"><use href="#cg-nitro"/></svg><b>NITRO</b><span id="nitroState">氮气</span><kbd class="nitro-hint">N</kbd><strong id="nitroPercent" aria-hidden="true">100%</strong>
+        </div>
+        <div class="nitro-meter" id="nitroMeter" role="meter" aria-label="氮气储量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="nitroBar"></i></div>
+      </div>
+    </div>
+    <div class="caution" id="caution" role="status"></div>
+  </section>
+
+  <div class="touch-pad" aria-label="触控驾驶">
+    <div class="steering" role="group" aria-label="横滑转向，中心回正，两端满舵">
+      <button type="button" data-pedal="left" aria-label="左转"><svg><use href="#cg-left"/></svg></button>
+      <button type="button" data-pedal="right" aria-label="右转"><svg><use href="#cg-right"/></svg></button>
+    </div>
+    <div class="pedals">
+      <button type="button" data-pedal="handbrake" class="handbrake" aria-label="手刹"><svg><use href="#cg-hand"/></svg><span>手刹</span></button>
+      <button type="button" data-pedal="nitro" class="nitro" id="nitroBtn" aria-label="长按氮气加速" hidden><svg aria-hidden="true"><use href="#cg-nitro"/></svg><span>氮气</span></button>
+      <button type="button" data-pedal="brake" class="brake" aria-label="制动或倒车"><i></i><span>刹车</span></button>
+      <button type="button" data-pedal="throttle" class="throttle" aria-label="油门"><i></i><span>油门</span></button>
+    </div>
+  </div>
+  <p class="sr-only" id="statusLive" role="status" aria-live="polite"></p>
+</main>
+<noscript>本游戏需要启用 JavaScript 和 WebGL 2。</noscript>
+<script type="module" src="./src/app/main.mjs"></script>
+</body>
+</html>

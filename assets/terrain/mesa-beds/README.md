@@ -1,0 +1,31 @@
+# Red Mesa vertical rock photography
+
+`grand-wash-wingate.webp` is an adapted U.S. National Park Service photograph of a rock face in Grand Wash, near Fruita at Capitol Reef National Park, Utah. Credit NPS / E. Van Ness. The source page credits NPS and displays no copyright notice for the photograph. It is a U.S. federal work in the public domain. [Capitol Reef Scenic Drive Stop 5](https://www.nps.gov/places/scenic-drive-stop-5.htm) · [NPS reuse policy](https://www.nps.gov/aboutus/disclaimer.htm) · [Original image](https://www.nps.gov/common/uploads/cropped_image/primary/F42C9966-CB92-7FCF-DE4E168E69CDEE5B.jpg).
+
+Coastline GT cropped the 5184 × 2916 source at x 64, y 744, width 3736 and height 1656 to isolate the adjoining Wingate faces, vertical cracks, exposed horizontal joints and mineral coatings. The estimated projection footprint is 245 × 109 m, based on the documented cliff height of about 500 ft and the fraction of the face in the crop. The high image is 2048 × 908 and the low image is 1024 × 454.
+
+`grand-wash-tafoni.webp` is an adapted U.S. National Park Service photograph of solution cavities on a Grand Wash sandstone cliff. Credit NPS / E. Van Ness, U.S. public domain under the same policy. Coastline GT cropped the 4147 × 2332 source at x 1392, y 900, width 2720 and height 1340 to retain the weathered face and ledges. The 68 × 34 m planar footprint is an art scale estimated from the size of the largest cavities and exposed beds. The high image is 2048 × 1008 and the low image is 1024 × 504. [Capitol Reef Scenic Drive Stop 4](https://www.nps.gov/places/scenic-drive-stop-4.htm) · [Original image](https://www.nps.gov/common/uploads/cropped_image/primary/2DBB97F5-BEF3-1E9E-4ACA88BA1B89BF5A.jpg).
+
+Coastline GT works in scene-linear RGB. It estimates low-frequency illumination in log luminance, reduces the middle-band exposure contrast, and retains bounded high-frequency cracks and the original chromaticity. The low variants use a 2×2 box average in linear RGB. High-tier scene-linear mean luminance is 0.20532 for Wingate and 0.18520 for tafoni. Single-view photographs still carry residual relief shading and use estimated metre scales. [Intrinsic image decomposition reference](https://visionbook.mit.edu/derivatives.html)
+
+The [texture builder](../../../tools/mesa-beds/build.py) reports the downloaded source SHA-256, crops, processing factors, output sizes and scene-linear channel means in `sources.json`. It uses Python, NumPy, Pillow and SciPy.
+
+## The Castle
+
+The public-domain [NPS photograph of The Castle](https://www.nps.gov/places/the-castle.htm) and its [source file](https://www.nps.gov/common/uploads/cropped_image/primary/7ADDAC79-0CC2-491C-0479FF9E985F2D5C.jpg) are credited to the National Park Service. For `castle-relief.jpg`, Coastline GT follows the bedding dip, samples three quadrilaterals and removes low-frequency log illumination. RGB hold separate signed variation fields from debris, resistant ledges and mudstone. These provide grain and weathering cues. They do not supply geometric elevations. The accompanying [manifest](castle-relief.json) records sampling coordinates and hashes. Reproduce with `python3 -B tools/mesa-beds/measure_scree.py --cache /tmp/mesa-nps` and the same dependencies as above.
+
+The variable thickness and ordering of reddish shale, paler clay slopes and varnished walls follow the NPS geological guide. The shader uses a plane fitted to 23 breaks in the actual local elevation profiles as a material guide. Colours, seams and individual bedding boundaries are interpretive.
+
+The return basin also uses the two Grand Wash photographs. Independent projection along the two vertical planes, offsets across mapped faults, and shorter exposures for recessed beds reduce continuous mirrored features at the back of the valley. Both the original road and the alternate canyon use the existing credited textures.
+
+## Cliff Side PBR scan
+
+The [Cliff Side](https://polyhaven.com/a/cliff_side) photographic material is credited to Dario Barresi and James Ray Cock (photography), and Jenelle van Heerden (processing). It is distributed by Poly Haven under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The near detail uses the recorded 1.8 m width. World-space projection keeps the compound's measured albedo and normals aligned as it crosses sandstone joints and detached angular fragments. The distant rock retains the wider framing of the Grand Wash photographs.
+
+`cliff-side-colour*.webp` stores the sRGB-encoded diffuse luminance with two independent Outcrop response channels. `cliff-side-relief*.webp` stores linear OpenGL tangent normal X/Y in RG, roughness in B, and measured surface height in A. The derivatives use 768 px and 384 px tiers. Source URLs, Poly Haven checksums and output hashes are in [cliff-side.json](cliff-side.json). Rebuild with `python3 tools/mesa-beds/pack_clast.py --cache /tmp/mesa-cliff-side`.
+
+## Oyler outcrop and slope section
+
+[Scenic Drive stop 3](https://www.nps.gov/places/scenic-drive-stop-3.htm), NPS / E. Van Ness, is the source of two additional material responses. The NPS credits the [original photograph](https://www.nps.gov/common/uploads/cropped_image/primary/2FC8A920-079E-42C9-6DB2A9966C9EBC28.jpg) as its own work, in the public domain under the [agency's stated reuse conditions](https://www.nps.gov/aboutus/disclaimer.htm). The source region contains both fluted red mudstone and blocky Shinarump lenses. Coastline GT mapped two quadrilaterals from that photograph, measured local variation relative to low-frequency log luminance, feathered the perimeter and packed the residuals alongside the original Poly Haven material.
+
+The face shader consumes the measured Cliff Side luminance in red. Green holds rills. Blue holds resistant bedding. All three lanes are individually sRGB-encoded for transport and stored losslessly. The slope shader samples approximate 8–9 m and 21–24 m outcrops, oriented across the fall line. These are interpretive metre scales. The accompanying [source manifest](cliff-side.json) records the original checksum and coordinates. The same packer reproduces the three lanes. Install SciPy alongside the existing offline texture tools.

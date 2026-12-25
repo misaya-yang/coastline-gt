@@ -1,0 +1,15 @@
+{
+  "name": "coastline-gt",
+  "type": "module",
+  "private": true,
+  "description": "Coastline GT browser racing game; zero-install development shortcuts.",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "dev": "python3 -B tools/serve-local.py --directory .",
+    "package": "sh scripts/build-static.sh --package-only",
+    "prestart": "sh scripts/build-static.sh --package-only",
+    "start": "python3 -B tools/serve-local.py --directory dist",
+    "build": "sh scripts/build-static.sh",
+    "test": "sh scripts/foundation-check.sh"
+  }
+}

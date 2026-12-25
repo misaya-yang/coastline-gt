@@ -1,0 +1,19 @@
+{
+  "file": "fruita.sky.webp",
+  "asset": "https://polyhaven.com/a/kloofendal_28d_misty_puresky",
+  "authors": {
+    "Jenelle van Heerden": "Photography",
+    "Greg Zaal": "Processing"
+  },
+  "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_28d_misty_puresky_4k.hdr",
+  "license": "CC0-1.0",
+  "originalSHA256": "18dd8b719b900b4397d36da13518276e24ce355b8d4c89fa8f27bf4d31c4f221",
+  "sha256": "d389a7e72c5d245f2c91fd7e8243a199fc93fc614983f5af8c1ee861da11d377",
+  "bytes": 40760,
+  "width": 3072,
+  "height": 768,
+  "sourceAzimuthUV": 0.4700927734375,
+  "sourceElevationDeg": 28.5205078125,
+  "linearExposure": 0.4511210114017798,
+  "targetMeterLuminance": 0.335
+}

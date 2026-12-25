@@ -1,0 +1,7 @@
+# Historical QA fixtures
+
+These scripts describe an old scene, not a second set of release gates.
+
+- `v95/check-original-registration.mjs` measures both the original raw terrain registration and the originally baked vegetation positions. Run from the root of a matching V95 checkout: `node /path/to/check-original-registration.mjs`. It imports modules and binary fixtures from the working directory, not from Git.
+- It is **not** valid as a pass/fail check on the current artwork. For example, V95 demanded every sampled outer Bayin vertex be within 2 mm of the raw survey, while the current [mountain corridor regression](../regression/v98/test-v98-mountain-corridors.mjs) deliberately requires a sampled ridge to sit 29–75 m below that survey. Current [Bayin terrain and plant placement](../regression/v98/test-v98-bayin-landscape.mjs), [Haruna elevation and road contacts](../regression/v98/test-v98-haruna-geology.mjs), and [woodland root seating](../regression/v98/test-v98-haruna-woods.mjs) have their own assertions.
+- For a **forced fallback** in which Haruna's current elevation is unavailable, do not interpret the archive as proof that the old vegetation is seated correctly. It tests the former combination of packed plants and raw survey, not ordinary gameplay. The still-applicable [V95 photographic source](../regression/v95/test-v95-photo-geometry.mjs) and [fallback survey/road alignment](../regression/v95/test-v95-survey.mjs) regressions are retained in their original location.

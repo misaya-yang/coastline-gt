@@ -1,0 +1,9 @@
+// Historical fixture; run against a V95-compatible checkout. See ../README.md.
+import fs from 'node:fs';import {gunzipSync}from'node:zlib';
+const b=process.cwd(),T=await import(b+'/vendor/three/build/three.module.js'),{createTrack}=await import(b+'/src/world/track.mjs'),{createTerrain}=await import(b+'/src/world/terrain.mjs'),{bayinRiverFrame}=await import(b+'/assets/track/routes.mjs'),{decodeSurvey95}=await import(b+'/assets/terrain/survey-relief.mjs');
+const max=Math.max;for(const id of ['bayin','akina']){const sc=new T.Scene(),tr=createTrack(T,sc,{circuitId:id,quickArt:true}),w=createTerrain(T,sc,tr,{quickArt:true}),file=gunzipSync(fs.readFileSync('assets/terrain/regions/'+id+'-survey95.bin.gz')),sm=decodeSurvey95(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength)),R=id==='bayin'?bayinRiverFrame(tr):null;
+ const P={};w.groundY.setSurvey(sm);let count=0,m=0,eNear=0,nNear=0;
+ const geo=w.group.children.find(o=>o.isMesh&&/(Volcanic cedar ridge|Tianshan uplands)/.test(o.name)).geometry,p=geo.attributes.position.array;
+ for(let k=0;k<p.length;k+=33){const x=p[k],y=p[k+1],z=p[k+2];if(Math.max(Math.abs(x),Math.abs(z))<790)continue;const q=R?.at(x,z);if(q&&(Math.abs(q.u)<720&&Math.abs(q.d)<q.width+80))continue;sm(x,z,P);m=max(m,Math.abs(y-P.y));count++;}
+ let terrain=w.groundY;const eco=gunzipSync(fs.readFileSync('assets/terrain/regions/'+id+'-ecology.bin.gz')),n=eco.readUInt32LE(4);let i=8,mS=0,grass=0,shrubs=0,maxOver=0;for(let k=0;k<n;k++){const cx=eco.readInt16LE(i),cz=eco.readInt16LE(i+2),ng=eco.readUInt16LE(i+4),ns=eco.readUInt16LE(i+6);i+=8;for(let j=0;j<ng+ns;j++,i+=9){const x=(cx+eco[i]/255)*15,z=(cz+eco[i+1]/255)*15,Y=eco.readInt16LE(i+2)/110;const d=Y-terrain(x,z);if(j<ng)grass++;else shrubs++;maxOver=max(maxOver,d);}}
+ console.log(id,JSON.stringify({demValidatedVertices:count,maxOuterDemDiscrepancyM:m,meadowPlants:grass,brush:shrubs,largestFloatingRootM:maxOver}));if(m>.002||maxOver>.038)throw Error('registration');}

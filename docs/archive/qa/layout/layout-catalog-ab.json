@@ -1,0 +1,12 @@
+{
+  "pass": true,
+  "cars": 8,
+  "circuits": 7,
+  "events": 21,
+  "recordKeysChecked": 2016,
+  "transitions": 336,
+  "physicsTrajectories": 168,
+  "ticksEach": 360,
+  "frameStateSnapshotsCompared": 1176,
+  "stateDigest": "7f2ed77d33332c8f866d90ae77aae3f33a091fa6bca29321337d2bdc9c499644"
+}

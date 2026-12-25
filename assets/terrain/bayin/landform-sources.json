@@ -1,0 +1,34 @@
+{
+  "worlddem": {
+    "Copernicus_DSM_COG_10_N42_00_E083_00_DEM": {
+      "href": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_E083_00_DEM/Copernicus_DSM_COG_10_N42_00_E083_00_DEM.tif",
+      "sourceWindowShape": [
+        959,
+        646
+      ],
+      "sourceWindowSha256": "2825221bba3c15769ffca9a79178c313c61b6d12dbc60001c646a88b892d5606"
+    },
+    "Copernicus_DSM_COG_10_N43_00_E084_00_DEM": {
+      "href": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_E084_00_DEM/Copernicus_DSM_COG_10_N43_00_E084_00_DEM.tif",
+      "sourceWindowShape": [
+        592,
+        1630
+      ],
+      "sourceWindowSha256": "38638b64adb6b4b8761459ebc3e84f957dcd46b97e026783bcd9b0ca50f32147"
+    },
+    "Copernicus_DSM_COG_10_N42_00_E084_00_DEM": {
+      "href": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_E084_00_DEM/Copernicus_DSM_COG_10_N42_00_E084_00_DEM.tif",
+      "sourceWindowShape": [
+        2372,
+        3390
+      ],
+      "sourceWindowSha256": "257cfccf0ce99e32e48475205b27ae21ba69278913977f17e6d6749f85b79ace"
+    }
+  },
+  "meshPitchGameM": 4,
+  "worldExtentGameM": 2040,
+  "maxCorrectionGameM": 20.713043212890625,
+  "rmsCorrectionGameM": 3.3357558250427246,
+  "resolvedChannelFraction": 0.05712265730146838,
+  "resolvedFanFraction": 0.10058219122233297
+}

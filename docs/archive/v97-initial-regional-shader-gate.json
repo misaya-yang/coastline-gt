@@ -1,0 +1,74 @@
+[
+  {
+    "id": "alpine",
+    "linked": true,
+    "gl": 0,
+    "color": [
+      98,
+      98,
+      83,
+      255
+    ],
+    "alderAO": false
+  },
+  {
+    "id": "desert",
+    "linked": true,
+    "gl": 0,
+    "color": [
+      107,
+      99,
+      83,
+      255
+    ],
+    "alderAO": false
+  },
+  {
+    "id": "bayin",
+    "linked": true,
+    "gl": 0,
+    "color": [
+      97,
+      100,
+      88,
+      255
+    ],
+    "alderAO": false
+  },
+  {
+    "id": "akina",
+    "linked": true,
+    "gl": 0,
+    "color": [
+      61,
+      70,
+      59,
+      255
+    ],
+    "alderAO": false
+  },
+  {
+    "id": "forest",
+    "linked": true,
+    "gl": 0,
+    "color": [
+      66,
+      75,
+      50,
+      255
+    ],
+    "alderAO": true
+  },
+  {
+    "id": "city",
+    "linked": true,
+    "gl": 0,
+    "color": [
+      73,
+      78,
+      78,
+      255
+    ],
+    "alderAO": false
+  }
+]

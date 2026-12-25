@@ -1,0 +1,71 @@
+{
+  "ginestre": {
+    "file": "ginestre.sky.webp",
+    "asset": "https://polyhaven.com/a/qwantani_late_afternoon_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/qwantani_late_afternoon_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "d820fa7a84732f69641655dcbea33b01ff78e6a4833ee3ca6f3bc938a0c09bb7",
+    "sha256": "4b0bab3a9b1bd4289200dbfd016315408e6ddd8ad9736d88a786e8758c4e75cd",
+    "bytes": 62366,
+    "width": 4096,
+    "height": 1024,
+    "sourceAzimuthUV": 0.6002197265625,
+    "sourceElevationDeg": 19.1162109375,
+    "linearExposure": 0.8400671594565181,
+    "targetMeterLuminance": 0.365,
+    "worldAzimuthDeg": 167.0361328125,
+    "low": {
+      "file": "ginestre.sky-low.webp",
+      "width": 2048,
+      "height": 512,
+      "sha256": "52485477535e180b8bc41c64ebcf17b00743fd4896c752900c7613fa3596271a",
+      "bytes": 20876
+    }
+  },
+  "city": {
+    "file": "city.sky.webp",
+    "asset": "https://polyhaven.com/a/industrial_sunset_02_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/industrial_sunset_02_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "79c8cbb67b306a04ae8e5aa17536f8f5fb71b2219c09b39793890bc53b1ef9f7",
+    "sha256": "e086bd6c9416829530f59e532858e94edad7a21ddb7434decb5623a746761a15",
+    "bytes": 94700,
+    "width": 4096,
+    "height": 1024,
+    "sourceAzimuthUV": 0.5997314453125,
+    "sourceElevationDeg": 2.2412109375,
+    "linearExposure": 0.28609176842843204,
+    "targetMeterLuminance": 0.225,
+    "worldAzimuthDeg": 126.0791015625,
+    "low": {
+      "file": "city.sky-low.webp",
+      "width": 2048,
+      "height": 512,
+      "sha256": "5fe2ff12e512143f7044729419c6c55db1937c87cd59583a59571a18c9555648",
+      "bytes": 31552
+    }
+  },
+  "akina": {
+    "file": "akina.sky.webp",
+    "asset": "https://polyhaven.com/a/kloppenheim_02_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloppenheim_02_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "b394c19453ac25d1e55af9320c70bcf0a8bd91e041305f471f6f1dfdbd2507df",
+    "sha256": "028d8f6f30148b978ed2292fae5b255b77bbe95e676b7646cad57a763b006165",
+    "bytes": 593580,
+    "width": 4096,
+    "height": 1024,
+    "sourceAzimuthUV": 0.5989990234375,
+    "sourceElevationDeg": 17.0068359375,
+    "linearExposure": 1.2836015075433445,
+    "targetMeterLuminance": 0.26,
+    "worldAzimuthDeg": -34.9365234375,
+    "low": {
+      "file": "akina.sky-low.webp",
+      "width": 2048,
+      "height": 512,
+      "sha256": "eab56ff2c5165001d3ea353ac0326324b2b2b4c713794fa88ad3acd46266e39d",
+      "bytes": 149544
+    }
+  }
+}

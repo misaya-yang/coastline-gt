@@ -1,0 +1,230 @@
+# 实机驾驶复测
+
+在开发机使用安装好的 Chrome、Python Playwright、ffmpeg、ffprobe。可用 `CHROME_BIN` 指定浏览器。带仪表录像另需与 Playwright 版本匹配的编码器，可用 `python3 -m playwright install ffmpeg` 装入测试环境。构建和运行游戏本身没有这些测试依赖。
+
+先用 `sh scripts/build-static.sh --package-only` 打包，再启动 `python3 tools/serve-local.py --port 8090 --directory dist`。在另一终端执行下列命令。每种录制用独立目录，以免同名车辆文件覆盖。
+
+```sh
+capture=tests/browser/drive-replay.py
+out=$(mktemp -d)
+python3 "$capture" --output "$out/start"
+python3 "$capture" --output "$out/corners" --bends --only 5 2 4 3
+python3 "$capture" --output "$out/sector" --section hairpin --only 0 1 2 3 4 5 6
+python3 "$capture" --output "$out/braking" --load --only 1 0
+python3 "$capture" --output "$out/quarter" --quarter --only 4 0 6 1
+python3 "$capture" --output "$out/timing" --live solo --only 5
+python3 "$capture" --output "$out/grid" --live rivals --only 4
+```
+
+| 编号 | 赛道 | 车 | 天气 |
+| --- | --- | --- | --- |
+| 0 | 赤岩台地 | F40 | 晴 |
+| 1 | 巴音布鲁克 | R8 | 晴 |
+| 2 | 秋名山 | GT-R | 晴夜 |
+| 3 | 桤木林场 | GT3 | 晴 |
+| 4 | 子午港区 | AMG GT | 雨 |
+| 5 | 金雀花海岸 | 930 | 晴 |
+| 6 | 针峰山口 | Chiron | 晴 |
+| 7 | 桤木林场 | SVJ | 雾 |
+
+起步序列按 W、N、S 和两次 C 输入，直行到接近护栏，用于检查高速纹理、擦栏和视角切换。受控序列从实际 WebGL 2 画布读取，固定随机种子，按 60 Hz 时间戳执行游戏循环，每两个渲染帧取一帧，以 30 fps 编码。画布片不含界面或声音。前后版本比较应逐帧检查 JSON 中的时间、位置、航向、速度、里程、碰撞、在道状态和机位；只比较具有相同机位和输入的版本。
+
+`--live` 保留浏览器时钟和页面合成，包括菜单、仪表和倒计时。WebM 的编码帧率不能用于测性能。`--bends`、`--section`、`--quarter`、`--load`、`--live` 与 `--lap` 由 `line-driver.js` 读取弯道前方曲率和实时车况，向原输入接口提供虚拟摇杆和踏板值。游戏掌握车辆位置、碰撞、天气、计时和检查点。
+
+## 冷启动、帧间隔与整圈
+
+### 选图、选车与天气时间
+
+运行 `python3 tests/browser/paddock-check.py --output /tmp/coast-paddock`。桌面、仿真手机横屏和竖屏分别从现有发车设置切换到秋名山、F40、雨天和白昼，再用键盘或触摸踏板实际发车。核对七图八车选项、赛道轮廓、取消与焦点、实时状态、界面溢出和 WebGL 2 硬件渲染。输出原始 PNG 与 JSON。竖屏设定完成后旋转至横屏驾驶。
+
+### 手机横屏与安全暂停
+
+对本机测试服务运行 `node tests/browser/phone-grid.mjs http://127.0.0.1:8090 /tmp/coast-phone-grid`。需要本机 JS Playwright（若不在当前项目，设置 `PLAYWRIGHT_ROOT` 为已安装它的项目目录）与 Chrome，可用 `CHROME_BIN` 指定。检查两组触屏尺寸下的竖屏选车、赛道和天气选项、练习撤回、发车等待、横屏 WebGL 与可触及按钮、比赛中旋转冻结计时/位置以及手动续跑。PNG 和 JSON 写在输出目录，不打包到网站。这是浏览器设备仿真，不是真机 Safari 帧率。
+
+同一环境还可运行 `node tests/browser/touch-controls.mjs http://127.0.0.1:8090 /tmp/coast-phone-input`。它从正常菜单触摸发车，以 Chrome 多点触摸协议持续按油门、滑动转向并移动右拇指切换制动、手刹和氮气；检查引擎的转向量、速度与航向、第三指制动优先级、取消和恢复归零。PNG 和原始 JSON 给出视口、绘图区和桌面 GPU 名称；手指舒适度仍需真机判断。
+
+单独执行，在稳态测试期间避免同时编码或跑其他 GPU 作业。基线可另起只读本地服务并传 `--url http://127.0.0.1:8091`。原版与候选使用相同视口和设备像素比。
+
+```sh
+python3 "$capture" --output "$out/perf" --perf 240
+python3 "$capture" --output "$out/fullhd" --width 1920 --height 1080 --perf 360 --only 4 3
+python3 "$capture" --output "$out/uhd" --width 3840 --height 2160 --perf 360 --only 4 3
+python3 "$capture" --output "$out/laps" --lap
+```
+
+- 每个样本创建新的浏览器上下文。浏览器进程、操作系统及 GPU 着色器缓存可能已预热。记录芯片、浏览器、视口、实际绘图区、缩放、阴影与深度合成是否启用。
+- `menu` 是页面导航后观察到菜单就绪的时间，`ready` 是车辆可发车且开始按钮解锁的时间，单位毫秒。`loading.art`、`loading.assets`、`loading.firstFrame` 和 `loading.warm` 从主模块起算，分别表示区域美术、启动资源、提交首帧与预热结束。它们与前两项起点不同。
+- `--perf`、`--lap` 不安装录制时钟、不拷贝像素。记录原生 requestAnimationFrame 间隔、p50/p95/p99。`--lap` 从计时启动一直跟踪到冲线，断言所有点位和进度、零离道和无显著碰撞。轨迹每 60 帧保存一次时间、沿程米数、速度、检查点、渲染倍率、绘制调用和三角形数。用于分析的后两项不能替代画质或速度判断。
+- 另可用 `node tests/driving/compare-packages.mjs /path/to/original /path/to/candidate` 对两个已解包的本地版本分别创建赛道、车辆和天气，按相同输入比较 168 组模拟。此命令不打开浏览器，不包含车身表现、胎噪与镜头的主观评定。
+
+## 显示分辨率压力对照
+
+```sh
+python3 tests/browser/measure-resolution.py --output "$out/budget" --frames 240
+```
+
+只连本机。两组均使用 3840×2160 视口、DPR 1 和相同油门输入。默认组保留项目设置。压力组在隔离上下文收到光学模块时，仅放开像素预算和多重采样目标上限，验证真实渲染 3840×2160 场景的代价。保留原自适应质量逻辑，记录倒计时、行驶过程中每次绘图区、阴影和倍率的变化。游戏源码和构建包不被改写，压力组单独标注为实验。检查结果时还要看实际分辨率和阴影降级时间。帧间隔反映浏览器调度和整条绘制路径，不能当作单独的 GPU 执行时间。
+
+## 赤岩峡谷与八车声音
+
+使用安装版 Chrome，服务指向本地构建。下列脚本跑在浏览器里。对照旧版时，把旧静态目录在本机另起端口，保留原始 WAV、遥测和同次采样的 JSON。
+
+```sh
+out=$(mktemp -d)
+python3 tests/browser/mesa-frames.py --output "$out/high" --quality high
+python3 tests/browser/mesa-frames.py --output "$out/low" --quality low
+for weather in clear rain; do
+  for quality in high low; do
+    python3 tests/browser/mesa-drive.py --url http://127.0.0.1:8090 --output "$out/max" --quality "$quality" --weather "$weather" --seconds 22
+  done
+  python3 tests/browser/mesa-film.py "$out" "$weather"
+done
+```
+
+`mesa-frames.py` 以固定时间戳驱动游戏，输出同车同输入的七个画面及相机位置。雨天按游戏的湿地抓地计算，比较不同构建时应在同一天气内配对。录像使用原生时钟和生产混音的独立输出。性能脚本默认关闭录制和音效，加 `--audio` 可启用生产混音，进程采样要求 macOS。Chrome 的 RSS 和 JavaScript 堆都不等同于显存。浏览器配置目录每次新建，系统与驱动缓存可能复用。
+
+八车实驾录音、台架与回放页还需要 NumPy。台架把真实混音器送入 OfflineAudioContext，模拟相同转速和车速下的不同负载。驾驶使用游戏内自动换挡。实车来源和各车建模范围见 [引擎说明](../../assets/audio/ENGINE.md)。
+
+```sh
+for version in before after; do
+  url=http://127.0.0.1:8091
+  telemetry=pad
+  driver_flags=""
+  dyno_flags=""
+  if test "$version" = after; then
+    url=http://127.0.0.1:8090
+    telemetry=state
+    driver_flags="--expect-native --strict-pcm --retry-pcm 2"
+    dyno_flags="--expect-native"
+  fi
+  python3 tests/browser/fleet-audio.py --url "$url" --telemetry "$telemetry" --hold 3.2 $driver_flags --output "$out/audio/$version"
+  python3 tests/audio/engine-dyno.py --url "$url" $dyno_flags --out "$out/dyno/$version"
+done
+python3 tests/audio/engine-listening.py --root "$out" --out "$out/listen"
+python3 tests/audio/engine-cpu.py --baseline http://127.0.0.1:8091 --url http://127.0.0.1:8090 --out "$out/cpu.json"
+```
+
+按距离额外采集 500 米位置时给 `mesa-frames.py` 加 `--station`。整圈可用 `python3 tests/browser/drive-replay.py --lap --mesa high --mesa-weather clear --width 1440 --height 810 --output "$out/whole"`。将画质、天气改为 `low` 和 `rain` 可检查雨天低档。
+
+## 普通赛道的六图对照
+
+把冻结的原版与候选放在不同本机端口。下面按相同车型采集金雀花、针峰、巴音、秋名、桤木和港区。秋名山默认夜景，`--time day` 切换白天。`--legacy-high` 用于缺少 `scene` 或 `quality` 遥测的旧普通赛道高档。
+
+```sh
+base=http://127.0.0.1:8091
+candidate=http://127.0.0.1:8090
+out=$(mktemp -d)
+
+python3 tests/browser/regional-frames.py --url "$base" --legacy-high --quality high --output "$out/frames-before"
+python3 tests/browser/regional-frames.py --url "$candidate" --quality high --output "$out/frames-after"
+
+python3 tests/browser/mesa-drive.py --url "$base" --legacy-high --batch regional --quality high --weather both --seconds 8 --output "$out/perf-before"
+python3 tests/browser/mesa-drive.py --url "$candidate" --batch regional --quality high --weather both --seconds 8 --output "$out/perf-after-high"
+python3 tests/browser/mesa-drive.py --url "$candidate" --batch regional --quality low --weather both --seconds 8 --output "$out/perf-after-low"
+```
+
+- `regional-frames.py` 默认每图晴雨各一组。每组用虚拟手柄跑起步段，再进选定的原生练习路段。四张图分别取起步远景追车、侧后近景、低机位进弯和练习路段半程的引擎盖机位。`capture.json` 记录车姿、镜位、FOV 和绘图区。前后只配对相同天气、沿程、镜位和车姿。固定时间戳图像用于美术对照，帧间隔另采。
+- 两个脚本都可用 `--circuit alpine --car chiron` 只跑一图，也可用 `--circuit desert --car f40` 跑普通赤岩台地。`mesa-drive.py` 省略 `--circuit` 和 `--batch` 时仍使用赤岩峡谷样板。实拍加 `--section ridge --views low hood` 可只取后段练习机位，为不同练习段指定各自输出目录。
+- `mesa-drive.py` 每项重新启动 Chrome 和临时配置目录，采集四种镜位的原生 rAF、启动时间、实际绘图区和 RSS。八秒档用于起步短测。延长时长可比较更远的路段，最终沿程和离道状态保存在原始数据中。性能批次与截图分时执行，保持相同设备、视口、DPR、采样时长和本机负载。
+
+## 赤岩原始像素
+
+新版本的桌面高档接受 `resolution=native`，保留 HDR、深度、四倍采样和场景效果。当前内屏在系统中为 1512×982 点、DPR 2，面板 3024×1964。换设备时应把真实逻辑分辨率和 DPR 交给脚本。固定模式的像素数上限为 3840×2160。
+
+```sh
+out=$(mktemp -d)
+python3 tests/browser/retina-capture.py --output "$out/photos" --width 1512 --height 982 --dpr 2
+for mode in dynamic native; do
+  python3 tests/browser/mesa-drive.py --quality high --weather both --retina "$mode" --seconds 10 --output "$out/retina"
+done
+```
+
+- `retina-capture.py` 使用 Chrome 硬件 WebGL 2，在相同输入和 60 Hz 时间戳下驾驶到 500 米，引擎盖机位。它分别记录真实 MSAA 渲染缓冲分配与 WebGL 绘图区尺寸，并校验相机、视场角、速度和车姿。只对不支持原生开关的历史包传 `--legacy`，该模式只为测量在临时页面解除旧版像素上限。
+- 同一次绘制输出 Canvas 无损 PNG 与质量 0.95 的浏览器 JPEG。FFmpeg 只对解码出的 RGBA 行取子矩形并写入 PNG。逐字节检查每个裁切与对应源图，裁切坐标在 `capture.json`。不同尺寸的图按投影高度定位同一对象中心，384×216 像素覆盖的实际范围不同。
+- 冻结比较中的动态系数常为 1。实际帧耗与缩放须另看 `mesa-drive.py` 的原生时钟、`frames` 和 `drawingDistribution`。上面第二个命令的屏幕参数为此处记录的内屏尺寸。
+- 赤岩后半圈的定点图片使用 `mesa-frames.py --station --loop`。带游戏混音的取证用 `python3 tests/browser/mesa-film.py "$out/bayin" clear --circuit bayin --loop`。省略 `--loop` 只录短段，省略 `--circuit` 使用峡谷 F40。完整计时驾驶保存所有检查点、离道帧数、冲击与转速轨迹。
+- 在 `regional-frames.py` 的命令末尾加 `--lossless` 可直接保存原始 WebGL 绘图区的 PNG。实车引擎盖位置更新后，先分别检查 `cameraPosition` 和 `cameraFov`。只要镜位变化就不要把这一对归入严格同机位样本。
+- 用 `python3 tests/browser/mesa-film.py "$out/pass-rain" rain --circuit alpine --car svj --loop` 可另录针峰雨圈。冲线后 `s` 已进入下一圈，距离应按 `trackLength` 读取。确认 `end.mode` 为 `finished`，检查点全部经过，再核查 `drive.impact` 与 `drive.offroad`。录像编码与帧间隔采样分开运行。
+- `mesa-film.py --native` 使用游戏的固定原生档，在默认的 1440 × 810 视口下逐帧记录 `drive.buffers`。动态档录制过程中画布可能改变尺寸，压制后只看 MP4 的标称宽高无法确认原始帧分辨率。用 `ffprobe -v error -select_streams v:0 -show_entries frame=width,height -of csv=p=0 drive.webm | sort | uniq -c` 复核实际保存的 WebM，输入文件名按天气替换。
+
+如需对比发车和后段急弯，可在两个构建各自的服务端口上运行以下命令，分别指定输出目录。晴雨用四个镜头，雾天另取追车和引擎盖镜头检查灯光与高程材质是否同时生效。遇到 WebGL 程序链接错误或缺图应单独复测该赛道。
+
+```sh
+python3 tests/browser/regional-frames.py --url "$base" --weather both --lossless --output "$out/routes"
+python3 tests/browser/regional-frames.py --url "$base" --weather fog --lossless --views chase hood --output "$out/routes"
+python3 tests/browser/mesa-film.py "$out/haruna" rain --url "$base" --native --circuit akina --section hairpin
+```
+
+`--section` 支持 `coastal`、`ridge`、`hairpin`，通过练习菜单进入，使用游戏手柄输入驶至该段终点。跑完整圈请改用 `--loop`。录像保留游戏的 Web Audio 混音。对照时在同一天气内核对相机坐标、视场角、车位和车速，勿把晴雨两次驾驶视作同一个物理状态。
+
+### 完整页面、仪表和路线图
+
+下列命令在 Chrome WebGL 2 中使用实际方向和油门输入。第一组和第二组用受控时钟复现同一辆车的相同动作。第三组按真实时间录制，性能测量另用 `mesa-drive.py`。
+
+```sh
+python3 tests/browser/driving-hud.py --output "$out/hud/current"
+python3 tests/browser/driving-hud.py --output "$out/hud/current" --weather rain --layout desktop window
+python3 tests/browser/mesa-film.py "$out/hud/driving" clear --native --hud --loop
+```
+
+- 页面截图包含 WebGL、HTML 与 SVG。每个布局的 JSON 记录窗口、像素比、PNG 像素尺寸、绘图区、速度、车位、相机和仪表边界。`--reference --url http://127.0.0.1:8093` 可配合另一个端口上的旧包及单独的输出目录拍摄基线。选赛镜头随排版变化，驾驶镜头按相同时间和输入核对。
+- 按下手刹后核对提示与转速刻度的间距。点按小地图进入暂停，拖动和键盘操作必须只改变查阅位置。返回赛道时同一个 SVG 回到原位。触控尺寸属于桌面浏览器模拟。
+- `--hud` 从 Chrome 合成器取带时间戳的屏幕帧，同时录制当次驾驶的双声道音频。需要 FFmpeg。MP4 以 30 帧每秒封装，重复帧不能计作游戏渲染帧。此模式的 WebM 是混音音轨，未开启时沿用原来的画布录制。`--loop` 会额外保存完赛页 PNG。
+
+### 冷热启动、GPU 与触屏边缘
+
+普通七图用下面的矩阵复测。每场各启动一个新的 Chrome 配置，退出后才开始下一场。不要同时录屏、跑离线渲染或启动另一场。这里包含原赤岩台地，独立的 Fruita 样板仍按原命令测试。
+
+```sh
+python3 tests/browser/mesa-drive.py --url "$candidate" --batch tour --weather all --quality both --seconds 8 --output "$out/routes-final"
+python3 tests/browser/gpu-passes.py --url "$candidate" --circuit akina --weather rain --screen desktop --ticks 377 --output "$out/akina-passes"
+```
+
+首进取本次本地页面导航起点至可发车的 `launchMs`，不含浏览器进程启动。浏览器配置为空，操作系统文件缓存和 GPU 驱动的着色器缓存可能保留。帧间隔取倒计时后的原生 rAF，`frameTiming` 记录均值、P95、P99、最大间隔和样本数。四段视角按追车、侧后、低机位、引擎盖顺序切换，同一地图各档使用相同的路线控制器。用 `drawingDistribution` 查看全程实际绘图区，用 `gl.atLaunch`、`gl.atFinish`、`warnings` 和 `errors` 查 WebGL 状态。程序会拒绝软件渲染、着色器报错、丢失上下文及不干净的驾驶。
+
+建议把相同构建再交错重测，尤其要检查单帧尖峰。60 Hz 下的短测无法区分低于一帧预算的成本。单独运行分项脚本，读回像素并对比固定镜位下某一步骤打开和关闭的耗时，不能把各项相加。低档依然是同一台机器，不能用来判断其他硬件达标。
+
+关闭其他测量窗口和录屏。每条命令单独运行，等浏览器退出再测下一条。
+
+```sh
+python3 tests/browser/paired-frames.py --output "$out/visits" --screen dynamic native standard phone
+python3 tests/browser/gpu-passes.py --output "$out/passes" --screen dynamic native
+python3 tests/browser/touch-edges.py --output "$out/edges" --matrix
+python3 tests/browser/touch-edges.py --output "$out/high" --quality high
+```
+
+- 同一场景、天气和绘图区设置共用一个新 Chrome 进程。首次访问后导航到空白页，再回到相同 URL，保留浏览器缓存。冷启动指新浏览器配置，系统文件缓存和着色器缓存可能保留。查阅 `transfers` 可核实资源命中率。加载按页面导航到允许发车计时。沿用 `mesa-drive.py` 的原生帧时钟、手柄输入和四段镜头，记录逐帧尺寸、动态比例和分位数。测量时静音。
+- GPU 定位使用冻结驾驶帧，记录完整绘制、场景加单次复制、保留上次地面倒影视图等分组。每次绘制后用 `readPixels` 等待完成，防止重复清屏合并。包括主线程提交与回读成本，各组不能相加，也不能换算游戏帧率。仅在分析页注入测量代码，游戏包内不含该探针。
+- 触屏矩阵固定 393 × 852 CSS 像素和 DPR 2，用同一个车速与机位测试 1.12 和 1.60 两个像素比，各自开关默认帧缓冲抗锯齿。记录 WebGL 实际采样数。前缀 `game` 使用原始游戏配置，数字前缀是诊断控制组。`-canvas.png` 为场景绘图区，普通 PNG 为浏览器合成页。两者都直接导出。模拟触控仍运行在 Mac 的 GPU 上。
+
+## 八车车库
+
+本地静态服务器启动后，可以复测桌面与触屏横屏车库。
+
+```sh
+python3 tests/browser/garage-showroom.py --base-url http://127.0.0.1:8090/ --output /tmp/coast-garage --drive
+```
+
+脚本在 Chrome WebGL 2 中切换全车系，检查视角、触屏拖动、赛道形状及选项传递，并附上实机原图和加载时间。启用 `--portraits` 会保存各车型正面与后侧 720 × 428 原图。项目中的 `garage-front.webp` 和 `garage-rear.webp` 使用这组原图编码为 WebP，质量参数 88，车型署名见 [FLEET-CREDITS.md](../../assets/cars/FLEET-CREDITS.md)。
+
+## 秋名山昼夜、驾驶和旧纪录
+
+先把上一版导出到独立目录作为 `$old`。使用与当前构建相同的 Node 主版本。`route-saves.py` 仅访问回环地址，在隔离的浏览器上下文中写入测试用的旧纪录并核对所有 168 个计时槽。实机发车覆盖八个代表组合。脚本不读取个人浏览器档案。
+
+```sh
+base=http://127.0.0.1:8090
+out=$(mktemp -d)
+old=$(mktemp -d)
+git archive fe822e3 | tar -x -C "$old"
+python3 tests/browser/route-saves.py --url "$base" --baseline "$old" --output "$out/routes"
+for clock in day night; do
+  python3 tests/browser/regional-frames.py --url "$base" --output "$out/$clock" --circuit akina --time "$clock" --weather both --native --lossless
+done
+python3 tests/browser/akina-handling.py --url "$base" --type drift --view quarter --time day --quality high --width 1920 --height 1080 --video --output "$out/drift"
+python3 tests/browser/akina-handling.py --url "$base" --type grip --weather rain --time day --quality high --width 1440 --height 810 --video --output "$out/grip"
+python3 tests/browser/mesa-film.py "$out/film" rain --url "$base" --circuit akina --car gtr --native --time day --section hairpin
+python3 tests/browser/mesa-drive.py --url "$base" --output "$out/perf" --circuit akina --quality both --weather rain --time night --seconds 20 --reload --audio
+python3 tests/browser/mesa-drive.py --url "$base" --output "$out/perf" --circuit akina --quality low --weather rain --time day --seconds 150 --reload --audio
+```
+
+实机取帧和反打回放使用固定步进，不能把视频帧率换算成硬件表现。记录性能时关闭其他测试浏览器与渲染任务，再单独执行最后两条命令。手机视口和桌面低档不能替代真实设备。

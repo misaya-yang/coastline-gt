@@ -1,0 +1,62 @@
+{
+  "forest": {
+    "file": "forest.sky.webp",
+    "asset": "https://polyhaven.com/a/kloppenheim_05_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloppenheim_05_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "410314822cf8978ba3262c0e368c3b065e375429fa46528d5939d9bf4890a956",
+    "sha256": "09c307f80b02a80ed8c10e0253307f45eee855bbe7fa72464431dc92050842c5",
+    "bytes": 82260,
+    "width": 3072,
+    "height": 768,
+    "sourceAzimuthUV": 0.5999755859375,
+    "sourceElevationDeg": 74.4873046875,
+    "linearExposure": 1.1171856485299498,
+    "targetMeterLuminance": 0.36
+  },
+  "alpine": {
+    "file": "alpine.sky.webp",
+    "asset": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "3061c00a16ecae748e84fd6c44c04804f539c118bb66325db858bad87b11bf88",
+    "sha256": "7608e5d0ddb5531dea3f640043b40973e8499338f2591ef9680cf8fad3f8a66e",
+    "bytes": 183230,
+    "width": 3072,
+    "height": 768,
+    "sourceAzimuthUV": 0.5950927734375,
+    "sourceElevationDeg": 47.8564453125,
+    "linearExposure": 1.1764220654665742,
+    "targetMeterLuminance": 0.39
+  },
+  "desert": {
+    "file": "desert.sky.webp",
+    "asset": "https://polyhaven.com/a/syferfontein_18d_clear_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/syferfontein_18d_clear_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "f30416cc649eaae319cc9d489764e2d71e01936a44c989c6a1806d1e11d7b5c8",
+    "sha256": "2a8beb5fc0b20605d3bbf2fdee3b9112b3fbcdbdae6216beb34662c8cf392a57",
+    "bytes": 46956,
+    "width": 3072,
+    "height": 768,
+    "sourceAzimuthUV": 0.5997314453125,
+    "sourceElevationDeg": 18.4130859375,
+    "linearExposure": 1.7960438460503965,
+    "targetMeterLuminance": 0.4
+  },
+  "bayin": {
+    "file": "bayin.sky.webp",
+    "asset": "https://polyhaven.com/a/sunflowers_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/sunflowers_puresky_2k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "430861cb722951c1eeff3b3c5762e7e73a610fcffc4186b5d828c5e7557fe1b4",
+    "sha256": "bb19c34c678d2994c022e2952cc9184179273daa4cdfc7fce78ab1f637241f1f",
+    "bytes": 114952,
+    "width": 2048,
+    "height": 512,
+    "sourceAzimuthUV": 0.600341796875,
+    "sourceElevationDeg": 42.978515625,
+    "linearExposure": 1.042551268006208,
+    "targetMeterLuminance": 0.44
+  }
+}

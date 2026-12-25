@@ -1,0 +1,15 @@
+{
+  "pass": true,
+  "mount": "/review/coastline/",
+  "loaded": [
+    "930",
+    "svj"
+  ],
+  "switch3DAndRear": true,
+  "retainedReturnURL": "/review/coastline/?car=svj&circuit=akina&weather=rain",
+  "contextLossFallback": "./assets/cars/svj/garage-rear.webp",
+  "requests": 46,
+  "http404": [],
+  "errors": [],
+  "logs": []
+}

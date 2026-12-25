@@ -1,0 +1,443 @@
+import {weatherProfile} from '../weather/weather-profile.mjs';
+import {ROUTE_CHARACTER} from '../catalog/tour-profile.mjs';
+import {formatTime} from '../race/race.mjs';
+import {PRACTICE_SECTIONS} from '../race/practice.mjs';
+import {readSelection,selectionHref} from '../app/selection.mjs';
+import {connectSetup} from './setup-panel.mjs';
+import {makeMap} from './route-map.mjs';
+import {createRoadBook} from './road-profile.mjs';
+import {createRevCounter} from './rev-counter.mjs';
+import {connectTouchDriving} from './touch-driving.mjs';
+const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
+const pct=(v)=>clamp(Number.isFinite(v)?v:0,0,1);
+const pad=(v)=>String(v).padStart(2,'0');
+const seconds=(v)=>Number.isFinite(v)&&v>=0?formatTime(v):'—';
+const displays=['full','compact','hidden'],displayLabels={full:'完整',compact:'精简',hidden:'隐藏'};
+const activityName={solo:'单圈计时',rivals:'四车竞速',practice:'单弯练习'};
+
+const preferenceKeys={display:'coast-gt-instruments',motion:'coast-gt-motion'};
+const allow=(value,list,fallback)=>list.includes(value)?value:fallback;
+const namedSurface={asphalt:'柏油',road:'柏油',gravel:'碎石',grass:'草地',sand:'沙地',dirt:'砂土',shoulder:'路肩'};
+const steeringOptions={
+  smooth:['steerSmooth','方向输入更缓，适合高速和长弯。'],
+  balanced:['steerBalanced','平衡转向速度与稳定性。'],
+  sharp:['steerSharp','方向响应更快，适合发卡弯和反打。'],
+};
+
+// Use unwrapped race progress, not distance between world positions. Adjacent
+// switchbacks can be metres apart spatially while the drivers are far apart.
+export function gridInterval(standings){
+  const rows=Array.isArray(standings)?standings:[],i=rows.findIndex(e=>e.id==='player');
+  if(i<0||rows.length<2)return ['前车距离','—'];
+  const lead=i===0,me=rows[i],other=rows[lead?1:i-1],label=lead?'领先后车':'距前车';
+  if(other.done&&!me.done)return [label,'已完赛'];
+  if(me.done||!Number.isFinite(me.progress)||!Number.isFinite(other.progress))return [label,'—'];
+  const diff=lead?me.progress-other.progress:other.progress-me.progress;
+  return [label,Math.round(Math.max(0,diff))+' m'];
+}
+function labelFromCourse(track,s){const f=Number.isFinite(s)?Math.max(0,s/track.length):0;return track.segmentAt?.(s)?.label??['草原高速','河谷起伏','砂石拉力','峡谷连续弯','九曲十八弯'][Math.min(4,Math.floor(f*5))];}
+export function vehicleFallbackCopy(requested,actual,base=false){
+ if(requested.id!==actual.id)return requested.shortLabel+' 未能载入，本次使用 '+actual.shortLabel+(base?' 的基础外观。':'。');
+ if(base)return requested.shortLabel+' 的精细车模未能载入，本次使用同车型的基础外观。';
+ return '';
+}
+export function createHUD({catalog,carId:actualCarId,carFallback=false,track,onStart,onPause,onReset,onView,onMute,onSteering,onRivals,onPractice,onMenu,onReducedEffects,reducedEffects=false,steering='balanced',onCoach,coachMode='practice'}){
+  const doc=document,hub=doc.getElementById('hud');
+  if(!hub)throw Error('Coastline UI: missing #hud');
+  const refs=Object.fromEntries(Array.from(hub.querySelectorAll('[id]'),e=>[e.id,e]));
+  const el=k=>refs[k],put=(k,val)=>{const e=refs[k];if(e&&e.textContent!==String(val))e.textContent=String(val)};
+  const say=s=>put('statusLive',s);
+  let circuitTitle=track?.name||'当前赛道';
+  if(catalog){
+    const selection=readSelection(catalog,window.location?.search||'');
+    const requestedCarId=selection.carId;
+    if(actualCarId&&catalog.cars.some(c=>c.id===actualCarId))selection.carId=actualCarId;
+    const circuit=catalog.circuit(selection.circuitId),car=catalog.car(selection.carId),initialWeather=selection.weather??'clear';
+    hub.dataset.dial=car.id==='930'||car.id==='f40'?'analog':'digital';hub.dataset.route=circuit.id;
+    hub.dataset.weather=initialWeather;
+    hub.dataset.time=circuit.id==='city'||circuit.id==='akina'&&selection.time!=='day'?'night':'day';
+    if(circuit.id==='desert'&&new URLSearchParams(window.location.search).get('scene')==='mesa')put('seriesLabel','FRUITA · UTAH');
+    put('eventWeather',weatherProfile(initialWeather).label);
+    circuitTitle=circuit.id==='akina'&&selection.time==='day'?'秋名山':circuit.localName;
+    document.title='Coastline GT · '+circuitTitle;
+    put('eventCircuit',circuitTitle);put('eventCar',car.shortLabel);
+    put('routeCharacter',ROUTE_CHARACTER[circuit.id]?.note??'');
+    const fallbackText=vehicleFallbackCopy(catalog.car(requestedCarId),car,carFallback);
+    if(fallbackText&&el('setupWarning')){
+      put('setupWarning',fallbackText);el('setupWarning').hidden=false;
+    }
+    const name=circuit.id==='akina'&&selection.time==='day'?'Akina Touge':circuit.name;
+    const words=name.split(/\s+/),last=words.pop()||name;
+    put('routeTitleLead',words.join(' '));put('routeTitleTail',last);
+    if(el('routeTitleLead'))el('routeTitleLead').hidden=!words.length;
+    const routeIndex=catalog.circuits.findIndex(e=>e.id===circuit.id);
+    put('circuitIndex','CIRCUIT '+pad(routeIndex+1)+' / '+pad(catalog.circuits.length));
+    doc.getElementById('world')?.setAttribute('aria-label',circuitTitle+'驾驶画面，按 Esc 暂停');
+    el('garageLink')?.setAttribute('href',selectionHref(catalog,selection,'garage'));
+    if(el('setupDialog'))connectSetup(doc,el,put,catalog,selection);
+  }
+  const chainLabels={drift:'漂移',speed:'极速巡航',near:'贴栏飞驰',air:'腾空',wreck:'破坏物',bank:'已结算',lost:'连击中断'};let lastStage='',stageStart=0,lastChainSerial=-1,chainUntil=0;
+  const overlay=el('overlay'),cockpit=hub.querySelector('.cockpit'),edge=hub.querySelector('.edge-alert');
+  const pages={menu:hub.querySelector('.index-menu'),paused:hub.querySelector('.index-pause'),finished:hub.querySelector('.index-finish')};
+  const stageIds={menu:'screenTitle',paused:'pauseTitle',finished:'finishTitle'};
+  let mode='menu',lastData={},lastGate=-1,lastView='',lastMute=null,toastEnd=0,toast='',hadImpact=0,splitTime=null;
+  let underWrong=0,wrongUntil=0,lastOnCourse=true,steeringMode='',driftUntil=0,driftPeak=0,driftState='';
+  let nitroState='',nitroFill=-1,nitroPercent=-1,progressReading=-1,settingEffects=null,lastSequence='',lastInput='';
+  // This writes only two visual preferences. Session state and all timing/ghost
+  // stores use the established race keys and remain independent of settings.
+  const motionMedia=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
+  const read=k=>{try{return window.localStorage?.getItem(k)}catch{return null}};
+  const save=(k,v)=>{try{window.localStorage?.setItem(k,v)}catch{}};
+  const labelButtons={full:'hudFull',compact:'hudCompact',hidden:'hudHidden'};
+  const motionButtons={auto:'motionAuto',calm:'motionCalm',full:'motionFull'};
+  let displayMode=allow(read(preferenceKeys.display),displays,'full');
+  let motionMode=allow(read(preferenceKeys.motion),Object.keys(motionButtons),'auto');
+  const hideLabels={full:'标准仪表：计时、路线和车况全部显示。',compact:'精简仪表：保留计时、检查点、车速、档位和氮气。',hidden:'隐藏驾驶仪表，不隐藏提示或触控。'};
+  function setDisplay(value,persist=false,speak=false){
+    displayMode=allow(value,displays,'full');hub.dataset.instrument=displayMode;hub.dataset.clean=displayMode==='hidden'?'yes':'no';
+    const b=el('displayBtn'),info=displayMode==='hidden'?'恢复驾驶仪表 · H':'隐藏'+displayLabels[displayMode]+'仪表 · H';
+    b.setAttribute('aria-pressed',String(displayMode==='hidden'));b.setAttribute('aria-label',info);b.title=info;
+    for(const [value,id] of Object.entries(labelButtons))el(id)?.setAttribute('aria-pressed',String(displayMode===value));
+    put('hudTuneHelp',hideLabels[displayMode]+' 按 H 切换。');
+    if(persist)save(preferenceKeys.display,displayMode);
+    if(speak)say('仪表 · '+displayLabels[displayMode]);
+  }
+  function setMotion(value,persist=false){
+    motionMode=allow(value,Object.keys(motionButtons),'auto');
+    const calm=motionMode==='calm'||(motionMode==='auto'&&(motionMedia?.matches??reducedEffects));
+    hub.dataset.motion=calm?'reduced':'full';
+    for(const [name,id] of Object.entries(motionButtons))el(id)?.setAttribute('aria-pressed',String(motionMode===name));
+    put('motionTuneHelp',motionMode==='auto'?'跟随系统；当前'+(calm?'减少动态效果。':'为完整效果。'):calm?'减少车速镜头扩张、粒子和闪烁。驾驶物理不变。':'显示完整镜头和粒子效果。');
+    if(persist)save(preferenceKeys.motion,motionMode);
+    if(calm!==settingEffects){settingEffects=calm;onReducedEffects?.(calm);}
+  }
+  // H and the header button hide and restore the last chosen arrangement;
+  // compact remains an explicit pause-menu preference, not a surprise toggle.
+  let visibleMode=displayMode==='compact'?'compact':'full';
+  function toggleClean(){
+    if(mode!=='drive')return;
+    if(displayMode==='hidden')setDisplay(visibleMode,true,true);
+    else {visibleMode=displayMode;setDisplay('hidden',true,true);}
+  }
+  el('displayBtn').addEventListener('click',toggleClean);
+  for(const [value,id] of Object.entries(labelButtons))el(id)?.addEventListener('click',()=>{if(mode==='paused'){if(value!=='hidden')visibleMode=value;setDisplay(value,true);}});
+  for(const [value,id] of Object.entries(motionButtons))el(id)?.addEventListener('click',()=>{if(mode==='paused')setMotion(value,true);});
+  const motionHover=()=>{if(motionMode==='auto')setMotion('auto');};
+  motionMedia?.addEventListener?.('change',motionHover);
+  if(!motionMedia?.addEventListener)motionMedia?.addListener?.(motionHover);
+  setDisplay(displayMode);setMotion(motionMode);
+  const cornerMode=el('cornerMode');
+  if(cornerMode){
+    cornerMode.value=coachMode;
+    cornerMode.addEventListener('change',()=>onCoach?.(cornerMode.value));
+  }
+  function paintCorner(note){
+    const box=el('cornerNote');if(!box)return;
+    box.hidden=!note;if(!note)return;
+    box.dataset.phase=note.phase;
+    const left=note.direction==='left',dir=left?'左':'右';
+    put('cornerDirection',left?'↖':'↗');
+    put('cornerInstruction',note.phase==='brake'?'收油／刹车 · '+dir+note.label:dir+note.label);
+    put('cornerDistance',note.distance+' m');
+    put('cornerSpeed','建议 '+note.recommended+' km/h');
+  }
+  // The main accelerator handles Enter on the playfield. A focused native
+  // link must keep Enter for its own navigation rather than launching a race.
+  el('garageLink')?.addEventListener('keydown',e=>{if(e.key==='Enter'||e.code==='Enter')e.stopPropagation();});
+  // A <summary> is natively keyboard-operable. Keep its Enter/Space out of
+  // the page-wide driving shortcuts without preventing its default action.
+  el('guideToggle')?.addEventListener('keydown',e=>{if(e.key==='Enter'||e.code==='Enter'||e.code==='Space'||e.key===' ')e.stopPropagation();});
+  let lastLaunch='startBtn';
+  const focusLaunch=()=>{const preferred=el(lastLaunch),target=preferred&&!preferred.disabled?preferred:el('startBtn');target?.focus();};
+  const sectionSelect=el('bendPreset'),launchIds={solo:'startBtn',rivals:'raceAiBtn',practice:'practiceBtn'};
+  const sections=Array.isArray(track.practiceSections)?track.practiceSections:PRACTICE_SECTIONS;
+  if(sectionSelect){
+    sectionSelect.textContent='';
+    for(const section of sections){
+      const opt=doc.createElement('option');opt.value=section.id;opt.textContent=section.name;sectionSelect.appendChild(opt);
+    }
+    sectionSelect.value=sections[0]?.id??'';
+    sectionSelect.disabled=typeof onPractice!=='function';
+    const describe=()=>{const s=sections.find(v=>v.id===sectionSelect.value);if(s)put('practiceDistance',Math.round(s.end-s.start)+' 米 · 可反复练');};
+    sectionSelect.addEventListener('change',describe);describe();
+  }
+  for(const id of ['soloBtn','pauseMenuBtn'])el(id)?.addEventListener('click',()=>onMenu?.());
+  const clearError=()=>{const e=el('modeError');if(e)e.hidden=true;};
+  const practice=el('practiceBtn');
+  if(practice&&typeof onPractice==='function'){practice.disabled=false;practice.addEventListener('click',()=>{if(mode!=='menu')return;clearError();lastLaunch='practiceBtn';onPractice(el('bendPreset')?.value);});}
+  const ai=el('raceAiBtn');
+  if(ai&&typeof onRivals==='function'){
+    ai.disabled=false;
+    ai.addEventListener('click',async()=>{
+      if(ai.disabled||mode!=='menu')return;
+      clearError();lastLaunch='raceAiBtn';ai.disabled=true;ai.textContent='载入中…';ai.setAttribute('aria-busy','true');
+      try{await onRivals(el('rivalPace')?.value);}
+      catch(err){console.warn(err);if(mode==='menu'){put('modeError','对手载入失败。可重试，或先跑计时赛。');if(el('modeError'))el('modeError').hidden=false;}}
+      finally{ai.disabled=false;ai.textContent='与 AI 竞速';ai.setAttribute('aria-busy','false');}
+    });
+  }
+  window.addEventListener('keydown',e=>{
+    if(e.code!=='KeyH'||e.repeat||e.ctrlKey||e.metaKey||e.altKey||mode!=='drive')return;
+    e.preventDefault();toggleClean();
+  });
+  const now=()=>performance.now();
+  const toastFor=(text,ms=1100)=>{toast=text;toastEnd=now()+ms};
+  function chooseSteering(value){
+    if(value===steeringMode||!Object.hasOwn(steeringOptions,value))return;
+    steeringMode=value;
+    for(const [name,[id]] of Object.entries(steeringOptions))el(id).setAttribute('aria-pressed',String(name===value));
+    put('steeringHelp',steeringOptions[value][1]);
+  }
+  if(typeof onSteering==='function'){
+    chooseSteering(Object.hasOwn(steeringOptions,steering)?steering:'balanced');
+    el('steeringTune').hidden=false;
+    for(const [value,[id]] of Object.entries(steeringOptions)){
+      el(id).addEventListener('click',()=>{
+        if(mode!=='paused'||steeringMode===value)return;
+        onSteering(value);chooseSteering(value);lastData.steering=value;
+      });
+    }
+  }
+  const {touch,clear}=connectTouchDriving(hub,doc,window,()=>mode==='drive');
+  const tracks=Number.isFinite(track.length)?(track.length/1000).toFixed(2):'—';
+  const gateNumber=track.checkpoints?.length||0;
+  put('eventLength',tracks);put('eventGates',pad(gateNumber));put('startText','开始计时赛');el('startBtn').disabled=false;
+  const map=makeMap(track,el);
+  const revCounter=createRevCounter(el);
+  const roadBook=createRoadBook(track,el,map,circuitTitle);
+  el('openRoadBook')?.addEventListener('click',()=>{
+    if(mode!=='drive'||typeof onPause!=='function')return;
+    onPause();
+    if(mode==='paused'&&!el('roadBook').hidden){
+      el('roadBook').scrollIntoView({block:'center'});
+      el('roadCursor').focus({preventScroll:true});
+    }
+  });
+  el('returnToTiming')?.addEventListener('click',()=>{
+    overlay.scrollTop=0;
+    el(mode==='paused'?'resumeBtn':'againBtn').focus({preventScroll:true});
+  });
+  const events={
+    startBtn:onStart,againBtn:onStart,restartBtn:onStart,resumeBtn:onPause,pauseBtn:onPause,
+    viewBtn:onView,soundBtn:onMute,resetBtn:onReset
+  };
+  for(const [id,fn] of Object.entries(events)){
+    el(id).addEventListener('click',e=>{e.preventDefault();if(id==='startBtn'){clearError();lastLaunch='startBtn';}if(fn)fn();});
+  }
+  function paceName(d){return ({club:'入门',sport:'标准',pro:'高手'}[d.rivalPace]??'标准');}
+  function raceTitle(d){return d.practice?.name??(d.raceMode==='rivals'?'四车竞速 · '+paceName(d):'单圈计时');}
+  function mapWindow(d){
+    const p=d.practice;if(!p)return null;
+    return Number.isFinite(p.start)&&Number.isFinite(p.end)?p:null;
+  }
+  const detail=(d)=>{
+    put('pauseTime',seconds(d.time||0));
+    const rivals=d.raceMode==='rivals',practice=d.practice;
+    put('pauseTimeLabel',practice?'路段用时':'本圈用时');
+    put('guideReset',practice?'按 R 或右上复位，回到这个弯的起点并重新计时。':'按 R 或右上复位，回到附近赛道，计时继续。');
+    put('restartBtn',practice?'从弯前重来':rivals?'重新发车':'从起点再来');
+    put('againText',practice?'再练这个弯':rivals?'再赛一场':'再跑一圈');
+    put('pauseActivity',raceTitle(d));put('pauseCPLabel',practice?'训练进度':rivals?'当前名次':'已过检查点');
+    put('pauseCP',practice?Math.round(100*pct(d.lapProgress))+'%':rivals?(d.rank??'—')+' / '+(d.standings?.length||4):(d.checkpoint??0)+' / '+(d.checkpointTotal??gateNumber));
+    put('finishTime',seconds(d.time));put('finishTimeLabel',practice?'通过用时':'本圈用时');
+    put('finishBestLabel',practice?'弯中最高速度':rivals?'完赛名次':'个人最佳');
+    put('finishBest',practice?(Number.isFinite(practice.peakSpeed)&&practice.peakSpeed>0?Math.round(practice.peakSpeed)+' km/h':'—'):rivals?(d.rank??'—')+' / '+(d.standings?.length||4):seconds(d.best));
+    if(el('finishDiagnostics'))el('finishDiagnostics').hidden=!practice;
+    if(practice){put('finishApex',Number.isFinite(practice.apexKmh)?Math.round(practice.apexKmh)+' km/h':'—');put('finishDrift',Number.isFinite(practice.peakAngle)?Math.round(practice.peakAngle)+'°':'—');put('finishContact',practice.contact?'有碰撞':'无碰撞');}
+    const tour=el('finishTelemetry');if(tour){tour.hidden=mode!=='finished'||!d.telemetry;if(d.telemetry){put('finishPeakSpeed',Math.round(d.telemetry.peak)+' km/h');put('finishRailHits',Math.round(d.telemetry.rail));put('finishDriftTime',d.telemetry.drift.toFixed(1)+' s');put('finishOffroadTime',d.telemetry.offroad.toFixed(1)+' s');}}
+    put('finishWeather',weatherProfile(d.weather).label);const sf=el('finishSkill');if(sf){sf.hidden=!d.skill||practice;sf.textContent=d.skill?'技术分 '+Math.round(d.skill.total)+' · 最佳连击 '+Math.round(d.skill.best):'';}
+    let practiceCopy=practice?practice.name+' · 成绩不计入单圈纪录':'';
+    const run=practice?.result;
+    if(run){
+      const signed=sec=>(Math.abs(sec)<.0005?'±':sec<0?'−':'+')+Math.abs(sec).toFixed(3)+' s';
+      if(run.status==='unranked')practiceCopy=practice.name+' · '+({contact:'碰撞',offroad:'超出赛道',skip:'未连续过弯'}[run.reason]||'本次未计入')+'，不计路段最佳';
+      else if(run.status==='baseline')practiceCopy=practice.name+' · 首次干净过弯 '+seconds(run.best)+'。再跑可对比弯心到出口。';
+      else practiceCopy=({matched:'追平最佳',improved:'刷新最佳',repeat:'对比最佳'}[run.status]||'路段')+' '+signed(run.delta)+' · 弯心到出口 '+signed(run.exitDelta)+' · 最佳 '+seconds(run.best);
+    }
+    put('resultText',practice?practiceCopy:rivals?circuitTitle+' · '+paceName(d)+'对抗':d.newBest?'个人最佳已刷新。下一圈，追上自己的幽灵车。':circuitTitle+' · 单圈计时');
+    const board=el('gridBoard');
+    if(board){board.hidden=!rivals||mode!=='finished';if(rivals&&mode==='finished'){
+      const total=d.standings||[],rows=total.map((e,i)=>[e.name,e.done?seconds(e.time):'尚未完赛',i,e.id==='player']);
+      const hash=rows.map(e=>e.join('·')).join('|');if(board.dataset.entries!==hash){
+        board.dataset.entries=hash;board.textContent='';
+        for(const [name,clock,i,player] of rows){
+          const row=doc.createElement('li'),place=doc.createElement('span'),driver=doc.createElement('span'),stamp=doc.createElement('b');
+          place.textContent=pad(i+1);place.className='result-pos';driver.textContent=name;driver.className='result-driver';stamp.textContent=clock;
+          if(player)row.dataset.player='yes';row.append(place,driver,stamp);board.appendChild(row);
+        }
+      }
+    }}
+  };
+  function sequence(d){
+    const elSeq=el('startSequence');if(!elSeq||!Number.isFinite(d.countdown))return;
+    const count=Math.min(3,Math.max(0,Math.ceil(d.countdown))),go=count===0&&d.time<.49&&d.time>=0;
+    const active=mode==='drive'&&(count>0||go),key=active?count||'go':'idle';
+    if(key===lastSequence)return;
+    lastSequence=key;elSeq.hidden=!active;elSeq.dataset.step=String(key);
+    if(active){put('startPhase',go?'出发':count);hub.dataset.countdownManaged='yes';}
+    else hub.dataset.countdownManaged='no';
+    if(key==='go')say('出发');
+  }
+  function controls(d){
+    const p=el('inputRail');if(!p)return;
+    const available=Number.isFinite(d.throttle)&&Number.isFinite(d.brake)&&Number.isFinite(d.steer);
+    p.hidden=!available;if(!available)return;
+    const g=pct(d.throttle),b=pct(d.brake),s=clamp(d.steer,-1,1);
+    const values=[g,b,s].map(x=>x.toFixed(2)),hash=values.join('|');
+    if(hash===lastInput)return;lastInput=hash;
+    el('gasStrip').style.transform='scaleX('+values[0]+')';el('brakeStrip').style.transform='scaleX('+values[1]+')';
+    const steer=el('steerStrip');
+    steer.style.left=(s<0?(1+s)*50:50)+'%';steer.style.width=(Math.abs(s)*50)+'%';
+  }
+  function updateSlide(d,t,speed){
+    const intensity=typeof d.drift==='number'?pct(d.drift):(d.drift===true ? .58 : 0);
+    const theta=Number.isFinite(d.driftAngle)?Math.abs(d.driftAngle)*180/Math.PI:undefined;
+    const drifting=d.drifting??(intensity>.26);
+    const brake=d.handbrake===true&&speed>9;
+    if(drifting){
+      driftUntil=t+350;
+      driftPeak=theta??driftPeak;
+    }
+    const live=t<driftUntil||brake;
+    if(el('slidePlate').hidden!==!live)el('slidePlate').hidden=!live;
+    if(!live)return;
+    const state=t<driftUntil?'drift':'handbrake';
+    if(state!==driftState){
+      driftState=state;el('slidePlate').dataset.slide=state;
+      put('slideName',state==='drift'?'DRIFT':'BRAKE');put('slideCN',state==='drift'?'漂移':'手刹');
+    }
+    put('slideAngle',state==='drift'&&theta!==undefined?Math.round(drifting?theta:driftPeak)+'°':'');
+    el('slideBar').style.transform='scaleX('+((state==='handbrake'?1:Math.max(intensity,(driftUntil-t)/350*.13)).toFixed(3))+')';
+  }
+  function updateNitro(d){
+    if(!Number.isFinite(d.nitro))return;
+    const panel=el('nitroReadout'),button=el('nitroBtn');
+    panel.hidden=false;
+    button.hidden=false;
+    const fill=pct(d.nitro), percent=fill>0?Math.max(1,Math.round(fill*100)):0;
+    const state=d.nitroActive?'active':fill<=.0001?'empty':d.nitroLocked?'recovering':'ready';
+    if(state!==nitroState){
+      nitroState=state;panel.dataset.state=state;button.dataset.state=state;
+      put('nitroState',state==='active'?'加速中':state==='empty'?'已耗尽':state==='recovering'?'恢复中':'氮气');
+      if(state==='active')say('氮气加速中');
+      else if(state==='empty')say('氮气已耗尽');
+    }
+    if(percent!==nitroPercent){nitroPercent=percent;put('nitroPercent',percent+'%');el('nitroMeter').setAttribute('aria-valuenow',String(percent));}
+    const step=Math.round(fill*1000);
+    if(step!==nitroFill){nitroFill=step;el('nitroBar').style.transform='scaleX('+fill.toFixed(3)+')';}
+  }
+  function update(d={}){
+    lastData={...lastData,...d};d=lastData;
+    if(typeof onSteering==='function')chooseSteering(d.steering);
+    const muted=!!d.muted;
+    if(muted!==lastMute){
+      lastMute=muted;el('soundIcon').setAttribute('href',muted?'#cg-muted':'#cg-sound');const b=el('soundBtn');b.setAttribute('aria-pressed',String(muted));b.setAttribute('aria-label',muted?'开启声音':'关闭声音');b.title=(muted?'开启':'关闭')+'声音 · M';
+    }
+    if(mode==='paused'||mode==='finished')detail(d);
+    if(mode!=='drive')return;
+    sequence(d);updateNitro(d);controls(d);
+    const event=d.raceMode??'solo';
+    if(hub.dataset.event!==event)hub.dataset.event=event;
+    if(launchIds[event])lastLaunch=launchIds[event];
+    const reset=el('resetBtn');if(reset&&reset.dataset.practice!==String(!!d.practice)){
+      reset.dataset.practice=String(!!d.practice);reset.title=d.practice?'重跑这一个弯 · R':'就近回赛道 · R';
+      reset.setAttribute('aria-label',d.practice?'重跑这一个弯':'就近回赛道，计时继续');
+    }
+    const rank=el('gridRank'),withRivals=d.raceMode==='rivals';if(rank){rank.hidden=!withRivals;if(el('positionLine'))el('positionLine').hidden=!withRivals;if(withRivals)put('gridRank',(d.rank??'—')+' / '+(d.standings?.length||4));}
+    const spd=Math.abs(Number(d.speed)||0),rpm=clamp(Math.round(Number(d.rpm)||0),0,15000);
+    put('speed',Math.round(spd));put('gear',d.gear==null||d.gear===0?'N':d.gear<0?'R':d.gear);put('rpmText',String(rpm)+' RPM');
+    const redline=Number.isFinite(d.redline)&&d.redline>=1000?d.redline:8650;
+    if(displayMode==='full')revCounter(rpm,redline);
+    put('liveMode',activityName[d.raceMode]??activityName.solo);
+    const pace=withRivals?gridInterval(d.standings):d.practice?['完成进度',Math.round(100*pct(d.lapProgress))+'%']:['个人最佳',seconds(d.best)];
+    put('paceLabel',pace[0]);put('lapTime',seconds(d.time||0));put('lapBest',pace[1]);
+    const cp=clamp(Math.floor(d.checkpoint||0),0,d.checkpointTotal??gateNumber),total=Math.max(0,d.checkpointTotal??gateNumber);
+    const ts=now();
+    const cpUI=el('chainPlate'),sk=d.skill;
+    if(cpUI){if(sk&&sk.serial!==lastChainSerial){lastChainSerial=sk.serial;chainUntil=sk.serial>0?ts+1500:0;}cpUI.hidden=!sk||(!sk.active&&ts>chainUntil)||event==='practice'||displayMode==='hidden';
+      if(sk){put('chainKind',chainLabels[sk.last]||'技术连击');put('chainPoints',String(Math.round(sk.active?sk.raw:sk.total)));put('chainMultiplier','× '+sk.multi.toFixed(2));const f=el('chainTime');if(f)f.style.transform='scaleX('+pct(sk.ttl/4)+')';cpUI.dataset.state=sk.last||'idle';}}
+    const st=el('stageTelemetry');if(st){const route=track.circuitId;st.hidden=!['akina','bayin'].includes(route)||displayMode!=='full';
+      if(!st.hidden&&route==='akina'){put('stageLabel',d.gutter>.02?'内侧排水渠':'峠道 · 下坡');put('stageDetail',Math.round(d.altitude||0)+' m 海拔 · '+Math.round(Math.abs(d.driftAngle||0)*180/Math.PI)+'° 侧滑');}
+      if(!st.hidden&&route==='bayin'){const info=typeof d.roadSegment==='object'?d.roadSegment:null,table={asphalt:'草原高速',wornAsphalt:'河谷起伏',gravel:'砂石拉力',packedGravel:'峡谷连续弯',chipSeal:'九曲十八弯'},surfaceLabels={asphalt:'柏油',wornAsphalt:'旧柏油',gravel:'松散砂石',packedGravel:'压实砂石',chipSeal:'粗粒封层'},label=d.roadSectionName??info?.label??table[d.roadSegment]??labelFromCourse(track,d.s);if(lastStage!==label){lastStage=label;stageStart=d.time||0;if(d.countdown===0)toastFor('路段 · '+label,1200);}
+        put('stageLabel',label);put('stageDetail',(surfaceLabels[d.roadSurface]??'硬化路')+' · '+seconds((d.time||0)-stageStart));}
+    }
+    if(lastGate>=0&&cp>lastGate&&!d.practice) {
+      const target=(track.checkpointNames||[])[cp-1];
+      splitTime=Number.isFinite(d.splitTime)?d.splitTime:null;
+      toastFor('已通过 · '+(target||'检查点 '+pad(cp)),1250);say('已通过第 '+cp+' 个检查点'+(target?'，'+target:''));
+    }
+    const cname=String(d.camera||'追车'),lapPct=pct(d.lapProgress),part=mapWindow(d);
+    if(lastView&&lastView!==cname)toastFor(cname+'视角',690);
+    lastView=cname;lastGate=cp;map.mark(cp,part);
+    if(displayMode==='full')map.draw(d.s,d.yaw,withRivals?d.standings:null);
+    const label=(track.checkpointNames||[])[cp];
+    put('timeLabel',d.practice?'路段用时':'本圈用时');
+    put('liveSegment',d.practice?d.practice.name:cp>=total?'终点':label??'检查点 '+pad(cp+1));
+    const wrapDistance=(a,b)=>((a-b)%(track.length||1)+(track.length||1))%(track.length||1);
+    const gate=(track.checkpoints||[])[cp];
+    const fallback=(1-lapPct)*(track.length||0);
+    let remaining=d.practice?.remaining??(Number.isFinite(gate)&&Number.isFinite(d.s)?wrapDistance(gate,d.s):fallback);
+    if(!d.practice&&Number.isFinite(gate)&&remaining>(track.length||0)*.65&&d.s>gate+2)remaining=fallback;
+    put('distanceCaption',d.practice||cp>=total?'距终点':'距检查点');
+    put('gateLabel',d.practice?'练习路段':cp>=total?'终点':'检查点');
+    put('gateCount',d.practice?'FINISH':cp>=total?'FINISH':pad(cp+1)+' / '+pad(total));
+    put('distanceLeft',Number.isFinite(remaining)?(remaining>=1000?(remaining/1000).toFixed(2)+' km':Math.max(0,Math.round(remaining))+' m'):'—');
+    const bar=el('routeProgress'),n=Math.round(lapPct*100);
+    if(bar&&n!==progressReading){bar.setAttribute('aria-valuenow',String(n));progressReading=n;}
+    el('progressBar').style.transform='scaleX('+lapPct.toFixed(3)+')';
+    const split=el('splitRow');
+    if(split){
+      if(Number.isFinite(d.splitTime)&&!withRivals&&!d.practice)splitTime=d.splitTime;
+      split.hidden=!!d.practice||withRivals||!Number.isFinite(splitTime);
+      const delta=d.splitDelta,compared=Number.isFinite(delta);
+      split.dataset.delta=!compared?'time':Math.abs(delta)<.0005?'even':delta<0?'ahead':'behind';
+      put('splitLabel',compared?'相对最佳':'到检查点');
+      if(!split.hidden)put('lastSplit',compared?(Math.abs(delta)<.0005?'±':delta<0?'−':'+')+Math.abs(delta).toFixed(3)+' s':seconds(splitTime));
+    }
+    const surface=({wornAsphalt:'旧柏油',packedGravel:'压实砂石',chipSeal:'粗粒封层'}[d.onCourse&&d.roadSurface])??namedSurface[d.surface]??'柏油',impact=pct(d.impact);
+    put('surface',surface);put('cameraView',cname);
+    if(impact>.20&&(hadImpact<.15||impact-hadImpact>.23)){
+      const notice={stone:'碰到石墙',masonry:'碰到石墙',wall:'碰到石墙',steel:'擦到钢护栏',rail:'擦到钢护栏',rival:'与对手接触',traffic:'与对手接触',car:'与对手接触'}[d.impactType]??'发生擦碰';
+      toastFor(notice,820);
+    }hadImpact=impact;
+    const onCourse=d.onCourse??(surface==='柏油');
+    if(lastOnCourse&&!onCourse&&Number(d.countdown||0)<=0)toastFor('离开路面 · '+surface,900);
+    lastOnCourse=onCourse;
+    if(d.wrongWay){if(underWrong===0)underWrong=ts;if(ts-underWrong>380)wrongUntil=ts+250}
+    else if(!d.wrongWay)underWrong=0;
+    const message=ts<wrongUntil?'逆向行驶 · 请调头':ts<toastEnd?toast:'';
+    // The start signal and safety/recovery notices take precedence over a corner suggestion.
+    paintCorner(message||el('startSequence')?.hidden===false?null:d.cornerHint);
+    put('caution',message);const warning=el('caution');
+    warning.dataset.severity=ts<wrongUntil?'critical':'info';
+    edge.style.opacity=String(settingEffects?0:Math.min(.45,impact).toFixed(2));updateSlide(d,ts,spd);
+  }
+  function setMode(m,data){
+    if(!['menu','drive','paused','finished'].includes(m))return;
+    const from=mode;mode=m;hub.dataset.mode=m;
+    if(m==='menu')clearError();
+    for(const [id,page] of Object.entries(pages))page.hidden=id!==m;
+    overlay.hidden=m==='drive';cockpit.hidden=m!=='drive';
+    if(m!=='drive')overlay.setAttribute('aria-labelledby',stageIds[m]);
+    // Previously this ran while the menu was still hidden. Move focus only
+    // once the destination is visible; browser scrolls it into the sheet.
+    if(m==='menu'&&from!=='menu')focusLaunch();
+    if(m==='drive'){
+      if(from!=='paused')map.frame?.(mapWindow(data??lastData));
+      lastSequence='';
+      if(from!=='paused'){paintCorner(null);lastGate=-1;lastView='';lastOnCourse=true;lastStage='';stageStart=0;lastChainSerial=-1;chainUntil=0;splitTime=null;underWrong=0;wrongUntil=0;toast='';toastEnd=0;hadImpact=0;driftUntil=0;driftPeak=0;driftState='';el('slidePlate').hidden=true;}
+      if(from!=='drive')doc.getElementById('world')?.focus({preventScroll:true});
+    }else {clear();lastSequence='';if(el('startSequence'))el('startSequence').hidden=true;hub.dataset.countdownManaged='no';}
+    if(m!=='drive'){edge.style.opacity='0';paintCorner(null);}
+    if(data)update(data);else if(m==='paused'||m==='finished')detail(lastData);
+    roadBook(m,lastData);
+    if(m==='paused'||m==='finished')overlay.scrollTop=0;
+    if(m==='paused') {say('比赛暂停');el('resumeBtn').focus()}
+    if(m==='finished'){say('比赛完成，用时 '+seconds(lastData.time));el('againBtn').focus()}
+  }
+  setMode('menu');return {touch,update,setMode,recoveryNotice:(ok=true)=>{
+    const message=ok?'已回到最近赛道 · 计时继续':'暂时没有安全位置 · 先让对手通过';
+    toastFor(message,ok?1280:1550);say(message);
+  }};
+
+}

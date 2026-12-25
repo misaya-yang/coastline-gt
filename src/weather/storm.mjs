@@ -1,0 +1,31 @@
+import {rainfall} from './rainfall.mjs';
+import {installWaterFilm} from './water-film.mjs';
+import {createWheelSpray} from './wheel-spray.mjs';
+import {setCanyonPaintRain} from './rain-on-paint.mjs';
+
+// The rain sky, direct key and ground bounce are all authored together in
+// scene.mjs. Keep the regular circuit's daylight wet-coat overrides out of
+// the pass so they cannot undo the material response of this road.
+export function startStorm(T,scene,track,car,{low,resolve,regional=false,bankClock}){
+ const film=installWaterFilm(T,track,{low:low||!resolve,regional});
+ const canyon=!regional;
+ if(canyon)setCanyonPaintRain(car,!low);
+ const spray=createWheelSpray(T,scene,track,car,{low,canyon});
+ const rain=rainfall(T,scene,low,track,{canyon,bankClock});
+ const stains=new Set();
+ if(!regional)track.root.traverse(o=>{
+  const m=o.material;
+  if(!m?.isMeshStandardMaterial||stains.has(m)||!/timing paint|gypsum-white paint|stencilled|tar-filled/i.test(o.name))return;
+  stains.add(m);m.color.multiplyScalar(.7);m.roughness=Math.min(.53,m.roughness);
+ });
+ let elapsed=0;
+ return {
+  reset(){spray.reset?.();},
+  update(camera,state,dt,calm,driving){
+   if(!calm)elapsed+=dt;
+   film.update(elapsed,state);
+   rain(camera,state,elapsed,calm);
+   spray.update(camera,state,dt,calm||!driving);
+  }
+ };
+}

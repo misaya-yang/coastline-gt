@@ -1,0 +1,40 @@
+{
+  "dataset": "Copernicus DEM GLO-30 Public (AWS 2021 release)",
+  "notice": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.",
+  "sourceURL": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N36_00_E138_00_DEM/Copernicus_DSM_COG_10_N36_00_E138_00_DEM.tif",
+  "licenceURL": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+  "sourceTiles": {
+    "6": {
+      "offset": 26211918,
+      "bytes": 2642856,
+      "sha256": "03dcc38d1ec97250dcd4460655e1487fd567d3dc5c11c622a5a95d98898dc16d"
+    },
+    "7": {
+      "offset": 28854782,
+      "bytes": 1429801,
+      "sha256": "220e1cda36de1c217f9a8138b64efec49033c31c495deaee74556125696e41bd"
+    },
+    "10": {
+      "offset": 35477476,
+      "bytes": 2735533,
+      "sha256": "d716a26a42ebef99d32239b9c5e629b9a5883a5ca14add183f9c8d8d6e746fbb"
+    },
+    "11": {
+      "offset": 38213017,
+      "bytes": 1499009,
+      "sha256": "a3d24fc3018af53ec3af91ad988a199bbdac9694b4f3d9edc34bbe1deec9fec2"
+    }
+  },
+  "latLonOrigin": [
+    36.4738,
+    138.8639
+  ],
+  "rotationRadians": -0.56,
+  "horizontalRealPerGameMetre": 2.38,
+  "verticalGamePerRealMetre": 0.47,
+  "radiusGameM": 2040,
+  "worldGridSpacingM": 12.75,
+  "points": 103041,
+  "bytes": 143887,
+  "sha256": "380b411d1922a0f9384336466253a4ac9ecded52b82f3b1b6e0d850939d84501"
+}

@@ -1,0 +1,11 @@
+{
+  "sourceDate": "2023-09-08",
+  "images": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/44/T/QN/2023/9/S2B_44TQN_20230908_0_L2A/TCI.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/45/T/UH/2023/9/S2B_45TUH_20230908_0_L2A/TCI.tif"
+  ],
+  "coverage": 0.9999961853027344,
+  "width": 1536,
+  "height": 1536,
+  "worldHalfExtent": 2040
+}

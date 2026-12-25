@@ -1,0 +1,179 @@
+{
+  "scrub": {
+    "asset": "https://polyhaven.com/a/wild_rooibos_bush",
+    "authors": {
+      "James Ray Cock": "modeling",
+      "Jenelle van Heerden": "photography"
+    },
+    "license": "CC0-1.0",
+    "upstream": {
+      "wild_rooibos_bush.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wild_rooibos_bush/wild_rooibos_bush_1k.gltf",
+        "sha256": "7f3fb17e4606e33d0bc4239c4901c9610b4bd17fe26b6780ba11ab4493f25d29"
+      },
+      "textures/wild_rooibos_bush_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wild_rooibos_bush/wild_rooibos_bush_nor_gl_1k.jpg",
+        "sha256": "ffd557b4cb732d24988d41741398df150567f3ac9d1433f11b88d60158c953d4"
+      },
+      "textures/wild_rooibos_bush_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wild_rooibos_bush/wild_rooibos_bush_diff_1k.jpg",
+        "sha256": "d963cdaf769bc39bb57295d518b37cd9456168cf5e3b82fd59f58c98d3faf596"
+      },
+      "wild_rooibos_bush.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wild_rooibos_bush/wild_rooibos_bush.bin",
+        "sha256": "7a3471b4d110fe9927f4a200191eae86fa3c0a08f8e8e797d22e94a1703322e1"
+      },
+      "alpha.png": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/wild_rooibos_bush/wild_rooibos_bush_alpha_1k.png",
+        "sha256": "6a9fcd7a62aab1366b0ae50273c4a638591e932049a647ccadce6687ce657b72"
+      }
+    },
+    "derivatives": {
+      "scrub-0-leaves-0.geo.gz": "9408e388fa62bab28e87a52df8157dbbd635cf42b42c3d000b2de4079c4c8dfa",
+      "scrub-0-leaves-1.geo.gz": "dd3105af9ef949e663fe952c765454253088c1cd369fade2fd019b0ee8ba5b0d",
+      "scrub-0-solid-0.geo.gz": "86da609643654e4ea8d3a9f39a5c6cdc1a51e76e128a7f4b9e2b0c7c43cf6c2a",
+      "scrub-0-solid-1.geo.gz": "a130cd3fd1601458167c0f9ef3f25a49e37d1ecf1c595dd74b787cc6c145247d",
+      "scrub-1-leaves-0.geo.gz": "74778bb78f00e02f1e4af6d5c42aa0828cb618d03842cd1fb63683eb0973c815",
+      "scrub-1-leaves-1.geo.gz": "9d877c5619889ead5425401083806e556be782034e1739d9f0e69b2cdb5606c0",
+      "scrub-1-solid-0.geo.gz": "7c8a12c6fbdfb1cc8a7ec0ff191a01af2aa98039dfaafbf45eb8f4772feac56b",
+      "scrub-1-solid-1.geo.gz": "80a3f64135570b05c391d5c0a37bf9d9059f2d19be27b2b035cfa250a8f87330",
+      "scrub-2-leaves-0.geo.gz": "0bcd66db7da1a6584c48835dfc1bc4d9927a46256849f1cf0f9d3fbf238129ea",
+      "scrub-2-leaves-1.geo.gz": "60baf72b13d00ccedbaea8dfc7203876732d22f54bb0d34487cfce4b309e180e",
+      "scrub-2-solid-0.geo.gz": "480a51034e13316c9a3c6f4abcf58820b8ab0e393609b7d7f859c7f8acce5f9e",
+      "scrub-2-solid-1.geo.gz": "eb4070fe073d4ef7ac0db88aaa6871eb54abfedbb2037daa8a6e4a522081405b",
+      "scrub-color.webp": "436af40f21e854275759f18a3fc333fa213fad3afb779d7da9814ade609c77c3",
+      "scrub-normal.webp": "f97a9bde3ec2b0b0d65ee05e420e002f9062119a6e479afc0705386a3813b4c6",
+      "geometry.json": "65f90be00a040a80047450d939c84ae3c8478b5e9040fcfc48209ada45253c09",
+      "scrub-color-low.webp": "a489d79ae8a0499a45e703f4417c80bbddc2da51f71e90bd382fcb15e04c3abe",
+      "scrub-normal-low.webp": "bf320f5a0710c277d60c9999ac0a349387344e0701ac69a5601272c59d08b7f3"
+    }
+  },
+  "grass": {
+    "asset": "https://polyhaven.com/a/grass_medium_02",
+    "authors": {
+      "Rico Cilliers": "All"
+    },
+    "license": "CC0-1.0",
+    "upstream": {
+      "grass_medium_02.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/grass_medium_02/grass_medium_02_1k.gltf",
+        "sha256": "7037f8d2dfc6aeec0bf72f4eeb96cfa3f6b3a5e6c6f0bc5de537c055b2fd5d04"
+      },
+      "textures/grass_medium_02_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/grass_medium_02/grass_medium_02_nor_gl_1k.jpg",
+        "sha256": "0b464550366ed72a6cad9c357e19ac4c83fc9adc87272771479138129853b300"
+      },
+      "textures/grass_medium_02_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/grass_medium_02/grass_medium_02_diff_1k.jpg",
+        "sha256": "91ae99005b449011aceb207a68a937258fd9bfd66ff367d344c50398b1df389c"
+      },
+      "grass_medium_02.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/grass_medium_02/grass_medium_02.bin",
+        "sha256": "aa8493bc1544a89e08bf440c7ba361042bfe6ea48b1fefc7e4af2dfff42fdf4a"
+      },
+      "alpha.png": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/grass_medium_02/grass_medium_02_alpha_1k.png",
+        "sha256": "15976877b3dbd22cd496a9549f1eb7d86710846a3631fb87eedbf046519e339f"
+      },
+      "dry.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/grass_medium_02/grass_medium_02_dry_diff_1k.jpg",
+        "sha256": "87cbc98dc75d06d11de1eb169e24c98b5ab63b2a6eba94f22e017bf7a0480b62"
+      }
+    },
+    "derivatives": {
+      "grass-0-leaves-0.geo.gz": "f089e56b966ac1b2b6ca70acf066f036dee3b2e0e060e02914d209f128875bcb",
+      "grass-0-leaves-1.geo.gz": "f4696ed28f4650a3bb95d7a71cf6bce2e6bab98629a8b464e788516464c9300e",
+      "grass-1-leaves-0.geo.gz": "a4e3a23ef061e7968d5c4e222c0f2aafe56827db378c7680f293ef87e4b68c1a",
+      "grass-1-leaves-1.geo.gz": "ad42b9a497a8c87a7fdfff48ecfb9c52309b5c0436ba895116c78b777775fb7d",
+      "grass-2-leaves-0.geo.gz": "873e6dcb6e90add3b9ec0572932a6c13e9ff5b899ebe137aade8edbcdba7d4c4",
+      "grass-2-leaves-1.geo.gz": "4cd871aff0440a9302a51203aa5fb1af7555c4217a5b9b9b637eac8ac1974b97",
+      "grass-color.webp": "e98e327a34bd17ac521d6ae2bd5c50c1351e3fc6e43a8f092cc0ab3ae5e05e4c",
+      "grass-normal.webp": "afa44382fdad5cc53669b1e1b1b57aa6737c30b766db144da2ed29ef44308474",
+      "grass-color-low.webp": "df6f107b61e7e6bb73546efa536dd15ccc63044489b177a1fd160326e1f67777",
+      "grass-normal-low.webp": "c228937232419d4ba6538f01bf53554f3eab952b34f3dd89a654291fadfb1e2e"
+    }
+  },
+  "wood": {
+    "asset": "https://polyhaven.com/a/dead_quiver_branch_02",
+    "authors": {
+      "Greg Zaal": "Photography",
+      "Jenelle van Heerden": "modeling"
+    },
+    "license": "CC0-1.0",
+    "upstream": {
+      "dead_quiver_branch_02.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dead_quiver_branch_02/dead_quiver_branch_02_1k.gltf",
+        "sha256": "6838ab37789029751b2d51eeffe630aa92dfd5e4da701831cb6d268398cf1afb"
+      },
+      "dead_quiver_branch_02.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/dead_quiver_branch_02/dead_quiver_branch_02.bin",
+        "sha256": "1b09ca9a905361347d1f8ed8260bcb4e581fed3d4c8bfdf76cfee034501957ac"
+      },
+      "textures/dead_quiver_branch_02_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dead_quiver_branch_02/dead_quiver_branch_02_diff_1k.jpg",
+        "sha256": "6519bf7082bb3849c94a43a1f615a4a94547edd59217e05ab1351205eafd88da"
+      },
+      "textures/dead_quiver_branch_02_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dead_quiver_branch_02/dead_quiver_branch_02_nor_gl_1k.jpg",
+        "sha256": "27007d93991058dcead6a52b877d86bc7f5b27a13e397d5a99e8f00562166533"
+      }
+    },
+    "derivatives": {
+      "wood-0-solid-0.geo.gz": "06b130ccdc1a71001f7bb44cc792e3009351774f8b04c1071a5d00aae2333f69",
+      "wood-0-solid-1.geo.gz": "34753b61118adb60323781669b197dcede2de202f7856795253c2c5f40a74fcd",
+      "wood-color.webp": "a8fde253f1d775eabe2b2321d2a81b5019f24354c71b6114ac2c3539b4f8b50f",
+      "wood-normal.webp": "e18495d1977a7bceadf2e30712139983a23e52e30d60c6854dc4bdeddd28b52e",
+      "wood-color-low.webp": "86da0f1450f7ccccbb3d1170f606a0fda0c19a34c96a66845f3e33bcf212f1ce",
+      "wood-normal-low.webp": "69a9887e5ec860bd3a42b61360c2cb998fa0b8ca92d9e948a8ea8bf833183250"
+    }
+  },
+  "river": {
+    "asset": "https://polyhaven.com/a/searsia_burchellii",
+    "authors": {
+      "James Ray Cock": "modeling",
+      "Jenelle van Heerden": "photography"
+    },
+    "license": "CC0-1.0",
+    "upstream": {
+      "searsia_burchellii.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/searsia_burchellii/searsia_burchellii_1k.gltf",
+        "sha256": "77cde5ca5a5aade15e1d167cb35dd7e52d9c4f59fadffdfb1baa47eed178ea2c"
+      },
+      "textures/searsia_burchellii_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/searsia_burchellii/searsia_burchellii_diff_1k.jpg",
+        "sha256": "9d8e6fe7da51da3e1d67ebf9624b1360ece2a7a436a696392a36860df6b894cc"
+      },
+      "searsia_burchellii.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/searsia_burchellii/searsia_burchellii.bin",
+        "sha256": "28d37b817d3d09d2bf9a765e247786ea65200927cb28d631ba59680ebbf6931f"
+      },
+      "textures/searsia_burchellii_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/searsia_burchellii/searsia_burchellii_nor_gl_1k.jpg",
+        "sha256": "680084a8b51619e8d15cd119fb4930682f52541bd5133605191ee224b0711c2a"
+      },
+      "alpha.png": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/searsia_burchellii/searsia_burchellii_alpha_1k.png",
+        "sha256": "94932a5944b193aea9fc7632858bf550ba7abd25894152c29366bcf2d65fbc2b"
+      }
+    },
+    "derivatives": {
+      "river-0-leaves-0.geo.gz": "1305fe06eed4baa79c05f180f755270c3aa37681542138c752f3836c5d32f336",
+      "river-0-leaves-1.geo.gz": "98d67b881b946cba874239228154280cf746f0d62a2747839e8101789e35fc1e",
+      "river-0-solid-0.geo.gz": "e983061fc8077ae8d02598e86271de9488160b8fcce98d5e1881e2ee47d04e43",
+      "river-0-solid-1.geo.gz": "343107985012389ec013066895aafbf365c35103860d8665ffe3da57442384ec",
+      "river-1-leaves-0.geo.gz": "9d34c67bb2f8e79e86ee0708c2c7629d1c4e6566a5d1e240996eaac140a81c54",
+      "river-1-leaves-1.geo.gz": "a95108350afa380b599bff5ec35cfc88cd9da003a1b910b4c7045dfc1ad3ed9c",
+      "river-1-solid-0.geo.gz": "0c9c7698e2924c423efa63bd5ecff268b18c2b27b9f5d74d6ea782dd1939c4db",
+      "river-1-solid-1.geo.gz": "904c11a3aed6c71c2e29bc48c478f652944c54812c09953c835ef1dfef63cacf",
+      "river-2-leaves-0.geo.gz": "2f68f624e85629e6b3df9ca231740a15d017c3a4605bf149f0f0bf8987472b59",
+      "river-2-leaves-1.geo.gz": "c12269786196773ba5363c83726683c69296dba7da5a6f36f61e96679d214142",
+      "river-2-solid-0.geo.gz": "25f431b1c59c4dbc54795c43a467bb63e67b5952e195827bd1f07dbc323abf23",
+      "river-2-solid-1.geo.gz": "902ab41785c72c17e8aec89196b25486d069c1ec60a614676ad77421390f0776",
+      "river-color.webp": "c50c1a0440af928e3cd35be8dee75f05d08a5e88d6916dfb4b72683193a32900",
+      "river-normal.webp": "3aa662e13cca3b9e67124509713b072424fe5c18b887622bcd1633db803d33cb",
+      "geometry-river.json": "e427ee50aea1cd2cf3c7a864c6eeb9815a36f4c129173c38b75c14cb15f35ee5",
+      "river-color-low.webp": "c32284be945db0159d9c37505c921b8697e9395064e1a3e6357faa2011975764",
+      "river-normal-low.webp": "40792bcc3c46273399e68786aa9ed4b48c4fba659dd07ff27712ec209d721151"
+    }
+  }
+}

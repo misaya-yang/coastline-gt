@@ -1,0 +1,418 @@
+import {ASPHALT_DETAIL_GLSL,withAsphaltCoordinates} from './detail.mjs';
+import {makeRepairTexture,surveyPavementRepairs} from './repairs.mjs';
+import {installShoulderGrit} from './shoulder-grit.mjs';
+import {installMarkingFinish} from '../road-finish.mjs';
+import {BAYIN_JOIN_GLSL,gravelBoundary,regionalDistress,REGIONAL_COURSE_GLSL,roadCourses} from './regional-course.mjs';
+
+const courses={
+ dense:{url:new URL('./dense-course.webp',import.meta.url).href,metres:2.05},
+ weathered:{url:new URL('./weathered-course.webp',import.meta.url).href,metres:2.20},
+ woodland:{url:new URL('./woodland-course.webp',import.meta.url).href,metres:2.00}
+};
+
+// Local binder tint, stone contrast, crack severity, rubber, and shoulder gravel.
+// The existing road material still supplies its scanned albedo and base climate.
+const profiles={
+ ginestre:{binder:[1.13,1.075,1.005],stone:.62,crack:.57,rubber:.101,edge:.76,seed:13.1,course:'weathered',surface:.084},
+ desert:{binder:[1.08,1.036,.967],stone:.60,crack:.68,rubber:.055,edge:.78,seed:19.5,course:'weathered',surface:.079},
+ alpine:{binder:[1.07,1.10,1.13],stone:.75,crack:.84,rubber:.071,edge:.55,seed:26.2,course:'weathered',surface:.080},
+ city:{binder:[1.02,1.035,1.046],stone:.63,crack:.65,rubber:.139,edge:.29,seed:39.3,course:'dense',surface:.076},
+ forest:{binder:[.986,1.016,.998],stone:.60,crack:.63,rubber:.078,edge:.68,seed:52.4,course:'woodland',surface:.080},
+ akina:{binder:[1.038,1.030,1.017],stone:.56,crack:.48,rubber:.100,edge:.55,seed:65.5,course:'woodland',surface:.080},
+ bayin:{binder:[1.10,1.048,.942],stone:.74,crack:.58,rubber:.087,edge:.86,seed:78.6,course:'weathered',surface:.086}
+};
+const paved={asphalt:[1,1],wornAsphalt:[1.12,1.23],chipSeal:[1.40,.47]};
+const installed=new WeakMap();
+const grainLoads=new WeakMap();
+
+function detailedGrain(T,course){
+ if(!grainLoads.has(T))grainLoads.set(T,new Map());
+ const cache=grainLoads.get(T);
+ if(cache.has(course.url))return cache.get(course.url);
+ const load=new Promise(resolve=>{
+  let closed=false;
+  const finish=texture=>{closed=true;clearTimeout(deadline);resolve(texture);};
+  const deadline=setTimeout(()=>finish(null),3200);
+  new T.TextureLoader().load(course.url,texture=>{
+   if(closed){texture.dispose();return;}
+   texture.name='Pavement scan / '+course.url.split('/').pop();
+   texture.wrapS=texture.wrapT=T.RepeatWrapping;
+   texture.colorSpace=T.NoColorSpace;
+   texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;
+   texture.anisotropy=8;texture.generateMipmaps=true;
+   finish(texture);
+  },undefined,()=>{if(!closed)finish(null);});
+ });
+ cache.set(course.url,load);
+ return load;
+}
+
+function railRuns(T,track){
+ const left=track.railRanges?.['-1']??[],right=track.railRanges?.['1']??[];
+ return Array.from({length:Math.max(1,left.length,right.length)},(_,i)=>new T.Vector4(
+  ...(left[i]??[0,0]).map(p=>p*track.length),...(right[i]??[0,0]).map(p=>p*track.length)
+ ));
+}
+
+const CONTACT_GLSL=(count)=>`
+uniform vec4 regionalRailRuns[${count}];
+float regionalRailContact(vec2 road){
+ float lateral=abs(road.x),station=road.y;
+ if(lateral<7.58||lateral>9.23)return 0.;
+ for(int i=0;i<${count};i++){
+  vec2 run=road.x<0.?regionalRailRuns[i].xy:regionalRailRuns[i].zw;
+  float fromStart=station-run.x,fromEnd=run.y-station;
+  if(fromStart<0.||fromEnd<=0.)continue;
+  float taper=smoothstep(0.,4.6,min(fromStart,fromEnd));
+  float postPhase=mod(fromStart,4.2)-2.1;
+  float fromPost=lateral-(8.13+.75*(1.-taper));
+  float beam=.15*exp(-17.*fromPost*fromPost)*taper;
+  float post=.38*exp(-43.*fromPost*fromPost-24.*postPhase*postPhase)*step(1.3,fromEnd+postPhase);
+  return beam+post;
+ }
+ return 0.;
+}`;
+
+const MAINTENANCE_GLSL=neighbours=>`
+uniform sampler2D regionalRepairMap;
+uniform vec2 regionalRepairPlan;
+vec4 regionalMaintenanceCell(vec2 local,vec2 pixel,float seed,float stationCell){
+ if(stationCell<0.||stationCell>=regionalRepairPlan.y)return vec4(0.);
+ float cellUV=(stationCell+.5)/regionalRepairPlan.y;
+ vec4 form=texture2D(regionalRepairMap,vec2(cellUV,.25));
+ vec4 style=texture2D(regionalRepairMap,vec2(cellUV,.75));
+ if(style.w<.5)return vec4(0.);
+ vec2 offset=local-form.xy;
+ offset.y+=offset.x*style.x;
+ offset.x+=offset.y*style.y;
+ float hand=step(2.5,style.w);
+ float lane=step(1.5,style.w)*(1.-hand);
+ vec2 extents=abs(offset)-form.zw;
+ float nick=asphaltNoise(local*vec2(9.7,6.3)+seed)-.5;
+ // Narrow continuous saw cut on a trench. Small hand patches have rounded
+ // corners, aggregate exposed around the compacted rim and minor raveling.
+ float crosscut=asphaltNoise(local*vec2(3.2,2.3)+seed);
+ extents.y+=lane*(.36*(crosscut-.5)+offset.x*.17);
+ float edge=mix(max(extents.x,extents.y),
+  length(max(extents+.18,vec2(0.)))+min(max(extents.x,extents.y)+.18,0.)-.18,hand);
+ edge+=mix(.106,.225,hand)*nick;
+ float agedBoundary=style.z*(.042+.11*asphaltNoise(local*vec2(3.10,1.86)+seed));
+ float footprint=max(.010,pixel.x+pixel.y*.34);
+ float fillBlend=footprint+agedBoundary+lane*.13;
+ float interior=(1.-smoothstep(-fillBlend,fillBlend,edge))*mix(1.,.49+.30*crosscut,lane);
+ float storedAge=clamp(style.z+.20*(nick-.5*hand),0.,1.);
+ float seal=asphaltLine(edge,.006+.008*style.z,footprint)*(1.-.46*hand);
+ float chips=smoothstep(-.135,-.020,edge)*(1.-smoothstep(0.,.055,edge))*hand;
+ return vec4(interior,seal,storedAge,chips);
+}
+vec4 regionalMaintenance(vec2 local,vec2 pixel,float seed){
+ float stationCell=floor(local.y/regionalRepairPlan.x);
+ vec4 here=regionalMaintenanceCell(local,pixel,seed,stationCell);
+ ${neighbours?`
+ // The end of a saw cut can cross the indexing cell. The texture contains
+ // its physical footprint once, so read the adjoining record near a seam.
+ float along=local.y-stationCell*regionalRepairPlan.x;
+ float support=3.1+.34*pixel.y;
+ float atNext=step(regionalRepairPlan.x-support,along);
+ if(along<support||atNext>0.){
+  vec4 neighbour=regionalMaintenanceCell(local,pixel,seed,stationCell+2.*atNext-1.);
+  if(neighbour.x+neighbour.y+neighbour.w>here.x+here.y+here.w)return neighbour;
+ }`:''}
+ return here;
+}`;
+
+const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina)=>`
+   const mat2 regionalRotation=mat2(.765,-.644,.644,.765);
+   const mat2 regionalSecond=mat2(.385,.923,-.923,.385);
+   const vec3 regionalLuma=vec3(.2126,.7152,.0722);
+   vec2 regionalWorld=regionalRoadPoint.xy;
+   vec2 regionalLocal=regionalRoadPoint.zw;
+   vec2 regionalPixel=fwidth(regionalLocal);
+   vec2 regionalUV=regionalRotation*(regionalWorld/2.1)+vec2(.37,.68);
+   vec2 regionalDX=dFdx(regionalUV),regionalDY=dFdy(regionalUV);
+   float viewRange=length(vViewPosition);
+   float regionalNear=1.-smoothstep(${low?'20.,47.':'32.,86.'},viewRange);
+   float regionalWeathering=asphaltNoise(regionalWorld*.137+regionalSeed);
+   float regionalPatch=asphaltNoise(regionalWorld*.62+vec2(regionalSeed,7.9));
+   float regionalMix=smoothstep(.29,.72,regionalPatch)*.83*regionalNear;
+   float travelSide=sign(regionalLocal.x);
+   float regionalDrift=(asphaltNoise(vec2(regionalLocal.y*.047,regionalSeed+travelSide))-.5)*.63;
+   float trafficPhase=.62*regionalWeathering+.38*(.5+.5*sin(regionalLocal.y*.157+regionalSeed*1.3+travelSide));
+   float regionalWheelDistance=min(abs(abs(regionalLocal.x)-1.71+regionalDrift),
+     abs(abs(regionalLocal.x)-4.08-regionalDrift*.71));
+   float regionalWear=mix(regionalPatch,regionalWeathering,.43);
+   float regionalTracks=(1.-smoothstep(.105,.40+.16*trafficPhase,regionalWheelDistance))*
+     smoothstep(.15,.83,.55*regionalWear+.30*trafficPhase+.15*regionalWeathering);
+   float edgeNoise=regionalPatch;
+   float regionalEdge=smoothstep(regionalRoadWidth-.95,regionalRoadWidth,abs(regionalLocal.x)+.45*(edgeNoise-.5))*
+    (.31+.69*smoothstep(.19,.71,regionalWeathering));
+   ${akina?'#define HARUNA_CHIP_SCAN':''}
+   vec4 regionalClose=vec4(0.,0.,.5,.78);
+   float regionalScanNear=(1.-smoothstep(17.,46.,viewRange))${detail?'*regionalGrainReady':''};
+   float regionalBinderLuma=.065;
+   #ifdef USE_MAP
+   vec3 photographed=sampledDiffuseColor.rgb;
+   if(regionalMix>.002){
+    vec3 alternate=textureGrad(map,regionalUV,regionalDX,regionalDY).rgb;
+    photographed=mix(photographed,alternate,regionalMix);
+   }
+   regionalBinderLuma=clamp(dot(photographed,regionalLuma),.022,.185);
+   float stoneColour=clamp((regionalBinderLuma-.065)*7.9,-.44,.74);
+   vec3 compactBinder=regionalSurface*vec3(1.,.995,.986)*diffuse*(1.+stoneColour*(.62+.45*regionalProfile.x));
+   // Keep the subdued 30 m scan visible through the binder. Microtexture does
+   // not override wider course changes or contact shadow.
+   diffuseColor.rgb=mix(diffuseColor.rgb,compactBinder,.59);
+   #endif
+   ${detail?`vec2 closeBase=regionalWorld/regionalGrainMetres;
+   vec2 closeA=regionalRotation*closeBase,closeB=regionalSecond*closeBase+vec2(.318,.597);
+   vec2 closeAX=dFdx(closeA),closeAY=dFdy(closeA),closeBX=dFdx(closeB),closeBY=dFdy(closeB);
+   if(regionalScanNear>.002){
+    vec4 chipA=textureGrad(regionalGrainMap,closeA,closeAX,closeAY);
+    vec4 chipB=textureGrad(regionalGrainMap,closeB,closeBX,closeBY);
+    chipA.rg=transpose(regionalRotation)*(chipA.rg*2.-1.);
+    chipB.rg=transpose(regionalSecond)*(chipB.rg*2.-1.);
+    float mottled=smoothstep(.28,.74,regionalPatch*.72+edgeNoise*.28);
+    regionalClose=mix(chipA,chipB,mottled);
+    float chips=(regionalClose.b-.5)*${wearing?'(1.25+.51*regionalCompaction.y)*(1.-.49*regionalTracks)':'1.41*(1.-.37*regionalTracks)'};
+    diffuseColor.rgb*=1.+clamp(chips,-.29,.42)*regionalScanNear;
+   }`:''}
+   float regionalCrack=0.;
+   vec4 regionalRepair=vec4(0.);
+   if(regionalNear>.002){
+    vec2 jointsAt=regionalLocal+vec2(0.,regionalSeed*3.19);
+    regionalRepair=regionalMaintenance(regionalLocal,regionalPixel,regionalSeed)*vec4(regionalNear,regionalNear,1.,regionalNear);
+    regionalCrack=asphaltCracks(jointsAt,regionalPatch,regionalPixel)*regionalNear*(1.-regionalEdge*.64)*(1.-regionalRepair.x);
+   }
+   ${wearing?`
+   vec4 courseWear=regionalWearingCourse(regionalLocal,regionalPixel,regionalPatch,trafficPhase,regionalRepair.x);
+   float actualRubber=courseWear.x;
+   float courseLift=courseWear.y;
+   float liftedStone=courseWear.z;
+   float centralSeam=courseWear.w;
+   float pavingLip=asphaltLine(abs(regionalLocal.x)-.041,.008+.011*liftedStone,regionalPixel.x+.17*regionalPixel.y);
+   float carriedGrit=regionalCarryout(regionalLocal,regionalWorld,actualRubber);
+   vec3 regionalDistressMask=regionalDefects(regionalLocal,regionalPixel,regionalRoadWidth,
+     regionalPatch,actualRubber,liftedStone)*(1.-.74*regionalRepair.x);
+   `:''}
+   float regionalRubber=regionalTracks*regionalProfile.z*(.66+.53*regionalPatch);
+   vec3 regionalMineral=mix(vec3(1.),vec3(1.24,1.16,1.01),regionalEdge*regionalProfile.w*.79);
+   vec3 regionalPatchColor=mix(vec3(.72,.752,.791),vec3(1.109,1.079,1.045),regionalRepair.z);
+   regionalPatchColor*=.90+.23*regionalPatch;
+   diffuseColor.rgb*=mix(vec3(1.),regionalPatchColor,regionalRepair.x);
+   diffuseColor.rgb*=regionalBinder*regionalMineral*(.94+.116*regionalWeathering+.061*regionalPatch)*
+    (1.-regionalRubber)*(1.-.67*regionalCrack*regionalProfile.y)*(1.-.24*regionalRepair.y)*
+    (1.+.14*regionalRepair.w*(.40+.60*edgeNoise));
+   ${wearing?`
+   float shelter=1.-smoothstep(regionalRoadWidth-.88,regionalRoadWidth,abs(regionalLocal.x));
+   float consolidated=courseLift*(1.-.40*regionalRepair.x);
+   float rubbing=actualRubber*(1.-.62*regionalEdge)*regionalCompaction.x;
+   float drySkin=liftedStone*(1.-.53*actualRubber)*(1.-.78*regionalRepair.x);
+   vec3 surfaceMineral=mix(vec3(1.),regionalExposedMineral,drySkin*.83);
+   float breakup=clamp((regionalClose.b-.5)*(1.25+.93*liftedStone),-.23,.25)*regionalScanNear;
+   diffuseColor.rgb*=surfaceMineral*(1.-shelter*(rubbing+regionalCompaction.y*.45*consolidated))*
+     (1.+shelter*(.12*pavingLip*centralSeam-.36*centralSeam+.42*breakup*drySkin));
+   diffuseColor.rgb*=mix(vec3(1.),regionalExposedMineral,regionalDistressMask.z*.82)*
+    (1.-.49*regionalDistressMask.x+.24*regionalDistressMask.y);
+   ${akina?`
+   // The former shoulder seal is narrower than the physical racing surface.
+   // Weathering, paving passes and sweepings give its margins a separate read.
+   float harunaApron=abs(regionalLocal.x)-regionalAkinaEdge(regionalLocal);
+   float harunaCoarse=smoothstep(-.17,.84,harunaApron+.39*(regionalPatch-.5));
+   float harunaSilt=smoothstep(.30,.78,.49*regionalPatch+.51*regionalWeathering);
+   vec3 harunaGround=mix(vec3(.73,.77,.72),vec3(1.31,1.26,1.13),harunaSilt);
+   diffuseColor.rgb*=mix(vec3(1.),harunaGround,harunaCoarse*.71);
+   `:''}
+   // Fines intrude onto a sealed lift near the gravel transition.
+   diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.197,.155,.101),
+     carriedGrit*regionalCompaction.z*.71);
+   ${bayin?`
+   vec4 bayinBed=bayinSealJoin(regionalLocal,regionalWorld,regionalGravelBoundary);
+   diffuseColor.rgb=mix(diffuseColor.rgb,bayinBed.rgb,bayinBed.a);
+   `:''}
+   `:''}`;
+
+const NORMAL_GLSL=detail=>detail?`
+   // The two measured world-space slopes are already rotated back into XZ.
+   // The existing measured tangent normal takes over as the detail fades.
+   vec2 actualChips=regionalClose.rg*(.43+.37*regionalProfile.x)*(1.-.31*regionalTracks);
+   vec3 measuredNormal=normalize(nonPerturbedNormal+mat3(viewMatrix)*vec3(actualChips.x,0.,actualChips.y));
+   normal=normalize(mix(normal,measuredNormal,regionalScanNear*.69));`:`
+   #ifdef USE_NORMALMAP_TANGENTSPACE
+   if(regionalMix>.002){
+    vec2 stone=textureGrad(normalMap,regionalUV,regionalDX,regionalDY).rg*2.-1.;
+    stone=transpose(regionalRotation)*stone*(.45+.45*regionalProfile.x)*(1.-.37*regionalTracks);
+    vec3 chipNormal=normalize(nonPerturbedNormal+mat3(viewMatrix)*vec3(stone.x,0.,stone.y));
+    normal=normalize(mix(normal,chipNormal,regionalMix));
+   }
+   #endif`;
+
+const VERGE_GLSL=`
+   vec2 regionalWorld=regionalRoadPoint.xy;
+   vec2 regionalLocal=regionalRoadPoint.zw;
+   float metresPastEdge=abs(regionalLocal.x)-regionalRoadWidth;
+   float regionalFan=asphaltNoise(regionalWorld*vec2(.37,.24)+regionalSeed);
+   float raggedLip=asphaltNoise(regionalWorld*5.1);
+   float regionalGrit=smoothstep(.06,.85,metresPastEdge+.77*(regionalFan-.5)+.11*(raggedLip-.5))*
+    (1.-smoothstep(1.44,2.80,metresPastEdge));
+   float regionalNear=1.-smoothstep(19.,55.,length(vViewPosition));
+   float exposedGrit=.69+.62*smoothstep(.39,.77,regionalFan);
+   float localSpill=smoothstep(.32,.67,regionalFan)*(1.-smoothstep(.29,1.50,metresPastEdge));
+   float gritPatch=asphaltNoise(regionalWorld*.95+vec2(regionalSeed,-2.9));
+   vec2 gritUV=mat2(.876,.482,-.482,.876)*regionalWorld/2.;
+   vec2 gritDx=dFdx(gritUV),gritDy=dFdy(gritUV);
+   #ifdef USE_MAP
+   if(regionalNear*regionalGrit>.003){
+    vec3 chips=textureGrad(map,gritUV,gritDx,gritDy).rgb;
+    float stone=dot(chips,vec3(.2126,.7152,.0722));
+    float lithology=clamp(.61+1.54*stone,.66,1.32);
+    vec3 ledge=mix(vec3(.85,.86,.81),vec3(1.22,1.17,1.07),gritPatch);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(lithology)*ledge*mix(vec3(1.),regionalBinder,.62),
+      regionalNear*regionalGrit*regionalProfile.w*exposedGrit);
+    diffuseColor.rgb*=1.+.16*localSpill*regionalProfile.w*(stone-.20);
+    roughnessFactor=mix(roughnessFactor,.98,regionalGrit*regionalNear*regionalProfile.w*.32);
+   }
+   #endif
+   diffuseColor.rgb*=1.-regionalRailContact(regionalLocal);`;
+
+function bind(T,material,track,profile,kind,grain,low,repairs){
+ const shoulder=kind==='shoulder';
+ const scales=paved[kind]??paved.asphalt;
+ const rail=shoulder?railRuns(T,track):null;
+ const wearing=shoulder?null:roadCourses[track.circuitId];
+ const bayin=!!wearing&&track.circuitId==='bayin';
+ const profileValues={
+  regionalBinder:{value:new T.Vector3(...profile.binder)},
+  regionalSeed:{value:profile.seed},regionalRoadWidth:{value:track.width},
+  regionalSurface:{value:profile.surface},
+  regionalProfile:{value:new T.Vector4(profile.stone*scales[0],profile.crack*scales[1],profile.rubber,profile.edge)}
+ };
+ const metres=shoulder?2:2.1;
+ const coordinates=new T.Vector2(metres,track.length/Math.round(track.length/metres));
+ const wearUniforms=wearing?{
+  regionalRelays:{value:new T.Vector3(wearing.relaid[0]*track.length,wearing.relaid[1]*track.length,wearing.relaid[2])},
+  regionalExposed:{value:new T.Vector2(...wearing.exposed.map(fraction=>fraction*track.length))},
+  regionalExposedMineral:{value:new T.Vector3(...wearing.stone)},
+  regionalCompaction:{value:new T.Vector4(...wearing.profile)},
+  regionalGravelBoundary:{value:new T.Vector2(...(gravelBoundary(track)??[-1,-1]))},
+  regionalLength:{value:track.length}
+ }:{};
+ const drainRuns=wearing&&track.circuitId==='akina'?track.gutterRanges.map(run=>
+  new T.Vector4(run.start,run.end,run.side,run.center)):null;
+ if(drainRuns)wearUniforms.regionalDrainRuns={value:drainRuns};
+ const wearSource=wearing?regionalDistress(track.circuitId,drainRuns?.length??0):'';
+ const compile=material.onBeforeCompile,key=material.customProgramCacheKey;
+ const scanAvailable=()=>material.map?.name===(shoulder?'shoulder-gravel.webp':'basalt-albedo.webp');
+ material.onBeforeCompile=function(shader,renderer){
+  compile.call(this,shader,renderer);
+  Object.assign(shader.uniforms,profileValues,{regionalMetres:{value:coordinates}});
+  if(rail)shader.uniforms.regionalRailRuns={value:rail};
+  else Object.assign(shader.uniforms,repairs,wearUniforms);
+  const scanned=scanAvailable();
+  const detail=!shoulder&&!!grain.value;
+  withAsphaltCoordinates(shader,'regionalRoadPoint','regionalMetres');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+   varying vec4 regionalRoadPoint;
+   uniform float regionalSeed,regionalRoadWidth,regionalSurface;
+   uniform vec3 regionalBinder;
+   uniform vec4 regionalProfile;
+   ${ASPHALT_DETAIL_GLSL}
+   ${detail?'uniform sampler2D regionalGrainMap; uniform float regionalGrainMetres,regionalGrainReady;':''}
+   ${!shoulder&&scanned?MAINTENANCE_GLSL(wearing):''}
+   ${wearing&&scanned?REGIONAL_COURSE_GLSL:''}
+   ${scanned?wearSource:''}
+   ${bayin&&scanned?BAYIN_JOIN_GLSL:''}
+   ${shoulder?CONTACT_GLSL(rail.length):''}`);
+  if(shoulder){
+   const verge=scanned?VERGE_GLSL:'diffuseColor.rgb*=1.-regionalRailContact(regionalRoadPoint.zw);';
+   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+   ${verge}`);
+  }else if(scanned){
+   if(detail){
+    shader.uniforms.regionalGrainMap=grain;
+    shader.uniforms.regionalGrainReady=grain.loadState;
+    shader.uniforms.regionalGrainMetres={value:courses[profile.course].metres};
+   }
+   shader.fragmentShader=shader.fragmentShader
+    .replace('#include <alphahash_fragment>',`#include <alphahash_fragment>
+   ${SUBSTRATE_GLSL(detail,low,wearing,bayin,track.circuitId==='akina')}`)
+    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+   roughnessFactor=clamp(roughnessFactor*(.99+.044*regionalWeathering-.155*regionalTracks+.064*regionalEdge)*
+     (1.+regionalRepair.x*mix(-.07,.06,regionalRepair.z))+
+     .44*(regionalClose.a-.78)*regionalScanNear${wearing?`+
+     .052*liftedStone-.19*regionalCompaction.w*actualRubber+.10*carriedGrit-.08*centralSeam+
+     .049*regionalDistressMask.z-.054*regionalDistressMask.x`:''},.04,1.);
+   ${bayin?'roughnessFactor=mix(roughnessFactor,.88,bayinBed.a);':''}`)
+    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+   ${NORMAL_GLSL(detail)}
+   ${bayin?'normal=normalize(mix(normal,nonPerturbedNormal,.56*bayinBed.a));':''}`);
+  }
+ };
+ material.customProgramCacheKey=function(){
+  return key.call(this)+'|regional-pavement-5/'+track.circuitId+'/'+kind+'/'+Number(scanAvailable())+'/'+Number(!!grain.value&&!shoulder)+'/'+Number(low)+'/'+(rail?.length??0);
+ };
+ material.needsUpdate=true;
+}
+
+function revealScan(grain,texture,neutral){
+ if(!texture)return;
+ grain.value=texture;
+ neutral.dispose();
+ if(typeof window==='undefined'||typeof requestAnimationFrame!=='function'){
+  grain.loadState.value=1;
+  return;
+ }
+ // Resolved surface relief emerges across a few dozen frames if loading
+ // finishes after the menu. The macro course and physical shadows stay fixed.
+ return new Promise(resolve=>{
+  let started;
+  const ease=time=>{
+   started??=time;
+   const fraction=Math.min(1,(time-started)/360);
+   grain.loadState.value=fraction*fraction*(3-2*fraction);
+   if(fraction<1)requestAnimationFrame(ease);
+   else resolve();
+  };
+  requestAnimationFrame(ease);
+ });
+}
+
+// Lower settings reuse only the scan handles already requested by createTrack.
+// High quality loads one locally packed close scan per route. Mesh and collision stay shared.
+export function installRegionalAsphalt(T,track,{low=false}={}){
+ const profile=profiles[track?.circuitId];
+ if(!track?.root||!profile)return {ready:Promise.resolve(false)};
+ if(installed.has(track))return installed.get(track);
+ const targets=new Map();
+ let shoulder=null;
+ track.root.traverse(o=>{
+  if(!o.isMesh||!o.material?.isMeshStandardMaterial)return;
+  // The opt-in canyon calls resurfaceMesa instead and retains its own paint
+  // response and site-specific measured patches.
+  if(track.circuitId==='desert'){
+   if(o.geometry.hasAttribute('paintEdge')&&o.material.map)installMarkingFinish(o.material,'desert');
+   if(o.name.startsWith('Tar-filled hairline repairs'))o.visible=false;
+  }
+  const kind=o.userData.drivingSurface;
+  if(Object.hasOwn(paved,kind))targets.set(o.material,kind);
+  else if(o.userData.verge&&o.name.startsWith('Sealed road shoulder /')){targets.set(o.material,'shoulder');shoulder=o;}
+ });
+ const closeQuality=!low&&typeof Image==='function';
+ // Keep one high-quality program from the first frame onwards. The optional
+ // close scan arrives through a uniform and never invalidates that program.
+ const neutral=closeQuality?new T.DataTexture(new Uint8Array([128,128,128,199]),1,1,T.RGBAFormat):null;
+ if(neutral)neutral.needsUpdate=true;
+ const grain={value:neutral,loadState:{value:0}};
+ const survey=surveyPavementRepairs(track);
+ const repairs={
+  regionalRepairMap:{value:makeRepairTexture(T,survey)},
+  regionalRepairPlan:{value:new T.Vector2(survey.pitch,survey.count)}
+ };
+ for(const [material,kind] of targets)bind(T,material,track,profile,kind,grain,low,repairs);
+ const grainReady=closeQuality?detailedGrain(T,courses[profile.course])
+  .then(texture=>revealScan(grain,texture,neutral)):null;
+ const firstPaint=Promise.resolve(track.scansReady).then(()=>targets.size>0);
+ const result={firstPaint,ready:Promise.all([firstPaint,grainReady]).then(([available])=>available)};
+ if(!low&&typeof window!=='undefined')installShoulderGrit(T,track,shoulder);
+ installed.set(track,result);
+ return result;
+}

@@ -1,0 +1,45 @@
+{
+  "id": "rusty_metal_04",
+  "author": "Amal Kumar",
+  "license": "CC0-1.0",
+  "sourceWidthMetres": 2,
+  "source": {
+    "color": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_04/rusty_metal_04_diff_1k.jpg",
+      "sha256": "37c6757c5b6b2229f61423c7e5013f970e4dafb48070d35f53ed6d08958ed288",
+      "bytes": 938338,
+      "name": "raw-color.jpg"
+    },
+    "normal": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rusty_metal_04/rusty_metal_04_nor_gl_1k.png",
+      "sha256": "ec067c762ebc016abb90bbb4c8f21130e748c10a13b62e6a2ab61bd65e852b3e",
+      "bytes": 5544456,
+      "name": "raw-normal.png"
+    },
+    "rough": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rusty_metal_04/rusty_metal_04_rough_1k.png",
+      "sha256": "05169ea5b65a8ffd4dfc30b95e885d27291e71a641a839b4417d4b60ab3943c3",
+      "bytes": 1873018,
+      "name": "raw-rough.png"
+    }
+  },
+  "decodedLinearLuminance": 0.07898878631480569,
+  "derivatives": {
+    "stacker-paint.webp": {
+      "sha256": "feb0e8b3a2776dc133795cebbb97ff631387b502128f4b03b83530d48f6e1985",
+      "bytes": 77492,
+      "shape": [
+        512,
+        512
+      ]
+    },
+    "stacker-relief.webp": {
+      "sha256": "3796e7dea04eb2c1c8401935432b564253ce76aa34817159af85fc7f875891f3",
+      "bytes": 476722,
+      "shape": [
+        512,
+        512
+      ]
+    }
+  }
+}

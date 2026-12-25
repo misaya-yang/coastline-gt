@@ -1,0 +1,62 @@
+{
+  "asset": "Tree Small 02",
+  "author": "Rico Cilliers",
+  "sourcePage": "https://polyhaven.com/a/tree_small_02",
+  "license": "CC0-1.0",
+  "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "baker": "tools/bake-meridian-tree.py",
+  "sources": {
+    "source.gltf": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/tree_small_02/tree_small_02_1k.gltf",
+      "bytes": 9075,
+      "sha256": "3062a709614c05b80fdc1e56583998bc3cb1027b0d52f956c8ecfb882ff8ca6d"
+    },
+    "tree_small_02.bin": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/tree_small_02/tree_small_02.bin",
+      "bytes": 95102324,
+      "sha256": "8da6c3c389ad8748286d1b7488cd827f75ebdad9d8f59ef7dfb0916df5edc634"
+    },
+    "leaf-rgb.jpg": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/tree_small_02/tree_small_02_leaves_diff_1k.jpg",
+      "bytes": 340003,
+      "sha256": "261e7d7a5ac7d2e16ea8823ff8510be8f3f615999724232994039ad2885e5c36"
+    },
+    "leaf-alpha.png": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_leaves_alpha_1k.png",
+      "bytes": 264711,
+      "sha256": "4f143e2dda8a6a572f427ac378b92255d21761e4611de0d26e21816c01aa533b"
+    },
+    "branch.jpg": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/tree_small_02/tree_small_02_branch_diff_1k.jpg",
+      "bytes": 449977,
+      "sha256": "a71b768e330c0c6cca097e30314f6b4e842ef724a1370f6aab14b4434eec64cb"
+    },
+    "bark.jpg": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/tree_small_02/tree_small_02_diff_1k.jpg",
+      "bytes": 863246,
+      "sha256": "4e0093f407b3a1120a36de49a48ebe5a465a9a9b77e361c7a3e66866e115e404"
+    }
+  },
+  "derivatives": {
+    "street-tree-bark.webp": {
+      "bytes": 56078,
+      "sha256": "226c36739592501ff03ad97f93b80b1a0cb4c8dd8af9b22d75652b5482d29f5b"
+    },
+    "street-tree-far.geo": {
+      "bytes": 174060,
+      "sha256": "51db1af4cb14517898ec3866f7d2dcc85dd4a7e3951414dc9130506cc1e19f8d"
+    },
+    "street-tree-leaves.webp": {
+      "bytes": 96046,
+      "sha256": "268b652b356026e19b79809bde2f65c3cbe1846342ceea1db722d6e3b79db7d4"
+    },
+    "street-tree-near.geo": {
+      "bytes": 463212,
+      "sha256": "1f95df5dcdd27d39ec8e9ffcc38b28321d8cf6fbcc9d0204b3e0cc90787aa542"
+    },
+    "street-tree-wood.geo": {
+      "bytes": 53878,
+      "sha256": "545870cc74503645e5599ae46b4445977990306b151b55fcb472b7f4c83b3c7a"
+    }
+  }
+}

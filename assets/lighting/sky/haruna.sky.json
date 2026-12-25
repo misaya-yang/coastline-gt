@@ -1,0 +1,25 @@
+{
+  "haruna": {
+    "file": "haruna.sky.webp",
+    "asset": "https://polyhaven.com/a/kloofendal_43d_clear_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_43d_clear_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "1f92cbf17e46659ff37c9770d065280da226896b0f56091c4c1fca071da7fbeb",
+    "sha256": "6eac00a41a3eee5540dc6dced8cdbca802156d4fce1426315c9b9b0c95691e35",
+    "bytes": 85540,
+    "width": 4096,
+    "height": 1024,
+    "sourceAzimuthUV": 0.6004638671875,
+    "sourceElevationDeg": 42.9345703125,
+    "linearExposure": 1.1852106612238658,
+    "targetMeterLuminance": 0.389,
+    "worldAzimuthDeg": -114.9169921875,
+    "low": {
+      "file": "haruna.sky-low.webp",
+      "width": 2048,
+      "height": 512,
+      "sha256": "ff0e4824a5d8b52e2600e7748c021ca0fad184086c138fa480931c01bf2c389a",
+      "bytes": 29510
+    }
+  }
+}

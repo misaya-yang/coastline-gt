@@ -1,0 +1,170 @@
+// Real HUD event wiring, using a tiny focus-aware DOM. No browser or fake FPS claims.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHUD,gridInterval} from '../../src/presentation/ui.mjs';
+import {PRACTICE_SECTIONS} from '../../src/race/practice.mjs';
+import {GAME_CATALOG as catalog} from '../../src/catalog/game-catalog.mjs';
+import {readSelection,selectionHref} from '../../src/app/selection.mjs';
+import {runInNewContext} from 'node:vm';
+const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
+const byId=new Map(),nodes=[],visible=e=>!!e&&!e.hidden&&(!e.parent||visible(e.parent));
+class Bus{
+  ls=new Map();
+  addEventListener(k,f){let arr=this.ls.get(k);if(!arr)this.ls.set(k,arr=[]);arr.push(f);}
+  fire(k,e={}){e={target:this,preventDefault(){this.prevented=true},stopPropagation(){this.stopped=true},...e};for(const f of this.ls.get(k)||[])f.call(this,e);return e;}
+}
+class Element extends Bus{
+  constructor(tag,id='',c='',parent=null,hidden=false){
+    super();this.tagName=tag.toUpperCase();this.id=id;this.classes=c.split(' ');this.parent=parent;this.hidden=hidden;
+    this.children=[];this.dataset={};this.style={};this.attr={};this.value='';this.disabled=false;this.text='';
+    this.classList={toggle:()=>{}};if(id){assert.ok(!byId.has(id),'duplicate '+id);byId.set(id,this);}
+  }
+  appendChild(child){child.parent=this;this.children.push(child);return child;}
+  append(...children){children.forEach(ch=>this.appendChild(ch));}
+  setAttribute(k,v){this.attr[k]=String(v);}
+  getAttribute(k){return this.attr[k]??null;}
+  get textContent(){return this.text;}set textContent(v){this.text=String(v);this.children=[];}
+  focus(){if(visible(this)&&!this.disabled)document.activeElement=this;}
+  showModal(){if(this.open)throw Error('already open');this.open=true;}
+  close(){if(this.open){this.open=false;this.fire('close');}}
+}
+const stack=[],voidTags=new Set(['meta','link','br','input','img','path','use','circle','rect']);
+for(const m of html.matchAll(/<(\/?)([a-z][\w-]*)\b([^<>]*)>/gi)){
+  const [,end,name,attrs]=m;
+  if(end){const i=stack.findLastIndex(x=>x.tagName===name.toUpperCase());if(i>=0)stack.length=i;continue;}
+  const attr=k=>attrs.match(new RegExp('(?:^|\\s)'+k+'="([^"]*)"'))?.[1]??'';
+  const n=new Element(name,attr('id'),attr('class'),stack.at(-1)??null,/(?:^|\s)hidden(?:\s|\/|$)/.test(attrs));
+  nodes.push(n);if(n.parent)n.parent.children.push(n);
+  n.disabled=/(?:^|\s)disabled(?:\s|$)/.test(attrs);
+  if(!voidTags.has(name)&&!attrs.trimEnd().endsWith('/'))stack.push(n);
+}
+const el=k=>byId.get(k),hub=el('hud'),doc=new Bus(),win=new Bus();
+globalThis.document=doc;globalThis.window=win;doc.activeElement=null;
+doc.getElementById=el;doc.createElement=tag=>new Element(tag);doc.createElementNS=(_,tag)=>new Element(tag);
+hub.querySelectorAll=s=>s==='[id]'?[...byId.values()]:[];
+hub.querySelector=s=>nodes.find(n=>n.classes.includes(s.slice(1)))??null;
+const store=new Map();win.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+assert.deepEqual(catalog.cars.map(x=>x.id),['930','svj','f40','gt3','chiron','r8','amggt','gtr']);
+assert.deepEqual(catalog.circuits.map(x=>x.id),['ginestre','alpine','desert','city','forest','akina','bayin']);
+let assigned='';win.location={search:'?car=gt3&circuit=alpine',assign(href){assigned=href;}};
+let practiceClicks=0;
+const hud=createHUD({catalog,track:{length:2457,checkpoints:[400,800,1200]},onStart(){},onRivals(){},onPractice(){practiceClicks++}});
+const fire=(id,k='click',event)=>el(id).fire(k,event);
+const getTitle=(id)=>el(id).textContent;
+assert.equal(getTitle('eventCircuit'),catalog.circuit('alpine').localName);assert.equal(getTitle('eventCar'),catalog.car('gt3').shortLabel);
+assert.equal(getTitle('circuitIndex'),'CIRCUIT 02 / 07');assert.equal(doc.title,'Coastline GT · '+catalog.circuit('alpine').localName);
+assert.equal(el('garageLink').getAttribute('href'),'./garage.html?car=gt3&circuit=alpine');
+fire('setupBtn');assert.equal(el('setupDialog').open,true);assert.equal(doc.activeElement.id,'setupCircuit-alpine');
+assert.equal(el('setupCar').children.length,8);assert.equal(el('setupCircuit').children.length,7);
+const routeCards=el('setupCircuitCards').children,carCards=el('setupCarCards').children;
+assert.equal(routeCards.length,7);assert.equal(carCards.length,8);
+assert.equal(routeCards[1].getAttribute('aria-checked'),'true');
+assert.equal(routeCards[0].getAttribute('tabindex'),'-1');
+const nextCard=routeCards[1].fire('keydown',{key:'ArrowRight'});
+assert.ok(nextCard.prevented);
+assert.equal(el('setupCircuit').value,'desert');
+assert.equal(doc.activeElement.id,'setupCircuit-desert');
+assert.ok(el('setupRouteRise').textContent.endsWith(' m'));
+assert.equal(el('setupRouteMap').children[0].children.length,7);
+assert.ok(el('setupCarPower').textContent);
+routeCards[1].fire('click');
+assert.equal(routeCards[1].getAttribute('aria-checked'),'true');
+assert.equal(el('applySetup').disabled,true);el('setupCar').value='chiron';fire('setupCar','change');assert.equal(el('applySetup').disabled,false);
+el('setupCircuit').value='city';fire('setupCircuit','change');fire('cancelSetup');
+assert.equal(el('setupDialog').open,false);assert.equal(doc.activeElement.id,'setupBtn');assert.equal(assigned,'');
+fire('setupBtn');assert.equal(el('setupCar').value,'gt3','dismissing pending setup cannot change current car');
+const defaultRoute={carId:'930',circuitId:'ginestre'};
+for(const q of ['?car=./bad&circuit=javascript:hi','?car=__proto__&circuit=toString','?car=&circuit='])assert.deepEqual(readSelection(catalog,q),defaultRoute);
+const shell=html.match(/<script>\s*(\/\/ A non-Porsche grid entry[\s\S]+?)<\/script>/)[1];
+const poster=html.match(/<script>\s*(\/\/ Show the requested model[\s\S]+?)<\/script>/)[1];
+for(const [search,expected] of [['','930'],['?scene=mesa','f40'],['?scene=mesa&car=930','930'],['?scene=mesa&car=r8','r8']]){
+ const preloads=[],style={};
+ const ctx={URLSearchParams,location:{search},document:{head:{appendChild:n=>preloads.push(n)},
+  getElementById:()=>({style,content:{cloneNode:()=>1}}),documentElement:{classList:{add(){}}}}};
+ runInNewContext(shell,ctx);
+ runInNewContext(poster,ctx);
+ assert.equal(preloads.length,Number(expected==='930'),'preload only the actual starting car for '+search);
+ if(expected!=='930')assert(style.backgroundImage.includes('/'+expected+'/garage-front.webp'));
+}
+for(const vehicle of catalog.cars)for(const route of catalog.circuits){
+ const selection={carId:vehicle.id,circuitId:route.id};
+ el('setupCar').value=vehicle.id;fire('setupCar','change');el('setupCircuit').value=route.id;fire('setupCircuit','change');
+ assert.equal(el('applySetup').disabled,vehicle.id==='gt3'&&route.id==='alpine');
+ if(!el('applySetup').disabled){fire('applySetup');assert.equal(assigned,selectionHref(catalog,selection));}
+ for(const mode of ['race','garage']){
+   const next=new URL(selectionHref(catalog,selection,mode),'https://example.test/build/');
+   assert.equal(next.origin,'https://example.test');assert.equal(next.pathname,mode==='race'?'/build/':'/build/garage.html');
+   assert.deepEqual(readSelection(catalog,next.search),selection);
+ }
+ const preloads=[],classes=[];
+ const location=new URL(selectionHref(catalog,selection),'https://example.test/build/');
+ runInNewContext(shell,{URLSearchParams,location,document:{head:{appendChild:n=>preloads.push(n)},getElementById:()=>({content:{cloneNode:()=>1}}),documentElement:{classList:{add(...ids){classes.push(...ids);}}}}});
+ assert.equal(preloads.length,vehicle.id==='930'?1:0,'no unconditional 930 download: '+vehicle.id);
+ assert.equal(classes.includes('poster-930'),vehicle.id==='930','no incorrect 930 poster: '+vehicle.id);
+}
+routeCards[5].fire('click');
+assert.equal(el('setupTimeGroup').hidden,false,'Akina exposes both supported lighting setups');
+el('setupTimeCards').children[0].fire('click');
+fire('applySetup');
+assert.equal(new URL(assigned,'https://example.test/build/').searchParams.get('time'),'day');
+routeCards[4].fire('click');
+assert.equal(el('setupTimeGroup').hidden,true);
+fire('applySetup');
+assert.equal(new URL(assigned,'https://example.test/build/').searchParams.has('time'),false);
+fire('cancelSetup');
+const stage=(mode,event,extra={})=>{const d={raceMode:event,countdown:0,time:3,rank:null,practice:null,standings:[],...extra};hud.setMode(mode,d);};
+assert.equal(el('bendPreset').disabled,false);
+assert.deepEqual(el('bendPreset').children.map(o=>o.value),PRACTICE_SECTIONS.map(s=>s.id));
+for(const s of PRACTICE_SECTIONS){el('bendPreset').value=s.id;fire('bendPreset','change');assert.ok(el('practiceDistance').textContent.includes(String(Math.round(s.end-s.start))));}
+const anchorKey=fire('garageLink','keydown',{code:'Enter'});assert.ok(anchorKey.stopped&&!anchorKey.prevented,'Enter belongs to the garage link, not the global Start shortcut');
+for(const code of ['Enter','Space']){
+  const key=fire('guideToggle','keydown',{code});assert.ok(key.stopped&&!key.prevented,'pause guide keyboard does not accidentally resume');
+}
+const section=PRACTICE_SECTIONS.at(-1),stats={...section,apexKmh:51.2,peakSpeed:63.7,peakAngle:22,contact:false};
+// Even an immediate Escape/return, before any drive telemetry was painted,
+ // must restore the clicked mode, not the previous session or the solo button.
+fire('practiceBtn');assert.equal(practiceClicks,1);
+hud.setMode('drive');hud.setMode('paused');stage('menu','solo');
+assert.equal(doc.activeElement,el('practiceBtn'),'picker remembers synchronous launch with no interim update');
+fire('practiceBtn');
+stage('drive','practice',{practice:stats});assert.equal(doc.activeElement,el('world'));
+assert.equal(el('positionLine').hidden,true);
+assert.equal(el('distanceCaption').textContent,'距终点');
+stage('paused','practice',{practice:stats});assert.equal(doc.activeElement,el('resumeBtn'));
+assert.equal(el('restartBtn').textContent,'从弯前重来');assert.match(el('guideReset').textContent,/重新计时/);
+assert.equal(el('pauseTimeLabel').textContent,'路段用时');
+fire('hudCompact');assert.equal(el('displayBtn').getAttribute('aria-pressed'),'false','Compact is a visible HUD');
+stage('drive','practice',{practice:stats});
+fire('displayBtn');assert.equal(hub.dataset.instrument,'hidden');assert.equal(el('displayBtn').getAttribute('aria-pressed'),'true');
+fire('displayBtn');assert.equal(hub.dataset.instrument,'compact');assert.equal(el('displayBtn').getAttribute('aria-pressed'),'false');
+const hint={phase:'preview',direction:'left',label:'发卡弯',distance:68,recommended:74};
+hud.update({cornerHint:hint,countdown:2,time:0});assert.equal(el('cornerNote').hidden,true,'start lamps win over coach');
+hud.update({cornerHint:hint,countdown:0,time:2});assert.equal(el('cornerNote').hidden,false);assert.equal(el('cornerDirection').textContent,'↖');
+hud.recoveryNotice(true);hud.update({cornerHint:hint});assert.equal(el('cornerNote').hidden,true,'recovery toast wins over coach');
+assert.match(el('caution').textContent,/最近赛道/);
+stage('finished','practice',{practice:stats});
+assert.equal(el('finishApex').textContent,'51 km/h');assert.equal(el('finishBest').textContent,'64 km/h');assert.equal(el('againText').textContent,'再练这个弯');
+stage('menu','solo');assert.equal(doc.activeElement,el('practiceBtn'),'focus the last mode only after the page is unhidden');
+const me={id:'player',name:'你',progress:118,done:false},ai={id:'ai',name:'车手',progress:130,done:false};
+stage('drive','rivals',{standings:[ai,me],rank:2});assert.equal(el('gridRank').textContent,'2 / 2');
+assert.equal(el('positionLine').hidden,false);assert.equal(el('lapBest').textContent,'12 m');assert.equal(el('paceLabel').textContent,'距前车');
+hud.update({rank:1,standings:[{...me,progress:2605},ai]});
+assert.equal(el('lapBest').textContent,'2475 m','track seam is no shortcut');
+assert.equal(el('paceLabel').textContent,'领先后车');
+hud.update({rank:2,standings:[{...ai,done:true},me]});assert.equal(el('lapBest').textContent,'已完赛');
+stage('paused','rivals');assert.equal(el('restartBtn').textContent,'重新发车');assert.match(el('guideReset').textContent,/计时继续/);
+stage('menu','solo');assert.equal(doc.activeElement,el('raceAiBtn'));
+stage('drive','solo');assert.equal(el('positionLine').hidden,true);assert.equal(el('paceLabel').textContent,'个人最佳');assert.equal(el('distanceCaption').textContent,'距检查点');
+assert.deepEqual(gridInterval([me]),['前车距离','—']);assert.deepEqual(gridInterval([ai]),['前车距离','—']);
+const sect=[{id:'alp-1',name:'山脊弯',start:110,end:251}];
+createHUD({catalog,track:{length:2100,checkpoints:[420],practiceSections:sect},onPractice(){}});
+assert.deepEqual(el('bendPreset').children.map(n=>n.value),['alp-1']);
+assert.equal(el('practiceDistance').textContent,'141 米 · 可反复练');
+win.location.search='?car=930&circuit=desert';
+createHUD({catalog,carId:'svj',track:{length:1800,checkpoints:[]}});
+assert.equal(el('eventCar').textContent,catalog.car('svj').shortLabel,'show real fallback car, not the one that failed to load');
+assert.equal(el('eventCircuit').textContent,catalog.circuit('desert').localName);
+assert.equal(el('setupWarning').hidden,false);assert.ok(el('setupWarning').textContent.includes(catalog.car('930').shortLabel));
+assert.equal(el('garageLink').getAttribute('href'),'./garage.html?car=svj&circuit=desert');
+console.log('PASS catalogue UI: all 56 race↔garage URL round-trips, invalid param fallbacks, route and car pickers, cancel/reopen, focus, actual course headings and drill, conditional 930 preload.');
+console.log('PASS HUD: native section list/distance, garage Enter, hidden-safe last-mode focus, race-vs-practice labels, distinct apex/peak, compact visibility toggle, advisory prioritization, end/seam intervals and solo cleanup.');

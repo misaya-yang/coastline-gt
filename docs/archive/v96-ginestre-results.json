@@ -1,0 +1,68 @@
+{
+  "dmax": 0,
+  "ymax": 0,
+  "mind": 9.100789793576032,
+  "stats": {
+    "plots": [
+      {
+        "name": "Fasce degli Ulivi / west-facing terraces",
+        "station": 763,
+        "tiers": 4
+      },
+      {
+        "name": "Campo Alto / olive farm and lane",
+        "station": 1759,
+        "tiers": 3
+      }
+    ],
+    "cliffGroups": 6,
+    "tidalFans": 52,
+    "grovePlants": 61,
+    "hedgePlants": 170,
+    "broomPlants": 97,
+    "wallsM": 879.5686672034343,
+    "protectedMin": null,
+    "triangles": 30352,
+    "meshes": 6
+  },
+  "items": [
+    [
+      "Ginestre / Fasce degli Ulivi / west-facing terraces / dry-set stone",
+      10420,
+      14.34150916448229
+    ],
+    [
+      "Ginestre / Fasce degli Ulivi / west-facing terraces / forked access lane",
+      1872,
+      13.509817317257836
+    ],
+    [
+      "Ginestre / Campo Alto / olive farm and lane / dry-set stone",
+      7380,
+      13.64274350626413
+    ],
+    [
+      "Ginestre / Campo Alto / olive farm and lane / forked access lane",
+      2144,
+      13.509947633124927
+    ],
+    [
+      "Ginestre / bedded intertidal rock fans",
+      5044,
+      36.44137354116422
+    ],
+    [
+      "Ginestre / wind-sheltered broom flowers",
+      3492,
+      9.100789793576032
+    ]
+  ],
+  "capes": [
+    225.94411365678295,
+    492.3742449022671,
+    638.2216230961455,
+    336.8229088759556,
+    487.27939989588174
+  ],
+  "sourceRoad": 2457.218293521032
+}

@@ -1,0 +1,57 @@
+# Regional photographic skies
+
+Poly Haven publishes the Radiance panoramas under [CC0 1.0](https://polyhaven.com/license).
+
+| Route | Capture | Original and processing | Shipped hemisphere |
+| --- | --- | --- | --- |
+| Alder Mill | [Kloppenheim 05 (Pure Sky)](https://polyhaven.com/a/kloppenheim_05_puresky) | Greg Zaal, sky edits by Jarod Guest | 3072 × 768 |
+| Alpine | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal, sky edits by Jarod Guest | 3072 × 768 |
+| Red Mesa | [Syferfontein 18d Clear (Pure Sky)](https://polyhaven.com/a/syferfontein_18d_clear_puresky) | Greg Zaal, sky edits by Jarod Guest | 3072 × 768 |
+| Bayin | [Sunflowers (Pure Sky)](https://polyhaven.com/a/sunflowers_puresky) | Sergej Majboroda, sky edits by Jarod Guest | 2048 × 512 |
+
+The [source manifest](SOURCES.json) records the exact downloads, checksums, measured sun positions and exposure. The Coastline GT derivative crops each upper hemisphere, meters radiance over roughly 4–37 degrees elevation, resamples and stores relative radiance as a logarithmic WebP. WebGL samples that data without sRGB conversion and undoes the logarithm before tone mapping. The sun azimuth and elevation align with the scene's directional light, and the bottom seven degrees blend into the route's horizon colour. Each visible daytime route requests its own image. Rain and fog use their existing skies and do not request these images. Region-specific reflection probes remain separate.
+
+Rebuild offline with the exact HDR downloads saved as the asset identifier plus the .hdr extension. Run `python3 tools/bake-regional-sky.py /path/to/hdr-originals` from the repository root. The HDR originals do not ship.
+
+
+## Fruita driving sample
+
+Fruita daylight uses [Rustig Koppie (Pure Sky)](https://polyhaven.com/a/rustig_koppie_puresky), photographed by Greg Zaal with sky edits by Jarod Guest. Poly Haven distributes the original under [CC0 1.0](https://polyhaven.com/license). Coastline GT registered the measured 28.26° solar altitude to the 35.5° course light with the horizon and zenith held fixed, rotated the hemisphere by whole source columns and packed linear radiance into 4096 × 1024 and 2048 × 512 logarithmic WebP variants. The recorded [source, exposure and checksums](canyon.sky.json) correspond to `python3 tools/bake-regional-sky.py /path/to/hdr-originals --fruita`. WebGL derives the sun vector, diffuse probe and estimated cloud transmittance from that registration.
+
+The mist sample takes its ambient radiance from [Kloofendal 28d Misty (Pure Sky)](https://polyhaven.com/a/kloofendal_28d_misty_puresky), photographed by Jenelle van Heerden and processed by Greg Zaal, under [CC0 1.0](https://polyhaven.com/license). The weather layer supplies the visible overcast. The [sample manifest](fruita.sky.json) gives the source and derivative hashes, solar position and exposure. Use the same `bake` function in `tools/bake-regional-sky.py` with the 4096 pixel source and target luminance 0.335. Coastline GT prefilters this upper hemisphere with desert ground bounce for material lighting.
+
+
+Rain uses [Cedar Bridge](https://polyhaven.com/a/cedar_bridge) by Greg Zaal, [CC0 1.0](https://polyhaven.com/license). Coastline GT excludes buildings, trees and cranes from the lower hemisphere, balances and packs scene-linear upper-hemisphere radiance, then aligns the cloud opening and prefilters the sky for reflections. The [storm manifest](storm.sky.json) records source, processing, orientation and checksums. The world-space rain column matches the horizon at low elevation.
+
+## Registered daylight, sunset and moonlight
+
+The driving renderer derives the illumination and visible hemisphere from the same capture on these clear routes. All three HDRIs are [Poly Haven CC0](https://polyhaven.com/license).
+
+| Circuit | Radiance original | Photography | Processing and sky edit |
+| --- | --- | --- | --- |
+| Costa delle Ginestre | [Qwantani Late Afternoon (Pure Sky)](https://polyhaven.com/a/qwantani_late_afternoon_puresky) | Greg Zaal | Jarod Guest |
+| Port Meridian | [Industrial Sunset 02 (Pure Sky)](https://polyhaven.com/a/industrial_sunset_02_puresky) | Sergej Majboroda | Jarod Guest |
+| Haruna | [Kloppenheim 02 (Pure Sky)](https://polyhaven.com/a/kloppenheim_02_puresky) | Greg Zaal | Jarod Guest |
+
+Coastline GT crops the 4K upper hemisphere, registers the measured solar or lunar maximum by an integer column shift, meters the horizon and applies a logarithmic encoding. Low quality uses an area integral of the same exposure in scene-linear light at 2048 × 512. The renderer filters a separate roughness pyramid from the same sky after limiting the direct disc and adding local ground bounce. The old Kloppenheim 06 backdrop remains the direct-render fallback.
+
+See [CELESTIAL.json](CELESTIAL.json) for original URLs, azimuths, exposure, SHA-256 digests and derivatives. Recreate with `python3 tools/bake-regional-sky.py --celestial /path/to/hdr-originals` and the source filenames listed as asset identifiers with the .hdr extension.
+
+## Regional storm exposures
+
+Coastline GT adapted four 2K Radiance panoramas from [Poly Haven](https://polyhaven.com/license) under CC0 1.0. They are lighting references from different locations. They do not identify the real-world source of a track's terrain.
+
+| Region | Original | Credit | Adaptation |
+| --- | --- | --- | --- |
+| Ginestre | [Quarry Cloudy](https://polyhaven.com/a/quarry_cloudy) | Dimitrios Savva, photography · Jarod Guest, processing | Sky above 17°, directional marine overcast |
+| Bayin | [Farmland Overcast](https://polyhaven.com/a/farmland_overcast) | Grzegorz Wronkowski | Sky above 9°, broad cloud band |
+| Alpine | [Overcast Soil (Pure Sky)](https://polyhaven.com/a/overcast_soil_puresky) | Sergej Majboroda, photography · Jarod Guest, sky edit | Hemisphere, cool skylight between ridges |
+| City | [Snow Field 2 (Pure Sky)](https://polyhaven.com/a/snow_field_2_puresky) | Sergej Majboroda, photography · Jarod Guest, sky edit | Hemisphere, clearing above the water |
+
+The [conversion](../../../tools/bake-storm-skies.py) excludes the ground, meters in linear RGB and encodes 2048 × 512 sky data in the game's logarithmic radiance format. Run `python3 tools/bake-storm-skies.py /path/to/hdr-originals`. The [source inventory](../../../tools/asset-sources.json) records the authors, URLs and checksums for both source and runtime files. Only the selected rainy region loads its derivative. The forest and Akina use the existing Cedar Bridge storm exposure, with a canopy-specific or night-time light field.
+
+## Haruna daylight
+
+Greg Zaal's [Kloofendal 43d Clear (Pure Sky)](https://polyhaven.com/a/kloofendal_43d_clear_puresky), distributed by Poly Haven under [CC0](https://polyhaven.com/license), is the light source for clear daytime driving at Haruna. It supplies illumination and sky radiance only. The terrain is from the separate Haruna survey.
+
+Coastline GT metered and rotated the upper hemisphere, encoded log radiance as 4096 × 1024 and 2048 × 512 WebP, and derived the light vector from the brightest pixel. See [haruna.sky.json](haruna.sky.json) for the source and encoded checksums. Rebuild with `python3 tools/bake-regional-sky.py --haruna /path/to/hdr-originals` and the source named `kloofendal_43d_clear_puresky.hdr`. Rain uses the existing Cedar Bridge capture at separate day and night exposures.

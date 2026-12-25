@@ -1,0 +1,82 @@
+{
+  "filename": "fruita-base.webp",
+  "size": [
+    3584,
+    4096
+  ],
+  "sha256": "c55172309ebed1c9631bc59ca72f4e74061d240b5847056590d5605c21350d83",
+  "linearMean": [
+    0.443192078969546,
+    0.38306944160984757,
+    0.28865545247672525
+  ],
+  "linearLuma": 0.38903482383433163,
+  "epsg": 26912,
+  "bounds": [
+    -2300,
+    -1200,
+    1800,
+    3500
+  ],
+  "originWorld": [
+    -303,
+    -170
+  ],
+  "originUtm": [
+    477975,
+    4237900
+  ],
+  "worldXUtm": [
+    0.374606593415912,
+    0.927183854566787
+  ],
+  "worldZUtm": [
+    0.927183854566787,
+    -0.374606593415912
+  ],
+  "pixelsPerMetre": [
+    0.8741463414634146,
+    0.8714893617021277
+  ],
+  "shadowCorrection": {
+    "terrainViewSunAzimuth": 174,
+    "terrainViewSunElevation": 50,
+    "pavingMaskFraction": 0.010075296674455916,
+    "confidentShadowFraction": 0.030111040387834822,
+    "confidenceShadowLumaBefore": 0.034601081162691116,
+    "confidenceShadowLumaAfter": 0.20040182769298553
+  },
+  "demSha256": "6a916de76dcfb7eaca507f07a74ced9aa0ee031b414738a1fe98e6c849faa992",
+  "low": {
+    "filename": "fruita-base-lo.webp",
+    "size": [
+      1792,
+      2048
+    ],
+    "sha256": "908facaf1746d657f2b736177383c3e2a0989b166c49bbfeadc13199081ee428",
+    "linearMean": [
+      0.44300636371482316,
+      0.38335976587197607,
+      0.28900201760812155
+    ],
+    "linearLuma": 0.38922800268940505
+  },
+  "downloads": [
+    {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?f=image&bbox=476267%2C4237240%2C479267%2C4240240&bboxSR=26912&imageSR=26912&size=3000%2C3000&format=jpg&compressionQuality=95&interpolation=RSP_BilinearInterpolation&adjustAspectRatio=false",
+      "sha256": "b7c1875cdb6c74317c7bf9e26b9bc7bd6fb1002fe69e1aad35925c37b31bcbb9"
+    },
+    {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?f=image&bbox=479267%2C4237240%2C482170%2C4240240&bboxSR=26912&imageSR=26912&size=2903%2C3000&format=jpg&compressionQuality=95&interpolation=RSP_BilinearInterpolation&adjustAspectRatio=false",
+      "sha256": "42f322c78a8a50395012c52a74ecab5de906e6e7f8e9d63313554caf96018cf8"
+    },
+    {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?f=image&bbox=476267%2C4234669%2C479267%2C4237240&bboxSR=26912&imageSR=26912&size=3000%2C2571&format=jpg&compressionQuality=95&interpolation=RSP_BilinearInterpolation&adjustAspectRatio=false",
+      "sha256": "e7bcbdf0aed42c90227cc2d008486650ad2170184071a77d14ff18db230d8329"
+    },
+    {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?f=image&bbox=479267%2C4234669%2C482170%2C4237240&bboxSR=26912&imageSR=26912&size=2903%2C2571&format=jpg&compressionQuality=95&interpolation=RSP_BilinearInterpolation&adjustAspectRatio=false",
+      "sha256": "0d5a8536d08ea6e026694dea76ef32fbe38d451819cfceb9ac4f821c29271fd5"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "asset": "Rocky Terrain 02",
+  "source": "https://polyhaven.com/a/rocky_terrain_02",
+  "author": "Amal Kumar",
+  "license": "https://polyhaven.com/license",
+  "spanM": 90,
+  "sourceFiles": {
+    "Diffuse": {
+      "size": 843188,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain_02/rocky_terrain_02_diff_1k.jpg",
+      "md5": "cf604d3868398a6a996cb5ba330dd3ab"
+    },
+    "Displacement": {
+      "size": 1572373,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rocky_terrain_02/rocky_terrain_02_disp_1k.png",
+      "md5": "17622f46d863d95e8bb65fcd879251f6"
+    },
+    "Rough": {
+      "size": 437094,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain_02/rocky_terrain_02_rough_1k.jpg",
+      "md5": "f940e341352cca8bdd2dc4d0c30f3da1"
+    }
+  }
+}

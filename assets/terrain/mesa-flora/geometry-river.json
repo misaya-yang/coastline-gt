@@ -1,0 +1,100 @@
+{
+  "river": [
+    {
+      "height": 3.239040695130825,
+      "radius": 3.270238179409571,
+      "parts": [
+        {
+          "cutout": false,
+          "lod": [
+            {
+              "file": "river-0-solid-0.geo.gz",
+              "tri": 4575
+            },
+            {
+              "file": "river-0-solid-1.geo.gz",
+              "tri": 1247
+            }
+          ]
+        },
+        {
+          "cutout": true,
+          "lod": [
+            {
+              "file": "river-0-leaves-0.geo.gz",
+              "tri": 20450
+            },
+            {
+              "file": "river-0-leaves-1.geo.gz",
+              "tri": 5720
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "height": 2.5874337069690228,
+      "radius": 2.2145803940369513,
+      "parts": [
+        {
+          "cutout": false,
+          "lod": [
+            {
+              "file": "river-1-solid-0.geo.gz",
+              "tri": 4601
+            },
+            {
+              "file": "river-1-solid-1.geo.gz",
+              "tri": 1184
+            }
+          ]
+        },
+        {
+          "cutout": true,
+          "lod": [
+            {
+              "file": "river-1-leaves-0.geo.gz",
+              "tri": 20450
+            },
+            {
+              "file": "river-1-leaves-1.geo.gz",
+              "tri": 5720
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "height": 1.9357479400932789,
+      "radius": 1.4058728104380933,
+      "parts": [
+        {
+          "cutout": false,
+          "lod": [
+            {
+              "file": "river-2-solid-0.geo.gz",
+              "tri": 4448
+            },
+            {
+              "file": "river-2-solid-1.geo.gz",
+              "tri": 1233
+            }
+          ]
+        },
+        {
+          "cutout": true,
+          "lod": [
+            {
+              "file": "river-2-leaves-0.geo.gz",
+              "tri": 15176
+            },
+            {
+              "file": "river-2-leaves-1.geo.gz",
+              "tri": 5720
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

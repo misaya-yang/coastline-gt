@@ -1,0 +1,187 @@
+{
+  "id": "forest",
+  "assetInfo": {
+    "watermill-lod1": {
+      "tri": 6740,
+      "materialDraws": 14,
+      "pbrImages": 24,
+      "bounds": [
+        [
+          -7.599999904632568,
+          -0.03988743349759716,
+          -11.005000114440918
+        ],
+        [
+          6.500144676293644,
+          10.859972282553201,
+          4.592518263813119
+        ]
+      ]
+    },
+    "log-pile-lod1": {
+      "tri": 1638,
+      "materialDraws": 3,
+      "pbrImages": 6,
+      "bounds": [
+        [
+          -2.575814723968506,
+          -0.04085946156257059,
+          -0.9889829276844075
+        ],
+        [
+          2.5899574756622314,
+          1.1263935051726666,
+          1.1464088677211812
+        ]
+      ]
+    },
+    "red-cottage-lod1": {
+      "tri": 2930,
+      "materialDraws": 1,
+      "pbrImages": 3,
+      "bounds": [
+        [
+          -4.824999809265137,
+          -0.20032559584495857,
+          -3.6148938880539845
+        ],
+        [
+          4.824999809265137,
+          7.212624462951396,
+          5.199893687782378
+        ]
+      ]
+    }
+  },
+  "placements": [
+    {
+      "asset": "watermill-lod1.glb",
+      "s": "s108",
+      "scale": 1.14,
+      "x": -246.03,
+      "y": 9.35,
+      "z": -91.86,
+      "yaw": 0.14,
+      "clear": 21.2
+    },
+    {
+      "asset": "log-pile-lod1.glb",
+      "s": "incoming logs / 114",
+      "kind": "incoming logs",
+      "scale": 0.94,
+      "x": -228.92,
+      "y": 12.57,
+      "z": -87.51,
+      "yaw": 0.268,
+      "clear": 9.88
+    },
+    {
+      "asset": "log-pile-lod1.glb",
+      "s": "incoming logs / 118.1",
+      "kind": "incoming logs",
+      "scale": 1.07,
+      "x": -228.34,
+      "y": 12.77,
+      "z": -82.94,
+      "yaw": 0.335,
+      "clear": 9.8
+    },
+    {
+      "asset": "log-pile-lod1.glb",
+      "s": "debarked run / 123.8",
+      "kind": "debarked run",
+      "scale": 0.97,
+      "x": -230.03,
+      "y": 12.08,
+      "z": -75.94,
+      "yaw": 0.543,
+      "clear": 13.17
+    },
+    {
+      "asset": "log-pile-lod1.glb",
+      "s": "odd lengths / 132.5",
+      "kind": "odd lengths",
+      "scale": 0.86,
+      "x": -232.99,
+      "y": 10.59,
+      "z": -64.59,
+      "yaw": -0.059,
+      "clear": 19.42
+    },
+    {
+      "asset": "log-pile-lod1.glb",
+      "s": "winter skid deck / 1217",
+      "kind": "winter skid deck",
+      "scale": 1.03,
+      "x": 246.89,
+      "y": 14.83,
+      "z": 64.49,
+      "yaw": -1.641,
+      "clear": 14.03
+    },
+    {
+      "asset": "log-pile-lod1.glb",
+      "s": "winter skid deck / 1232",
+      "kind": "winter skid deck",
+      "scale": 1.05,
+      "x": 240.33,
+      "y": 15.24,
+      "z": 47.59,
+      "yaw": -2.771,
+      "clear": 15.44
+    },
+    {
+      "asset": "log-pile-lod1.glb",
+      "s": "winter skid deck / 1234.7",
+      "kind": "winter skid deck",
+      "scale": 0.95,
+      "x": 238.53,
+      "y": 15.34,
+      "z": 45.03,
+      "yaw": -2.734,
+      "clear": 15.53
+    },
+    {
+      "asset": "red-cottage-lod1.glb",
+      "s": "s142",
+      "scale": 0.91,
+      "x": -245.2,
+      "y": 10.66,
+      "z": -47.89,
+      "yaw": 0.844,
+      "clear": 32.73
+    },
+    {
+      "asset": "red-cottage-lod1.glb",
+      "s": "s510",
+      "scale": 1,
+      "x": -124.93,
+      "y": 28.14,
+      "z": 180.76,
+      "yaw": 1.182,
+      "clear": 30.97
+    }
+  ],
+  "sampledWorldVertices": 14024,
+  "worldRoadViolations": 0,
+  "minRoadEdge": 9.9,
+  "maxNearCranes": 0,
+  "frustum100": [
+    {
+      "q": 0.5,
+      "draws": 0,
+      "tris": 0
+    },
+    {
+      "q": 0.95,
+      "draws": 21,
+      "tris": 17578
+    },
+    {
+      "q": 1,
+      "draws": 24,
+      "tris": 18154
+    }
+  ],
+  "cpuUpdateMsP95": 0.044
+}

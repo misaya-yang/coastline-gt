@@ -1,0 +1,251 @@
+{
+  "rows": [
+    {
+      "id": "alpine",
+      "w": "clear",
+      "background": "c8dded",
+      "scale": 88,
+      "density": 0.00066,
+      "base": 17,
+      "stand": 0.008910000000000008,
+      "probeWarmY": 0.71623359375,
+      "cloudY": 0.71623359375
+    },
+    {
+      "id": "alpine",
+      "w": "rain",
+      "background": "a2b0b9",
+      "scale": 42,
+      "density": 0.0055,
+      "base": 17,
+      "stand": 0.02187000000000002,
+      "probeWarmY": 0.71623359375,
+      "cloudY": 0.71623359375
+    },
+    {
+      "id": "alpine",
+      "w": "fog",
+      "background": "bdc9d1",
+      "scale": 33,
+      "density": 0.0125,
+      "base": 17,
+      "stand": 0.02565000000000002,
+      "probeWarmY": 0.71623359375,
+      "cloudY": 0.71623359375
+    },
+    {
+      "id": "desert",
+      "w": "clear",
+      "background": "f1c396",
+      "scale": 42,
+      "density": 0.00061,
+      "base": 17,
+      "stand": 0,
+      "probeWarmY": 1.5656109374999998,
+      "cloudY": 1.5656109374999998
+    },
+    {
+      "id": "desert",
+      "w": "rain",
+      "background": "b5a498",
+      "scale": 42,
+      "density": 0.0055,
+      "base": 17,
+      "stand": 0,
+      "probeWarmY": 1.5656109374999998,
+      "cloudY": 1.3466652340753942
+    },
+    {
+      "id": "desert",
+      "w": "fog",
+      "background": "ccc0b8",
+      "scale": 33,
+      "density": 0.0125,
+      "base": 17,
+      "stand": 0,
+      "probeWarmY": 1.5656109374999998,
+      "cloudY": 1.4509306522357188
+    },
+    {
+      "id": "city",
+      "w": "clear",
+      "background": "b3a6b3",
+      "scale": 41,
+      "density": 0.0022194,
+      "base": 17,
+      "stand": 0.11682,
+      "probeWarmY": 6.141475,
+      "cloudY": 6.141475
+    },
+    {
+      "id": "city",
+      "w": "rain",
+      "background": "9999a2",
+      "scale": 27.720000000000002,
+      "density": 0.0055,
+      "base": 17,
+      "stand": 0.28674,
+      "probeWarmY": 6.141475,
+      "cloudY": 1.6883718806940984
+    },
+    {
+      "id": "city",
+      "w": "fog",
+      "background": "b7b7c0",
+      "scale": 21.78,
+      "density": 0.0125,
+      "base": 17,
+      "stand": 0.3363,
+      "probeWarmY": 6.141475,
+      "cloudY": 2.051017379449668
+    },
+    {
+      "id": "bayin",
+      "w": "clear",
+      "background": "a7c4d8",
+      "scale": 35,
+      "density": 0.0015714,
+      "base": 17,
+      "stand": 0.11649,
+      "probeWarmY": 9.896249999999998,
+      "cloudY": 9.896249999999998
+    },
+    {
+      "id": "bayin",
+      "w": "rain",
+      "background": "96a5ab",
+      "scale": 42,
+      "density": 0.0055,
+      "base": 17,
+      "stand": 0.28593,
+      "probeWarmY": 9.896249999999998,
+      "cloudY": 1.9080593198490294
+    },
+    {
+      "id": "bayin",
+      "w": "fog",
+      "background": "b4c0c7",
+      "scale": 33,
+      "density": 0.0125,
+      "base": 17,
+      "stand": 0.33535,
+      "probeWarmY": 9.896249999999998,
+      "cloudY": 2.2639952179398444
+    },
+    {
+      "id": "akina",
+      "w": "clear",
+      "background": "344c6e",
+      "scale": 39,
+      "density": 0.0016686,
+      "base": 17,
+      "stand": 0.009570000000000009,
+      "probeWarmY": 0.7648828124999999,
+      "cloudY": 0.7648828124999999
+    },
+    {
+      "id": "akina",
+      "w": "rain",
+      "background": "324457",
+      "scale": 45.78,
+      "density": 0.004565,
+      "base": 17,
+      "stand": 0.02349000000000002,
+      "probeWarmY": 0.7648828124999999,
+      "cloudY": 0.36585354177233953
+    },
+    {
+      "id": "akina",
+      "w": "fog",
+      "background": "425366",
+      "scale": 35.970000000000006,
+      "density": 0.010375,
+      "base": 17,
+      "stand": 0.027550000000000022,
+      "probeWarmY": 0.7648828124999999,
+      "cloudY": 0.34478771265443486
+    },
+    {
+      "id": "forest",
+      "w": "clear",
+      "background": "cad6cb",
+      "scale": 54,
+      "density": 0.00134,
+      "base": 17,
+      "stand": 0.19074000000000002,
+      "probeWarmY": 20.954449999999998,
+      "cloudY": 20.954449999999998
+    },
+    {
+      "id": "forest",
+      "w": "rain",
+      "background": "a1adad",
+      "scale": 42,
+      "density": 0.0055,
+      "base": 17,
+      "stand": 0.4681800000000001,
+      "probeWarmY": 20.954449999999998,
+      "cloudY": 2.1375613510599383
+    },
+    {
+      "id": "forest",
+      "w": "fog",
+      "background": "bdc6c8",
+      "scale": 33,
+      "density": 0.0125,
+      "base": 17,
+      "stand": 0.5491,
+      "probeWarmY": 20.954449999999998,
+      "cloudY": 2.483196499005114
+    },
+    {
+      "id": "ginestre",
+      "w": "clear",
+      "background": "abb2ae",
+      "scale": 52,
+      "density": 0.00065,
+      "base": -17,
+      "stand": 0,
+      "probeWarmY": 2.265,
+      "cloudY": 2.265
+    },
+    {
+      "id": "ginestre",
+      "w": "rain",
+      "background": "96a0a2",
+      "scale": 32.76,
+      "density": 0.0055,
+      "base": 17,
+      "stand": 0,
+      "probeWarmY": 2.265,
+      "cloudY": 1.4635781439028228
+    },
+    {
+      "id": "ginestre",
+      "w": "fog",
+      "background": "b5bcc0",
+      "scale": 25.740000000000002,
+      "density": 0.0125,
+      "base": 17,
+      "stand": 0,
+      "probeWarmY": 2.265,
+      "cloudY": 1.6766141383864233
+    }
+  ],
+  "binned": {
+    "alpine": "7995ab",
+    "desert": "7d94a6",
+    "city": "8093ae",
+    "bayin": "7895a8",
+    "akina": "223043",
+    "forest": "7f94a0",
+    "ginestre": "82949d"
+  },
+  "midpoint": {
+    "surface": 0.012,
+    "air": 0.45,
+    "t": 0.5,
+    "old": 103.71942125327985,
+    "linear": 132.06852398899233
+  }
+}

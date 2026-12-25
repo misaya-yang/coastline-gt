@@ -1,0 +1,759 @@
+{
+  "id": "city",
+  "assetInfo": {
+    "container-stack-40-ft-two-high-lod2": {
+      "tri": 1460,
+      "materialDraws": 1,
+      "pbrImages": 2,
+      "bounds": [
+        [
+          -2.6382388059984407,
+          0.0000639947435843169,
+          -6.096000671386719
+        ],
+        [
+          2.6382388059984407,
+          5.2019361464002145,
+          6.126999855041504
+        ]
+      ]
+    },
+    "harbour-crane-lod2": {
+      "tri": 5488,
+      "materialDraws": 5,
+      "pbrImages": 2,
+      "bounds": [
+        [
+          -26,
+          -0.019390592351555824,
+          -30.240947246551514
+        ],
+        [
+          26,
+          51.900001525878906,
+          66.84998893737793
+        ]
+      ]
+    },
+    "container-ship-lod2": {
+      "tri": 4828,
+      "materialDraws": 3,
+      "pbrImages": 3,
+      "bounds": [
+        [
+          -11.545416229082207,
+          -7.4978990921785,
+          -71.18499755859375
+        ],
+        [
+          11.545416229082207,
+          29.4978990921785,
+          73.87200164794922
+        ]
+      ]
+    },
+    "harbour-crane-lod1": {
+      "tri": 32576,
+      "materialDraws": 6,
+      "pbrImages": 3,
+      "bounds": [
+        [
+          -25.999914960597717,
+          -0.019999999552965164,
+          -30.23957816338043
+        ],
+        [
+          25.999914960597717,
+          52.82490921020508,
+          66.84998893737793
+        ]
+      ]
+    },
+    "container-stack-40-ft-two-high-lod1": {
+      "tri": 4905,
+      "materialDraws": 1,
+      "pbrImages": 3,
+      "bounds": [
+        [
+          -2.638208191827175,
+          0.00014699443397603318,
+          -6.097167015075684
+        ],
+        [
+          2.638208191827175,
+          5.201853146709823,
+          6.142998695373535
+        ]
+      ]
+    },
+    "forklift-lod2": {
+      "tri": 6160,
+      "materialDraws": 9,
+      "pbrImages": 3,
+      "bounds": [
+        [
+          -0.7049980405080447,
+          -0.000016459228703524786,
+          -1.6399998664855957
+        ],
+        [
+          0.7049980405080447,
+          2.3749461246931105,
+          2.4800000190734863
+        ]
+      ]
+    }
+  },
+  "placements": [
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 0",
+      "s": "yard / transit",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274.4,
+      "y": 1.43,
+      "z": -172,
+      "yaw": 3.142,
+      "clear": 13.13
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 2",
+      "s": "yard / transit",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -274.4,
+      "y": 4.03,
+      "z": -157,
+      "yaw": 3.142,
+      "clear": 12.72
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 2",
+      "s": "yard / transit",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -287.8,
+      "y": 1.43,
+      "z": -157,
+      "yaw": 0,
+      "clear": 26.11
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 3",
+      "s": "yard / transit",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274.4,
+      "y": 1.43,
+      "z": -157,
+      "yaw": 6.283,
+      "clear": 12.72
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 1",
+      "s": "yard / reefers",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274.8,
+      "y": 1.43,
+      "z": -117,
+      "yaw": 3.142,
+      "clear": 12.99
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 3",
+      "s": "yard / reefers",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -283.6,
+      "y": 1.43,
+      "z": -101,
+      "yaw": 3.142,
+      "clear": 21.89
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 0",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -274,
+      "y": 4.03,
+      "z": -36,
+      "yaw": 3.142,
+      "clear": 12.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 0",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274,
+      "y": 1.43,
+      "z": -22,
+      "yaw": 0,
+      "clear": 12.51
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 0",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -284,
+      "y": 1.43,
+      "z": -36,
+      "yaw": 3.142,
+      "clear": 22.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 1",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -274,
+      "y": 4.03,
+      "z": -50,
+      "yaw": 0,
+      "clear": 12.57
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 1",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274,
+      "y": 1.43,
+      "z": -36,
+      "yaw": 3.142,
+      "clear": 12.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 1",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -284,
+      "y": 1.43,
+      "z": -50,
+      "yaw": 6.283,
+      "clear": 22.57
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 2",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274,
+      "y": 1.43,
+      "z": -50,
+      "yaw": 0,
+      "clear": 12.57
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 2",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274,
+      "y": 1.43,
+      "z": 6,
+      "yaw": 0,
+      "clear": 12.44
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 2",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -284,
+      "y": 4.03,
+      "z": -22,
+      "yaw": 3.142,
+      "clear": 22.51
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 3",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 3",
+      "scale": 1,
+      "x": -274,
+      "y": 6.63,
+      "z": -36,
+      "yaw": 6.283,
+      "clear": 12.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 3",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -274,
+      "y": 4.03,
+      "z": -22,
+      "yaw": 0,
+      "clear": 12.51
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 3",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -284,
+      "y": 4.03,
+      "z": -36,
+      "yaw": 0,
+      "clear": 22.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 3",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -284,
+      "y": 1.43,
+      "z": -22,
+      "yaw": 6.283,
+      "clear": 22.51
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 0",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -287.1,
+      "y": 4.03,
+      "z": 128,
+      "yaw": 6.283,
+      "clear": 25.71
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 0",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -287.1,
+      "y": 1.43,
+      "z": 144,
+      "yaw": 0,
+      "clear": 26.66
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 1",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -287.1,
+      "y": 1.43,
+      "z": 128,
+      "yaw": 3.142,
+      "clear": 25.71
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 2",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -276.7,
+      "y": 1.43,
+      "z": 128,
+      "yaw": 3.142,
+      "clear": 15.31
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod2.glb / unit 3",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -276.7,
+      "y": 1.43,
+      "z": 112,
+      "yaw": 6.283,
+      "clear": 15.28
+    },
+    {
+      "asset": "harbour-crane-lod2.glb",
+      "s": "standby rail siding",
+      "scale": 0.82,
+      "x": -299,
+      "y": 1.46,
+      "z": -128,
+      "yaw": -1.571,
+      "clear": 13.59
+    },
+    {
+      "asset": "harbour-crane-lod2.glb",
+      "s": "fore hold berth 03",
+      "scale": 0.82,
+      "x": -299,
+      "y": 1.46,
+      "z": 29,
+      "yaw": -1.571,
+      "clear": 13.81
+    },
+    {
+      "asset": "harbour-crane-lod2.glb",
+      "s": "aft hold berth 03",
+      "scale": 0.82,
+      "x": -299,
+      "y": 1.46,
+      "z": 89,
+      "yaw": -1.571,
+      "clear": 13.83
+    },
+    {
+      "asset": "container-ship-lod2.glb",
+      "s": "moored berth 03",
+      "scale": 1,
+      "x": -339,
+      "y": -0.64,
+      "z": 49,
+      "yaw": 0,
+      "clear": 67.07
+    },
+    {
+      "asset": "harbour-crane-lod1.glb",
+      "s": "standby rail siding",
+      "scale": 0.82,
+      "x": -299,
+      "y": 1.46,
+      "z": -128,
+      "yaw": -1.571,
+      "clear": 13.59
+    },
+    {
+      "asset": "harbour-crane-lod1.glb",
+      "s": "fore hold berth 03",
+      "scale": 0.82,
+      "x": -299,
+      "y": 1.46,
+      "z": 29,
+      "yaw": -1.571,
+      "clear": 13.82
+    },
+    {
+      "asset": "harbour-crane-lod1.glb",
+      "s": "aft hold berth 03",
+      "scale": 0.82,
+      "x": -299,
+      "y": 1.46,
+      "z": 89,
+      "yaw": -1.571,
+      "clear": 13.83
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 0",
+      "s": "yard / transit",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274.4,
+      "y": 1.43,
+      "z": -172,
+      "yaw": 3.142,
+      "clear": 13.13
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 2",
+      "s": "yard / transit",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -274.4,
+      "y": 4.03,
+      "z": -157,
+      "yaw": 3.142,
+      "clear": 12.72
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 2",
+      "s": "yard / transit",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -287.8,
+      "y": 1.43,
+      "z": -157,
+      "yaw": 0,
+      "clear": 26.11
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 3",
+      "s": "yard / transit",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274.4,
+      "y": 1.43,
+      "z": -157,
+      "yaw": 6.283,
+      "clear": 12.72
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 1",
+      "s": "yard / reefers",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274.8,
+      "y": 1.43,
+      "z": -117,
+      "yaw": 3.142,
+      "clear": 12.99
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 3",
+      "s": "yard / reefers",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -283.6,
+      "y": 1.43,
+      "z": -101,
+      "yaw": 3.142,
+      "clear": 21.89
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 0",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -274,
+      "y": 4.03,
+      "z": -36,
+      "yaw": 3.142,
+      "clear": 12.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 0",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274,
+      "y": 1.43,
+      "z": -22,
+      "yaw": 0,
+      "clear": 12.51
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 0",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -284,
+      "y": 1.43,
+      "z": -36,
+      "yaw": 3.142,
+      "clear": 22.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 1",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -274,
+      "y": 4.03,
+      "z": -50,
+      "yaw": 0,
+      "clear": 12.57
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 1",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274,
+      "y": 1.43,
+      "z": -36,
+      "yaw": 3.142,
+      "clear": 12.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 1",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -284,
+      "y": 1.43,
+      "z": -50,
+      "yaw": 6.283,
+      "clear": 22.57
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 2",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274,
+      "y": 1.43,
+      "z": -50,
+      "yaw": 0,
+      "clear": 12.57
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 2",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -274,
+      "y": 1.43,
+      "z": 6,
+      "yaw": 0,
+      "clear": 12.44
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 2",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -284,
+      "y": 4.03,
+      "z": -22,
+      "yaw": 3.142,
+      "clear": 22.51
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 3",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 3",
+      "scale": 1,
+      "x": -274,
+      "y": 6.63,
+      "z": -36,
+      "yaw": 6.283,
+      "clear": 12.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 3",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -274,
+      "y": 4.03,
+      "z": -22,
+      "yaw": 0,
+      "clear": 12.51
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 3",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -284,
+      "y": 4.03,
+      "z": -36,
+      "yaw": 0,
+      "clear": 22.54
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 3",
+      "s": "yard / export",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -284,
+      "y": 1.43,
+      "z": -22,
+      "yaw": 6.283,
+      "clear": 22.51
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 0",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 2",
+      "scale": 1,
+      "x": -287.1,
+      "y": 4.03,
+      "z": 128,
+      "yaw": 6.283,
+      "clear": 25.71
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 0",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -287.1,
+      "y": 1.43,
+      "z": 144,
+      "yaw": 0,
+      "clear": 26.65
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 1",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -287.1,
+      "y": 1.43,
+      "z": 128,
+      "yaw": 3.142,
+      "clear": 25.71
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 2",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -276.7,
+      "y": 1.43,
+      "z": 128,
+      "yaw": 3.142,
+      "clear": 15.31
+    },
+    {
+      "asset": "container-stack-40-ft-two-high-lod1.glb / unit 3",
+      "s": "yard / outbound",
+      "kind": "ISO-40 indiv./tier 1",
+      "scale": 1,
+      "x": -276.7,
+      "y": 1.43,
+      "z": 112,
+      "yaw": 6.283,
+      "clear": 15.28
+    },
+    {
+      "asset": "forklift-lod2.glb",
+      "s": "eye on loading lane",
+      "scale": 1,
+      "x": -269.2,
+      "y": 1.44,
+      "z": -141.6,
+      "yaw": -0.32,
+      "clear": 7.45
+    },
+    {
+      "asset": "forklift-lod2.glb",
+      "s": "paired charge bay",
+      "scale": 1,
+      "x": -283.2,
+      "y": 1.44,
+      "z": 38.5,
+      "yaw": 2.64,
+      "clear": 21.01
+    },
+    {
+      "asset": "forklift-lod2.glb",
+      "s": "paired charge bay",
+      "scale": 1,
+      "x": -279.8,
+      "y": 1.44,
+      "z": 38.1,
+      "yaw": 2.85,
+      "clear": 18.03
+    }
+  ],
+  "sampledWorldVertices": 30169,
+  "worldRoadViolations": 0,
+  "minRoadEdge": 6.86,
+  "maxNearCranes": 1,
+  "frustum100": [
+    {
+      "q": 0.5,
+      "draws": 2,
+      "tris": 1020
+    },
+    {
+      "q": 0.95,
+      "draws": 34,
+      "tris": 64316
+    },
+    {
+      "q": 1,
+      "draws": 37,
+      "tris": 80689
+    }
+  ],
+  "cpuUpdateMsP95": 0.064
+}

@@ -1,0 +1,675 @@
+{
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "assets": [
+    {
+      "id": "cliff-02",
+      "kind": "cliff",
+      "page": "https://polyhaven.com/a/namaqualand_cliff_02",
+      "authors": "Dario Barresi (photography), Rico Cilliers (modeling)",
+      "maps": [
+        "cliff-02-albedo.webp",
+        "cliff-02-normal.webp",
+        "cliff-02-arm.webp"
+      ],
+      "parts": [
+        {
+          "id": "cliff-02",
+          "near": "cliff-02-near.geo.gz",
+          "far": "cliff-02-far.geo.gz",
+          "sourceSize": [
+            20.2275,
+            7.18382,
+            6.59342
+          ],
+          "triangles": 55998,
+          "farTriangles": 11000,
+          "sourceTriangles": 194080,
+          "maxReductionError": 0.000559,
+          "farReductionError": 0.00244
+        }
+      ],
+      "source": [
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/namaqualand_cliff_02/namaqualand_cliff_02_2k.gltf",
+          "bytes": 2857,
+          "sha256": "42b5aa0c33e4aab50dd04f01dc0b24a57e48043ea16cefeb8a7292e243a05630"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/namaqualand_cliff_02/namaqualand_cliff_02.bin",
+          "bytes": 5697152,
+          "sha256": "da05a038b3a1f3b46cd8cf074d20b8d3e2b2148d30806e1feb0309e941200595"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_02/namaqualand_cliff_02_arm_2k.jpg",
+          "bytes": 2846951,
+          "sha256": "3b4d733be37186ab6b62b8ddde90f9dc439f5b42a17293f1b65844a0f0d9e02f"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_02/namaqualand_cliff_02_diff_2k.jpg",
+          "bytes": 2845716,
+          "sha256": "9618e2a42155b93189e0bac9edebcc46a6af1357f4f6ed56f79ca1714690d4f0"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_02/namaqualand_cliff_02_nor_gl_2k.jpg",
+          "bytes": 4125317,
+          "sha256": "634bc52174130d6992a7539d1f7bb923c4a103f117ab09966782c0e89eb571f6"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "cliff-02-albedo.webp",
+          "bytes": 530960,
+          "sha256": "a2a28857e4bf8acc5ca1b900a0510393a3063e3336121781a1994534c0a0cc13"
+        },
+        {
+          "file": "cliff-02-arm.webp",
+          "bytes": 295258,
+          "sha256": "5a55112969af0fe5b99278b2bcb71e9ba63ca61eddcfa84b12866e422637ac4f"
+        },
+        {
+          "file": "cliff-02-far.geo.gz",
+          "bytes": 137542,
+          "sha256": "ce4583c598e626a729f2b92d4dacd023e2539d95dafc14361522d30149388336"
+        },
+        {
+          "file": "cliff-02-near.geo.gz",
+          "bytes": 633351,
+          "sha256": "0ddb1146e87dc4ae295ba220485731f382f332101eee029fc8b6f64b973fff8c"
+        },
+        {
+          "file": "cliff-02-normal.webp",
+          "bytes": 1347928,
+          "sha256": "c85bfca8ec6d125b1478f4984862e529d247e892a7116962f20bd354a374fe2f"
+        }
+      ],
+      "lowOutputs": [
+        {
+          "file": "cliff-02-albedo-low.webp",
+          "bytes": 182152,
+          "sha256": "20e1fd57fe8ded5d93cc9c8268131cade2de3d84e195b183a80836f22d481608"
+        },
+        {
+          "file": "cliff-02-normal-low.webp",
+          "bytes": 488114,
+          "sha256": "13a9df3dc5c10f1c1b86c339d7ad94f5d0cc27615991de7224fbf3ef96f3a8b3"
+        },
+        {
+          "file": "cliff-02-arm-low.webp",
+          "bytes": 374308,
+          "sha256": "4ac8981f25517385aa501eb358a144079d1b8f14077fc6c1515463a74b8ebce4"
+        }
+      ]
+    },
+    {
+      "id": "cliff-01",
+      "kind": "cliff",
+      "page": "https://polyhaven.com/a/namaqualand_cliff_01",
+      "authors": "Jenelle van Heerden (photography), Rico Cilliers (modeling)",
+      "maps": [
+        "cliff-01-albedo.webp",
+        "cliff-01-normal.webp",
+        "cliff-01-arm.webp"
+      ],
+      "parts": [
+        {
+          "id": "cliff-01",
+          "near": "cliff-01-near.geo.gz",
+          "far": "cliff-01-far.geo.gz",
+          "sourceSize": [
+            8.27904,
+            4.96106,
+            4.39013
+          ],
+          "triangles": 41997,
+          "farTriangles": 7799,
+          "sourceTriangles": 94369,
+          "maxReductionError": 0.000752,
+          "farReductionError": 0.00345
+        }
+      ],
+      "source": [
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+          "bytes": 2848,
+          "sha256": "4bc082e507e04eda04fbf1bb54a6af6c59896f44d8d4194db164e6ab619e8833"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/namaqualand_cliff_01/namaqualand_cliff_01.bin",
+          "bytes": 2179752,
+          "sha256": "401ecb3bcd3cdb655fa971a3db3a460055911fb35a3b18eaaeae0d860358ddda"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_01/namaqualand_cliff_01_arm_2k.jpg",
+          "bytes": 2497804,
+          "sha256": "0269b15353fefca82f19e642618b91d9943f371373c5ccc9ddaf219a96a64a31"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_01/namaqualand_cliff_01_diff_2k.jpg",
+          "bytes": 2651260,
+          "sha256": "72501708e40c12e315b24e606555193af0f89bc189d26072bc0021a1ca362ed0"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_01/namaqualand_cliff_01_nor_gl_2k.jpg",
+          "bytes": 3865130,
+          "sha256": "d5d98996e8a1e7e901ccafc98c3c773b3cf628a8686b1bafc13e2b64de5f36c6"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "cliff-01-albedo.webp",
+          "bytes": 489750,
+          "sha256": "1ee3637cc2e579f48c62ba300584134884b78945e6a7798ce26a2c452df8b4ab"
+        },
+        {
+          "file": "cliff-01-arm.webp",
+          "bytes": 191900,
+          "sha256": "313471863a699c38789e45aacd9e16df6e44bf767cbb153f744adac82b4897d5"
+        },
+        {
+          "file": "cliff-01-far.geo.gz",
+          "bytes": 93415,
+          "sha256": "3665fc62ee23b970cb1ba55c93e92f624051299f50d926dcae222b04fc8b47c4"
+        },
+        {
+          "file": "cliff-01-near.geo.gz",
+          "bytes": 466248,
+          "sha256": "1faae9546eb856e6d43a8d49d74bdb0f158811d92cf77d9fa8bc376f8176459d"
+        },
+        {
+          "file": "cliff-01-normal.webp",
+          "bytes": 1264682,
+          "sha256": "a637242a6867439ad0f45e0e6266b821b00af9c368b88fe55bad9f6f2c7bd105"
+        }
+      ],
+      "lowOutputs": [
+        {
+          "file": "cliff-01-albedo-low.webp",
+          "bytes": 140946,
+          "sha256": "e2bd508c089754ca325648f7730661848ffc3c9f8a58fa2d55e6a7f29e6ccc34"
+        },
+        {
+          "file": "cliff-01-normal-low.webp",
+          "bytes": 446654,
+          "sha256": "ab2fb987f3d0550551ea611842223cbdd8fe488d40af0e4d8b9dd385a92a46fc"
+        },
+        {
+          "file": "cliff-01-arm-low.webp",
+          "bytes": 316286,
+          "sha256": "f8e825006eff644a8d1c326a2658a2f042db160e1dff4513a79b8d6a61e5e99d"
+        }
+      ]
+    },
+    {
+      "id": "sandstone-face",
+      "kind": "face",
+      "page": "https://polyhaven.com/a/rock_face_02",
+      "authors": "Dario Barresi (capture and asset), Rico Cilliers (processing)",
+      "maps": [
+        "sandstone-face-albedo.webp",
+        "sandstone-face-normal.webp",
+        "sandstone-face-arm.webp"
+      ],
+      "parts": [
+        {
+          "id": "sandstone-face",
+          "near": "sandstone-face-near.geo.gz",
+          "far": "sandstone-face-far.geo.gz",
+          "sourceSize": [
+            2.7112,
+            2.47197,
+            2.1267
+          ],
+          "triangles": 29566,
+          "farTriangles": 7300,
+          "sourceTriangles": 29566,
+          "maxReductionError": 0,
+          "farReductionError": 0.004783
+        }
+      ],
+      "source": [
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/rock_face_02/rock_face_02_2k.gltf",
+          "bytes": 2794,
+          "sha256": "532c5662536c59dde08e1ab3e0985addcf555d7c6bd9c4ee6957c6e5a7c200c6"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_face_02/rock_face_02.bin",
+          "bytes": 702068,
+          "sha256": "cfa3dea8f0f91525b5dfe93d889acacf961d20f7174aae100eae2c6e101edf31"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_face_02/rock_face_02_arm_2k.jpg",
+          "bytes": 2973304,
+          "sha256": "06e106bf0d1c885cb245b5a85fb283d00e5871116c5bc8cc39bea150799dd4b8"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_face_02/rock_face_02_diff_2k.jpg",
+          "bytes": 3399918,
+          "sha256": "928fe2b96672ed5104abbeb5eaa7611ac65218d6b4e392f523549426284e2379"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_face_02/rock_face_02_nor_gl_2k.jpg",
+          "bytes": 4023813,
+          "sha256": "bb1a4cd13b02346f90efc95e71f9e019a7bc4169bd5f5d2b38825694b3c81253"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "sandstone-face-albedo.webp",
+          "bytes": 844788,
+          "sha256": "10753d040f490870ce8759d8a86d6c908f904b6bca50d0dfb65c75280c506886"
+        },
+        {
+          "file": "sandstone-face-arm.webp",
+          "bytes": 329784,
+          "sha256": "8bd97c2df340acedbe188f2a676e3d4e18f0dcee7c40cbe5edd7762e0131c6a8"
+        },
+        {
+          "file": "sandstone-face-far.geo.gz",
+          "bytes": 86129,
+          "sha256": "f30fd526a0cf3cd98337e50070643234fe9b516874b5ea6265e061b7fba5dbad"
+        },
+        {
+          "file": "sandstone-face-near.geo.gz",
+          "bytes": 323978,
+          "sha256": "bceaac1d1bcf1267cfceddb209a06b133356590444cf48728556d617f2799959"
+        },
+        {
+          "file": "sandstone-face-normal.webp",
+          "bytes": 1280026,
+          "sha256": "241d896317445029c15f9b396796ba6803682f2dba078648f3d193a6b8236d82"
+        }
+      ],
+      "lowOutputs": [
+        {
+          "file": "sandstone-face-albedo-low.webp",
+          "bytes": 266648,
+          "sha256": "8a735f998b82ca61aa85b9acab4319bcabfba07fa9fb9ac5f3c58156f595cc97"
+        },
+        {
+          "file": "sandstone-face-normal-low.webp",
+          "bytes": 496010,
+          "sha256": "ff479410654e72144cf4a144b449125f18af9aafd29d33e04bd7d4081dd519a6"
+        },
+        {
+          "file": "sandstone-face-arm-low.webp",
+          "bytes": 381006,
+          "sha256": "4c8f1c9734011d6ed459d9dd01f2929c50341bd408f6eb56a01cd2234df7e6f6"
+        }
+      ]
+    },
+    {
+      "id": "boulder-02",
+      "kind": "boulder",
+      "page": "https://polyhaven.com/a/namaqualand_boulder_02",
+      "authors": "Greg Zaal (photography), Rico Cilliers (modeling)",
+      "maps": [
+        "boulder-02-albedo.webp",
+        "boulder-02-normal.webp",
+        "boulder-02-arm.webp"
+      ],
+      "parts": [
+        {
+          "id": "boulder-02",
+          "near": "boulder-02-near.geo.gz",
+          "far": "boulder-02-far.geo.gz",
+          "sourceSize": [
+            2.53214,
+            0.88264,
+            1.23426
+          ],
+          "triangles": 12000,
+          "farTriangles": 2976,
+          "sourceTriangles": 97964,
+          "maxReductionError": 0.00316,
+          "farReductionError": 0.010871
+        }
+      ],
+      "source": [
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/namaqualand_boulder_02/namaqualand_boulder_02_1k.gltf",
+          "bytes": 2818,
+          "sha256": "3c41b5946cd5b208673ec481a3969047665688b2fab1de99b57a7b4eedde099b"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/namaqualand_boulder_02/namaqualand_boulder_02.bin",
+          "bytes": 2297768,
+          "sha256": "0f6daa7ec9b1a92207c0b09b737ff1eec904aebc1c1eada778afa6e5eacd55c0"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_boulder_02/namaqualand_boulder_02_arm_1k.jpg",
+          "bytes": 796910,
+          "sha256": "e67643f5de3e2bfdd07fae1137eff0b9d86745a8c60ccac7e64b62e85ae9cee0"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_boulder_02/namaqualand_boulder_02_diff_1k.jpg",
+          "bytes": 1010348,
+          "sha256": "e567620fa04906e023e3d3b49860dd32db39b368d72ecfc10ad005945fd4034d"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_boulder_02/namaqualand_boulder_02_nor_gl_1k.jpg",
+          "bytes": 1031460,
+          "sha256": "2407a9915ea0cf42b164d42f548618145da892b948327fff67bef6123790a5d7"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "boulder-02-albedo.webp",
+          "bytes": 297768,
+          "sha256": "b5fd08db2dd4368893a497d5b04aaddbffb28a57bfbbde2c42f8f87d391c5beb"
+        },
+        {
+          "file": "boulder-02-arm.webp",
+          "bytes": 88444,
+          "sha256": "99d8fa6f21e2c54ff9dd1d52e33ff225f999b29ef1fbbeac815be5eb66a0332f"
+        },
+        {
+          "file": "boulder-02-far.geo.gz",
+          "bytes": 39109,
+          "sha256": "c23b34a920884739dc7b630cea178caf3a772e4e86c786c3f85e0214ab8d9341"
+        },
+        {
+          "file": "boulder-02-near.geo.gz",
+          "bytes": 141145,
+          "sha256": "378f74145ee00440d04017d2ee6fc57a0a70f588cb2618f37c7f06e746fd3429"
+        },
+        {
+          "file": "boulder-02-normal.webp",
+          "bytes": 340236,
+          "sha256": "d402fbf1f60b3209b4fb5656c905851c0f55a917523fbc74af40c364fd378a6b"
+        }
+      ],
+      "lowOutputs": [
+        {
+          "file": "boulder-02-albedo-low.webp",
+          "bytes": 84650,
+          "sha256": "610c51b54ae6dd1de77c35afc8c9ba6031213c0c70a8e0afc08ef52c40455ccb"
+        },
+        {
+          "file": "boulder-02-normal-low.webp",
+          "bytes": 457150,
+          "sha256": "ba8e69fe3ede25c8129807b3fe31ec461938601ff432443bae1705210f3690eb"
+        },
+        {
+          "file": "boulder-02-arm-low.webp",
+          "bytes": 339888,
+          "sha256": "97bae57626abdff294bb4ef42901981b4b220f3033e6086fc8f408e0a959727f"
+        }
+      ]
+    },
+    {
+      "id": "boulder-05",
+      "kind": "boulder",
+      "page": "https://polyhaven.com/a/namaqualand_boulder_05",
+      "authors": "Dario Barresi (photography), Jenelle van Heerden (modeling)",
+      "maps": [
+        "boulder-05-albedo.webp",
+        "boulder-05-normal.webp",
+        "boulder-05-arm.webp"
+      ],
+      "parts": [
+        {
+          "id": "boulder-05",
+          "near": "boulder-05-near.geo.gz",
+          "far": "boulder-05-far.geo.gz",
+          "sourceSize": [
+            1.36403,
+            0.53832,
+            0.74798
+          ],
+          "triangles": 11998,
+          "farTriangles": 2510,
+          "sourceTriangles": 89618,
+          "maxReductionError": 0.003383,
+          "farReductionError": 0.010992
+        }
+      ],
+      "source": [
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/namaqualand_boulder_05/namaqualand_boulder_05_1k.gltf",
+          "bytes": 2872,
+          "sha256": "f8e5fd8fd981e889d621ba4e53170a52c47cd3053b8748ee7025ed1083f36a5f"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/namaqualand_boulder_05/namaqualand_boulder_05.bin",
+          "bytes": 2015628,
+          "sha256": "a60ade71de8612c873f9112159ed5d93dcba58979007a0915bc10d551a9ed03c"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_boulder_05/namaqualand_boulder_05_arm_1k.jpg",
+          "bytes": 713844,
+          "sha256": "1466c8467188f54c2fb655b05f9e1d0a9a93a366f3cd45878bcf6905487c5f3e"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_boulder_05/namaqualand_boulder_05_diff_1k.jpg",
+          "bytes": 867775,
+          "sha256": "58d1fba55e16a56fe2d6e016ac75bcddfbc3bb2273ca8c9127f1de497c54db2a"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_boulder_05/namaqualand_boulder_05_nor_gl_1k.jpg",
+          "bytes": 1099873,
+          "sha256": "027359a8a79febee925cc29af3106cc12bdeed5bc91cb26f1d88f589c77f448d"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "boulder-05-albedo.webp",
+          "bytes": 231270,
+          "sha256": "f1d35ac1143ae5954fc94e7c6f757faeb2fb82740d5a35f8e23d809de8ae3ff5"
+        },
+        {
+          "file": "boulder-05-arm.webp",
+          "bytes": 71890,
+          "sha256": "d81ef73a9371cff00b89c43b1d0894a94958822feb55aa24636c5083722f4d7b"
+        },
+        {
+          "file": "boulder-05-far.geo.gz",
+          "bytes": 27421,
+          "sha256": "d632d8ceec90f91e363f6b4e5f71e5c6cc6f9e0e5f062f399fa6447f240b4631"
+        },
+        {
+          "file": "boulder-05-near.geo.gz",
+          "bytes": 127950,
+          "sha256": "48fea4b6627a974f33c8e1701a8939550d7b31fc0f5ba3f079482b3b480d16e5"
+        },
+        {
+          "file": "boulder-05-normal.webp",
+          "bytes": 392028,
+          "sha256": "1de06d1a51e3943ebdd88aa2ea6283882d1ed8a804274572d26f31017aa6474e"
+        }
+      ],
+      "lowOutputs": [
+        {
+          "file": "boulder-05-albedo-low.webp",
+          "bytes": 68838,
+          "sha256": "4c5079a09353d765c172435a14a06dbac59caab947c9acc166a144730af89029"
+        },
+        {
+          "file": "boulder-05-normal-low.webp",
+          "bytes": 490316,
+          "sha256": "ff5532143786749aab9c4f6e02a0180e085b0eb6a3b0d0dc4c2907e14b70b5fb"
+        },
+        {
+          "file": "boulder-05-arm-low.webp",
+          "bytes": 276358,
+          "sha256": "8f435e68e780ebcaf8765f7ce85efae62124a0125bbe2792a771ef1febcafcad"
+        }
+      ]
+    },
+    {
+      "id": "rocks-01",
+      "kind": "scree",
+      "page": "https://polyhaven.com/a/namaqualand_rocks_01",
+      "authors": "Greg Zaal (photography), Jenelle van Heerden (modeling)",
+      "maps": [
+        "rocks-01-albedo.webp",
+        "rocks-01-normal.webp",
+        "rocks-01-arm.webp"
+      ],
+      "parts": [
+        {
+          "id": "rocks-01-a",
+          "near": "rocks-01-a-near.geo.gz",
+          "far": "rocks-01-a-far.geo.gz",
+          "sourceSize": [
+            0.22686,
+            0.15249,
+            0.21696
+          ],
+          "triangles": 9146,
+          "farTriangles": 2346,
+          "sourceTriangles": 13582,
+          "maxReductionError": 0.00349,
+          "farReductionError": 0.010969
+        },
+        {
+          "id": "rocks-01-b",
+          "near": "rocks-01-b-near.geo.gz",
+          "far": "rocks-01-b-far.geo.gz",
+          "sourceSize": [
+            0.21972,
+            0.0829,
+            0.1633
+          ],
+          "triangles": 10030,
+          "farTriangles": 1998,
+          "sourceTriangles": 24792,
+          "maxReductionError": 0.003452,
+          "farReductionError": 0.010989
+        },
+        {
+          "id": "rocks-01-c",
+          "near": "rocks-01-c-near.geo.gz",
+          "far": "rocks-01-c-far.geo.gz",
+          "sourceSize": [
+            0.21495,
+            0.08524,
+            0.16755
+          ],
+          "triangles": 7984,
+          "farTriangles": 1710,
+          "sourceTriangles": 22432,
+          "maxReductionError": 0.003467,
+          "farReductionError": 0.010959
+        },
+        {
+          "id": "rocks-01-d",
+          "near": "rocks-01-d-near.geo.gz",
+          "far": "rocks-01-d-far.geo.gz",
+          "sourceSize": [
+            0.19952,
+            0.12403,
+            0.15733
+          ],
+          "triangles": 13462,
+          "farTriangles": 2562,
+          "sourceTriangles": 24910,
+          "maxReductionError": 0.003497,
+          "farReductionError": 0.01099
+        }
+      ],
+      "source": [
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/namaqualand_rocks_01/namaqualand_rocks_01_1k.gltf",
+          "bytes": 7463,
+          "sha256": "b13a569b72c9f2131d4a27e7b7861d8bd207f6caf3552998fd39f6c0cc69feb2"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/namaqualand_rocks_01/namaqualand_rocks_01.bin",
+          "bytes": 1952600,
+          "sha256": "3369a32902e3c59ac92475f5ed08a64b3a993322e0f8649ddda462bdbe4a0cab"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_rocks_01/namaqualand_rocks_01_arm_1k.jpg",
+          "bytes": 802099,
+          "sha256": "4d9428905302184548cb1033d5543351d60fed4d07a446676d273c144d687895"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_rocks_01/namaqualand_rocks_01_diff_1k.jpg",
+          "bytes": 868888,
+          "sha256": "56826f8bd1e5a78065ecb88f0c0b207d4636224433992b9639a0e8977fbcf65b"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_rocks_01/namaqualand_rocks_01_nor_gl_1k.jpg",
+          "bytes": 1171905,
+          "sha256": "d3d7d72b93b5364f1ab60dc1508147046f6150ae54add573f0076a3b4a5b6a76"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "rocks-01-a-far.geo.gz",
+          "bytes": 25494,
+          "sha256": "c464a6965a5a709e3cb0726152f96f79cb52b598f61f58d2c3bb904422de752d"
+        },
+        {
+          "file": "rocks-01-a-near.geo.gz",
+          "bytes": 98152,
+          "sha256": "127698d2abd997755d175754734696681436504aaccfad43e9a8cdb288fbed84"
+        },
+        {
+          "file": "rocks-01-albedo.webp",
+          "bytes": 203076,
+          "sha256": "0df2cc87846c7fa6c7c4a5211d0880edd67c9c7412913817dd8e22e7ce57fe73"
+        },
+        {
+          "file": "rocks-01-arm.webp",
+          "bytes": 94464,
+          "sha256": "b09a1123c13aa7c7d80b7de9713f4831428a2e6015f35278185dc465583b8bd0"
+        },
+        {
+          "file": "rocks-01-b-far.geo.gz",
+          "bytes": 21963,
+          "sha256": "7e96fe8341fa3abb6e76a5b16fdf0f4b7b1571f34f06bd908d691aca0fb0e68c"
+        },
+        {
+          "file": "rocks-01-b-near.geo.gz",
+          "bytes": 106255,
+          "sha256": "beef8ccbb70f371cbe3ee711cb2ca38b6c1020c1760588d905793873a8593d8a"
+        },
+        {
+          "file": "rocks-01-c-far.geo.gz",
+          "bytes": 19177,
+          "sha256": "78dd864d7a85546db9005de7e960f0cfb94c4a862af5698eeb4db8e5ff1c1abe"
+        },
+        {
+          "file": "rocks-01-c-near.geo.gz",
+          "bytes": 85464,
+          "sha256": "7a825f2c88eeb3b6697d8d4189825735cb52c021f5c7d99082a49ecb6cd8b887"
+        },
+        {
+          "file": "rocks-01-d-far.geo.gz",
+          "bytes": 27350,
+          "sha256": "c860c4c8d1da5f62ce26a3a9af229e133e466eaab419d8147b758d8d55907bb0"
+        },
+        {
+          "file": "rocks-01-d-near.geo.gz",
+          "bytes": 141721,
+          "sha256": "5ca5123ab28e28f8f2b1c9c9877f42f84b664b5339d02671779079f09bf6cf06"
+        },
+        {
+          "file": "rocks-01-normal.webp",
+          "bytes": 413102,
+          "sha256": "47232727d725a6a931050f6989ac7caf22d51ffcb4b8a358139f51fcb20da4c4"
+        }
+      ],
+      "lowOutputs": [
+        {
+          "file": "rocks-01-albedo-low.webp",
+          "bytes": 72846,
+          "sha256": "8fa7808f6d75c3660d9122251a610a48a8669424a6cf46ec9a9166f64a20ab1d"
+        },
+        {
+          "file": "rocks-01-normal-low.webp",
+          "bytes": 518338,
+          "sha256": "7d37e9b76f9d177eb13d2c9a6a34b94cad72adc9720c087ff16b94463344e930"
+        },
+        {
+          "file": "rocks-01-arm-low.webp",
+          "bytes": 359546,
+          "sha256": "b5316e0b43d97d9da2dc7d329fa623703c78c250c10ff04ed004a89821195135"
+        }
+      ]
+    }
+  ]
+}

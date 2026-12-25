@@ -1,0 +1,84 @@
+[
+  {
+    "asset": "sandy_gravel_02",
+    "metres": 2.5,
+    "meanLuma": 0.200155,
+    "meanRoughness": 0.785293,
+    "inputs": {
+      "albedo": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sandy_gravel_02/sandy_gravel_02_diff_2k.jpg",
+        "bytes": 4097984,
+        "sha256": "db0d563089e4a4e2f6da0172297168718c9bd4413ff7912f0180bfda33b8c2b3"
+      },
+      "normal": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/sandy_gravel_02/sandy_gravel_02_nor_gl_1k.png",
+        "bytes": 5962726,
+        "sha256": "63e9d88fb9f445a23de7bc1ff58a56c2db9af9114d7e3c0b37bf0d997273a6e8"
+      },
+      "roughness": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/sandy_gravel_02/sandy_gravel_02_rough_1k.png",
+        "bytes": 1696320,
+        "sha256": "83a6a018ac0c6f2687864a444f82d874c53ff25906c56fed55a1289cc7780fba"
+      }
+    },
+    "outputs": {
+      "gravel-albedo.webp": {
+        "bytes": 340698,
+        "sha256": "3e8b0a772a55a1231c0400146bc28051f24b41ba8a4a7065982aca908af55aea"
+      },
+      "gravel-relief.webp": {
+        "bytes": 2009648,
+        "sha256": "957fa92e91d33f879e975381b614e0e77d6e68e2329113b5be93dbc7f3cb5bdf"
+      },
+      "gravel-albedo-low.webp": {
+        "bytes": 59336,
+        "sha256": "a1f92db06b823e7557818072a194a722f6c3142a441cb0321142cfca4515ce50"
+      },
+      "gravel-relief-low.webp": {
+        "bytes": 437864,
+        "sha256": "e39c71fe047d24d0b3929ee8b30b987cadb48859ecf3fdfcb715e0e4f4b6dd9a"
+      }
+    }
+  },
+  {
+    "asset": "dirt_aerial_03",
+    "metres": 25,
+    "meanLuma": 0.138401,
+    "meanRoughness": 0.805031,
+    "inputs": {
+      "albedo": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dirt_aerial_03/dirt_aerial_03_diff_2k.jpg",
+        "bytes": 1115831,
+        "sha256": "ababa6da0b641cc44c54837c5166fd0ed37eb5408013a9d339b84b2d958a8822"
+      },
+      "normal": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/dirt_aerial_03/dirt_aerial_03_nor_gl_1k.png",
+        "bytes": 5169320,
+        "sha256": "409d77f91c6d9fca5ac431c8320431305cd7858c4caa13308e3c6251968fdfb6"
+      },
+      "roughness": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/dirt_aerial_03/dirt_aerial_03_rough_1k.png",
+        "bytes": 2020680,
+        "sha256": "479b538a9b759194f1b8484eea418f49d61592d9271a74c5637a478f784be393"
+      }
+    },
+    "outputs": {
+      "wash-albedo.webp": {
+        "bytes": 106020,
+        "sha256": "28256d763688ce6652ea392ebf18add58604ad47afbb9c9c19ec58adb052e43d"
+      },
+      "wash-relief.webp": {
+        "bytes": 1169468,
+        "sha256": "c55a6eb89cb3bcfb0b3474b8824ed2e803f034d1f4c97338b4fb97347d78b627"
+      },
+      "wash-albedo-low.webp": {
+        "bytes": 24382,
+        "sha256": "d455820deea0cac194ced13f97802f64f2fafbf4ea8123a784fe7cee42a0b99b"
+      },
+      "wash-relief-low.webp": {
+        "bytes": 318924,
+        "sha256": "259854b2e8cf26ba640713a95adba2a695168d79b43d1975b7b930e981c6cac7"
+      }
+    }
+  }
+]

@@ -1,0 +1,64 @@
+{
+  "coverage": {
+    "ginestre": 11,
+    "akina": 13,
+    "bayin": 14,
+    "alpine": 11,
+    "city": 12,
+    "forest": 11,
+    "desert": 10
+  },
+  "akina136_8Kmh": [
+    {
+      "weather": "clear",
+      "distance": 165,
+      "target": 40
+    },
+    {
+      "weather": "rain",
+      "distance": 238,
+      "target": 35
+    }
+  ],
+  "firstHairpinDriven": [
+    {
+      "weather": "clear",
+      "brakeDistance": 166,
+      "inputSpeedKmh": 136.8,
+      "apexKmh": 40.9,
+      "recommendedKmh": 40,
+      "peakImpact": 0
+    },
+    {
+      "weather": "rain",
+      "brakeDistance": 238,
+      "inputSpeedKmh": 136.8,
+      "apexKmh": 36,
+      "recommendedKmh": 35,
+      "peakImpact": 0
+    }
+  ],
+  "keyboardCleanRuns": [
+    {
+      "route": "ginestre",
+      "section": "coastal",
+      "baseline": 15.66,
+      "improved": 14.386,
+      "exitDelta": -0.548
+    },
+    {
+      "route": "akina",
+      "section": "coastal",
+      "baseline": 16.421,
+      "improved": 14.763,
+      "exitDelta": -0.842
+    },
+    {
+      "route": "bayin",
+      "section": "ridge",
+      "baseline": 18.277,
+      "improved": 16.389,
+      "exitDelta": -0.963
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+[
+  {
+    "id": "ginestre",
+    "before": {
+      "id": "ginestre",
+      "meshes": 381,
+      "instances": 23396,
+      "vertices": 1630723,
+      "digest": "4b1790b77422be65b137a566f1937a8a200c87d42ea54f8a1cdac9c6d3d57b8e"
+    },
+    "after": {
+      "id": "ginestre",
+      "meshes": 381,
+      "instances": 23396,
+      "vertices": 1630723,
+      "digest": "4b1790b77422be65b137a566f1937a8a200c87d42ea54f8a1cdac9c6d3d57b8e"
+    },
+    "equal": true
+  },
+  {
+    "id": "akina",
+    "before": {
+      "id": "akina",
+      "meshes": 338,
+      "instances": 14775,
+      "vertices": 4439257,
+      "digest": "742ea5dad1bf8013329e52c0d65c3d106447ce3933898a72eb65187cb6ac50aa"
+    },
+    "after": {
+      "id": "akina",
+      "meshes": 338,
+      "instances": 14775,
+      "vertices": 4439257,
+      "digest": "742ea5dad1bf8013329e52c0d65c3d106447ce3933898a72eb65187cb6ac50aa"
+    },
+    "equal": true
+  },
+  {
+    "id": "bayin",
+    "before": {
+      "id": "bayin",
+      "meshes": 272,
+      "instances": 10211,
+      "vertices": 3360560,
+      "digest": "8bfd5347a01cc099955e2b5a269f43171221b9917d509f1352a66793fbaa831c"
+    },
+    "after": {
+      "id": "bayin",
+      "meshes": 272,
+      "instances": 10211,
+      "vertices": 3360560,
+      "digest": "8bfd5347a01cc099955e2b5a269f43171221b9917d509f1352a66793fbaa831c"
+    },
+    "equal": true
+  },
+  {
+    "id": "desert",
+    "before": {
+      "id": "desert",
+      "meshes": 361,
+      "instances": 10770,
+      "vertices": 1434283,
+      "digest": "5850b964ab3d4ddc094eec2d3b630fa091df7cc650be20429dc7bc0d95df49a2"
+    },
+    "after": {
+      "id": "desert",
+      "meshes": 361,
+      "instances": 10770,
+      "vertices": 1434283,
+      "digest": "5850b964ab3d4ddc094eec2d3b630fa091df7cc650be20429dc7bc0d95df49a2"
+    },
+    "equal": true
+  },
+  {
+    "id": "alpine",
+    "before": {
+      "id": "alpine",
+      "meshes": 247,
+      "instances": 9304,
+      "vertices": 2225445,
+      "digest": "7569de96fc26e52470afa28d6ed3b9b562af03c805b38ecb06c2f56794a80cf2"
+    },
+    "after": {
+      "id": "alpine",
+      "meshes": 247,
+      "instances": 9304,
+      "vertices": 2225445,
+      "digest": "7569de96fc26e52470afa28d6ed3b9b562af03c805b38ecb06c2f56794a80cf2"
+    },
+    "equal": true
+  },
+  {
+    "id": "forest",
+    "before": {
+      "id": "forest",
+      "meshes": 225,
+      "instances": 7964,
+      "vertices": 888328,
+      "digest": "bb5b982c9f41d8f2bf48b82abc03cfab004577facd1201d42b98ae81ea82f4b0"
+    },
+    "after": {
+      "id": "forest",
+      "meshes": 225,
+      "instances": 7964,
+      "vertices": 888328,
+      "digest": "bb5b982c9f41d8f2bf48b82abc03cfab004577facd1201d42b98ae81ea82f4b0"
+    },
+    "equal": true
+  },
+  {
+    "id": "city",
+    "before": {
+      "id": "city",
+      "meshes": 316,
+      "instances": 8779,
+      "vertices": 835567,
+      "digest": "c1d1ceb6bbb016fa2cd096d81823997db217db73d7ab86c1753be40dffd586c0"
+    },
+    "after": {
+      "id": "city",
+      "meshes": 316,
+      "instances": 8779,
+      "vertices": 835567,
+      "digest": "c1d1ceb6bbb016fa2cd096d81823997db217db73d7ab86c1753be40dffd586c0"
+    },
+    "equal": true
+  }
+]

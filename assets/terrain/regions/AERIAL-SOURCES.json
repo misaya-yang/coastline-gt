@@ -1,0 +1,97 @@
+{
+  "license": "https://polyhaven.com/license",
+  "assets": [
+    {
+      "route": "desert",
+      "slug": "dirt_aerial_03",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "source": "https://polyhaven.com/a/dirt_aerial_03",
+      "spanM": 25,
+      "medianLinearLuminance": 0.13241,
+      "file": "desert-aerial-terrain.webp",
+      "diffuse": {
+        "size": 1115831,
+        "md5": "d67e26f08c08aa095235d49015e48baf",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dirt_aerial_03/dirt_aerial_03_diff_2k.jpg"
+      },
+      "displacement": {
+        "size": 1751181,
+        "md5": "7c7df6f501522378a435c11e531a302a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/dirt_aerial_03/dirt_aerial_03_disp_1k.png"
+      },
+      "bytes": 390458,
+      "sha256": "dd4e29be9668f065a4b4b0161957ad2f34b5fe4aaa4b17828cbe97ed626a1259"
+    },
+    {
+      "route": "bayin",
+      "slug": "aerial_rocks_02",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "source": "https://polyhaven.com/a/aerial_rocks_02",
+      "spanM": 50,
+      "medianLinearLuminance": 0.10002,
+      "file": "bayin-aerial-terrain.webp",
+      "diffuse": {
+        "size": 2914545,
+        "md5": "f493fa9b31911f8a30ecd1d41cbc6f3d",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_rocks_02/aerial_rocks_02_diff_2k.jpg"
+      },
+      "displacement": {
+        "size": 1780480,
+        "md5": "cbf9c2442f9b8dae944b9a81480cdb1a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_rocks_02/aerial_rocks_02_disp_1k.png"
+      },
+      "bytes": 1283014,
+      "sha256": "355493435a519e9e2e38f6fdcc12b13b4b8be986acc4f40ee42a3ad289278138"
+    },
+    {
+      "route": "alpine",
+      "slug": "rocky_terrain_03",
+      "authors": {
+        "Amal Kumar": "All"
+      },
+      "source": "https://polyhaven.com/a/rocky_terrain_03",
+      "spanM": 90,
+      "medianLinearLuminance": 0.0431,
+      "file": "alpine-aerial-terrain.webp",
+      "diffuse": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rocky_terrain_03/rocky_terrain_03_diff_2k.jpg",
+        "md5": "99743994191518e4b367e46c21d41d74",
+        "size": 3670277
+      },
+      "displacement": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rocky_terrain_03/rocky_terrain_03_disp_1k.png",
+        "md5": "5300510f83be4af1e44c40f28024a7b6",
+        "size": 1644420
+      },
+      "bytes": 1124324,
+      "sha256": "ed23f0e3615d77e109fa800db290c6aeafdc0c6b71bce730fde6960d5d0fac18"
+    },
+    {
+      "route": "forest",
+      "slug": "aerial_grass_rock",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "source": "https://polyhaven.com/a/aerial_grass_rock",
+      "spanM": 15,
+      "medianLinearLuminance": 0.12082,
+      "file": "forest-aerial-terrain.webp",
+      "diffuse": {
+        "size": 666655,
+        "md5": "e920ce36afd0abff000b8366d3d768d3",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.jpg"
+      },
+      "displacement": {
+        "size": 1951317,
+        "md5": "1fe85f6e82e3e62a1e5f143a7a31971c",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_grass_rock/aerial_grass_rock_disp_1k.png"
+      },
+      "bytes": 424354,
+      "sha256": "11cb0b7a771bd7888f8e80878f3c2596ea36b232b752d1154f7d09f371cbda8a"
+    }
+  ]
+}

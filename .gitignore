@@ -1,0 +1,12 @@
+*.log
+node_modules/
+.DS_Store
+
+dist/
+
+# Regenerated local output, downloads and developer caches.
+.coast-build-*/
+.asset-cache/
+__pycache__/
+*.pyc
+.openai/

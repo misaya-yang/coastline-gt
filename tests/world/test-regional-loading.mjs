@@ -1,0 +1,17 @@
+import * as T from '../../vendor/three/build/three.module.js';
+import {createTrack} from '../../src/world/track.mjs';
+import {createTerrain} from '../../src/world/terrain.mjs';
+import assert from 'node:assert/strict';
+const frames=[],idle=[],scene=new T.Scene();
+globalThis.window={};globalThis.requestAnimationFrame=fn=>{frames.push(fn);return frames.length;};globalThis.requestIdleCallback=fn=>{idle.push(fn);return idle.length;};
+const id='ginestre',t=createTrack(T,scene,{quickArt:true,circuitId:id}),g=createTerrain(T,scene,t,{quickArt:true,photographicSky:true});
+const temp='Limestone parapet / profiled first-frame shell',final='Clifftop parapet / dry-stacked Ligurian limestone joints';
+assert(scene.getObjectByName(temp));assert(!scene.getObjectByName(final));
+const s=16,q=t.sample(s),f=t.barrierFaces(s).find(f=>f.type==='wall');assert(f);
+const ray=new T.Raycaster();scene.updateMatrixWorld(true);ray.set(new T.Vector3(q.x,q.y+.315,q.z),new T.Vector3(f.side*Math.cos(q.yaw),0,-f.side*Math.sin(q.yaw)));ray.far=20;
+const shellD=ray.intersectObject(scene.getObjectByName(temp))[0].distance;assert(Math.abs(shellD-f.inner)<.065);
+const pre=t.project(q.x,q.z),h=g.groundY(q.x,q.z),cam=new T.PerspectiveCamera(56,1,.1,2400);cam.position.set(q.x,q.y+2,q.z);g.update(0,cam);
+while(frames.length)frames.splice(0).forEach(f=>f());assert(scene.getObjectByName(temp)&&idle.length>=2);while(idle.length)idle.shift()();
+assert(scene.getObjectByName(final));assert(!scene.getObjectByName(temp));assert.deepEqual(t.project(q.x,q.z),pre);assert.equal(g.groundY(q.x,q.z),h);
+g.update(.1,cam);scene.updateMatrixWorld(true);const surfaces=scene.getObjectByName(final).parent.children.filter(x=>/Clifftop parapet|coping stones|Recessed lime mortar/.test(x.name));const dist=ray.intersectObjects(surfaces)[0].distance;assert(Math.abs(dist-shellD)<.14);
+await g.scansReady;console.log(JSON.stringify({circuit:id,visibleShell:true,shellFaceM:+shellD.toFixed(4),physicalInnerM:+f.inner.toFixed(4),finishedWallM:+dist.toFixed(4),noHeldTextureRequiredToOpen:true}));

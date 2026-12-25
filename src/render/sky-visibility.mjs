@@ -1,0 +1,212 @@
+import {groundBounce} from './ground-bounce.mjs';
+import {cloudCover,applyCover,projectSurveyClouds} from './cloud-cover.mjs';
+import {analyticFogBeam} from './night-lighting.mjs';
+// Static visibility of the solar disc and the diffuse sky. All nine views are
+// captured once, from the course meshes, without the player or camera LOD.
+// The live shadow camera is still responsible for small, moving silhouettes.
+// One depth comparison atlas: a 2x2 sun tile and eight 1x1 skylight tiles.
+const tiles=[[0,0,2],[2,0,1],[3,0,1],[2,1,1],[3,1,1],[0,2,1],[1,2,1],[2,2,1],[3,2,1]];
+const span=2400;
+
+export function skyViews(T,track,sun){
+ const box=new T.Box3(),at=new T.Vector3();
+ for(let s=0;s<track.length;s+=8)box.expandByPoint(track.sample(s));
+ const centre=box.getCenter(new T.Vector3());
+ const corners=[];
+ box.expandByVector(new T.Vector3(123,78,123));
+ for(const a of [box.min,box.max])for(const b of [box.min,box.max])for(const c of [box.min,box.max])
+  corners.push(new T.Vector3(a.x,b.y,c.z));
+ return tiles.map(([x,y,size],i)=>{
+  // Equal projected solid angle on a horizontal receiver, stratified in
+  // elevation. Rotate the second row half a sector to avoid parallel edges.
+  const phi=(i-1)*Math.PI/4+.21,alt=i%2?.46:.846,r=Math.sqrt(1-alt*alt);
+  const direction=i?new T.Vector3(r*Math.cos(phi),alt,r*Math.sin(phi)):
+   new T.Vector3().subVectors(sun.position,sun.target.position).normalize();
+  const cam=new T.OrthographicCamera(-1,1,1,-1,.1,span+.1);
+  cam.position.copy(centre).addScaledVector(direction,span/2);
+  cam.lookAt(centre);cam.updateMatrixWorld();
+  const projected=new T.Box3();
+  for(const p of corners)projected.expandByPoint(at.copy(p).applyMatrix4(cam.matrixWorldInverse));
+  cam.left=projected.min.x;cam.right=projected.max.x;
+  cam.bottom=projected.min.y;cam.top=projected.max.y;
+  cam.updateProjectionMatrix();
+  return {x,y,size,cam,direction,projection:new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)};
+ });
+}
+
+function surveyScene(T,terrain,track){
+ const scene=new T.Scene(),cutouts=new Map(),staged=[],emitters=new WeakMap();
+ const opaque=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false});
+ const limits=new T.Vector3(),basis=new T.Vector3(),m=new T.Matrix4();
+ function add(o){
+  if(!o.isMesh||o.isSkinnedMesh||o.geometry.isInstancedBufferGeometry)return;
+  const instances=o.userData.skyOccluders,src=o.material;
+  if(Array.isArray(src)||src.transparent||src.isShaderMaterial||!src.depthWrite)return;
+  const g=o.geometry;
+  if(o.isInstancedMesh&&!instances){
+   // Dynamic buffers here contain only objects visible to the *driver*.
+   if(!o.count||o.instanceMatrix.usage===T.DynamicDrawUsage||!o.frustumCulled)return;
+   if(!g.boundingBox)g.computeBoundingBox();
+   g.boundingBox.getSize(limits);
+   let reaches=false;
+   for(let k=0;k<o.count;k+=Math.max(1,Math.floor(o.count/12))){
+    o.getMatrixAt(k,m);basis.setFromMatrixScale(m).multiply(limits);
+    if(basis.y>.52&&Math.max(basis.x,basis.z)>.38){reaches=true;break;}
+   }
+   if(!reaches)return;
+  }
+  // Thousands of scanned clasts sit on the same measured bed already
+  // captured by this pass. Only shade their fine contacts in the near field.
+  if(o.isInstancedMesh&&o.material.name.startsWith('Mesa photogrammetry /'))return;
+  let depth=opaque;
+  if(src.alphaTest>0&&(src.map||src.alphaMap)){
+   if(!cutouts.has(src))cutouts.set(src,new T.MeshDepthMaterial({map:src.map,
+    alphaMap:src.alphaMap,alphaTest:src.alphaTest,side:T.DoubleSide,colorWrite:false}));
+   depth=cutouts.get(src);
+  }
+  const proxy=o.isInstancedMesh?new T.InstancedMesh(g,depth,instances?.length||0):new T.Mesh(g,depth);
+  if(instances){
+   for(let k=0;k<instances.length;k++)proxy.setMatrixAt(k,instances[k]);
+   staged.push(proxy);
+  }else if(o.isInstancedMesh){
+   proxy.instanceMatrix=o.instanceMatrix;
+   proxy.count=o.count;
+  }
+  proxy.matrixAutoUpdate=false;proxy.matrix.copy(o.matrixWorld);proxy.frustumCulled=false;
+  scene.add(proxy);emitters.set(proxy,o);
+ }
+ for(const root of [terrain.group,track.root]){
+  root.updateWorldMatrix(true,true);root.traverse(add);
+ }
+ return {scene,emitters,dispose(){
+  for(const obj of staged)obj.dispose();
+  opaque.dispose();for(const m of cutouts.values())m.dispose();
+ }};
+}
+
+const skyShader=`
+ #ifdef PASS_WET_APERTURE
+ float passWetAperture=1.;
+ #endif
+ uniform highp sampler2DShadow siteDepth;
+ uniform mat4 siteClip[9];
+ uniform vec3 siteDir[9];
+ uniform float siteSun;
+ float sector(int i,vec3 p,vec2 tile,float size){
+   vec3 clip=(siteClip[i]*vec4(p,1.)).xyz;
+   float rim=max(abs(clip.x),abs(clip.y));
+   if(rim>.997)return 1.;
+   vec2 uv=(tile+size*(clip.xy*.5+.5))/vec2(4.,3.);
+   float lit=texture(siteDepth,vec3(uv,clip.z*.5+.5));
+   return mix(lit,1.,smoothstep(.86,.997,rim));
+ }
+ float siteSunlight(vec3 p,vec3 n){
+   float solar=sector(0,p+.42*n+.26*siteDir[0],vec2(0.),2.);
+   return mix(1.,solar,siteSun);
+ }
+ float skyAccess(vec3 p,vec3 n){
+   float area=.0,openSky=.0;
+   #ifdef PASS_WET_APERTURE
+    // Look along the reflected view. On a bend this distinguishes a cut
+    // from a gap over the opposite verge. Reuse the eight sky depth taps.
+    vec3 bounced=reflect(normalize(p-cameraPosition),n);
+    float aperture=.0,total=.0;
+   #endif
+   for(int i=1;i<=8;i++){
+    vec2 tile=i<=4 ? vec2(2+(i-1)%2,(i-1)/2):vec2(i-5,2);
+    vec3 ray=siteDir[i];
+    float cosine=max(0.,dot(ray,n));
+    float w=.065+cosine/ray.y;
+    float transmitted=sector(i,p+n*.86+ray*.46,tile,1.);
+    openSky+=w*transmitted;area+=w;
+    #ifdef PASS_WET_APERTURE
+     float match=max(.0,dot(bounced,ray));
+     float cone=.012+match*match*match*match;
+     aperture+=cone*transmitted;
+     total+=cone;
+    #endif
+   }
+   #ifdef PASS_WET_APERTURE
+    passWetAperture=aperture/total;
+   #endif
+   return openSky/area;
+ }`;
+
+// Do not modulate emissive output, headlamps, or the sharp local reflection
+// a second time. Rough IBL and diffuse irradiance come from a distant probe.
+const attenuate=`
+ #include <lights_fragment_end>
+ {
+   vec3 siteP=cameraPosition+geometryPosition*mat3(viewMatrix);
+   vec3 siteN=nonPerturbedNormal*mat3(viewMatrix);
+   float losses=1.-skyAccess(siteP,siteN);
+   reflectedLight.indirectDiffuse*=1.-losses*vec3(.76,.79,.81);
+   reflectedLight.indirectSpecular*=1.-.59*losses;
+ }`;
+
+export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
+ const size=1024;
+ if(renderer.capabilities.maxTextureSize<4*size||!terrain.sun)return;
+ const layout=skyViews(T,track,terrain.sun);
+ const bounce=weather==='clear'&&(track.day||['ginestre','city','alpine','bayin','forest'].includes(track.circuitId))?
+  groundBounce(T,renderer,track,terrain.sun,layout[0]):null;
+ const depth=new T.DepthTexture(size*4,size*3,T.UnsignedShortType);
+ depth.compareFunction=T.LessEqualCompare;
+ depth.minFilter=depth.magFilter=T.LinearFilter;
+ depth.name='World / sunlight and open sky';
+ const atlas=new T.WebGLRenderTarget(size*4,size*3,{depthTexture:depth,format:T.RedFormat,depthBuffer:true});
+ const uniforms={siteDepth:{value:depth},siteClip:{value:layout.map(v=>v.projection)},
+  siteDir:{value:layout.map(v=>v.direction)},
+  siteSun:{value:track.circuitId==='akina'&&!track.day?0:weather==='clear'?.90:.35}};
+ const sky=weather==='clear'&&terrain.climate?cloudCover(T,track,terrain.sky,layout[0].direction):null;
+ const survey=sky&&['bayin','alpine'].includes(track.circuitId)?projectSurveyClouds(T,terrain.group,sky):null;
+ const direct='getDirectionalLightInfo( directionalLight, directLight );';
+ const patched=new WeakSet();
+ function attach(m){
+  if(!m?.isMeshStandardMaterial||patched.has(m))return;
+  patched.add(m);
+  const old=m.onBeforeCompile,key=m.customProgramCacheKey();
+  m.onBeforeCompile=function(s,r){
+   old.call(this,s,r);
+   if(!s.fragmentShader.includes('#include <lights_fragment_end>'))return;
+   Object.assign(s.uniforms,uniforms);
+   if(weather==='rain'&&track.circuitId==='akina'&&s.uniforms.wetPoreProfile)
+    s.defines={...s.defines,PASS_WET_APERTURE:1};
+   // Scope the horizon to daylight. Fog lamps and headlamps must still
+   // illuminate a shadowed corner even at the bottom of a ravine.
+   s.fragmentShader=skyShader+'\n'+s.fragmentShader
+    .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
+    .replace(direct,direct+`
+     directLight.color*=siteSunlight(cameraPosition+geometryPosition*mat3(viewMatrix),
+                                    nonPerturbedNormal*mat3(viewMatrix));`)
+    .replace('#include <lights_fragment_end>',attenuate);
+   // The Alpine headwall uses two additional schist samplers. As for the
+   // other survey meshes, evaluate the fog lamp distribution analytically
+   // so the heightfield, cliff normals and visibility atlas all stay bound.
+   if(weather==='fog'&&(s.uniforms.mesaTerrain||s.uniforms.bayinCover||s.uniforms.galibierCover))
+    s.fragmentShader=analyticFogBeam(s.fragmentShader);
+   if(sky)applyCover(s,sky,survey?.has(m));
+   if(bounce)bounce.attach(s,m);
+  };
+  m.customProgramCacheKey=()=>key+'|site-visibility/'+weather+(sky?'|projected-clouds':'')+(bounce?'|ground-return':'');
+  m.needsUpdate=true;
+ }
+ function capture(){
+  const survey=surveyScene(T,terrain,track),previous=renderer.getRenderTarget(),auto=renderer.autoClear;
+  try{
+   renderer.autoClear=false;
+   renderer.setRenderTarget(atlas);renderer.clear();
+   for(const {x,y,size:n,cam} of layout){
+    atlas.viewport.set(x*size,y*size,n*size,n*size);
+    renderer.setRenderTarget(atlas);
+    renderer.render(survey.scene,cam);
+   }
+   bounce?.capture(survey);
+  }finally{
+   renderer.setRenderTarget(previous);renderer.autoClear=auto;
+   survey.dispose();
+  }
+  scene.traverse(o=>{if(Array.isArray(o.material))o.material.forEach(attach);else attach(o.material);});
+ }
+ return {capture,depth,clip:layout[0].projection,direction:layout[0].direction,dispose(){bounce?.dispose();sky?.texture.dispose();atlas.dispose();}};
+}

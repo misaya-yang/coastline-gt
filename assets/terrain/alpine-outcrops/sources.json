@@ -1,0 +1,103 @@
+{
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "assets": [
+    {
+      "id": "mountainside",
+      "kind": "cliff",
+      "page": "https://polyhaven.com/a/mountainside",
+      "authors": "Dario Barresi (photography), Rico Cilliers (processing)",
+      "maps": [
+        "mountainside-albedo.webp",
+        "mountainside-normal.webp",
+        "mountainside-arm.webp"
+      ],
+      "parts": [
+        {
+          "id": "mountainside",
+          "near": "mountainside-near.geo.gz",
+          "far": "mountainside-far.geo.gz",
+          "sourceSize": [
+            10.2093,
+            10.52214,
+            5.24689
+          ],
+          "triangles": 18000,
+          "farTriangles": 4872,
+          "sourceTriangles": 153472,
+          "maxReductionError": 0.003088,
+          "farReductionError": 0.010872
+        }
+      ],
+      "source": [
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/mountainside/mountainside_1k.gltf",
+          "bytes": 2776,
+          "sha256": "73241a50748582e6a13b2462afbd57d18a1bae5ffef777b3119d064709604fcd"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/mountainside/mountainside.bin",
+          "bytes": 4409280,
+          "sha256": "08e4ca60e050045de8224d12d23af84f9406bc558943038114d81e184158d953"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/mountainside/mountainside_arm_1k.jpg",
+          "bytes": 791031,
+          "sha256": "8e81fdefb8c3a64e763d266c3c4025cc4c04287b81f250dc777025a64caf5f75"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/mountainside/mountainside_diff_1k.jpg",
+          "bytes": 942046,
+          "sha256": "e4613465418060de6b5f536820d04e0e945a88d87168f3fa4ce9da662ebc1696"
+        },
+        {
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/mountainside/mountainside_nor_gl_1k.jpg",
+          "bytes": 1240239,
+          "sha256": "1eec8a8f32a2e61fb3ca431ddb1f364ea49cfead59369da3e7466cf7ddcb49e9"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "mountainside-albedo-low.webp",
+          "bytes": 65522,
+          "sha256": "93ca7ee06be8af513177e0d362d553e0fd0f2cc976b31bd4bfb2377b8094502d"
+        },
+        {
+          "file": "mountainside-albedo.webp",
+          "bytes": 260478,
+          "sha256": "50b04d5f7330064aab1792f6f6c60712bc1894a06ca7d7153977eeaba00821dd"
+        },
+        {
+          "file": "mountainside-arm-low.webp",
+          "bytes": 34380,
+          "sha256": "1b08cec1036fb54c04eb521f4ca731f26642ed52f8a34796a47c68b75db45ca3"
+        },
+        {
+          "file": "mountainside-arm.webp",
+          "bytes": 95548,
+          "sha256": "20c2fef38a1f12aeec10252ac04dccf60b8bdeb0107216cf6b097843084236a2"
+        },
+        {
+          "file": "mountainside-far.geo.gz",
+          "bytes": 64676,
+          "sha256": "66d097736adba481884a58c3b35d360042580b00282dc512359f3ccd9ce39eda"
+        },
+        {
+          "file": "mountainside-near.geo.gz",
+          "bytes": 216188,
+          "sha256": "4ed0ba932c2e028b83afeb556adf1037bb4892e2d899578be7c90878301858f5"
+        },
+        {
+          "file": "mountainside-normal-low.webp",
+          "bytes": 102994,
+          "sha256": "470dd635c09e205c81153b74eeadcf4f625f26bf376edd483041eed73bcfa226"
+        },
+        {
+          "file": "mountainside-normal.webp",
+          "bytes": 451646,
+          "sha256": "64904d3381bae76c229b08ad8d9751ee9f02f57052b0ec736dceec1bddddb638"
+        }
+      ]
+    }
+  ]
+}

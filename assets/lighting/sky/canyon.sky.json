@@ -1,0 +1,25 @@
+{
+  "canyon": {
+    "file": "canyon.sky.webp",
+    "asset": "https://polyhaven.com/a/rustig_koppie_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/rustig_koppie_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "0a7431d4831e71d8690ab1be0a9baaec181962918166395cf14cbe1add6a84a9",
+    "sha256": "9023a8f7c77c360198d43db16fe59b615b046d94f7a6bb3cd00fe71dfa74a4b5",
+    "bytes": 83880,
+    "width": 4096,
+    "height": 1024,
+    "sourceAzimuthUV": 0.5972900390625,
+    "sourceElevationDeg": 28.2568359375,
+    "linearExposure": 1.4279525551909475,
+    "targetMeterLuminance": 0.358,
+    "worldAzimuthDeg": 62.0068359375,
+    "low": {
+      "file": "canyon.sky-low.webp",
+      "width": 2048,
+      "height": 512,
+      "sha256": "fad25abad62c0086ec49c5318046d0a6817e1ee0d3b4713839c5bd7ca64b8587",
+      "bytes": 27174
+    }
+  }
+}

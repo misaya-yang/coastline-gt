@@ -1,0 +1,1536 @@
+{
+  "version": 1,
+  "scope": "Eight playable vehicle sources (CC BY), three optional CC0 rally AI, regional material/HDR captures and both coastal HDR captures. See ASSET-CREDITS.md for other independently credited art and regional surveys. Runtime pins cover selected geometry/maps, not every bundled file.",
+  "assets": [
+    {
+      "id": "930",
+      "group": "cars",
+      "author": "Lionsharp Studios (Karol Miklas)",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e",
+      "sources": [
+        {
+          "file": "car.glb",
+          "url": "https://raw.githubusercontent.com/Faraz-Portfolio/demo-2025-car-paint/0310c7d602c53c3b6e74eb9a618e4320a265c92f/public/car.glb",
+          "sha256": "f6b3bc2d2272fed870c8aa3529ab36c6317e3e7401b2e426de35c8aba3179f8e"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/cars/930/body-cgt2.bin.gz",
+          "bytes": 1151298,
+          "sha256": "f4be787a82d376759fe339d325d788a40ce70890b4fb564faa0acca33719ece7"
+        },
+        {
+          "file": "assets/cars/930/chrome-base.webp",
+          "bytes": 73868,
+          "sha256": "73231a993c8b773f43817573358e450c08665bf82de89bf9cd74c6741fd184ad"
+        },
+        {
+          "file": "assets/cars/930/chrome-rm.webp",
+          "bytes": 36778,
+          "sha256": "d2e5a82e28ae724c8fea9c0a4245d32dc7b161114ca58c608cf9539887f2e0e3"
+        },
+        {
+          "file": "assets/cars/930/crest.webp",
+          "bytes": 3894,
+          "sha256": "e4824d8ed1f9b8a1d83d507c5fefed6b91f512ef81d480af53f76e771bf81aaa",
+          "provenance": "Original neutral hood insert; not part of the donor model. See assets/cars/930/CREDITS.md."
+        },
+        {
+          "file": "assets/cars/930/glass-base.webp",
+          "bytes": 4352,
+          "sha256": "70c78196ec9a51998341c4fcd8db0af5ce28d71f37fa6d420766e7a4940b5eba"
+        },
+        {
+          "file": "assets/cars/930/glass-rm.webp",
+          "bytes": 25862,
+          "sha256": "041fabb172a86fed08d23d2b006baa6b5c3c1c441a13f468412ab22f239d16b2"
+        },
+        {
+          "file": "assets/cars/930/lamps-base.webp",
+          "bytes": 322534,
+          "sha256": "2737f70a92414a1f0944eecf7cc6d84a76157f8c43c0d330c8611f93932170c3"
+        },
+        {
+          "file": "assets/cars/930/lamps-rm.webp",
+          "bytes": 1354,
+          "sha256": "d14b80f3b063570c2d958a4d6f9828090e9c92bff140f2455c1648c350df0ebb"
+        },
+        {
+          "file": "assets/cars/930/lens-normal.webp",
+          "bytes": 43468,
+          "sha256": "b890c364e40179b76bb8f15196abaf812a29820eba0d1f2d236346d878b08a7a"
+        },
+        {
+          "file": "assets/cars/930/meta.mjs",
+          "bytes": 1680,
+          "sha256": "98f615e9b455a5c06f61be4dfea356b59d04459d68de77e45d9a5972cc7ce61b"
+        },
+        {
+          "file": "assets/cars/930/paint-cc.webp",
+          "bytes": 44706,
+          "sha256": "8af68f1441767aa86740ecedaaa0200e58fa6cddf44322ae75b339ba8208cf39"
+        },
+        {
+          "file": "assets/cars/930/paint-normal.webp",
+          "bytes": 47178,
+          "sha256": "197148cb73ecc802179f889ceba409ecc1075e750b3463209e2b13d64167ac19"
+        },
+        {
+          "file": "assets/cars/930/paint-orm.webp",
+          "bytes": 55948,
+          "sha256": "054a7dc7d3b38d092317b75a5d3ac408f2d65aba063889588d7b485b6a4d0eee"
+        },
+        {
+          "file": "assets/cars/930/rim-base.webp",
+          "bytes": 44318,
+          "sha256": "cbba6b9cf6ff56fd6545dd015e322638412a07663d10e5840762dfefe1502d68"
+        },
+        {
+          "file": "assets/cars/930/rim-normal.webp",
+          "bytes": 1764,
+          "sha256": "cbf9cedd47fbe0435fc9f6e43381942b6de1db5c44d6fb8a3425ef8db21acff7"
+        },
+        {
+          "file": "assets/cars/930/rim-orm.webp",
+          "bytes": 90798,
+          "sha256": "b6db516ddf12e83a8bd83ae8b5f608ccc5676fa09e0065e19e61882a81988b65"
+        },
+        {
+          "file": "assets/cars/930/rubber-base.webp",
+          "bytes": 96802,
+          "sha256": "2ef82fac1c650265353926d4dc8a1090a2112d0b5a46aaa0df598c8847f122d0"
+        },
+        {
+          "file": "assets/cars/930/rubber-normal.webp",
+          "bytes": 287172,
+          "sha256": "b3347f9da3f1bc93408d7f9413456d57b5a4f9fbb497f4e467981053b1ecd2bd"
+        },
+        {
+          "file": "assets/cars/930/rubber-orm.webp",
+          "bytes": 36590,
+          "sha256": "172a255ada1fbfe15eef66c1fafb27cbec51140f352b684cadcc40cee21cd3ac"
+        },
+        {
+          "file": "assets/cars/930/trim-base.webp",
+          "bytes": 57266,
+          "sha256": "1582e66747c52830d77f78c14886ec3b993ef8cf2499f79cd4f21d6aa724dbfd"
+        },
+        {
+          "file": "assets/cars/930/trim-rm.webp",
+          "bytes": 49090,
+          "sha256": "527d3e4f4256421d5d3ee47376552e974f49650112042189294f8ccb767aa944"
+        }
+      ]
+    },
+    {
+      "id": "svj",
+      "group": "cars",
+      "author": "SDC PERFORMANCE™️",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/lamborghini-aventador-svj-sdc-free-784e4656aca649cca55d6b18740a19b2",
+      "sources": [
+        {
+          "file": "aventador-svj.glb",
+          "url": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-012/784e4656aca649cca55d6b18740a19b2.glb",
+          "sha256": "d2cd5e7e3d5b169f17748567888c66b9df1ef677507cb634f28affca96462ddd"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/cars/svj/meta.mjs",
+          "bytes": 1652,
+          "sha256": "9503f5ab904259c8d9ff49ae7d1c0f29938b5e1a32bdcca7240cd4f73d021af7"
+        },
+        {
+          "file": "assets/cars/svj/model.bin.gz",
+          "bytes": 886618,
+          "sha256": "27675e6ebb2c435218b0d47af2cff44a8b0c31f6882e2894fe4057a5cadfa710"
+        }
+      ]
+    },
+    {
+      "id": "f40",
+      "group": "cars",
+      "author": "Black Snow",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/ferrari-f40-52a66c41cfcd4f999fb1b1c49bf24d70",
+      "sources": [
+        {
+          "file": "ferrari_f40.glb",
+          "url": "https://sceneview.github.io/models/platforms/ferrari_f40.glb",
+          "sha256": "a1ec281f1c219c049ecd07e4ef20c69d26c233b6270614743ca015a7f5713674",
+          "bytes": 8058920
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/cars/f40/meta.mjs",
+          "bytes": 7553,
+          "sha256": "b20c6c08da1fac0145744be6d3fb1c238523a0a5d554ca561582148e29ecf0c9"
+        },
+        {
+          "file": "assets/cars/f40/model.bin.gz",
+          "bytes": 1494638,
+          "sha256": "f150bb5dd7e5a06638bbfb1ea4046c6d3ae35b7c41250002bc873c41685676fe"
+        },
+        {
+          "file": "assets/cars/f40/sidewall-relief.webp",
+          "bytes": 3610,
+          "sha256": "8463960d7d1c1daac2a50ea6ae6900a0d9a710368de637fa49b7fbce29d80f5d"
+        }
+      ]
+    },
+    {
+      "id": "gt3",
+      "group": "cars",
+      "author": "ProDevelo",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/2013-porsche-911-gt3-21167ac4da0e40fbbb887249f1e8ad98",
+      "sources": [
+        {
+          "file": "21167ac4da0e40fbbb887249f1e8ad98.glb",
+          "url": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-138/21167ac4da0e40fbbb887249f1e8ad98.glb",
+          "sha256": "94c8403faf7957b8ec143e93000b5286326951a5b88de218e57e0ebdd9b7d5d3",
+          "bytes": 3128276
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/cars/gt3/meta.mjs",
+          "bytes": 1553,
+          "sha256": "60f15d04847ea9499f139168520b6a9f16fdc8aafa24301ce8219f959b2bf033"
+        },
+        {
+          "file": "assets/cars/gt3/model.bin.gz",
+          "bytes": 643623,
+          "sha256": "e09cd1e6e6d2c7e96d5185260448d8770687767d9eda412fb84787753b200c20"
+        }
+      ]
+    },
+    {
+      "id": "chiron",
+      "group": "cars",
+      "author": "ALIEEEN; freaxnx01 / Map Madness (simplified adaptation)",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/free-bugatti-chiron-374890e62c5a44e9a739ca638b6e0a18",
+      "sources": [
+        {
+          "file": "hyper.glb",
+          "url": "https://raw.githubusercontent.com/freaxnx01/game-rhyflitzer/main/assets/hyper.glb",
+          "sha256": "351c1013bc03d695ce944502c3c46e371fcf41705954b24c5f5d792ea78b3471",
+          "bytes": 857724
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/cars/chiron/meta.mjs",
+          "bytes": 1498,
+          "sha256": "dd3cee7a1415cad101470a2e6270c281b12e1d054c67f46d96f9dadd36997e8b"
+        },
+        {
+          "file": "assets/cars/chiron/model.bin.gz",
+          "bytes": 458119,
+          "sha256": "f4503bbe219027bbbb62db65491599771e5d5842dcad6cda0c1ec0ed202b75d2"
+        }
+      ]
+    },
+    {
+      "id": "gtr",
+      "group": "cars",
+      "author": "Black Snow",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/nissan-skyline-gtr-r35-7b142ea3376e4811a326256c59bbc7a2",
+      "sources": [
+        {
+          "file": "scene.gltf",
+          "url": "https://raw.githubusercontent.com/kalpitgnagar/nissan_three_js/d212d6f71757656ee7a08fc9c160176a7b7d628d/scene.gltf",
+          "sha256": "9842700cd89943918dcf09e1ff750722049783338cc4cd4802b077642915c1f0",
+          "bytes": 523119
+        },
+        {
+          "file": "scene.bin",
+          "url": "https://raw.githubusercontent.com/kalpitgnagar/nissan_three_js/d212d6f71757656ee7a08fc9c160176a7b7d628d/scene.bin",
+          "sha256": "be2f404522abba1d7c9e502680a3a96f5c39204372044dcfdf9f93238a5f3dac",
+          "bytes": 16188396
+        },
+        {
+          "file": "license.txt",
+          "url": "https://raw.githubusercontent.com/kalpitgnagar/nissan_three_js/d212d6f71757656ee7a08fc9c160176a7b7d628d/license.txt",
+          "sha256": "16096eae304cb8dcc6ea27c6ed66d6d14cd243c631e1270fec26aa43fec6df76",
+          "bytes": 718
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/cars/gtr/meta.mjs",
+          "bytes": 1875,
+          "sha256": "c9e5b955a00de785606d805b1dd997cad2a122a626a41eec1ece9e6b0aba3086"
+        },
+        {
+          "file": "assets/cars/gtr/model.bin.gz",
+          "bytes": 777824,
+          "sha256": "a3b00a97ebe32073fe9b54eee2710cd43ba74c38a5df6a80b9619640a9d15f28"
+        }
+      ]
+    },
+    {
+      "id": "r8",
+      "group": "cars",
+      "author": "lotus_overlord",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/audi-r8-2dee503c05f940739ff6f9e2b3562337",
+      "sources": [
+        {
+          "file": "2dee503c05f940739ff6f9e2b3562337.glb",
+          "url": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-123/2dee503c05f940739ff6f9e2b3562337.glb",
+          "sha256": "fda3d6d1307d87610ceaa98b8ef327e60fb84197f3b5c58b6ddd6cea0a3883e2",
+          "bytes": 29283288
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/cars/r8/meta.mjs",
+          "bytes": 2557,
+          "sha256": "d1e54f12a8777baa9f413532a37293da03fa15f1f1a4ab463827ecc39b2928e0"
+        },
+        {
+          "file": "assets/cars/r8/model.bin.gz",
+          "bytes": 1329189,
+          "sha256": "ec48299dbcc9d5d2821ae6aee3e92ca177f8a5e2d2cde4e0c8663b90b2d6bc07"
+        }
+      ]
+    },
+    {
+      "id": "amggt",
+      "group": "cars",
+      "author": "Yan Carvalho",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/mercedes-benz-amg-gt-661dcab94455463784651a3ebc63cfb9",
+      "sources": [
+        {
+          "file": "661dcab94455463784651a3ebc63cfb9.glb",
+          "url": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-136/661dcab94455463784651a3ebc63cfb9.glb",
+          "sha256": "28efb2e0cd593d8b02103fd051a826b5eb35e0314baa3f4a5df8c58de561080b",
+          "bytes": 17742804
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/cars/amggt/meta.mjs",
+          "bytes": 2703,
+          "sha256": "179f4abeb09f93f350a9724e77caa33a4dd806c14b75ffa33262d868ee2b01a0"
+        },
+        {
+          "file": "assets/cars/amggt/model.bin.gz",
+          "bytes": 1590860,
+          "sha256": "32c61236e3e99208dd93b675d9dc2ca35847f37d599cc22f41ce2bb118c54d9d"
+        }
+      ]
+    },
+    {
+      "id": "rocky_terrain",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/rocky_terrain",
+      "sources": [
+        {
+          "file": "rocky_terrain_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain/rocky_terrain_diff_1k.jpg",
+          "sha256": "429315865fd89c150272592f6d93def174c6f69804a565ff08e53627a885579b",
+          "bytes": 905179,
+          "md5": "306ae62c38ab1942a63e831a534875ab"
+        },
+        {
+          "file": "rocky_terrain_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain/rocky_terrain_nor_gl_1k.jpg",
+          "sha256": "a6556e1220c6e6c822e68ceeb9589719e4db8c87340199657cc705fea6ecf391",
+          "bytes": 1059194,
+          "md5": "4d42a558317f1d52c9080c73372d125a"
+        },
+        {
+          "file": "rocky_terrain_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain/rocky_terrain_rough_1k.jpg",
+          "sha256": "b37dfff29fff10a219bfe73886940625df63b345289ea6b71ec5f6ddadc8adcb",
+          "bytes": 439748,
+          "md5": "8c6721a31face834aee1616d2f8da3f7"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/alpine-albedo.webp",
+          "bytes": 205486,
+          "sha256": "a897d32eefe3d6eb36171846ecec5f6d80e201b263bbb5430668cfe7b61e247d"
+        },
+        {
+          "file": "assets/terrain/regions/alpine-relief.webp",
+          "bytes": 98654,
+          "sha256": "3b6b57e2d2386c9a736de7ae71cc386bf3862894649402199da358fe1a8f2787"
+        }
+      ]
+    },
+    {
+      "id": "snow_02",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/snow_02",
+      "sources": [
+        {
+          "file": "snow_02_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_diff_1k.jpg",
+          "sha256": "523a4e69c90b96d787dd69b897f29a2b3761a017024405c60aa630d1e8e9009a",
+          "bytes": 325497,
+          "md5": "fc54766c6b36ff298699115a619d440b"
+        },
+        {
+          "file": "snow_02_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_nor_gl_1k.jpg",
+          "sha256": "9495ec680616b8340e2cbecbd151bff84c690cfad4209e90cc98d2d0ba81f810",
+          "bytes": 1081858,
+          "md5": "f16b5701f9ad521cdd6af10c1d6d2b48"
+        },
+        {
+          "file": "snow_02_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_rough_1k.jpg",
+          "sha256": "b6dea8039ac2a5beaed6fd41834fb55540cc76b492edd1d48ba2da2f30f1cb75",
+          "bytes": 146089,
+          "md5": "1dbae0269e53dbf80d4fd1c4335f25a2"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/alpine2-albedo.webp",
+          "bytes": 83792,
+          "sha256": "891922ebf7a423f442a0421878e3b191189c4ffdafcf503b5af1fc5dc6e2ff40"
+        },
+        {
+          "file": "assets/terrain/regions/alpine2-relief.webp",
+          "bytes": 100500,
+          "sha256": "eabedac08e406c244e5d1d1628a697581cd7abc99a68eb5e3a18d9b47f0e66d2"
+        }
+      ]
+    },
+    {
+      "id": "red_sand",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/red_sand",
+      "sources": [
+        {
+          "file": "red_sand_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_sand/red_sand_diff_1k.jpg",
+          "sha256": "bac024c281b5a03f95bd22c89207d188fa62a41ed22e8615535f0e1ce5885fbc",
+          "bytes": 506972,
+          "md5": "7c126de6c6c145bade7586a45e166b0c"
+        },
+        {
+          "file": "red_sand_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_sand/red_sand_nor_gl_1k.jpg",
+          "sha256": "b94d696ead345a8be6286a6597ba6ca1b75c549f466ece4211f2d6306569f9e3",
+          "bytes": 1142017,
+          "md5": "296562ee18efc0708dfb593cf0dfd2a8"
+        },
+        {
+          "file": "red_sand_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_sand/red_sand_rough_1k.jpg",
+          "sha256": "00daa43633a790fae4b33ca8c2b845843bb4d08a255733fb094b2f83dc56e762",
+          "bytes": 510252,
+          "md5": "ce17988faceead5ac6e0e8802bfeabe5"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/desert-albedo.webp",
+          "bytes": 18450,
+          "sha256": "8c569eedfaf26ecb262875ff88919b9e42dfe094ca99d487520b4d5b721f0200"
+        },
+        {
+          "file": "assets/terrain/regions/desert-relief.webp",
+          "bytes": 108494,
+          "sha256": "c962da9b32988bdd62a36a5299f4305a80bfc20f56b21a3c6b037ad4db5c5c88"
+        }
+      ]
+    },
+    {
+      "id": "rock_face",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/rock_face",
+      "sources": [
+        {
+          "file": "rock_face_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face/rock_face_diff_1k.jpg",
+          "sha256": "cce4b50517161264bdef196f5e247e328ca3739083cd6044ad3cc54d88cb82e2",
+          "bytes": 732721,
+          "md5": "220c637db6056b45e7c0a17e6ed8514e"
+        },
+        {
+          "file": "rock_face_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face/rock_face_nor_gl_1k.jpg",
+          "sha256": "e2682e1286c8b6aca7e01ba7b8fe1726cb6606042b9ee70d097aa67470d410ef",
+          "bytes": 1139857,
+          "md5": "0d244b69a346db78f06c7b76510bb640"
+        },
+        {
+          "file": "rock_face_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face/rock_face_rough_1k.jpg",
+          "sha256": "70ddfc5d7f292909d18ad56dbb1ff7c3a65809dc031854356c7a6978cb446219",
+          "bytes": 224371,
+          "md5": "9c0ebb95db6ce5ec16abca0899e506a2"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/desert2-albedo.webp",
+          "bytes": 108616,
+          "sha256": "972229238278f27788ebdcdd970b1c262aa951f8d231a2e85c34850d547c149a"
+        },
+        {
+          "file": "assets/terrain/regions/desert2-relief.webp",
+          "bytes": 111770,
+          "sha256": "7c10d7d866cdbfadd3cdb7372afe634680921c7eab1e35a25b8a0ed511c4fce0"
+        }
+      ]
+    },
+    {
+      "id": "concrete_floor",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/concrete_floor",
+      "sources": [
+        {
+          "file": "concrete_floor_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor/concrete_floor_diff_1k.jpg",
+          "sha256": "5e06d0fb226f671470f59bf7798954b6965c9ed56dd45084dfd012e15737e444",
+          "bytes": 927975,
+          "md5": "99b94da291a4f038fa6af93c3993cbec"
+        },
+        {
+          "file": "concrete_floor_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor/concrete_floor_nor_gl_1k.jpg",
+          "sha256": "5a403c176361193b785198ab363d3dc3755773ca5b023f19e05874e50caea302",
+          "bytes": 883889,
+          "md5": "d77c5c5de3f58adcb00f93caeb4c5a73"
+        },
+        {
+          "file": "concrete_floor_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor/concrete_floor_rough_1k.jpg",
+          "sha256": "342110e685c07af2c56194662a796b2ab4f2a4d992a9745b8fc55943414faead",
+          "bytes": 503981,
+          "md5": "5d9bd1bfd18e5d32a3217e8275dd8271"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/city-albedo.webp",
+          "bytes": 275190,
+          "sha256": "88986e90f5a7e96436df174d27e1eafff0beffe4152523e116df93ac3cdebd94"
+        },
+        {
+          "file": "assets/terrain/regions/city-relief.webp",
+          "bytes": 38436,
+          "sha256": "edf76fed7618041b6ad1dd0c04371270bf6ac72d8e42f929087a863a00f9dc1a"
+        }
+      ]
+    },
+    {
+      "id": "rusty_corrugated_iron",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/rusty_corrugated_iron",
+      "sources": [
+        {
+          "file": "rusty_corrugated_iron_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_corrugated_iron/rusty_corrugated_iron_diff_1k.jpg",
+          "sha256": "2525deb17323eefe39e8a90c6384033e31832b6aa9736bea27f81f4148508087",
+          "bytes": 619706,
+          "md5": "6e30158f4ff9f8492cfc800803b484dd"
+        },
+        {
+          "file": "rusty_corrugated_iron_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_corrugated_iron/rusty_corrugated_iron_nor_gl_1k.jpg",
+          "sha256": "09f015ab44ff5e5a2f8e3f4718f2848df9eaa1ce42f184d361a5b902f200a216",
+          "bytes": 631058,
+          "md5": "b4effdfcd2ec71faa91bb6c92f531f48"
+        },
+        {
+          "file": "rusty_corrugated_iron_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_corrugated_iron/rusty_corrugated_iron_rough_1k.jpg",
+          "sha256": "dfb122cf86a75c33087ef5e6f727b68cb6e1cf5d388f8d10c9bf36822ab36afb",
+          "bytes": 322973,
+          "md5": "dda9d483f1326a56a1b70671b1a1f53b"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/city2-albedo.webp",
+          "bytes": 40906,
+          "sha256": "3a5cfc15a95e69e65b3a3be3aa0e973d898fff57a90d89cc046a2a1ede00f7d3"
+        },
+        {
+          "file": "assets/terrain/regions/city2-relief.webp",
+          "bytes": 11336,
+          "sha256": "3cf9d840c023d3e2b523916054b6252f07d7c068920d79cbe5ba3de2f9566626"
+        }
+      ]
+    },
+    {
+      "id": "forest_floor",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/forest_floor",
+      "sources": [
+        {
+          "file": "forest_floor_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_floor/forest_floor_diff_1k.jpg",
+          "sha256": "f12e5adea1741f9eb7a528bfc621f8267885b9530b74c3a8afdb823899bdbf0b",
+          "bytes": 1329853,
+          "md5": "d67f308e4b8be6a65989e8dc76ec40fe"
+        },
+        {
+          "file": "forest_floor_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_floor/forest_floor_nor_gl_1k.jpg",
+          "sha256": "681f3de8c756c4d19bcda33039f953295498f38b1425ce9d56b37d6f97f6e518",
+          "bytes": 1380104,
+          "md5": "7cb480d082527766acdf3b6c8cba50f4"
+        },
+        {
+          "file": "forest_floor_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_floor/forest_floor_rough_1k.jpg",
+          "sha256": "ece0b331f08c03f3edcd8ab6815b74a5ae20768beef64cd4f96a5b2fa26e116e",
+          "bytes": 736353,
+          "md5": "446092b42424c7bcf15994d651949546"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/forest-albedo.webp",
+          "bytes": 443476,
+          "sha256": "1cca818d1ac2715c8df6e42a0d88c5001ec4b26b25434db9b1871e2835a30dc9"
+        },
+        {
+          "file": "assets/terrain/regions/forest-relief.webp",
+          "bytes": 130174,
+          "sha256": "bff04dbcd23b3c1c8b059ab31db5f72c4b6406e2439927eabd66a85e4bfffe40"
+        }
+      ]
+    },
+    {
+      "id": "mossy_rock",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/mossy_rock",
+      "sources": [
+        {
+          "file": "mossy_rock_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_diff_1k.jpg",
+          "sha256": "4dbf37f1b0465c9c8914213163923be159716f5b97fb6946437b6c5e143ef540",
+          "bytes": 1124438,
+          "md5": "a57fbbf55269eb64f8d40708fe3af26c"
+        },
+        {
+          "file": "mossy_rock_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_nor_gl_1k.jpg",
+          "sha256": "232cdd6a9fdfd01bb8bb1f8f604c53dbca79fa0d3d7995edf85c9945757aa8df",
+          "bytes": 995727,
+          "md5": "59370f9b3d068271c2bccfb414dc325b"
+        },
+        {
+          "file": "mossy_rock_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_rough_1k.jpg",
+          "sha256": "0a18bdeb08444b730170b0477f13940ce6cd4d82d06137df661f96d1e2a6a66e",
+          "bytes": 780918,
+          "md5": "7eadb38815ad2569104d827ad8ac1572"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/forest2-albedo.webp",
+          "bytes": 343360,
+          "sha256": "c09475e3017f444bcb76a4ff51bbbcb9b3b11efb0342bb19a49b9db28908b12e"
+        },
+        {
+          "file": "assets/terrain/regions/forest2-relief.webp",
+          "bytes": 87860,
+          "sha256": "957537a8c27237236b16ae7f1a9c81b96ec5c8765020e331e52a11eafd64f6ad"
+        }
+      ]
+    },
+    {
+      "id": "plastered_wall_02",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/plastered_wall_02",
+      "sources": [
+        {
+          "file": "plastered_wall_02_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_02/plastered_wall_02_diff_1k.jpg",
+          "sha256": "0a316ffd3f953a902325c06afb5a5863bbf71d13a353f9d85378562adca79603",
+          "bytes": 436395,
+          "md5": "3ca0d02e87ad5c6eb21efa4b05b7748e"
+        },
+        {
+          "file": "plastered_wall_02_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_02/plastered_wall_02_nor_gl_1k.jpg",
+          "sha256": "0f1b4ea0c4707ea133f133c020923bddd8610a43a153281dad15d49f39ad9624",
+          "bytes": 960241,
+          "md5": "5419137dd937f95a849b884258fb8bb5"
+        },
+        {
+          "file": "plastered_wall_02_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_02/plastered_wall_02_rough_1k.jpg",
+          "sha256": "6c317c0e647b02259601690bd33501bbc825858c6d1715cd0f8f46a5b51f6db4",
+          "bytes": 173930,
+          "md5": "2d4a4a40491eb5a115c086bb65aba32c"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/coast2-albedo.webp",
+          "bytes": 5486,
+          "sha256": "3932b0659ad15b127b5229c26991174a27c172292cab15802958f204c5ef07bf"
+        },
+        {
+          "file": "assets/terrain/regions/coast2-relief.webp",
+          "bytes": 70210,
+          "sha256": "46122fb1c9ba06c3d6f956c2d74b8f4739a1bf3b3932f4b8f4f8c1fe8c190780"
+        }
+      ]
+    },
+    {
+      "id": "forrest_ground_01",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/forrest_ground_01",
+      "sources": [
+        {
+          "file": "forrest_ground_01_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_diff_1k.jpg",
+          "sha256": "3dd6875cb3908e022a3c45ebbffa5e84c670ff2691fbbb6dc9ea4bff88523800",
+          "bytes": 833711,
+          "md5": "236e7d928f5e357a194fd92de189cbe4"
+        },
+        {
+          "file": "forrest_ground_01_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_nor_gl_1k.jpg",
+          "sha256": "32528a7cdee962cc0b248ee4023a74d0df175737ea90e1eb425122351e0bdab4",
+          "bytes": 1428763,
+          "md5": "ba4265df25aea293913d004b69ef9ab0"
+        },
+        {
+          "file": "forrest_ground_01_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_rough_1k.jpg",
+          "sha256": "30d8b56a03d7b12da16f58011b675662a40e58e1cdc768119a5f03968140058c",
+          "bytes": 257165,
+          "md5": "72dacf5b829cafc025f08ca64e92e5eb"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/akina-albedo.webp",
+          "bytes": 329778,
+          "sha256": "bde53d226c2da06f4b7bd4105f8894320817d53e9973e5c32d5e9c248775d863"
+        },
+        {
+          "file": "assets/terrain/regions/akina-relief.webp",
+          "bytes": 141388,
+          "sha256": "bf3aa75eb82051e44715ff19851f157d6e33701ec1792202a80db41f5a53a002"
+        }
+      ]
+    },
+    {
+      "id": "rocks_ground_05",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/rocks_ground_05",
+      "sources": [
+        {
+          "file": "rocks_ground_05_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocks_ground_05/rocks_ground_05_diff_1k.jpg",
+          "sha256": "7dc4eb1e511588238368c5af73cd38bba528f02f4dff941da8282963c15b325d",
+          "bytes": 756710,
+          "md5": "76bd7cba49ee86cdd1ad0b95f864a69a"
+        },
+        {
+          "file": "rocks_ground_05_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocks_ground_05/rocks_ground_05_nor_gl_1k.jpg",
+          "sha256": "5ee17fa20945e535e748b8ed9a9239d940644aec4b5421340c8bfb58537c7210",
+          "bytes": 1387386,
+          "md5": "5ccd47dac2eafdbdebdab02222adf750"
+        },
+        {
+          "file": "rocks_ground_05_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocks_ground_05/rocks_ground_05_rough_1k.jpg",
+          "sha256": "62f44d1e0e014f91465fb26ac6cc4af8a810ca89290656cccf1b1c2e2bfdaece",
+          "bytes": 473494,
+          "md5": "91bb42110da4bb05089dfb3e167dc849"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/akina2-albedo.webp",
+          "bytes": 358690,
+          "sha256": "3fc7d1a0d59ce15dc9759850bd7b22204c7faff09e9fbba20b89c45c8d6c69b7"
+        },
+        {
+          "file": "assets/terrain/regions/akina2-relief.webp",
+          "bytes": 138598,
+          "sha256": "ad8c6443d5cbfb2460e2dbbe80506bdeed222a58a21806fe5989c134cfe45f19"
+        }
+      ]
+    },
+    {
+      "id": "snowy_hillside",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/snowy_hillside",
+      "sources": [
+        {
+          "file": "snowy_hillside_1k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/snowy_hillside_1k.hdr",
+          "sha256": "461b5d76ddbc62fdf558fd709432ba53be79e22ab2e39e46be648021eb617752",
+          "bytes": 1609728,
+          "md5": "b0d0bf1600d120439d551b8db74264e5"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/alpine-cubeuv.rgb9e5.gz",
+          "bytes": 149374,
+          "sha256": "97b808aa4117edea0fb360d378a20336b90b371cbbdab9a18e3ee9878b71ae7a"
+        }
+      ]
+    },
+    {
+      "id": "the_lost_city",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/the_lost_city",
+      "sources": [
+        {
+          "file": "the_lost_city_1k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/the_lost_city_1k.hdr",
+          "sha256": "53380c24561f972f2a2066f18ecf1d70a474eb715399d18d184c974629c0ca69",
+          "bytes": 1492854,
+          "md5": "f0cd0068f4fed907dac5b5946b763daa"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/desert-cubeuv.rgb9e5.gz",
+          "bytes": 157885,
+          "sha256": "e2ac124067791f0e1d24c0b58c146039fad899dc106b7637c9dba4b64a7e6d59"
+        }
+      ]
+    },
+    {
+      "id": "docklands_01",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/docklands_01",
+      "sources": [
+        {
+          "file": "docklands_01_1k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/docklands_01_1k.hdr",
+          "sha256": "53e0d9de037d3c1017822325a7b89dd7d60068a964f566dc5983f6fbd28013e1",
+          "bytes": 1609923,
+          "md5": "be6d13702521af1e15eaa678e251dca2"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/city-cubeuv.rgb9e5.gz",
+          "bytes": 156361,
+          "sha256": "4f6d99390c3d1c0b4796098d2354f7d64d7579446d8225579d8a02fcd4f96280"
+        },
+        {
+          "file": "assets/terrain/regions/city-sky.webp",
+          "bytes": 24828,
+          "sha256": "a6394a77c2f7d9cc92ad177050f2c7fb05590302e8b560aefca8a4d0e39476c4"
+        }
+      ]
+    },
+    {
+      "id": "forest_slope",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/forest_slope",
+      "sources": [
+        {
+          "file": "forest_slope_1k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/forest_slope_1k.hdr",
+          "sha256": "926a6bb81897919b2924f42407162b8d54be91eab2da3fe7fe19daf308cfa09a",
+          "bytes": 1911073,
+          "md5": "d7676fa11b7a6c4cc3333ac6505e08d2"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/forest-cubeuv.rgb9e5.gz",
+          "bytes": 158979,
+          "sha256": "4cc757d28c4b5220aa15b9d37a019ec0ec553574d26217f4b1b9ce38b76bf7f1"
+        }
+      ]
+    },
+    {
+      "id": "narrow_moonlit_road",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/narrow_moonlit_road",
+      "sources": [
+        {
+          "file": "narrow_moonlit_road_1k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/narrow_moonlit_road_1k.hdr",
+          "sha256": "b2201e8a926b874faa9971bd123b3ff2f26a786c181827c79d3e32bee3cfa746",
+          "bytes": 1727787,
+          "md5": "620fbdc5f27b3c16b403c09da72a9d9a"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/akina-cubeuv.rgb9e5.gz",
+          "bytes": 154157,
+          "sha256": "e118e86f9d6b90c99a72b2d62fbf6898bd82fa41e23c1df63ea0dce2f3d6124c"
+        },
+        {
+          "file": "assets/terrain/regions/akina-sky.webp",
+          "bytes": 34436,
+          "sha256": "3b531f2434fa29e1b6f764ba64dbe64aebed87e991c0310a4812825d9bd9706b"
+        }
+      ]
+    },
+    {
+      "id": "withered_grass",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/withered_grass",
+      "sources": [
+        {
+          "file": "withered_grass_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/withered_grass/withered_grass_diff_1k.jpg",
+          "sha256": "8bebfb639ef74f651bc445526c46c845beee52a86d831848b82eb2bbbf2d98ee",
+          "bytes": 1138384,
+          "md5": "a6e00946839a9ab1975457ae4a39823b"
+        },
+        {
+          "file": "withered_grass_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/withered_grass/withered_grass_nor_gl_1k.jpg",
+          "sha256": "5afc122862b4c91fa5fc4d4290e1b61d5abfdfa36a2ae05b754b5a8e32e9a110",
+          "bytes": 1472149,
+          "md5": "1d86c19a4dd4826eeb6db9653f8736bb"
+        },
+        {
+          "file": "withered_grass_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/withered_grass/withered_grass_rough_1k.jpg",
+          "sha256": "81057bab0a684eed0ea2189ee522d4a982f65eec5a40b4b8762a28d217c1ac75",
+          "bytes": 824502,
+          "md5": "bd4219a20ed41f88098166497cdbc05d"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/bayin-albedo.webp",
+          "bytes": 378776,
+          "sha256": "66ee25452465218b0703fe7471a684354ecaf69582eaee24421b0026d0f40a8c"
+        },
+        {
+          "file": "assets/terrain/regions/bayin-relief.webp",
+          "bytes": 134234,
+          "sha256": "90af03d0da7d7ebd13d1f3065c2c7229b46f9994e243cc81d3606c3ef34e0808"
+        }
+      ]
+    },
+    {
+      "id": "rocky_gravel",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/rocky_gravel",
+      "sources": [
+        {
+          "file": "rocky_gravel_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_gravel/rocky_gravel_diff_1k.jpg",
+          "sha256": "96ca2e89a5b5d9413217dddaf6b217afccd2cc5ef39a1dbc2a2939aac4cac38e",
+          "bytes": 1272321,
+          "md5": "a1d5a23e5df0f2a43ec69d9a1b1c3f92"
+        },
+        {
+          "file": "rocky_gravel_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_gravel/rocky_gravel_nor_gl_1k.jpg",
+          "sha256": "c5be6cf20a3d8cd53e99cd9e6d51aabd3af213c4fa8875ed9a676a975bcf3cab",
+          "bytes": 1484181,
+          "md5": "9951d3f40a0ea515d799ef2aa271534d"
+        },
+        {
+          "file": "rocky_gravel_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_gravel/rocky_gravel_rough_1k.jpg",
+          "sha256": "4a57e021cd1406cb49413c27bff479441936b3a7ad9cf179a87eaaf6c9c5c710",
+          "bytes": 485767,
+          "md5": "ea8668e6687c631376e2400a3b03bb94"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/bayin2-albedo.webp",
+          "bytes": 409694,
+          "sha256": "93fb3df163710192d6338a59e29c98780488d724fd817a01576f9c7e9671f576"
+        },
+        {
+          "file": "assets/terrain/regions/bayin2-relief.webp",
+          "bytes": 146692,
+          "sha256": "ee6228e8ae3b281e873064eff03b732e87c227dc02bb05bedcaabc9409451e1d"
+        }
+      ]
+    },
+    {
+      "id": "kloofendal_48d_partly_cloudy",
+      "group": "regions",
+      "author": "Poly Haven (individual creator credits on the linked source record)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy",
+      "sources": [
+        {
+          "file": "kloofendal_48d_partly_cloudy_1k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_1k.hdr",
+          "sha256": "5477b7dbb2aea4a6947cb36b96339c119f90bf36a03b039af3254b5e6a22896d",
+          "bytes": 1637206,
+          "md5": "ee096fe9e26ce29d8f110b5ba0579011"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/bayin-cubeuv.rgb9e5.gz",
+          "bytes": 156025,
+          "sha256": "5c60de19168a360de83cdbdb6b861f9cb9b131109010501b37ba50dded53235a"
+        }
+      ]
+    },
+    {
+      "id": "kloppenheim_06",
+      "group": "regions",
+      "author": "Greg Zaal",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloppenheim_06",
+      "sources": [
+        {
+          "file": "kloppenheim_06_1k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_1k.hdr",
+          "sha256": "e3f27189b1e8fdeeaa7aa1f4dc4aad54a4c4294870dc89ad23479d563e3a0f70",
+          "bytes": 1485234,
+          "md5": "d07c687c24e34e66910d8659c137ec9a"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/kloppenheim06-cubeuv.rgb9e5.gz",
+          "bytes": 508624,
+          "sha256": "42e1d691a7b778485c2f4389ce700bd4e293ddf42e75bb6ca9332cf11e660513"
+        }
+      ]
+    },
+    {
+      "id": "kloppenheim_06_puresky",
+      "group": "regions",
+      "author": "Greg Zaal and Jarod Guest",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloppenheim_06_puresky",
+      "sources": [
+        {
+          "file": "kloppenheim_06_puresky_2k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloppenheim_06_puresky_2k.hdr",
+          "sha256": "99451201586489ef3288c97bfac2a2ac232a5491c51a1faf0ec8ea39f3ccd533",
+          "bytes": 4434394,
+          "md5": "590a829b3cf71216451655e601d542c6"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/kloppenheim06-sky.webp",
+          "bytes": 100662,
+          "sha256": "6f71f14bf88c52a16808b92950ba86e661ac20bff5023f698fbf0215531e837c"
+        }
+      ]
+    },
+    {
+      "id": "rally-coupe-basalto",
+      "group": "rally",
+      "author": "Kayque Rotondo",
+      "license": "CC0-1.0",
+      "page": "https://github.com/kayquer/rally-cars-low-poly-3d-models/blob/70d382085dd75faba353426650068d952a760d0a/models/rally_coupe_basalto.glb",
+      "sources": [
+        {
+          "file": "rally_coupe_basalto.glb",
+          "url": "https://raw.githubusercontent.com/kayquer/rally-cars-low-poly-3d-models/70d382085dd75faba353426650068d952a760d0a/models/rally_coupe_basalto.glb",
+          "sha256": "962a1c87489615423743ef05f59ef803d1d46359ba1ac2cc85a3f47ba489761f",
+          "bytes": 182052
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/rally/coupe_basalto.webp",
+          "bytes": 8652,
+          "sha256": "7b8d28f51a41e944a938e17adfa1133f226de798f0e33a9d52b441d7924a8916"
+        },
+        {
+          "file": "assets/rally/grid.bin.gz",
+          "bytes": 98611,
+          "sha256": "c34fde0bf66af3f50c20a12343380ebe5d058b94890a9fc103e5f7b8c0844a0b"
+        },
+        {
+          "file": "assets/rally/grid.json",
+          "bytes": 977,
+          "sha256": "52dbbc834ec099899e992221ae45fd5c2b8c7d85a139974de429de2f7b3a529b"
+        }
+      ]
+    },
+    {
+      "id": "rally-hatchback-agata",
+      "group": "rally",
+      "author": "Kayque Rotondo",
+      "license": "CC0-1.0",
+      "page": "https://github.com/kayquer/rally-cars-low-poly-3d-models/blob/70d382085dd75faba353426650068d952a760d0a/models/rally_hatchback_agata.glb",
+      "sources": [
+        {
+          "file": "rally_hatchback_agata.glb",
+          "url": "https://raw.githubusercontent.com/kayquer/rally-cars-low-poly-3d-models/70d382085dd75faba353426650068d952a760d0a/models/rally_hatchback_agata.glb",
+          "sha256": "68078d9b028fc29b5014990623a77baeef5139654225d9225c7f8119cd1bf8d8",
+          "bytes": 192380
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/rally/hatchback_agata.webp",
+          "bytes": 9864,
+          "sha256": "e5305c4c5019f58d5fcbcadaf144b4d6b0c8bb58ef7f88706e17bbf4eb5d0e7d"
+        }
+      ]
+    },
+    {
+      "id": "rally-wagon-chapada",
+      "group": "rally",
+      "author": "Kayque Rotondo",
+      "license": "CC0-1.0",
+      "page": "https://github.com/kayquer/rally-cars-low-poly-3d-models/blob/70d382085dd75faba353426650068d952a760d0a/models/rally_wagon_chapada.glb",
+      "sources": [
+        {
+          "file": "rally_wagon_chapada.glb",
+          "url": "https://raw.githubusercontent.com/kayquer/rally-cars-low-poly-3d-models/70d382085dd75faba353426650068d952a760d0a/models/rally_wagon_chapada.glb",
+          "sha256": "155d29b56807c1f4276cef9763819d090a1d8354d376d061a268870a6f76ead4",
+          "bytes": 233664
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/rally/wagon_chapada.webp",
+          "bytes": 10370,
+          "sha256": "971ea25716c7bd66dfc0d73a2f1c40e52faefe7896e3138f759315655b76e724"
+        }
+      ]
+    },
+    {
+      "id": "kloppenheim_05_puresky",
+      "group": "regions",
+      "author": "Greg Zaal and Jarod Guest",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloppenheim_05_puresky",
+      "sources": [
+        {
+          "file": "kloppenheim_05_puresky.hdr",
+          "bytes": 16098667,
+          "sha256": "410314822cf8978ba3262c0e368c3b065e375429fa46528d5939d9bf4890a956",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloppenheim_05_puresky_4k.hdr",
+          "md5": "7e626c52b9566fea733485bcf12bd5e3"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/sky/forest.sky.webp",
+          "bytes": 82260,
+          "sha256": "09c307f80b02a80ed8c10e0253307f45eee855bbe7fa72464431dc92050842c5"
+        }
+      ]
+    },
+    {
+      "id": "kloofendal_48d_partly_cloudy_puresky",
+      "group": "regions",
+      "author": "Greg Zaal and Jarod Guest",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "sources": [
+        {
+          "file": "kloofendal_48d_partly_cloudy_puresky.hdr",
+          "bytes": 20674857,
+          "sha256": "3061c00a16ecae748e84fd6c44c04804f539c118bb66325db858bad87b11bf88",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+          "md5": "816340c969d2e60d659051d13ac3c4dc"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/sky/alpine.sky.webp",
+          "bytes": 183230,
+          "sha256": "7608e5d0ddb5531dea3f640043b40973e8499338f2591ef9680cf8fad3f8a66e"
+        }
+      ]
+    },
+    {
+      "id": "syferfontein_18d_clear_puresky",
+      "group": "regions",
+      "author": "Greg Zaal and Jarod Guest",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/syferfontein_18d_clear_puresky",
+      "sources": [
+        {
+          "file": "syferfontein_18d_clear_puresky.hdr",
+          "bytes": 15874861,
+          "sha256": "f30416cc649eaae319cc9d489764e2d71e01936a44c989c6a1806d1e11d7b5c8",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/syferfontein_18d_clear_puresky_4k.hdr",
+          "md5": "098673729bed2329d63eb9ad36ca5783"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/sky/desert.sky.webp",
+          "bytes": 46956,
+          "sha256": "2a8beb5fc0b20605d3bbf2fdee3b9112b3fbcdbdae6216beb34662c8cf392a57"
+        }
+      ]
+    },
+    {
+      "id": "sunflowers_puresky",
+      "group": "regions",
+      "author": "Sergej Majboroda and Jarod Guest",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/sunflowers_puresky",
+      "sources": [
+        {
+          "file": "sunflowers_puresky.hdr",
+          "bytes": 5658712,
+          "sha256": "430861cb722951c1eeff3b3c5762e7e73a610fcffc4186b5d828c5e7557fe1b4",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/sunflowers_puresky_2k.hdr",
+          "md5": "2609ea973b9b1a3cdc4234961606ebc2"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/sky/bayin.sky.webp",
+          "bytes": 114952,
+          "sha256": "bb19c34c678d2994c022e2952cc9184179273daa4cdfc7fce78ab1f637241f1f"
+        }
+      ]
+    },
+    {
+      "id": "aerial_asphalt_01",
+      "group": "regions",
+      "author": "Rob Tuytel (photogrammetry)",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/aerial_asphalt_01",
+      "sources": [
+        {
+          "file": "aerial_asphalt_01_diff_1k.jpg",
+          "bytes": 635143,
+          "sha256": "28bfd71288b364f825e0feb750e487410422d80bf3c31d32da01cae3bf085b58",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_asphalt_01/aerial_asphalt_01_diff_1k.jpg",
+          "md5": "b41fc0114556f15fe59b260cf0978b89"
+        },
+        {
+          "file": "aerial_asphalt_01_rough_1k.jpg",
+          "bytes": 312445,
+          "sha256": "19ca745417e36a1cd1114411801933b3144a351d1409d0d9caa1046b9a20c0ec",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_asphalt_01/aerial_asphalt_01_rough_1k.jpg",
+          "md5": "086103ec0d34b82ba2def2d3584da8ed"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/road/aerial-asphalt-wear.webp",
+          "bytes": 109720,
+          "sha256": "630fa5aa0a34d714577b42953ee306efdfef215e677835d0cdaa16100e4e5754"
+        }
+      ]
+    },
+    {
+      "id": "dirt_aerial_03",
+      "group": "regions",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/dirt_aerial_03",
+      "sources": [
+        {
+          "file": "dirt_aerial_03_diff_2k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dirt_aerial_03/dirt_aerial_03_diff_2k.jpg",
+          "sha256": "ababa6da0b641cc44c54837c5166fd0ed37eb5408013a9d339b84b2d958a8822",
+          "bytes": 1115831,
+          "md5": "d67e26f08c08aa095235d49015e48baf"
+        },
+        {
+          "file": "dirt_aerial_03_disp_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/dirt_aerial_03/dirt_aerial_03_disp_1k.png",
+          "sha256": "a2b673a15158a5eb1ef5e85cc1c794095a4ffcc64ed4a77347a3e1b73bdd2fb5",
+          "bytes": 1751181,
+          "md5": "7c7df6f501522378a435c11e531a302a"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/desert-aerial-terrain.webp",
+          "bytes": 390458,
+          "sha256": "dd4e29be9668f065a4b4b0161957ad2f34b5fe4aaa4b17828cbe97ed626a1259"
+        }
+      ]
+    },
+    {
+      "id": "aerial_rocks_02",
+      "group": "regions",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/aerial_rocks_02",
+      "sources": [
+        {
+          "file": "aerial_rocks_02_diff_2k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_rocks_02/aerial_rocks_02_diff_2k.jpg",
+          "sha256": "f759d2471cb6a4b3b37d0a5a249adbad1d4d48d67825f37622a603dac8d9bb22",
+          "bytes": 2914545,
+          "md5": "f493fa9b31911f8a30ecd1d41cbc6f3d"
+        },
+        {
+          "file": "aerial_rocks_02_disp_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_rocks_02/aerial_rocks_02_disp_1k.png",
+          "sha256": "dc01129a11b11041f8c735c6e2b4121c2d587765ad74d3e818ab1e4f60509f7a",
+          "bytes": 1780480,
+          "md5": "cbf9c2442f9b8dae944b9a81480cdb1a"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/bayin-aerial-terrain.webp",
+          "bytes": 1283014,
+          "sha256": "355493435a519e9e2e38f6fdcc12b13b4b8be986acc4f40ee42a3ad289278138"
+        }
+      ]
+    },
+    {
+      "id": "rocky_terrain_03",
+      "group": "regions",
+      "author": "Amal Kumar",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/rocky_terrain_03",
+      "sources": [
+        {
+          "file": "rocky_terrain_03_diff_2k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rocky_terrain_03/rocky_terrain_03_diff_2k.jpg",
+          "sha256": "b8668e8b26919174d878c3abe29aa2ad49a2e698d5881c8c2d888fce14852324",
+          "bytes": 3670277,
+          "md5": "99743994191518e4b367e46c21d41d74"
+        },
+        {
+          "file": "rocky_terrain_03_disp_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rocky_terrain_03/rocky_terrain_03_disp_1k.png",
+          "sha256": "a02cb5fef002c519a93f4f2dbe9bcd0dbd0e9d5050e703a5b8ccffca099fb350",
+          "bytes": 1644420,
+          "md5": "5300510f83be4af1e44c40f28024a7b6"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/alpine-aerial-terrain.webp",
+          "bytes": 1124324,
+          "sha256": "ed23f0e3615d77e109fa800db290c6aeafdc0c6b71bce730fde6960d5d0fac18"
+        }
+      ]
+    },
+    {
+      "id": "rusty_metal_sheet",
+      "group": "regions",
+      "author": "Amal Kumar",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/rusty_metal_sheet",
+      "sources": [
+        {
+          "file": "rusty_metal_sheet_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_sheet/rusty_metal_sheet_diff_1k.jpg",
+          "sha256": "ecfacdea466b43162b63867b419576b7d35d34ea37c96969cf05e5a07faeb705",
+          "bytes": 793031,
+          "md5": "ccbfebdd62b6d021d1b3f890ab0e5a6d"
+        },
+        {
+          "file": "rusty_metal_sheet_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_sheet/rusty_metal_sheet_rough_1k.jpg",
+          "sha256": "8d40e8422a234ecc036ad17be6669f9544e66c9a80816e159b9a5a7ac06a4a65",
+          "bytes": 626838,
+          "md5": "91bd71b5e125d6a1a0143ed84bb7acb6"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/road/galvanized-wear.webp",
+          "bytes": 110252,
+          "sha256": "3e37498fdc36c128eb98c3f22c4108421d8b8ce0e5033dd2f534a368f25c686b"
+        }
+      ]
+    },
+    {
+      "id": "aerial_grass_rock",
+      "group": "regions",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/aerial_grass_rock",
+      "sources": [
+        {
+          "file": "aerial_grass_rock_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.jpg",
+          "sha256": "57b8041bfe0d0f01430e4dbaad45e7ddddf0a9fc97317f90dbc51f7b0d9e1b5d",
+          "bytes": 666655,
+          "md5": "e920ce36afd0abff000b8366d3d768d3"
+        },
+        {
+          "file": "aerial_grass_rock_disp_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_grass_rock/aerial_grass_rock_disp_1k.png",
+          "sha256": "f8600ff2054d11c57d32ec5634b3b6b6ba3f5f1bc68366a981f0be1fe4736908",
+          "bytes": 1951317,
+          "md5": "1fe85f6e82e3e62a1e5f143a7a31971c"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/terrain/regions/forest-aerial-terrain.webp",
+          "bytes": 424354,
+          "sha256": "11cb0b7a771bd7888f8e80878f3c2596ea36b232b752d1154f7d09f371cbda8a"
+        }
+      ]
+    },
+    {
+      "id": "kloofendal_28d_misty_puresky",
+      "group": "regions",
+      "author": "Jenelle van Heerden and Greg Zaal",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloofendal_28d_misty_puresky",
+      "sources": [
+        {
+          "file": "kloofendal_28d_misty_puresky.hdr",
+          "bytes": 16126708,
+          "sha256": "18dd8b719b900b4397d36da13518276e24ce355b8d4c89fa8f27bf4d31c4f221",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_28d_misty_puresky_4k.hdr",
+          "md5": "c8daf26e6596f253c0bd308e21fa6486"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/sky/fruita.sky.webp",
+          "bytes": 40760,
+          "sha256": "d389a7e72c5d245f2c91fd7e8243a199fc93fc614983f5af8c1ee861da11d377"
+        }
+      ]
+    },
+    {
+      "id": "quarry_cloudy",
+      "group": "regions",
+      "author": "Dimitrios Savva and Jarod Guest",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/quarry_cloudy",
+      "sources": [
+        {
+          "file": "quarry_cloudy.hdr",
+          "bytes": 6501307,
+          "sha256": "72848445ab56d7dfcd7909e3c8c0d222c351566c2859428279cddc064ca2fbab",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/quarry_cloudy_2k.hdr",
+          "md5": "74900ffaeeab54dcb8c37135e3d36c27"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/sky/ginestre-rain.sky.webp",
+          "bytes": 82794,
+          "sha256": "e8230d44fd548f2ca67b94bdb589c600bc3e7697dce8ca0da7500f1f1fb4b15f"
+        }
+      ]
+    },
+    {
+      "id": "farmland_overcast",
+      "group": "regions",
+      "author": "Grzegorz Wronkowski",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/farmland_overcast",
+      "sources": [
+        {
+          "file": "farmland_overcast.hdr",
+          "bytes": 6529738,
+          "sha256": "26401f43d605bb4c96bdd76a624251a0ebdbef55735488852511ad1c6a88c41a",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/farmland_overcast_2k.hdr",
+          "md5": "2a2d209d4329d68c8bb7eacc7b6ea5e1"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/sky/bayin-rain.sky.webp",
+          "bytes": 46860,
+          "sha256": "17d82f700c1e9a196de88046c0c71c273e21fcb909c2517140c3da83d049c57e"
+        }
+      ]
+    },
+    {
+      "id": "overcast_soil_puresky",
+      "group": "regions",
+      "author": "Jarod Guest and Sergej Majboroda",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/overcast_soil_puresky",
+      "sources": [
+        {
+          "file": "overcast_soil_puresky.hdr",
+          "bytes": 4568000,
+          "sha256": "5414e1ac0c35e451d28595b2a2cba05e2ca301fdeb755b0a469408443093dafc",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/overcast_soil_puresky_2k.hdr",
+          "md5": "877caf0680d7269037995f6567a67103"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/sky/alpine-rain.sky.webp",
+          "bytes": 41534,
+          "sha256": "e885c325819f9b23b419d5d33034d032fc3187243f3c378ce7ced549d466c0ee"
+        }
+      ]
+    },
+    {
+      "id": "snow_field_2_puresky",
+      "group": "regions",
+      "author": "Jarod Guest and Sergej Majboroda",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/snow_field_2_puresky",
+      "sources": [
+        {
+          "file": "snow_field_2_puresky.hdr",
+          "bytes": 4045437,
+          "sha256": "9abccc5b1ab71effb5f28e4239eb7bd8066cad8da871b28baa622c74deda858d",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/snow_field_2_puresky_2k.hdr",
+          "md5": "b89ecaa1ac90078090531b5b8b1dec33"
+        }
+      ],
+      "runtime": [
+        {
+          "file": "assets/lighting/sky/city-rain.sky.webp",
+          "bytes": 21338,
+          "sha256": "a2825d3e77d15212c20c5138f57db18d5cee1baedd5212d051b9813e53a80d01"
+        }
+      ]
+    }
+  ]
+}

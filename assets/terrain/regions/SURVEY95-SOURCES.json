@@ -1,0 +1,52 @@
+{
+  "bayin": {
+    "source": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N42/N42E084.hgt.gz",
+    "provider": "NASA/NGA SRTM via Mapzen Terrain Tiles; distributed by AWS Open Data",
+    "inputSha256": "ec1f36f84de9127009d99ea0b464f0451b57d9e7f5b96dc461f683806c289a9e",
+    "derivativeSha256": "eff4233311e8087542a34c8061c7b64a70147f7f13959dc607cee7be611896fd",
+    "bytes": 134104,
+    "points": 58081,
+    "sourceResolution": "1 arcsecond",
+    "worldRadiusM": 2040,
+    "nominalWorldPitchM": 17.0,
+    "centreLatLon": [
+      42.753,
+      84.381
+    ],
+    "horizontalRealPerGameMetre": 15.9,
+    "rotationRadians": 2.43,
+    "verticalGamePerRealMetre": 0.197,
+    "realVerticalDatumM": 2385,
+    "gameVerticalOriginM": 24,
+    "mappedElevationRangeGameM": [
+      18.59,
+      377.62
+    ],
+    "coverage": "Outer Tian Shan/Bayanbulak basin, Xinjiang"
+  },
+  "akina": {
+    "source": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N36/N36E138.hgt.gz",
+    "provider": "NASA/NGA SRTM via Mapzen Terrain Tiles; distributed by AWS Open Data",
+    "inputSha256": "e5cb5341751f122cbfafba42cc09b4ae6b8aad1bde70017a9ca28c8eb73e1201",
+    "derivativeSha256": "e9298f905854bdb25f5299c68443db9c80f523964f4171443a081d8b85451fa9",
+    "bytes": 82409,
+    "points": 58081,
+    "sourceResolution": "1 arcsecond",
+    "worldRadiusM": 2040,
+    "nominalWorldPitchM": 17.0,
+    "centreLatLon": [
+      36.4738,
+      138.8639
+    ],
+    "horizontalRealPerGameMetre": 2.38,
+    "rotationRadians": -0.56,
+    "verticalGamePerRealMetre": 0.47,
+    "realVerticalDatumM": 1080,
+    "gameVerticalOriginM": 45,
+    "mappedElevationRangeGameM": [
+      -28.0,
+      211.42
+    ],
+    "coverage": "Haruna volcanic complex, Gunma"
+  }
+}

@@ -1,0 +1,104 @@
+[
+  {
+    "name": "wingate",
+    "source": "https://www.nps.gov/common/uploads/cropped_image/primary/F42C9966-CB92-7FCF-DE4E168E69CDEE5B.jpg",
+    "sourceSha256": "01cb775e95a95b2bebb51342b433a79e059e7967ec807caf1bdf20b27fb1e3d7",
+    "cropXywh": [
+      64,
+      744,
+      3736,
+      1656
+    ],
+    "logLumaWeights": [
+      0.31,
+      0.67,
+      0.92
+    ],
+    "targetExposure": 0.205,
+    "process": {
+      "sourceLowFrequencyLogLumaStd": 0.3503446578979492,
+      "diffuseLowFrequencyLogLumaStd": 0.1263681948184967
+    },
+    "outputs": [
+      {
+        "filename": "grand-wash-wingate.webp",
+        "size": [
+          2048,
+          908
+        ],
+        "sha256": "7b1be741434a4d84b2dd85a521ffe2fe1089dc5105b9897952a8c383ae3547d5",
+        "linearMean": [
+          0.4446223868818471,
+          0.1450233326884409,
+          0.09796476857176051
+        ],
+        "linearLuma": 0.20532046258449554
+      },
+      {
+        "filename": "grand-wash-wingate-lo.webp",
+        "size": [
+          1024,
+          454
+        ],
+        "sha256": "8238027d2ac3e2f38185a70397d69b93bd7110f9971f48dc5e216938b5c3c236",
+        "linearMean": [
+          0.4447837954324149,
+          0.14495210771467765,
+          0.09817499237599871
+        ],
+        "linearLuma": 0.20531901717185974
+      }
+    ]
+  },
+  {
+    "name": "tafoni",
+    "source": "https://www.nps.gov/common/uploads/cropped_image/primary/2DBB97F5-BEF3-1E9E-4ACA88BA1B89BF5A.jpg",
+    "sourceSha256": "8004f7a681fe3be5b22ccc7744a7e854e2cc63ccd6a1117af22777e8b84b2e7b",
+    "cropXywh": [
+      1392,
+      900,
+      2720,
+      1340
+    ],
+    "logLumaWeights": [
+      0.14,
+      0.27,
+      0.76
+    ],
+    "targetExposure": 0.185,
+    "process": {
+      "sourceLowFrequencyLogLumaStd": 0.5056771039962769,
+      "diffuseLowFrequencyLogLumaStd": 0.08509362488985062
+    },
+    "outputs": [
+      {
+        "filename": "grand-wash-tafoni.webp",
+        "size": [
+          2048,
+          1008
+        ],
+        "sha256": "7a35c46f58501b41f4546ebaf87019320ea423abc9e8e77bf5f332a6a1531589",
+        "linearMean": [
+          0.3905504635973947,
+          0.13369436349396968,
+          0.09071992406179966
+        ],
+        "linearLuma": 0.18519920110702515
+      },
+      {
+        "filename": "grand-wash-tafoni-lo.webp",
+        "size": [
+          1024,
+          504
+        ],
+        "sha256": "46a72b43c3dbc73af4333f809e600ca96d740a16bdc069d41274db1b792e8731",
+        "linearMean": [
+          0.3910580376855034,
+          0.13344337001732284,
+          0.09066324526233957
+        ],
+        "linearLuma": 0.1851235181093216
+      }
+    ]
+  }
+]

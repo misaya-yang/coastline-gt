@@ -1,0 +1,110 @@
+{
+  "source": "https://api.polyhaven.com/files/cliff_side",
+  "widthMetres": 1.8,
+  "meanLuma": 0.11332910073987823,
+  "inputs": {
+    "Diffuse": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_diff_1k.jpg",
+      "md5": "a64986e5f858e4f8df30f0394ededd78",
+      "size": 859756
+    },
+    "nor_gl": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_nor_gl_1k.jpg",
+      "md5": "604fd4101fe5ad92181c22b96ed795c5",
+      "size": 1007837
+    },
+    "Rough": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_rough_1k.jpg",
+      "md5": "337e2fa00b23743f6686c7345cc9b227",
+      "size": 422579
+    },
+    "Displacement": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_disp_1k.jpg",
+      "md5": "c80689a88e38487c36cc92f21b2e1604",
+      "size": 210785
+    }
+  },
+  "outputs": [
+    {
+      "file": "cliff-side-colour.webp",
+      "dimensions": [
+        768,
+        768
+      ],
+      "sha256": "2d080cd85082da76802748a9a5e325d99be85863d0206fb933a9854df59c9959",
+      "bytes": 979250
+    },
+    {
+      "file": "cliff-side-relief.webp",
+      "dimensions": [
+        768,
+        768
+      ],
+      "sha256": "e04750e6a190ee27c2f47d2bf5a29858c4bbec9e7f8ba25a11f684a6c1b938ef",
+      "bytes": 1073310
+    },
+    {
+      "file": "cliff-side-colour-lo.webp",
+      "dimensions": [
+        384,
+        384
+      ],
+      "sha256": "147e25b76c6eb753d82c1d85257c970bb3b83647b8d66e4ebb631ff151abcde8",
+      "bytes": 281954
+    },
+    {
+      "file": "cliff-side-relief-lo.webp",
+      "dimensions": [
+        384,
+        384
+      ],
+      "sha256": "c3d2b79c5be63143461d5be31ff6820c0e7e4014b5b5ac7694fe1132accb0c0e",
+      "bytes": 301764
+    }
+  ],
+  "oyler": {
+    "author": "NPS / E. Van Ness",
+    "license": "Public domain",
+    "page": "https://www.nps.gov/places/scenic-drive-stop-3.htm",
+    "source": "https://www.nps.gov/common/uploads/cropped_image/primary/2FC8A920-079E-42C9-6DB2A9966C9EBC28.jpg",
+    "sha256": "8e996b3b796810f2eed2b09f080f6ca0f4f88f15ceab1123bf745e867f05df08",
+    "quads": {
+      "rills": [
+        [
+          206,
+          14
+        ],
+        [
+          1164,
+          154
+        ],
+        [
+          1170,
+          764
+        ],
+        [
+          235,
+          718
+        ]
+      ],
+      "lenses": [
+        [
+          31,
+          1054
+        ],
+        [
+          1412,
+          1335
+        ],
+        [
+          1397,
+          1864
+        ],
+        [
+          51,
+          1592
+        ]
+      ]
+    }
+  }
+}

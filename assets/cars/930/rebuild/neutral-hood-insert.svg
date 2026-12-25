@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Plain nickel hood insert</title>
+  <desc>Original Coastline GT artwork: a circular metal fastener with two shallow horizontal grooves. All other atlas pixels are transparent.</desc>
+  <defs>
+    <linearGradient id="edge" x1="0" y1="0" x2=".7" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f0eee2"/><stop offset=".42" stop-color="#b4b0a1"/><stop offset="1" stop-color="#565750"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2=".85" gradientUnits="objectBoundingBox">
+      <stop stop-color="#d4c8a1"/><stop offset=".46" stop-color="#a79d81"/><stop offset=".54" stop-color="#b5ac91"/><stop offset="1" stop-color="#8e897a"/>
+    </linearGradient>
+  </defs>
+  <circle cx="73" cy="229" r="33" fill="#393a37"/>
+  <circle cx="73" cy="228" r="31.5" fill="url(#edge)"/>
+  <circle cx="73" cy="228" r="26.5" fill="url(#face)"/>
+  <path d="M57 221h32m-24 13h16" stroke="#6c685d" stroke-width="3" stroke-linecap="round"/>
+  <path d="M57 223h32m-24 13h16" stroke="#dbd2b9" stroke-width="1" stroke-linecap="round"/>
+</svg>

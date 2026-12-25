@@ -1,0 +1,255 @@
+{
+  "sourceBaseline": "41d07c7c4bd59a1f7a73ee649ea14e1c4344d977",
+  "scope": "Landforms in four regions. CPU scene geometry and texture decode, not a WebGL frame, GPU/timing comparison, human preference score, or claim that all views look improved.",
+  "units": "metres except counters; station measured along the circuit, not route fraction",
+  "commands": [
+    "node test-v98-exposures.mjs",
+    "node test-v96-geology.mjs",
+    "node test-v93-near-scenery.mjs"
+  ],
+  "reviewStations": {
+    "desert": {
+      "newExposuresM": [
+        188,
+        216,
+        252,
+        276
+      ],
+      "approachM": 143,
+      "sightlineM": 595
+    },
+    "alpine": {
+      "approachM": 489
+    },
+    "akina": {
+      "nightReferenceM": 1134
+    },
+    "bayin": {
+      "warmGravelReferenceM": 1538
+    }
+  },
+  "camera": {
+    "vehicle": "930",
+    "mode": "stationary dry desktop far chase (main.mjs:renderCamera), no steering, boost or grip offsets",
+    "aspect": 1.6,
+    "fov": 51,
+    "nearClipM": 0.12,
+    "farClipM": 3100,
+    "distanceM": 7.38,
+    "nominalHeightM": 2.42,
+    "trackCurveLookaheadM": 8,
+    "curveTargetMix": 0.29,
+    "occlusion": "Visibility lines cast against actual indexed base terrain; not an all-object GPU occlusion query."
+  },
+  "approachVisibility": {
+    "desert": {
+      "stationM": 143,
+      "forms": 4,
+      "triangles": 2512,
+      "minimumRoadSetbackM": 3.15,
+      "worstExposedBoundaryBelowVisibleGroundM": 0.52,
+      "maxReliefM": 16.21,
+      "visibleSampleRays": 86,
+      "allSampleRays": 396,
+      "distinctVisibleBeds": 3
+    },
+    "alpine": {
+      "stationM": 489,
+      "forms": 4,
+      "triangles": 2134,
+      "minimumRoadSetbackM": 30.39,
+      "worstExposedBoundaryBelowVisibleGroundM": 0.52,
+      "maxReliefM": 10.47,
+      "visibleSampleRays": 77,
+      "allSampleRays": 396,
+      "distinctVisibleBeds": 4
+    }
+  },
+  "desertSaddleAB": {
+    "stationM": 595,
+    "grid": "6 rows × 13 columns; NDC x=.06 + .075*col, y=.34 + .047*row, toward the rocky rise camera-right. Grid chosen from V97 problem before measuring candidate.",
+    "testedRays": 78,
+    "gainGreater5m": 78,
+    "medianDepthGainM": 19.67,
+    "maximumDepthGainM": 32.7,
+    "terrainSamplesXZ": [
+      [
+        -140,
+        422
+      ],
+      [
+        -114,
+        436
+      ],
+      [
+        -65,
+        451
+      ]
+    ],
+    "baselineHeightsM": [
+      23.734,
+      31.505,
+      46.84
+    ],
+    "candidateHeightsM": [
+      20.935,
+      23.49,
+      42.171
+    ]
+  },
+  "crossCheck55deg": {
+    "note": "Deliberately alternate 55° lens at 3.10m height and 7.0m chase distance used by dedicated regression.",
+    "approachVisibility": {
+      "desert": {
+        "stationM": 143,
+        "forms": 4,
+        "triangles": 2512,
+        "minimumRoadSetbackM": 3.15,
+        "worstExposedBoundaryBelowVisibleGroundM": 0.52,
+        "maxReliefM": 16.21,
+        "visibleSampleRays": 89,
+        "allSampleRays": 396,
+        "distinctVisibleBeds": 3
+      },
+      "alpine": {
+        "stationM": 489,
+        "forms": 4,
+        "triangles": 2134,
+        "minimumRoadSetbackM": 30.39,
+        "worstExposedBoundaryBelowVisibleGroundM": 0.52,
+        "maxReliefM": 10.47,
+        "visibleSampleRays": 79,
+        "allSampleRays": 396,
+        "distinctVisibleBeds": 4
+      }
+    },
+    "sightlineCounts": {
+      "n": 78,
+      "gainGreater5m": 74,
+      "medianDepthGainM": 13.84,
+      "maximumDepthGainM": 27.03
+    }
+  },
+  "cutFaceAB": {
+    "measurement": "Matched inside-crest vertices, same row and same cross-bank station, no lane or terrain sampling change. The maximum includes lateral motion over a steep face; it is not erosion depth.",
+    "akina": {
+      "interior": 720,
+      "minHeightCorrection": -0.02938079833984375,
+      "maxHeightCorrection": 3.18023681640625,
+      "shiftAboveHalfMeter": 326,
+      "shiftAboveTenth": 490,
+      "peakShapeDeltaM": 3.4372251320123968
+    },
+    "bayin": {
+      "interior": 704,
+      "minHeightCorrection": -12.177982330322266,
+      "maxHeightCorrection": 1.4356842041015625,
+      "shiftAboveHalfMeter": 331,
+      "shiftAboveTenth": 443,
+      "peakShapeDeltaM": 13.07136115002724
+    }
+  },
+  "bankRegression": {
+    "akina": {
+      "terrainSeatedSpines": 5,
+      "tri": 4688,
+      "vertices": 2682,
+      "minEdgeSetbackM": 7.89674064867788,
+      "minLipPenetrationM": 0.5599693303617528,
+      "minCrestChanges": 7,
+      "minRiseM": 1.4882059295196086,
+      "embeddedScans": 89,
+      "eachHasUndergroundVertices": 89,
+      "minScannedVertexSetbackM": 6.054145253132796,
+      "talusPieces": 0,
+      "regionIntervals": [
+        {
+          "idx": 0,
+          "q": 15,
+          "dz": 2.65
+        },
+        {
+          "idx": 1,
+          "q": 7,
+          "dz": 1.49
+        },
+        {
+          "idx": 2,
+          "q": 15,
+          "dz": 2.92
+        },
+        {
+          "idx": 3,
+          "q": 9,
+          "dz": 2.12
+        },
+        {
+          "idx": 4,
+          "q": 16,
+          "dz": 2.51
+        }
+      ]
+    },
+    "bayin": {
+      "terrainSeatedSpines": 6,
+      "tri": 5708,
+      "vertices": 3175,
+      "minEdgeSetbackM": 2.605578663870106,
+      "minLipPenetrationM": 1.0699864353033846,
+      "minCrestChanges": 7,
+      "minRiseM": 4.800475322525017,
+      "embeddedScans": 26,
+      "eachHasUndergroundVertices": 26,
+      "minScannedVertexSetbackM": 6.391822790361359,
+      "talusPieces": 137,
+      "regionIntervals": [
+        {
+          "idx": 0,
+          "q": 7,
+          "dz": 7
+        },
+        {
+          "idx": 1,
+          "q": 11,
+          "dz": 40.99
+        },
+        {
+          "idx": 2,
+          "q": 13,
+          "dz": 10.27
+        },
+        {
+          "idx": 3,
+          "q": 9,
+          "dz": 12.32
+        },
+        {
+          "idx": 4,
+          "q": 10,
+          "dz": 11.67
+        },
+        {
+          "idx": 5,
+          "q": 11,
+          "dz": 4.8
+        }
+      ]
+    }
+  },
+  "decorationRoadRegression": {
+    "desert": {
+      "roadContact": 0,
+      "vertices": 57628,
+      "frustumMaxCalls": 15,
+      "frustumMaxTriangles": 39562
+    }
+  },
+  "assetIntegrity": {
+    "sandstoneAlbedo": "512×512",
+    "sandstoneNormal": "512×512",
+    "alpineBedrockAlbedo": "640×640",
+    "alpineBedrockNormal": "512×512",
+    "source": "Bundled existing CC0 maps successfully decoded. No new photograph/GLB acquisition. Normals contain non-constant XYZ values. No GPU lighting signoff from these tests."
+  },
+  "limits": "Warm Bayin road/shoulder material not modified by this patch; bank colour modulation is geology-only. New exposures use vertex-coloured low-poly meshes plus existing albedo/normal maps. This receipt does not validate HQ mood/lighting, Mac frame rate or visual overlap with all prop types. Use real browser frames at the four locations for acceptance."
+}

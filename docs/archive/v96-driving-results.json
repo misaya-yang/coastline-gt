@@ -1,0 +1,408 @@
+{
+  "keyboard": {
+    "oldNewPairs": 56,
+    "productionGates": 280,
+    "deltaSeconds": [
+      -0.3,
+      0.225
+    ],
+    "deltaPercent": [
+      -0.2349,
+      0.2323
+    ],
+    "averageKmh": [
+      77.984,
+      109.997
+    ],
+    "peakKmh": [
+      124.334,
+      139.93
+    ],
+    "maxOffsetM": 3.291,
+    "weatherExtraLaps": 8
+  },
+  "force": {
+    "cases": 24,
+    "measuredFullLockDifference": 0.0002,
+    "neutralResidualYawReductionPct": [
+      23.0565,
+      25.6257
+    ],
+    "neutralResidualPathReductionPct": [
+      17.2164,
+      22.313
+    ],
+    "casesMoreProgressiveBins": 21,
+    "casesUnchangedBins": 3
+  },
+  "shift": {
+    "0": {
+      "v94": {
+        "peakSlipDeg": [
+          2.039,
+          2.681
+        ],
+        "driftAwards": [
+          0,
+          0
+        ],
+        "maxSimultaneousSmokeQuads": [
+          0,
+          0
+        ],
+        "maxDrawnTrailQuads": [
+          0,
+          0
+        ]
+      },
+      "v96": {
+        "peakSlipDeg": [
+          1.971,
+          2.596
+        ],
+        "driftAwards": [
+          0,
+          0
+        ],
+        "maxSimultaneousSmokeQuads": [
+          0,
+          0
+        ],
+        "maxDrawnTrailQuads": [
+          0,
+          0
+        ]
+      }
+    },
+    "300": {
+      "v94": {
+        "peakSlipDeg": [
+          21.706,
+          28.49
+        ],
+        "driftAwards": [
+          3,
+          3
+        ],
+        "maxSimultaneousSmokeQuads": [
+          18,
+          18
+        ],
+        "maxDrawnTrailQuads": [
+          223,
+          324
+        ]
+      },
+      "v96": {
+        "peakSlipDeg": [
+          21.706,
+          28.49
+        ],
+        "driftAwards": [
+          3,
+          3
+        ],
+        "maxSimultaneousSmokeQuads": [
+          18,
+          18
+        ],
+        "maxDrawnTrailQuads": [
+          223,
+          324
+        ]
+      }
+    },
+    "16.667": {
+      "v94": {
+        "peakSlipDeg": [
+          20.458,
+          28.259
+        ],
+        "driftAwards": [
+          3,
+          3
+        ],
+        "maxSimultaneousSmokeQuads": [
+          17,
+          18
+        ],
+        "maxDrawnTrailQuads": [
+          220,
+          288
+        ]
+      },
+      "v96": {
+        "peakSlipDeg": [
+          2.006,
+          2.75
+        ],
+        "driftAwards": [
+          0,
+          0
+        ],
+        "maxSimultaneousSmokeQuads": [
+          0,
+          0
+        ],
+        "maxDrawnTrailQuads": [
+          0,
+          0
+        ]
+      }
+    },
+    "33.333": {
+      "v94": {
+        "peakSlipDeg": [
+          20.498,
+          28.279
+        ],
+        "driftAwards": [
+          3,
+          3
+        ],
+        "maxSimultaneousSmokeQuads": [
+          18,
+          18
+        ],
+        "maxDrawnTrailQuads": [
+          253,
+          324
+        ]
+      },
+      "v96": {
+        "peakSlipDeg": [
+          3.67,
+          14.434
+        ],
+        "driftAwards": [
+          0,
+          0
+        ],
+        "maxSimultaneousSmokeQuads": [
+          0,
+          9
+        ],
+        "maxDrawnTrailQuads": [
+          32,
+          180
+        ]
+      }
+    },
+    "66.667": {
+      "v94": {
+        "peakSlipDeg": [
+          20.602,
+          28.293
+        ],
+        "driftAwards": [
+          3,
+          3
+        ],
+        "maxSimultaneousSmokeQuads": [
+          18,
+          18
+        ],
+        "maxDrawnTrailQuads": [
+          248,
+          324
+        ]
+      },
+      "v96": {
+        "peakSlipDeg": [
+          18.898,
+          21.98
+        ],
+        "driftAwards": [
+          3,
+          3
+        ],
+        "maxSimultaneousSmokeQuads": [
+          17,
+          18
+        ],
+        "maxDrawnTrailQuads": [
+          247,
+          312
+        ]
+      }
+    },
+    "116.667": {
+      "v94": {
+        "peakSlipDeg": [
+          20.789,
+          28.342
+        ],
+        "driftAwards": [
+          3,
+          3
+        ],
+        "maxSimultaneousSmokeQuads": [
+          18,
+          18
+        ],
+        "maxDrawnTrailQuads": [
+          237,
+          324
+        ]
+      },
+      "v96": {
+        "peakSlipDeg": [
+          20.789,
+          28.342
+        ],
+        "driftAwards": [
+          3,
+          3
+        ],
+        "maxSimultaneousSmokeQuads": [
+          18,
+          18
+        ],
+        "maxDrawnTrailQuads": [
+          237,
+          324
+        ]
+      }
+    }
+  },
+  "bayinGtrProCorner": {
+    "oldPlanImpulse": 0.6247,
+    "newPlanImpulse": 0,
+    "priorRaceSeconds": [
+      108.9588,
+      107.6907,
+      110.9687
+    ],
+    "revisedRaceSeconds": [
+      108.913,
+      107.663,
+      110.9274
+    ]
+  },
+  "finalAI": {
+    "akina": [
+      {
+        "model": "930",
+        "weather": "clear",
+        "pace": "pro",
+        "peakKmh": 179.84,
+        "rail": 0,
+        "traffic": 0,
+        "times": [
+          136.62,
+          139.2,
+          141.28
+        ]
+      },
+      {
+        "model": "svj",
+        "weather": "clear",
+        "pace": "pro",
+        "peakKmh": 212.51,
+        "rail": 0,
+        "traffic": 0,
+        "times": [
+          124.63,
+          126.86,
+          129.47
+        ]
+      },
+      {
+        "model": "gt3",
+        "weather": "clear",
+        "pace": "pro",
+        "peakKmh": 197.79,
+        "rail": 0,
+        "traffic": 0,
+        "times": [
+          128.28,
+          130.59,
+          133.28
+        ]
+      }
+    ],
+    "bayin": [
+      {
+        "model": "f40",
+        "weather": "clear",
+        "pace": "pro",
+        "peakKmh": 199.43,
+        "rail": 0,
+        "traffic": 0,
+        "times": [
+          106.7,
+          105.16,
+          108.94
+        ]
+      },
+      {
+        "model": "gtr",
+        "weather": "clear",
+        "pace": "pro",
+        "peakKmh": 193.04,
+        "rail": 0,
+        "traffic": 0,
+        "times": [
+          108.91,
+          107.66,
+          110.93
+        ]
+      },
+      {
+        "model": "r8",
+        "weather": "clear",
+        "pace": "pro",
+        "peakKmh": 203.75,
+        "rail": 0,
+        "traffic": 0,
+        "times": [
+          104.77,
+          103.98,
+          106.75
+        ]
+      }
+    ],
+    "city": [
+      {
+        "model": "amggt",
+        "weather": "rain",
+        "pace": "sport",
+        "peakKmh": 155.76,
+        "rail": 0,
+        "traffic": 0,
+        "times": [
+          86.83,
+          87.93,
+          89.99
+        ]
+      },
+      {
+        "model": "chiron",
+        "weather": "rain",
+        "pace": "sport",
+        "peakKmh": 170.11,
+        "rail": 0,
+        "traffic": 0,
+        "times": [
+          88.57,
+          89.72,
+          91.98
+        ]
+      }
+    ]
+  },
+  "standardSportGrid": {
+    "maps": 7,
+    "models": 8,
+    "grids": 56,
+    "laps": 168,
+    "maxRail": 0,
+    "offroadTicks": 0,
+    "maxContact": 0,
+    "speedRangeKmh": [
+      128.51,
+      228.25
+    ],
+    "allGates": 840
+  }
+}

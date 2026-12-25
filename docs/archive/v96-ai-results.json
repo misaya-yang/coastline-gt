@@ -1,0 +1,855 @@
+{
+  "maps": 7,
+  "models": 8,
+  "grids": 56,
+  "laps": 168,
+  "maxRail": 0,
+  "offroadTicks": 0,
+  "maxContact": 0,
+  "speedRangeKmh": [
+    128.51,
+    228.25
+  ],
+  "results": [
+    {
+      "circuit": "ginestre",
+      "model": "930",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 147.63,
+      "times": [
+        84.49,
+        85.1,
+        87.02
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "ginestre",
+      "model": "svj",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 172.18,
+      "times": [
+        78.56,
+        79.39,
+        81.54
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "ginestre",
+      "model": "f40",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 156.11,
+      "times": [
+        81.95,
+        82.66,
+        84.6
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "ginestre",
+      "model": "gt3",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 156.44,
+      "times": [
+        80.43,
+        81.16,
+        83.02
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "ginestre",
+      "model": "chiron",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 186.11,
+      "times": [
+        82.94,
+        84.21,
+        86.2
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "ginestre",
+      "model": "r8",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 158.27,
+      "times": [
+        80.42,
+        81.16,
+        83.01
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "ginestre",
+      "model": "amggt",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 155.48,
+      "times": [
+        81.57,
+        82.45,
+        84.42
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "ginestre",
+      "model": "gtr",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 152.01,
+      "times": [
+        82.91,
+        84.32,
+        85.68
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "alpine",
+      "model": "930",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 128.51,
+      "times": [
+        88.39,
+        88.9,
+        91.49
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "alpine",
+      "model": "svj",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 155.75,
+      "times": [
+        82.12,
+        82.73,
+        85.43
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "alpine",
+      "model": "f40",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 140.92,
+      "times": [
+        85.64,
+        86.37,
+        88.88
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "alpine",
+      "model": "gt3",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 142.51,
+      "times": [
+        83.8,
+        84.32,
+        86.76
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "alpine",
+      "model": "chiron",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 160.47,
+      "times": [
+        87.03,
+        87.91,
+        91.15
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "alpine",
+      "model": "r8",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 145.5,
+      "times": [
+        83.85,
+        84.43,
+        86.79
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "alpine",
+      "model": "amggt",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 142.13,
+      "times": [
+        84.9,
+        85.64,
+        87.98
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "alpine",
+      "model": "gtr",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 136.84,
+      "times": [
+        86.42,
+        87.32,
+        89.51
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "city",
+      "model": "930",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 155.65,
+      "times": [
+        82.55,
+        84.05,
+        85.36
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "city",
+      "model": "svj",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 181.46,
+      "times": [
+        75.7,
+        77.18,
+        79.15
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "city",
+      "model": "f40",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 170.2,
+      "times": [
+        79.3,
+        80.58,
+        82.17
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "city",
+      "model": "gt3",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 167.64,
+      "times": [
+        77.95,
+        79.39,
+        80.87
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "city",
+      "model": "chiron",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 183.83,
+      "times": [
+        79.15,
+        80.37,
+        82.65
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "city",
+      "model": "r8",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 169.74,
+      "times": [
+        77.71,
+        79.08,
+        80.51
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "city",
+      "model": "amggt",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 168.16,
+      "times": [
+        78.75,
+        80.29,
+        81.77
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "city",
+      "model": "gtr",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 162.8,
+      "times": [
+        80.36,
+        82.03,
+        83.71
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "forest",
+      "model": "930",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 141.41,
+      "times": [
+        84.83,
+        85.79,
+        87.44
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "forest",
+      "model": "svj",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 163.48,
+      "times": [
+        79.31,
+        80.34,
+        82.54
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "forest",
+      "model": "f40",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 151.24,
+      "times": [
+        82.44,
+        83.4,
+        85.23
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "forest",
+      "model": "gt3",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 151.92,
+      "times": [
+        80.74,
+        81.71,
+        83.49
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "forest",
+      "model": "chiron",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 167.5,
+      "times": [
+        84.47,
+        85.46,
+        88.19
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "forest",
+      "model": "r8",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 152.14,
+      "times": [
+        80.84,
+        81.79,
+        83.57
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "forest",
+      "model": "amggt",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 149.87,
+      "times": [
+        81.93,
+        82.97,
+        84.69
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "forest",
+      "model": "gtr",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 146.93,
+      "times": [
+        83.31,
+        84.44,
+        86.38
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "desert",
+      "model": "930",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 177.96,
+      "times": [
+        76.69,
+        77.48,
+        79.4
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "desert",
+      "model": "svj",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 219.51,
+      "times": [
+        70.54,
+        71.35,
+        73.5
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "desert",
+      "model": "f40",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 198.12,
+      "times": [
+        73.72,
+        74.47,
+        76.25
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "desert",
+      "model": "gt3",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 198.61,
+      "times": [
+        72.33,
+        73.08,
+        74.76
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "desert",
+      "model": "chiron",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 228.25,
+      "times": [
+        78.47,
+        74.6,
+        77.42
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "desert",
+      "model": "r8",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 202.64,
+      "times": [
+        72.28,
+        73.15,
+        74.99
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "desert",
+      "model": "amggt",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 198.56,
+      "times": [
+        73.21,
+        74.25,
+        76.04
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "desert",
+      "model": "gtr",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 192.07,
+      "times": [
+        74.66,
+        75.6,
+        77.51
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "akina",
+      "model": "930",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 175.22,
+      "times": [
+        142.45,
+        145.18,
+        147.02
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "akina",
+      "model": "svj",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 211.32,
+      "times": [
+        130.53,
+        132.73,
+        135.27
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "akina",
+      "model": "f40",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 192.18,
+      "times": [
+        136.23,
+        138.55,
+        141.25
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "akina",
+      "model": "gt3",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 192.81,
+      "times": [
+        134.28,
+        136.77,
+        139.33
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "akina",
+      "model": "chiron",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 209.66,
+      "times": [
+        137.17,
+        138.75,
+        141.97
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "akina",
+      "model": "r8",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 196.69,
+      "times": [
+        134.29,
+        136.71,
+        139.18
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "akina",
+      "model": "amggt",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 193.2,
+      "times": [
+        136.13,
+        138.53,
+        141.1
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "akina",
+      "model": "gtr",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 187.17,
+      "times": [
+        138.95,
+        141.55,
+        143.66
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "bayin",
+      "model": "930",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 172.34,
+      "times": [
+        115.8,
+        116.69,
+        119.27
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "bayin",
+      "model": "svj",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 216.01,
+      "times": [
+        107.6,
+        108.65,
+        111.42
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "bayin",
+      "model": "f40",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 192.9,
+      "times": [
+        111.87,
+        112.71,
+        115.25
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "bayin",
+      "model": "gt3",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 193.37,
+      "times": [
+        109.16,
+        110.06,
+        112.56
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "bayin",
+      "model": "chiron",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 224.76,
+      "times": [
+        114.22,
+        115.18,
+        118.56
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "bayin",
+      "model": "r8",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 197.83,
+      "times": [
+        109.39,
+        110.23,
+        112.8
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "bayin",
+      "model": "amggt",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 193.62,
+      "times": [
+        110.94,
+        111.8,
+        114.35
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    },
+    {
+      "circuit": "bayin",
+      "model": "gtr",
+      "weather": "clear",
+      "pace": "sport",
+      "peakSpeedKmh": 186.76,
+      "times": [
+        112.76,
+        114.1,
+        116.42
+      ],
+      "offroadTicks": 0,
+      "rail": 0,
+      "trafficImpulse": 0
+    }
+  ]
+}

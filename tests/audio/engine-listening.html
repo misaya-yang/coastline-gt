@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coastline GT 音频对照</title>
+<style>
+:root{color-scheme:light;--paper:#eeebe4;--ink:#242522;--muted:#625e55;--line:#d0cabd;--accent:#934732;--signal:#291e1a;--plot:#211a17;--plot-fg:#dccfc0;--a:#dfc8a1;--b:#ef9566;--serif:Georgia,'Songti SC',serif;--sans:'Hiragino Sans GB','PingFang SC','Microsoft YaHei',system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans)}
+button,input,a{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.43}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.wrap{width:min(100% - 64px,1380px);margin:auto}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:29px 0 20px;border-bottom:1px solid var(--line)}
+.brand{margin:0;font:italic 600 clamp(31px,5vw,53px)/.98 var(--serif);letter-spacing:-.065em;white-space:nowrap}.brand span{color:var(--accent)}
+.headRight{display:flex;align-items:center;gap:15px;padding-bottom:2px}.headRight p{margin:0;font-weight:650;letter-spacing:.12em}.preview{font-size:11px;color:var(--accent);padding:4px 7px;border:1px solid var(--accent);white-space:nowrap}.preview[hidden]{display:none}
+main{display:grid;grid-template-columns:205px minmax(0,1fr);column-gap:clamp(25px,4.6vw,72px);padding:24px 0 10px}
+aside>h2{font-size:11px;font-weight:650;letter-spacing:.17em;margin:0 0 8px;color:var(--muted)}
+.fleet{display:grid}.fleet button{border:0;border-top:1px solid var(--line);text-align:left;background:transparent;padding:9px 11px 8px;min-height:53px}.fleet button:last-child{border-bottom:1px solid var(--line)}
+.fleet button:hover{background:#e4ded3}.fleet button[aria-pressed=true]{background:#ddd0bd;color:#43251c;box-shadow:inset 3px 0 var(--accent)}
+.fleet strong{display:block;font-size:14px}.fleet small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.vehicle{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:14px}.vehicle h2{font:500 clamp(26px,3.2vw,44px)/1.08 var(--serif);letter-spacing:-.045em;margin:0;overflow-wrap:anywhere}.vehicle p{margin:5px 0 0;color:var(--muted);font-size:12px}.modes,.versions{display:flex;white-space:nowrap;border:1px solid #c0b6a6;align-items:center}
+.modes button,.versions button{border:0;background:transparent;padding:8px 14px;min-height:36px;letter-spacing:.04em}.modes button[aria-pressed=true],.versions button[aria-pressed=true]{background:var(--signal);color:var(--paper)}.modes button:not(:disabled):hover,.versions button:not(:disabled):hover{box-shadow:inset 0 -2px var(--accent)}
+.player{display:grid;grid-template-columns:auto minmax(110px,1fr) auto auto;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+#play{width:40px;height:40px;display:grid;place-items:center;border:0;background:var(--accent);color:#fff1df;font-size:17px;border-radius:50%}
+#seek{width:100%;accent-color:var(--accent);margin:0;min-height:32px}#clock{font:11px/1 ui-monospace,monospace;color:var(--muted);min-width:83px;white-space:nowrap}
+.versions code{display:inline-block;width:14px;font-size:10px;margin-right:4px;color:inherit;opacity:.74}
+.visuals{background:var(--plot);display:grid;grid-template-columns:1.8fr 1fr;color:var(--plot-fg)}
+.plot{min-width:0;padding:13px 10px 4px}.plot+ .plot{border-left:1px solid #51423a}.plot h3{font-size:11px;font-weight:650;letter-spacing:.14em;margin:0 0 6px 11px}.plot h3 span{font-size:10px;color:#baa896;font-weight:400;letter-spacing:0;margin-left:8px}
+canvas{display:block;width:100%;height:clamp(170px,26vw,292px)}#spectrogram{cursor:crosshair}
+.ticks{display:flex;flex-wrap:wrap;gap:5px 7px;min-height:40px;margin:10px 0 6px;align-items:flex-start}
+.ticks button{border:1px solid #c3b8a7;padding:4px 7px;background:transparent;font-size:11px;min-height:26px;white-space:nowrap}.ticks button:hover,.ticks button[aria-current=true]{background:#e3d1bc;border-color:var(--accent);color:#662f20}.ticks time{font:10px ui-monospace,monospace;color:var(--muted);margin-right:4px}
+.readout{display:flex;flex-wrap:wrap;justify-content:space-between;gap:7px 16px;padding-top:10px;border-top:1px solid var(--line);min-height:34px}.metrics{display:flex;flex-wrap:wrap;gap:12px 21px}.metric{display:flex;align-items:baseline;gap:6px;white-space:nowrap}.metric span{font-size:11px;color:var(--muted)}.metric b{font:600 14px ui-monospace,monospace}.metric small{font-size:10px;color:var(--muted)}
+#notice{color:var(--muted);font-size:11px;margin:0;max-width:100%;line-height:1.5}.sources{display:flex;gap:10px;align-items:baseline;color:var(--muted);font-size:11px}.sources a{text-underline-offset:3px}.sources a:hover{color:var(--accent)}
+footer{margin:20px auto 30px;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}kbd{font:10px ui-monospace,monospace;border:1px solid #c8bfaf;padding:1px 4px}
+@media(max-width:900px){.wrap{width:calc(100% - 36px)}main{grid-template-columns:166px minmax(0,1fr);column-gap:20px}.modes button,.versions button{padding-inline:9px}}
+@media(max-width:700px){.wrap{width:calc(100% - 28px)}header{padding-top:23px}.headRight{gap:6px;flex-wrap:wrap;justify-content:flex-end}.headRight p{font-size:12px;letter-spacing:.06em}main{display:block;padding-top:11px}aside>h2{display:none}.fleet{display:flex;overflow:auto;margin:0 0 17px;border-bottom:1px solid var(--line);scrollbar-width:thin}.fleet button{flex:0 0 auto;border-top:none;min-height:50px;white-space:nowrap}.fleet button:last-child{border-bottom:0}.fleet button[aria-pressed=true]{box-shadow:inset 0 -3px var(--accent)}.visuals{grid-template-columns:1.46fr 1fr}.player{gap:7px}.versions button{padding-inline:7px}.versions code{display:none}}
+@media(max-width:450px){.visuals{grid-template-columns:1fr}.plot + .plot{border-left:0;border-top:1px solid #51423a}.plot h3{margin-bottom:3px}canvas{height:155px}.fleet small{font-size:10px}.player{grid-template-columns:auto 1fr auto}.versions{grid-column:2/4;justify-self:stretch}.versions button{flex:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1 class="brand">Coastline <span>GT</span></h1><div class="headRight"><p>音频对照</p><span class="preview" id="preview" hidden>预览</span></div></header>
+<main>
+  <aside><h2>车库</h2><nav class="fleet" id="fleet" aria-label="车辆"></nav></aside>
+  <section aria-label="试听与频谱">
+    <div class="vehicle"><div><h2 id="name"></h2><p id="detail"></p></div>
+      <div class="modes" role="group" aria-label="录音模式"><button data-mode="audio">实机</button><button data-mode="dyno">台架</button><button data-mode="sustain" hidden>持续驾驶</button></div>
+    </div>
+    <div class="player">
+      <button id="play" aria-label="播放" type="button">▶</button>
+      <input id="seek" aria-label="播放位置（秒）" type="range" min="0" max="0" step="0.01" value="0">
+      <output id="clock" for="seek">00.00 / 00.00</output>
+      <div class="versions" role="group" aria-label="版本"><button data-version="before"><code>A</code>原版</button><button data-version="after"><code>B</code>新版</button></div>
+    </div>
+    <div class="visuals">
+      <section class="plot"><h3>时频图 <span id="heatVersion"></span></h3><canvas id="spectrogram" aria-label="正在试听版本的真实 PCM 时频图"></canvas></section>
+      <section class="plot"><h3>对位频谱 <span>原版 A · 新版 B · dBFS</span></h3><canvas id="spectrum" aria-label="同一事件或同一秒的原版与新版 PCM 频谱"></canvas></section>
+    </div>
+    <div id="ticks" class="ticks" aria-label="时间轴事件"></div>
+    <div class="readout">
+      <div class="metrics" aria-label="当前遥测">
+        <div class="metric"><span>转速</span><b id="rpm">—</b><small>RPM</small></div>
+        <div class="metric"><span>挡位</span><b id="gear">—</b></div>
+        <div class="metric"><span>车速</span><b id="kmh">—</b><small>km/h</small></div>
+        <div class="metric"><span>红线</span><b id="red">—</b><small>RPM</small></div>
+      </div>
+      <p id="notice" role="status"></p>
+      <div class="sources" aria-label="当前版本原始文件"><a id="wavLink" download>PCM WAV</a><a id="metaLink" download>原始 JSON</a><a id="manifestLink" download>来源与校验值</a></div>
+    </div>
+  </section>
+</main>
+<footer><span>实际 PCM · 4,096 点 Hann 窗 · 对数频率</span><span><kbd>Space</kbd> 播放或暂停　<kbd>A</kbd> 原版　<kbd>B</kbd> 新版</span></footer>
+</div>
+<script type="application/json" id="captures">@@CAPTURES@@</script>
+<script>
+'use strict';
+const report = JSON.parse(document.getElementById('captures').textContent);
+const $ = id => document.getElementById(id);
+const fleet = $('fleet'), seek = $('seek'), playButton = $('play');
+const heat = $('spectrogram'), spectrum = $('spectrum');
+const bands = report.frequencies;
+const versions = ['before','after'];
+const ink = {before:'#dfc8a1',after:'#ef9566'};
+const labels = {before:'A · 原版',after:'B · 新版'};
+const heatmaps = new WeakMap();
+const players = Object.fromEntries(versions.map(version => [version,new Audio()]));
+let car = report.cars[0], mode = report.preview && !report.cars[0].audio.after ? 'dyno' : 'audio', version = 'before';
+let frameRequest = 0;
+const clip = (key=version) => car[mode]?.[key];
+const player = () => players[version];
+const time = () => clip() ? player().currentTime : 0;
+const bounded = (value,min,max) => Math.max(min, Math.min(max,value));
+const number = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:0}).format;
+const clock = value => Number(value).toFixed(2).padStart(5,'0');
+
+for (const item of report.cars) {
+  const button = document.createElement('button');
+  const title = document.createElement('strong'), subtitle = document.createElement('small');
+  title.textContent = item.name;
+  subtitle.textContent = item.engine;
+  button.type = 'button';
+  button.dataset.car = item.id;
+  button.append(title,subtitle);
+  button.addEventListener('click',() => {car=item; loadMode();});
+  fleet.append(button);
+}
+$('preview').hidden = !report.preview;
+document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click',() => {mode=button.dataset.mode;loadMode();}));
+document.querySelectorAll('[data-version]').forEach(button => button.addEventListener('click',() => switchVersion(button.dataset.version)));
+for (const key of versions) {
+  const media = players[key];
+  media.preload = 'auto';
+  for (const event of ['pause','play','ended','timeupdate','seeked','loadedmetadata']) {
+    media.addEventListener(event,() => {if(key===version) schedule();});
+  }
+}
+
+function loadMode() {
+  const hasSustain = versions.some(key => car.sustain?.[key]);
+  document.querySelector('[data-mode=sustain]').hidden = !hasSustain;
+  if (mode === 'sustain' && !hasSustain) mode = 'audio';
+  for (const key of versions) {
+    const media = players[key];
+    media.pause();
+    if (clip(key)) media.src = clip(key).url;
+    else media.removeAttribute('src');
+    media.load();
+  }
+  if (!clip() && clip('before')) version = 'before';
+  if (!clip() && clip('after')) version = 'after';
+  $('name').textContent = car.name;
+  $('detail').textContent = [car.engine,clip()?.stats.detail].filter(Boolean).join(' · ');
+  fleet.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed',button.dataset.car===car.id));
+  document.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed',button.dataset.mode===mode));
+  syncVersion();
+}
+
+function syncVersion() {
+  const current = clip();
+  playButton.disabled = !current;
+  seek.disabled = !current;
+  seek.max = current?.duration ?? 0;
+  $('heatVersion').textContent = current ? labels[version] : '暂无录音';
+  $('red').textContent = current ? number(current.stats.redline) : '—';
+  const notices = [];
+  if (!current) notices.push('这一组暂无录音。');
+  else if (!clip('after')) notices.push('这个预览包尚未加入新版录音。');
+  else if (mode === 'sustain' && !clip('before')) notices.push('持续驾驶为新版单独采样。');
+  if (current?.stats.gaps>0) notices.push(`录音有 ${(current.stats.gaps*1000).toFixed(2)}ms 时钟缺口。`);
+  if (current?.stats.overlaps>0) notices.push(`采集标记 ${(current.stats.overlaps*1000).toFixed(2)}ms 时钟重叠。`);
+  $('notice').textContent = notices.join(' ');
+  for (const [id, path] of [['wavLink',current?.url],['metaLink',current?.evidence],['manifestLink',current?.manifest]]) {
+    const link = $(id);
+    link.hidden = !path;
+    if (path) link.href = path;
+  }
+  for (const button of document.querySelectorAll('[data-version]')) {
+    button.disabled = !clip(button.dataset.version);
+    button.setAttribute('aria-pressed',button.dataset.version===version);
+  }
+  $('ticks').replaceChildren(...(current?.events ?? []).map(event => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.time = String(event.t);
+    const stamp = document.createElement('time');
+    stamp.textContent = event.t.toFixed(2)+'s';
+    button.append(stamp,event.label);
+    if (event.rpm) button.title = number(event.rpm)+' RPM';
+    button.addEventListener('click',() => setTime(event.t));
+    return button;
+  }));
+  schedule();
+}
+
+function switchVersion(next) {
+  if(next===version || !clip(next)) return;
+  const sameMoment = comparisonTime(time(), next);
+  const playing = !player().paused;
+  player().pause();
+  version = next;
+  setTime(sameMoment);
+  syncVersion();
+  if (sameMoment>clip().duration) $('notice').textContent = '此版本的录音在该时间点前结束。';
+  else if (playing) start();
+}
+
+function comparisonTime(t, next) {
+  if (next === version || mode === 'dyno') return t;
+  const source = clip()?.events ?? [];
+  let match;
+  let difference = .40;
+  for (const event of source) {
+    const offset = Math.abs(event.t - t);
+    if (!['upshift','downshift','lift','brakeAssist','acceleration'].includes(event.kind) || offset >= difference) continue;
+    match = event;
+    difference = offset;
+  }
+  if (!match) return t;
+  const order = source.filter(event => event.label === match.label).indexOf(match);
+  const other = clip(next)?.events.filter(event => event.label === match.label)[order];
+  return other ? Math.max(0, other.t + t - match.t) : t;
+}
+
+function setTime(value) {
+  if (!clip()) return;
+  const targetTime = bounded(value,0,clip().duration);
+  player().currentTime = targetTime;
+  seek.value = targetTime;
+  schedule();
+}
+
+function start() {
+  if (!clip()) return;
+  if(player().ended) setTime(0);
+  player().play().catch(error => {
+    if (error.name!=='AbortError') $('notice').textContent='无法打开 PCM，请确认整份文件夹一起移动。';
+  });
+}
+
+function toggle() {if (player().paused) start(); else player().pause();}
+playButton.addEventListener('click',toggle);
+seek.addEventListener('input',() => setTime(Number(seek.value)));
+document.addEventListener('keydown',event => {
+  if (event.metaKey || event.ctrlKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
+  if (event.key.toLowerCase()==='a') switchVersion('before');
+  if (event.key.toLowerCase()==='b') switchVersion('after');
+  if (event.code==='Space' && event.target.tagName!=='BUTTON') {event.preventDefault();toggle();}
+});
+
+function spectrumBytes(item) {
+  if (!item.bytes) item.bytes = Uint8Array.from(atob(item.bands),ch=>ch.charCodeAt(0));
+  return item.bytes;
+}
+
+function heatmap(item) {
+  if (heatmaps.has(item)) return heatmaps.get(item);
+  const canvas = document.createElement('canvas');
+  canvas.width = item.frames;
+  canvas.height = bands.length;
+  const ctx = canvas.getContext('2d');
+  const tiles = ctx.createImageData(canvas.width,canvas.height);
+  const bytes = spectrumBytes(item);
+  for (let f=0; f<canvas.width; f++) for (let k=0; k<bands.length; k++) {
+    const level = bytes[f*bands.length+k]/255;
+    const p = ((bands.length-1-k)*canvas.width+f)*4;
+    tiles.data[p] = 38 + 211*level;
+    tiles.data[p+1] = 25 + 178*level**1.8;
+    tiles.data[p+2] = 22 + 117*level**3;
+    tiles.data[p+3] = 255;
+  }
+  ctx.putImageData(tiles,0,0);
+  heatmaps.set(item,canvas);
+  return canvas;
+}
+
+function drawing(canvas) {
+  const w = canvas.clientWidth, h = canvas.clientHeight, dpi = Math.min(2,devicePixelRatio || 1);
+  if (canvas.width!==Math.round(w*dpi) || canvas.height!==Math.round(h*dpi)) {
+    canvas.width = Math.round(w*dpi);
+    canvas.height = Math.round(h*dpi);
+  }
+  const c = canvas.getContext('2d');
+  c.setTransform(dpi,0,0,dpi,0,0);
+  c.clearRect(0,0,w,h);
+  c.font = '10px ui-monospace,monospace';
+  c.fillStyle = '#b6a492';
+  c.lineWidth = 1;
+  return {c,x:37,y:6,w:Math.max(w-48,1),h:Math.max(h-28,1)};
+}
+
+const logFraction = f => Math.log(f/bands[0])/Math.log(bands.at(-1)/bands[0]);
+function drawHeat(t) {
+  const {c,x,y,w,h} = drawing(heat);
+  const current = clip();
+  if (!current) {c.fillText('暂无 PCM',x,y+17);return;}
+  c.imageSmoothingEnabled = true;
+  c.drawImage(heatmap(current),x,y,w,h);
+  for (const f of [50,150,500,1500,5000,10000]) {
+    const a = y + h*(1-logFraction(f));
+    c.fillStyle = '#c5b2a1';
+    c.textAlign = 'right';
+    c.fillText(f<1000 ? f : f/1000+'k',x-5,a+3);
+    c.fillStyle = '#dfc8a128';
+    c.fillRect(x,a,w,1);
+  }
+  c.textAlign = 'center';
+  const timeStep = current.duration>15 ? 4 : current.duration>9 ? 2 : 1;
+  for (let s=0; s<=current.duration; s+=timeStep) {
+    let a=x+w*s/current.duration;
+    c.fillStyle = '#dfc8a128';c.fillRect(a,y,1,h);
+    c.fillStyle = '#c5b2a1';c.fillText(s+'s',a,y+h+15);
+  }
+  for (const item of current.events) {
+    const a = x+w*item.t/current.duration;
+    if (item.kind === 'peak') continue;
+    c.fillStyle = item.kind.endsWith('shift') ? '#ffe0a7' : '#f4caa479';
+    c.fillRect(a,y,1,h);
+    c.fillRect(a-1,y,3,5);
+  }
+  c.fillStyle = '#fff6e6';c.fillRect(x+w*t/current.duration,y,1.5,h);
+  c.fillRect(x+w*t/current.duration-3,y+h-5,7,5);
+}
+
+function drawSpectrum(t) {
+  const {c,x,y,w,h} = drawing(spectrum);
+  c.fillStyle = '#2b201b';c.fillRect(x,y,w,h);
+  c.textAlign = 'right';
+  for (const db of [-20,-35,-50,-65,-80]) {
+    const a = y+h*(report.maxDb-db)/(report.maxDb-report.minDb);
+    c.fillStyle='#7a675b5a';c.fillRect(x,a,w,1);c.fillStyle='#c5b2a1';c.fillText(db,x-5,a+3);
+  }
+  c.textAlign='center';
+  for (const f of [50,200,1000,4000,10000]) {
+    const a=x+w*logFraction(f);
+    c.fillStyle='#7a675b5a';c.fillRect(a,y,1,h);c.fillStyle='#c5b2a1';c.fillText(f<1000 ? f : f/1000+'k',a,y+h+15);
+  }
+  for (const key of versions) {
+    const item=clip(key);
+    const at = comparisonTime(t, key);
+    if (!item || at>item.duration) continue;
+    const frame = bounded(Math.round(at/item.hop),0,item.frames-1);
+    const levels = spectrumBytes(item);
+    c.strokeStyle=ink[key];c.globalAlpha=key===version ? 1 : .68;
+    c.setLineDash(key==='before' ? [3,2] : []);c.lineWidth=key===version ? 2 : 1.25;
+    c.beginPath();
+    for(let k=0;k<bands.length;k++) {
+      const a=x+w*k/(bands.length-1), b=y+h*(1-levels[frame*bands.length+k]/255);
+      if (k===0) c.moveTo(a,b);else c.lineTo(a,b);
+    }
+    c.stroke();c.setLineDash([]);c.globalAlpha=1;
+  }
+}
+
+function telemetryAt(t) {
+  const curve = clip()?.curve;
+  if (!curve?.length) return null;
+  let lo=0,hi=curve.length-1;
+  while (lo<hi) {const m=(lo+hi+1)>>1;if(curve[m][0]<=t)lo=m;else hi=m-1;}
+  return curve[lo];
+}
+
+function paint() {
+  frameRequest = 0;
+  const t = time();
+  seek.value = t;
+  $('clock').value = clock(t)+' / '+clock(clip()?.duration ?? 0);
+  playButton.textContent = player().paused ? '▶' : 'Ⅱ';
+  playButton.setAttribute('aria-label',player().paused ? '播放' : '暂停');
+  const values = telemetryAt(t);
+  $('rpm').textContent = values ? number(values[1]) : '—';
+  $('gear').textContent = values ? values[2] : '—';
+  $('kmh').textContent = values ? values[3].toFixed(1) : '—';
+  let active;
+  const markers = [...$('ticks').children];
+  for (const el of markers) if (t+.015>=Number(el.dataset.time)) active=el;
+  for (const el of markers) el.setAttribute('aria-current',String(el===active));
+  drawHeat(t);
+  drawSpectrum(t);
+  if (!player().paused) schedule();
+}
+
+function schedule() {if (!frameRequest) frameRequest=requestAnimationFrame(paint);}
+heat.addEventListener('click',event => {
+  if (!clip()) return;
+  setTime((event.clientX-heat.getBoundingClientRect().left-37)/(heat.clientWidth-48)*clip().duration);
+});
+new ResizeObserver(schedule).observe(heat);
+new ResizeObserver(schedule).observe(spectrum);
+loadMode();
+</script>
+</body>
+</html>

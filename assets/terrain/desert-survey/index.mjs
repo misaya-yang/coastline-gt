@@ -1,0 +1,205 @@
+export {weatherBeds} from './erosion.mjs';
+import {coastalTexture} from '../coastal-scans.mjs';
+import {sedimentSection} from '../../../src/world/mesa/strata.mjs';
+import {loadBeds,loadScree} from '../mesa-beds/index.mjs';
+
+const smooth = (a,b,x) => {
+ const t=Math.max(0,Math.min(1,(x-a)/(b-a)));
+ return t*t*(3-2*t);
+};
+// Weak beds between erosion-resistant sandstone. The dip and degree of
+// relief vary by exposure. The terrain and pigment use the same section.
+const beds=[
+ [24.7,4.3,2.86],[36.1,7.6,5.25],[52.7,8.1,5.71],[69.0,6.3,4.37],
+ [83.4,8.2,5.82],[98.1,5.3,3.31],[120.2,8.7,4.78],[149.4,7.2,3.74]
+];
+const bedDip=(x,z)=>.024*x-.017*z+1.55*Math.sin(.012*x+.008*z);
+const sectionGLSL=`
+float redCanyonStrata(vec3 point){
+ float h=point.y+.024*point.x-.017*point.z+1.55*sin(.012*point.x+.008*point.z);
+ return min(1.,${beds.map(([y,w])=>{
+  const lo=(y-w*.93).toFixed(3),start=(y-.12*w).toFixed(3),top=(y+.1*w).toFixed(3),end=(y+w*.49).toFixed(3);
+  return `smoothstep(${lo},${start},h)*(1.-smoothstep(${top},${end},h))`;
+ }).join('+')});
+}
+`;
+
+export function decodeRedCanyon(buffer){
+ const data=new DataView(buffer);
+ if(data.byteLength<16||data.getUint32(0)!==0x52445332)throw Error('Invalid Red Canyon survey header');
+ const origin=data.getInt32(4,true),step=data.getInt32(8,true),size=data.getInt32(12,true);
+ const count=size*size;
+ if(origin!==-1320||step!==4||size!==661||data.byteLength!==16+count*4)
+  throw Error('Invalid Red Canyon survey bounds');
+ const heights=new Int16Array(count);
+ for(let i=0;i<count;i++)heights[i]=data.getInt16(16+i*2,true);
+ const confidence=new Uint8Array(buffer,16+count*2,count);
+ const canopy=new Uint8Array(buffer,16+count*3,count);
+ const end=origin+step*(size-1);
+ return function sample(x,z,out={}){
+  out.y=out.weight=out.grade=out.canopy=0;
+  if(!Number.isFinite(x)||!Number.isFinite(z)||x<=origin||z<=origin||x>=end||z>=end)return out;
+  const u=(x-origin)/step,v=(z-origin)/step,i=Math.floor(u),j=Math.floor(v);
+  const a=u-i,b=v-j,k=i+j*size;
+  const blend=raw=>(raw[k]*(1-a)+raw[k+1]*a)*(1-b)+(raw[k+size]*(1-a)+raw[k+size+1]*a)*b;
+  out.y=blend(heights)/16;
+  const dx=((heights[k+1]-heights[k])*(1-b)+(heights[k+size+1]-heights[k+size])*b)/(step*16);
+  const dz=((heights[k+size]-heights[k])*(1-a)+(heights[k+size+1]-heights[k+1])*a)/(step*16);
+  out.grade=Math.hypot(dx,dz);
+  out.canopy=blend(canopy)/255;
+  out.weight=blend(confidence)/255*(1-smooth(1050,1320,Math.max(Math.abs(x),Math.abs(z))));
+  return out;
+ };
+}
+
+export function surveyedRedCanyonHeight(x,z,hit,previous,profile){
+ const weight=profile.weight*smooth(29,116,hit.d);
+ if(weight<=0)return previous;
+ // Use a graded cut rather than capping the whole slope to the same
+ // rise. The former cap concentrated up to 50 m of relief at one radius.
+ const crest=profile.y-previous;
+ const nearCut=smooth(28,95,hit.d);
+ const limit=Math.max(0,(hit.d-23)*(.32+.61*nearCut));
+ const grade=previous+weight*Math.max(-limit,Math.min(crest,limit+200*smooth(78,130,hit.d)));
+ const drop=grade+bedDip(x,z);
+ const rise=smooth(.06,.53,profile.grade)+.65*smooth(9,43,Math.abs(crest));
+ const rock=smooth(30,63,hit.d)*Math.min(1,rise)*smooth(11,38,grade);
+ const seam=.60*Math.sin(.041*x+.052*z)+.40*Math.sin(.107*x-.068*z);
+ const joints=Math.sin(.212*x+.053*z+1.8*Math.sin(z*.048)+.39*seam);
+ const gullies=smooth(.63,.99,joints)*smooth(.08,.49,profile.grade+.12*seam);
+ let cutting=0;
+ for(const [height,span,depth] of beds){
+  const t=(drop-height+.86*seam)/span;
+  // Deeper recesses in the soft bed, an abrupt break below the cap,
+  // and a gentler depositional apron along the next contact.
+  cutting+=depth*(.91+.19*seam)*smooth(-1.56,-.58,t)*(1-smooth(-.28,.18,t));
+ }
+ return grade-profile.weight*rock*(cutting+1.85*gullies);
+
+}
+
+export async function loadRedCanyon(T,{low=false}={}){
+ const response=fetch(new URL('./red-canyon-height.bin.gz',import.meta.url),{signal:AbortSignal.timeout(16000)})
+  .then(r=>{
+   if(!r.ok)throw Error('Red Canyon elevation HTTP '+r.status);
+   return r.body.pipeThrough(new DecompressionStream('gzip'));
+  }).then(s=>new Response(s).arrayBuffer()).then(decodeRedCanyon);
+ const atlas=coastalTexture(T,'desert-survey/red-canyon-albedo'+(low?'-low':'')+'.webp',true);
+ const [sample,map,photographs,scree]=await Promise.all([response,atlas,loadBeds(T,low),loadScree(T)]);
+ map.flipY=false;map.anisotropy=low?2:8;map.needsUpdate=true;
+ for(const {map} of photographs){map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.needsUpdate=true;}
+ const scale=new T.Vector4(...photographs.flatMap(o=>o.metres.map(n=>1/n)));
+ return {sample,map,photographs,scale,scree,low};
+}
+
+/** Keep the previously embedded depth for original cactus and boulder models. */
+export function regroundRedMesa(T,group,ground,rebuild){
+ const mat=new T.Matrix4();
+ const anchors=group.children.filter(m=>m.isInstancedMesh&&/^(Saguaro|Red Mesa dry wash|Verge \/ embedded)/.test(m.name));
+ const old=anchors.map(mesh=>{
+  const y=new Float32Array(mesh.count);
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,mat);
+   y[i]=ground(mat.elements[12],mat.elements[14]);
+  }
+  return y;
+ });
+ rebuild();
+ for(const [j,mesh] of anchors.entries()){
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,mat);
+   const p=mat.elements;
+   p[13]+=ground(p[12],p[14])-old[j][i];
+   mesh.setMatrixAt(i,mat);
+  }
+  mesh.instanceMatrix.needsUpdate=true;
+  mesh.computeBoundingSphere();
+ }
+}
+
+// Use the same oblique photometric samples and finite, metric slope
+// differences as Fruita, with this survey's own strike and dip. Aerial
+// pigments persist on gentle fans only. Vertical cuts receive the actual
+// face specimen instead of an orthophoto dragged up the cliff.
+export function applyRedCanyon(material,{map,photographs,scale,scree,low},wet){
+ const compile=material.onBeforeCompile,cache=material.customProgramCacheKey();
+ material.customProgramCacheKey=()=>cache+'-red-canyon-outcrop-'+Number(wet)+'/'+Number(low);
+ material.onBeforeCompile=function(shader,renderer){
+  compile.call(this,shader,renderer);
+  Object.assign(shader.uniforms,{
+   redCanyonPhoto:{value:map},mesaVarnish:{value:photographs[0].map},
+   mesaCavities:{value:photographs[1].map},mesaScree:{value:scree},mesaBeds:{value:scale}
+  });
+  shader.vertexShader='attribute vec2 arroyos;varying vec2 canyonDrain;\n'+shader.vertexShader.replace(
+   '#include <begin_vertex>','#include <begin_vertex>\ncanyonDrain=arroyos;');
+  const rock=sedimentSection('.024','-.017');
+  shader.fragmentShader=shader.fragmentShader
+  .replace('#include <common>',`#include <common>
+   ${low?'#define MESA_COMPACT':''}
+   float mesaLuma(vec3 colour){return dot(colour,vec3(.2126,.7152,.0722));}
+   uniform sampler2D redCanyonPhoto;varying vec2 canyonDrain;
+   ${sectionGLSL}
+   ${rock}`)
+  .replace('normal=aerialReliefNormal(normalize(mix(fieldN,wallN,cliffMix)),-vViewPosition,aerialHeight);',
+   'normal=normalize(mix(fieldN,wallN,cliffMix));')
+  .replace('normal=normalize(mix(fieldN,wallN,cliffMix));',`
+   normal=normalize(mix(fieldN,wallN,cliffMix));
+   normal=etchBeds(normal,mat3(viewMatrix)*canyonSlope*mix(.39,1.,placement));`)
+  .replace('diffuseColor.rgb=terrainBase*',`
+   float rangeRed=length(vViewPosition);
+   float placement=smoothstep(5.,32.,rangeRed);
+   vec4 aerialRed=texture2D(redCanyonPhoto,wp.xz/2640.+.5);
+   float influence=1.-smoothstep(.78,.99,max(abs(wp.x),abs(wp.z))/1320.);
+   float stratum=redCanyonStrata(wp);
+   float outcrops=smoothstep(.073,.39,angleProxy+.052*crest-.054*channel);
+   float heightRed,fanRed,plateRed;
+   vec3 canyonSlope;
+   vec3 fieldRed=mix(terrainBase,vec3(.394,.225,.116),.31);
+   vec3 rockRed=rockExposure(wp,terrainAxis,fieldRed,crest-channel,bank,
+                       heightRed,fanRed,plateRed,canyonSlope);
+   vec3 washed=mix(aerialRed.rgb,vec3(.404,.199,.079),.31);
+   washed=mix(washed,vec3(.088,.081,.04),.58*aerialRed.a);
+   float fanLuma=clamp(mesaLuma(washed)/.195,.4,1.6);
+   float darkening=clamp(.87+.31*heightRed+.24*(face-.52),.49,1.24);
+   float ledge=smoothstep(.0,.58,plateRed+.11*stratum+.10*bank);
+   float coverage=(.85-.59*outcrops)*placement*influence;
+   vec3 alluvial=mix(fieldRed,washed,coverage);
+   alluvial*=darkening*mix(.91,1.08,bed96);
+   vec3 capPigment=mix(vec3(.132,.054,.028),vec3(.386,.177,.077),
+                       clamp(.32+.43*bed96+.25*face,0.,1.));
+   vec3 shale=mix(rockRed,capPigment,.26+.13*stratum);
+   shale*=mix(.81,1.04,stratum)*(.70+.29*fanLuma);
+   shale*=clamp(.95+.53*heightRed+.21*(face-.5),.47,1.26);
+   // A fresh fracture retains iron cement in the resistant beds and loses
+   // it on the recessed clay. Both projections track the local dip.
+   float dipRed=wp.y+.024*wp.x-.017*wp.z+.68*sin(.041*(wp.x+.81*wp.z));
+   float matrixRed=cliffNoise(vec2(dot(wp.xz,vec2(.042,.031)),dipRed*.34));
+   float sandVein=smoothstep(.46,.88,matrixRed+.19*stratum+.09*grit);
+   float weathered=clamp(.81+.62*heightRed+.35*(face-.51),.37,1.43);
+   vec3 crust=mix(vec3(.151,.059,.030),vec3(.417,.210,.113),sandVein);
+   shale=mix(shale,crust*weathered,.64*outcrops);
+   vec3 rising=mix(rockRed*vec3(1.08,.99,.85),shale,ledge);
+   terrainBase=mix(alluvial,rising,placement*clamp(.86*plateRed+.61*fanRed+.21*outcrops,.0,1.));
+   terrainBase*=mix(1.,.82,channel)*mix(.87,1.04,crest);
+   terrainBase*=1.+.10*min(.0,heightRed);
+   float waterline=smoothstep(.09,.65,canyonDrain.x+.13*heightRed+.16*grit);
+   float deposited=smoothstep(.11,.84,canyonDrain.y+.16*heightRed);
+   terrainBase=mix(terrainBase,terrainBase*vec3(.53,.50,.49),.73*waterline);
+   terrainBase=mix(terrainBase,vec3(.394,.237,.122)*darkening,.41*deposited);
+   // Exposed blocks weather into coarse oxidised colluvium, then fine sand.
+   // Rotate the sloping samples off the contours of the larger fan.
+   vec2 bedFoot=mat2(.71,.704,-.704,.71)*wp.xz+vec2(1.3*grit,.34*wp.y);
+   vec3 fragmentRed=texture2D(mesaScree,bedFoot/32.).rgb*2.-1.;
+   float tongue=clamp(.36+.35*channel+.53*waterline+.24*grit+.31*fragmentRed.b,0.,1.);
+   float fallLine=smoothstep(.024,.145,angleProxy)*(1.-smoothstep(.24,.46,angleProxy));
+   float coarseSand=smoothstep(8.,25.,wp.y)*fallLine*(1.-deposited)*placement;
+   float gravelRed=smoothstep(.25,.77,.47*tongue+.34*face+.47*fragmentRed.g);
+   vec3 brokenRed=mix(vec3(.176,.070,.034),vec3(.365,.202,.091),gravelRed);
+   brokenRed*=clamp(1.+.65*fragmentRed.r+.35*fragmentRed.g,.47,1.45);
+   terrainBase=mix(terrainBase,brokenRed,coarseSand*(.24+.48*tongue));
+   terrainBase*=vec3(1.075,.96,.94);
+   ${wet?'terrainBase*=mix(vec3(.89,.88,.89),vec3(.66,.69,.71),.62*channel+.20*(1.-ledge));':''}
+   diffuseColor.rgb=terrainBase*`);
+ };
+ material.needsUpdate=true;
+}

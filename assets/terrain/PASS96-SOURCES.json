@@ -1,0 +1,34 @@
+{
+  "alpine": {
+    "provenance": "Terrain Tiles via Mapzen/Tilezen/AWS Open Data; domestic U.S. sources include USGS 3DEP; non-US includes NASA/NGA SRTM. No claim to recreate actual course alignments.",
+    "license": "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+    "source": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N45/N45E006.hgt.gz",
+    "inputSHA256": "6b9699a7d05ad3cf36af7bb1ddbf35f2a465e9236953675afec8552018825651",
+    "center": [
+      45.052,
+      6.397
+    ],
+    "bearingRad": 0.58,
+    "horizontal": 3.76,
+    "vertical": 0.32,
+    "datum": 2331.0,
+    "quantizationM": 1,
+    "geo": "Col du Galibier, France"
+  },
+  "desert": {
+    "provenance": "Terrain Tiles via Mapzen/Tilezen/AWS Open Data; domestic U.S. sources include USGS 3DEP; non-US includes NASA/NGA SRTM. No claim to recreate actual course alignments.",
+    "license": "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+    "source": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N37/N37W113.hgt.gz",
+    "inputSHA256": "73b01c2a33e4a2ae66d2e817445a00c74e8a505713f5f5e71c7de4836b8767aa",
+    "center": [
+      37.743,
+      -112.321
+    ],
+    "bearingRad": -0.59,
+    "horizontal": 2.85,
+    "vertical": 0.45,
+    "datum": 2236.0,
+    "quantizationM": 1,
+    "geo": "Red Canyon, Utah, USA"
+  }
+}

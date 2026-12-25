@@ -1,0 +1,69 @@
+{
+ "rows": [
+  {
+   "model": "930",
+   "ports": 1,
+   "visible": true,
+   "linked": true,
+   "gl": 0,
+   "draws": 19
+  },
+  {
+   "model": "svj",
+   "ports": 2,
+   "visible": true,
+   "linked": true,
+   "gl": 0,
+   "draws": 39
+  },
+  {
+   "model": "f40",
+   "ports": 3,
+   "visible": true,
+   "linked": true,
+   "gl": 0,
+   "draws": 52
+  },
+  {
+   "model": "gt3",
+   "ports": 2,
+   "visible": true,
+   "linked": true,
+   "gl": 0,
+   "draws": 33
+  },
+  {
+   "model": "chiron",
+   "ports": 2,
+   "visible": true,
+   "linked": true,
+   "gl": 0,
+   "draws": 32
+  },
+  {
+   "model": "r8",
+   "ports": 2,
+   "visible": true,
+   "linked": true,
+   "gl": 0,
+   "draws": 27
+  },
+  {
+   "model": "amggt",
+   "ports": 2,
+   "visible": true,
+   "linked": true,
+   "gl": 0,
+   "draws": 29
+  },
+  {
+   "model": "gtr",
+   "ports": 4,
+   "visible": true,
+   "linked": true,
+   "gl": 0,
+   "draws": 61
+  }
+ ],
+ "errors": []
+}

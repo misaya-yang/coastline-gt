@@ -1,0 +1,69 @@
+{
+  "city": {
+    "before": {
+      "id": "city",
+      "clear": [
+        16762777,
+        1.78,
+        14871290,
+        1.32,
+        11706540,
+        12566716,
+        0.92,
+        0.4
+      ],
+      "rain": [
+        14469568,
+        0.7832,
+        14082028,
+        1.4916,
+        11706540,
+        10263962,
+        0.43,
+        0.5519999999999999
+      ],
+      "key": [
+        -0.6241013399449047,
+        0.20132301288545307,
+        -0.7549612983204491
+      ],
+      "rough": 0.3,
+      "glint": 0.25
+    },
+    "after": {
+      "id": "city",
+      "clear": [
+        16772825,
+        2.03,
+        13031391,
+        0.87,
+        10860993,
+        11909041,
+        0.9,
+        0.5
+      ],
+      "rain": [
+        14473943,
+        0.8931999999999999,
+        13030620,
+        0.9830999999999999,
+        10860993,
+        9737873,
+        0.43,
+        0.69
+      ],
+      "key": [
+        -0.5464351356209135,
+        0.49639528803658073,
+        -0.6745371454368053
+      ],
+      "rough": 0.23,
+      "glint": 0
+    }
+  },
+  "forest": "numeric lighting/material invariants identical",
+  "desert": "numeric lighting/material invariants identical",
+  "bayin": "numeric lighting/material invariants identical",
+  "akina": "numeric lighting/material invariants identical",
+  "alpine": "numeric lighting/material invariants identical"
+}

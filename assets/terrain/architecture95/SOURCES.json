@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "file": "harbour-crane-lod1",
+      "bounds": [
+        [
+          -26.0,
+          -0.02,
+          -30.24
+        ],
+        [
+          26.0,
+          52.82,
+          66.85
+        ]
+      ],
+      "pivots": {},
+      "tris": 32576,
+      "draws": 6,
+      "tex": 3,
+      "bytes": 481309,
+      "sourceSHA256": "2b70c1d4dfd0ef7a6109e021aed9f325ffeeac817606fcafbc7feec8972d31cf",
+      "sha256": "7901e1831bc77e3362149a3d7b4fa8adedc8c36432381cc36d7369df8a3db815",
+      "original": "https://tevy.dev/models/harbour-crane/v2/lod1.glb",
+      "author": "tevy.dev",
+      "sourcePage": "https://tevy.dev/models/harbour-crane",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceBytes": 1193356
+    },
+    {
+      "file": "harbour-crane-lod2",
+      "bounds": [
+        [
+          -26.0,
+          -0.02,
+          -30.24
+        ],
+        [
+          26.0,
+          51.9,
+          66.85
+        ]
+      ],
+      "pivots": {},
+      "tris": 5488,
+      "draws": 5,
+      "tex": 2,
+      "bytes": 100132,
+      "sourceSHA256": "12bfba21e5b662d480f06ba8555d1cdc7c71c500cf2f36dd76ce31be45947dc9",
+      "sha256": "fb7ae5abe987dd3521ee686ff4d76726fd7d8a49d86ce6efec8e822099332601",
+      "original": "https://tevy.dev/models/harbour-crane/v2/lod2.glb",
+      "author": "tevy.dev",
+      "sourcePage": "https://tevy.dev/models/harbour-crane",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceBytes": 211144
+    },
+    {
+      "file": "container-ship-lod2",
+      "bounds": [
+        [
+          -11.55,
+          -7.5,
+          -71.18
+        ],
+        [
+          11.55,
+          29.5,
+          73.87
+        ]
+      ],
+      "pivots": {},
+      "tris": 4828,
+      "draws": 3,
+      "tex": 3,
+      "bytes": 112856,
+      "sourceSHA256": "bb35e86d84e8002c14addacb46e7692b5291e4d9e8f47ad79f044f43a5716726",
+      "sha256": "486bba955ce8147c32009ebe994a80c1cd326e4285308997c6bab09c06780005",
+      "original": "https://tevy.dev/models/container-ship/v1/lod2.glb",
+      "author": "tevy.dev",
+      "sourcePage": "https://tevy.dev/models/container-ship",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceBytes": 223032
+    },
+    {
+      "file": "container-stack-40-ft-two-high-lod1",
+      "bounds": [
+        [
+          -2.64,
+          0.0,
+          -6.1
+        ],
+        [
+          2.64,
+          5.2,
+          6.14
+        ]
+      ],
+      "pivots": {},
+      "tris": 4905,
+      "draws": 1,
+      "tex": 3,
+      "bytes": 158591,
+      "sourceSHA256": "37f804cf32e36c05af3b8ad43f5c56fd726be6648c8453c5c3bfcc0eb2ee0691",
+      "sha256": "b8583ba704b9e9d92aca17561c4f5df1f88923336bf9caa4979a66aa0814152b",
+      "original": "https://tevy.dev/models/container-stack-40-ft-two-high/v1/lod1.glb",
+      "author": "tevy.dev",
+      "sourcePage": "https://tevy.dev/models/container-stack-40-ft-two-high",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceBytes": 775388
+    },
+    {
+      "file": "container-stack-40-ft-two-high-lod2",
+      "bounds": [
+        [
+          -2.64,
+          0.0,
+          -6.1
+        ],
+        [
+          2.64,
+          5.2,
+          6.13
+        ]
+      ],
+      "pivots": {},
+      "tris": 1460,
+      "draws": 1,
+      "tex": 2,
+      "bytes": 44036,
+      "sourceSHA256": "c04f678b8facabf6294a2a015e19200dc4d9edde35dcdfbfb03b926a755151ea",
+      "sha256": "25e08051a31a771ceb94a3d6525264b21bd2e0cb904b639a018f5448c69ab21d",
+      "original": "https://tevy.dev/models/container-stack-40-ft-two-high/v1/lod2.glb",
+      "author": "tevy.dev",
+      "sourcePage": "https://tevy.dev/models/container-stack-40-ft-two-high",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceBytes": 235892
+    },
+    {
+      "file": "forklift-lod2",
+      "bounds": [
+        [
+          -0.7,
+          -0.0,
+          -1.64
+        ],
+        [
+          0.7,
+          2.37,
+          2.48
+        ]
+      ],
+      "pivots": {},
+      "tris": 6160,
+      "draws": 9,
+      "tex": 3,
+      "bytes": 103387,
+      "sourceSHA256": "d0a9f242db47ffe2401eaa7e09b4a23a7c314ad289daf1033a526ae0ad95040e",
+      "sha256": "3645f783f9d053b8637ed96544937d4aaa28b1f6d9050f635d9c94aa6fd55e23",
+      "original": "https://tevy.dev/models/forklift/v1/lod2.glb",
+      "author": "tevy.dev",
+      "sourcePage": "https://tevy.dev/models/forklift",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceBytes": 253904
+    },
+    {
+      "file": "watermill-lod1",
+      "bounds": [
+        [
+          -7.6,
+          -0.04,
+          -11.01
+        ],
+        [
+          6.5,
+          10.86,
+          4.59
+        ]
+      ],
+      "pivots": {
+        "wheel": [
+          4.800000190734863,
+          2.950000047683716,
+          0.0
+        ]
+      },
+      "tris": 6740,
+      "draws": 14,
+      "tex": 24,
+      "bytes": 157265,
+      "sourceSHA256": "0b2178e0fade0825ef978ba34c38e7ab45187287ba0f3330de53eb45c20ec4e1",
+      "sha256": "83301d90758f143145017890a8c551bd516fa7cd0e6c3f9567f2f3ff7bb00c00",
+      "original": "https://tevy.dev/models/watermill/v2/lod1.glb",
+      "author": "tevy.dev",
+      "sourcePage": "https://tevy.dev/models/watermill",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceBytes": 764176
+    },
+    {
+      "file": "red-cottage-lod1",
+      "bounds": [
+        [
+          -4.82,
+          -0.2,
+          -3.61
+        ],
+        [
+          4.82,
+          7.21,
+          5.2
+        ]
+      ],
+      "pivots": {},
+      "tris": 2930,
+      "draws": 1,
+      "tex": 3,
+      "bytes": 51379,
+      "sourceSHA256": "dac0e43774d04006eee740d2f6b59d6080cfd57800c78241389f34e73e9774f2",
+      "sha256": "4013f1d7b62f249a123d56b13677597148890135a333a469e8ee53500ff598ad",
+      "original": "https://tevy.dev/models/red-cottage/v2/lod1.glb",
+      "author": "tevy.dev",
+      "sourcePage": "https://tevy.dev/models/red-cottage",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceBytes": 349080
+    },
+    {
+      "file": "log-pile-lod1",
+      "bounds": [
+        [
+          -2.58,
+          -0.04,
+          -0.99
+        ],
+        [
+          2.59,
+          1.13,
+          1.15
+        ]
+      ],
+      "pivots": {},
+      "tris": 1638,
+      "draws": 3,
+      "tex": 6,
+      "bytes": 37160,
+      "sourceSHA256": "74e5f9a5ca324152f25fd6a645819532df22759a65bedbb1cd9bd99a6bf61e24",
+      "sha256": "231db94714f6cd97c6dbc4752f527ddecac6b51d00babd32f9d156bb35360092",
+      "original": "https://tevy.dev/models/log-pile/v1/lod1.glb",
+      "author": "tevy.dev",
+      "sourcePage": "https://tevy.dev/models/log-pile",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceBytes": 356968
+    }
+  ]
+}

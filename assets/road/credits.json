@@ -1,0 +1,90 @@
+{
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "publisherLicense": "https://polyhaven.com/license",
+  "assets": [
+    {
+      "title": "Asphalt 01",
+      "authors": "Charlotte Baglioni (photography), Dario Barresi (processing)",
+      "source": "https://polyhaven.com/a/asphalt_01",
+      "physicalTile": "2.1 m",
+      "files": [
+        {
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_01/asphalt_01_diff_1k.jpg",
+          "sourceSHA256": "99b6f6bdfbd09279f3f550ac9593336df541aa2319537566eeb3e737d8512010",
+          "game": "basalt-albedo.webp",
+          "gameSHA256": "f5cd445140c14e0f488e565ba4e3f87922b6700099de92fc8b298a0dac40c190",
+          "bytes": 359256
+        },
+        {
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_01/asphalt_01_nor_gl_1k.jpg",
+          "sourceSHA256": "b745fd20cfb775ae907786ff0ffe200cedf73f3a6ef4e60c637b85b08e0a4f9a",
+          "game": "basalt-normal.webp",
+          "gameSHA256": "a88dc145904c7b72e200f9cb363b597de0c746cc8b0584b114b037135d22183c",
+          "bytes": 334478
+        }
+      ]
+    },
+    {
+      "title": "Aerial Asphalt 01",
+      "authors": "Rob Tuytel (photogrammetry)",
+      "source": "https://polyhaven.com/a/aerial_asphalt_01",
+      "physicalTile": "30 m",
+      "files": [
+        {
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_asphalt_01/aerial_asphalt_01_diff_1k.jpg",
+          "sourceSHA256": "28bfd71288b364f825e0feb750e487410422d80bf3c31d32da01cae3bf085b58",
+          "game": "aerial-asphalt-wear.webp",
+          "gameSHA256": "630fa5aa0a34d714577b42953ee306efdfef215e677835d0cdaa16100e4e5754",
+          "bytes": 109720,
+          "channel": "RGB luminance wear mask"
+        },
+        {
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_asphalt_01/aerial_asphalt_01_rough_1k.jpg",
+          "sourceSHA256": "19ca745417e36a1cd1114411801933b3144a351d1409d0d9caa1046b9a20c0ec",
+          "game": "aerial-asphalt-wear.webp",
+          "gameSHA256": "630fa5aa0a34d714577b42953ee306efdfef215e677835d0cdaa16100e4e5754",
+          "bytes": 109720,
+          "channel": "A linear roughness"
+        }
+      ]
+    },
+    {
+      "title": "Gravel Floor 02",
+      "authors": "Dimitrios Savva (photography), Jenelle van Heerden (processing)",
+      "source": "https://polyhaven.com/a/gravel_floor_02",
+      "physicalTile": "2 m",
+      "files": [
+        {
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_floor_02/gravel_floor_02_diff_1k.jpg",
+          "sourceSHA256": "ac9874264762a9e8d337e684259d51dac41a012933f0d8013033fee7076383f3",
+          "game": "shoulder-gravel.webp",
+          "gameSHA256": "de66f38a449efe7ff07ba1a697053ca75ba7fec889c62751feebe3ef6afda6a5",
+          "bytes": 137526
+        }
+      ]
+    },
+    {
+      "title": "Plastered Wall",
+      "authors": "Amal Kumar",
+      "source": "https://polyhaven.com/a/plastered_wall",
+      "physicalTile": "2 m",
+      "files": [
+        {
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall/plastered_wall_diff_1k.jpg",
+          "sourceSHA256": "73312ebb6eabc8e0a55addd8a82a8924bcd1e717b9488a887cc77f14b6ea554e",
+          "game": "limewash.webp",
+          "gameSHA256": "1777128946935b98d5529eabb9b04c4e59aaa50eb8a8cbf414c2da1e417b6b51",
+          "bytes": 136632
+        },
+        {
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall/plastered_wall_nor_gl_1k.jpg",
+          "sourceSHA256": "504e1f7baf4b68714c64b6670e7954bebe99efe31c49f7ce5a2089e4b76023b5",
+          "game": "plaster-normal.webp",
+          "gameSHA256": "35807497697d5a220ee9f5653e0f24a9881d2ef96fc3886f12bd24296a029e76",
+          "bytes": 64760
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "retrievedOn": "2026-12-22",
+  "sources": {
+    "elevation": {
+      "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=-112.37,37.699,-112.27,37.787&size=1024,1024&bboxSR=4326&imageSR=4326&format=tiff&compression=LZW&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image",
+      "sha256": "29db429759af49efd0eb9d3772055edfbcae835c33a426411803a01dcb3600c1"
+    },
+    "inner": {
+      "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=-112.348,37.719,-112.294,37.767&size=1440,1440&bboxSR=4326&imageSR=4326&format=tiff&compression=LZW&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image",
+      "sha256": "b28ddfc1d9f061e31e7323b0c1367057467cca7bb259f6555f192e463e5474b1"
+    },
+    "photo": {
+      "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-112.37,37.699,-112.27,37.787&bboxSR=4326&imageSR=4326&size=2048,1984&format=tiff&f=image",
+      "sha256": "e973327167c16f38e2482d1b1e042df58ab6704f7357829020f263b27de93e5a"
+    }
+  },
+  "derivatives": {
+    "red-canyon-albedo-low.webp": "2061f3b6b61d3cbeca7bd420290910d2ee960aea0bd3bd5d81edf43adab33664",
+    "red-canyon-albedo.webp": "775008942f863b636bfb03d4510ede6de65f783a79ac7fc9a21a2731fe74fe09",
+    "red-canyon-height.bin.gz": "90aef3b1058e540d1ff84694b3acf672bfea7a6cd37f613e531ee6c847bf3f5e"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "sources": {
+    "N42E083.hgt.gz": {
+      "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N42/N42E083.hgt.gz",
+      "sha256": "282b1f7c078d36c7a40e669755a1b7c4c6fc811919a6f4fd46df6e0f4288c3dd"
+    },
+    "N42E084.hgt.gz": {
+      "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N42/N42E084.hgt.gz",
+      "sha256": "ec1f36f84de9127009d99ea0b464f0451b57d9e7f5b96dc461f683806c289a9e"
+    },
+    "N43E084.hgt.gz": {
+      "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N43/N43E084.hgt.gz",
+      "sha256": "e0794c3dbc0824c8d0f8542001c0ecf0a87c256f79e460b762651edf5c156ad6"
+    }
+  },
+  "axisHalfExtentMetres": 2040,
+  "stepGameMetres": 4,
+  "referenceLatLon": [
+    42.753,
+    84.381
+  ],
+  "rotation": 2.43,
+  "horizontalScale": 15.9,
+  "heightGameFactor": 0.197,
+  "heightDatumMetres": 2385,
+  "heightOriginGameMetres": 24
+}

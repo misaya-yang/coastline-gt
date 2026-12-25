@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import * as T from '../../vendor/three/build/three.module.js';
+import {createTrack} from '../../src/world/track.mjs';
+import {createTerrain} from '../../src/world/terrain.mjs';
+import {installRegionDetails} from '../../assets/terrain/region-detail-v9.mjs';
+import {forestHabitat,forestStemIndex} from '../../assets/terrain/forest-habitat.mjs';
+const scene=new T.Scene(),track=createTrack(T,scene,{circuitId:'forest',quickArt:true}),terrain=createTerrain(T,scene,track,{quickArt:true}),group=scene.getObjectByName('Alder Mill / regional landscape');
+const f=installRegionDetails(T,group,{id:'forest',track,groundY:terrain.groundY,datum:{near(x,z){const p=track.project(x,z);return{d:Math.abs(p.lateral)}}}});
+const stats=await f.ready;console.log('habitats',JSON.stringify(stats.habitats));const cnt=stats.habitats.flatMap(x=>[x.left,x.right]);assert(Math.max(...cnt)>=Math.min(...cnt)*2);assert(stats.habitats.length===9);assert(cnt.reduce((a,b)=>a+b,0)>=130);assert(cnt.reduce((a,b)=>a+b,0)<=390);assert(Math.max(...stats.habitats.map(x=>x.height))>Math.min(...stats.habitats.map(x=>x.height))*1.25);
+const positions=[];const M=new T.Matrix4(),v=new T.Vector3();
+f.group.traverse(o=>{if(o.isInstancedMesh&&/buttressed trunk/.test(o.name))for(let i=0;i<o.count;i++){o.getMatrixAt(i,M);v.setFromMatrixPosition(M);positions.push([v.x,v.z]);}});
+let min=1e6;for(let i=0;i<positions.length;i++)for(let j=0;j<i;j++){min=Math.min(min,Math.hypot(positions[i][0]-positions[j][0],positions[i][1]-positions[j][1]));}assert(min>=2.78);console.log('trunks',positions.length,'minimum spacing',min.toFixed(2));

@@ -1,0 +1,69 @@
+{
+  "sources": [
+    {
+      "file": "aerial_asphalt_01_diff_4k.jpg",
+      "source": "https://polyhaven.com/a/aerial_asphalt_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/aerial_asphalt_01/aerial_asphalt_01_diff_4k.jpg",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "semantic": "albedo",
+      "sha256": "48c60d3d19cef146d1721f27eb1472b3da8187092334c2ae64a65d1fb5c3ec77"
+    },
+    {
+      "file": "aerial_asphalt_01_rough_2k.jpg",
+      "source": "https://polyhaven.com/a/aerial_asphalt_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_asphalt_01/aerial_asphalt_01_rough_2k.jpg",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "semantic": "roughness",
+      "sha256": "20fdcdc9fc2a3efef83fd8a3453d2bc0a8543ee3ebb2badf148e4c142704eeff"
+    },
+    {
+      "file": "road_damaged_clean_diff_2k.jpg",
+      "source": "https://polyhaven.com/a/road_damaged_clean",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/road_damaged_clean/road_damaged_clean_diff_2k.jpg",
+      "author": "Dimitrios Savva",
+      "license": "CC0-1.0",
+      "semantic": "albedo",
+      "sha256": "752e227a57359a86f4499f70bc4685e7e8fd453170c95f1c012c5e1210bca739"
+    },
+    {
+      "file": "road_damaged_clean_nor_gl_2k.jpg",
+      "source": "https://polyhaven.com/a/road_damaged_clean",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/road_damaged_clean/road_damaged_clean_nor_gl_2k.jpg",
+      "author": "Dimitrios Savva",
+      "license": "CC0-1.0",
+      "semantic": "normal",
+      "sha256": "d57cbe2aecb39d1d2ec035f923cdbde9ccf1fe61e40b729cb18b558d446b2d62"
+    },
+    {
+      "file": "road_damaged_clean_rough_2k.jpg",
+      "source": "https://polyhaven.com/a/road_damaged_clean",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/road_damaged_clean/road_damaged_clean_rough_2k.jpg",
+      "author": "Dimitrios Savva",
+      "license": "CC0-1.0",
+      "semantic": "roughness",
+      "sha256": "9c0e6ca41fb0846a5e7144c8af11ce607333ba1e0bbc6b13e9383ece4be8bc18"
+    }
+  ],
+  "outputs": {
+    "aged-asphalt.webp": {
+      "size": [
+        1792,
+        1792
+      ],
+      "physicalWidthMetres": 30,
+      "bytes": 989196,
+      "sha256": "687023a07d734790a9e1b8555c9cef475d6d2f618d67069e2c3332b5936a838f"
+    },
+    "aggregate.webp": {
+      "size": [
+        1024,
+        1024
+      ],
+      "physicalWidthMetres": 2.2,
+      "bytes": 830294,
+      "sha256": "84fdfa58992cf769b429c7f98f628afea6362a9c4269419279b63775e76d763b"
+    }
+  }
+}

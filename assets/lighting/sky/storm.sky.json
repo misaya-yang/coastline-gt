@@ -1,0 +1,86 @@
+{
+  "file": "storm.sky.webp",
+  "asset": "https://polyhaven.com/a/cedar_bridge",
+  "authors": {
+    "Greg Zaal": "Photography and original HDR panorama"
+  },
+  "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/cedar_bridge_4k.hdr",
+  "license": "CC0-1.0",
+  "originalSHA256": "d416a3af58bb69c0ba26f870fe7ee3ffe1911afc2bf60b61d1533545b3876219",
+  "sha256": "41197ca980d88cf37ac65069e8c10351788bca9961703546d3d655e5a6b20361",
+  "bytes": 107392,
+  "width": 3072,
+  "height": 768,
+  "sourceAzimuthUV": 0.5999755859375,
+  "sourceElevationDeg": 33.4423828125,
+  "linearExposure": 0.23698067665100098,
+  "targetMeterLuminance": 0.22,
+  "licenseURL": "https://polyhaven.com/license",
+  "processing": {
+    "sourceFormat": "4K Radiance HDR, equirectangular 360 × 180 degrees",
+    "projection": "Equirectangular upper hemisphere. Top is zenith. Texture repeats horizontally.",
+    "foregroundRemoval": "Retimed the photographed lower 24 degrees upward with a smooth falloff. Minimum source elevation is 7.4 degrees plus a wrapped Gaussian lift of up to 5.2 degrees around the construction cranes at U=0.09. This removes ground, trees, rooftops and cranes from the plate.",
+    "exposureAndColor": "Mildly cool linear RGB balance. Rec.709 luminance in the remapped 4–37 degree band sets the 0.22 median exposure before the highlight shoulder. Luminance above 0.60 receives a hue-preserving soft shoulder. No display tone map is baked.",
+    "encoding": "Area resize to 3072 × 768 and pack round(255 * log2(1 + 5 * RGB) / 7.6) with the same WebP quality 100, method 6 as the regional sky baker.",
+    "key": "Source anchor measures the broad photographed sky glow. Find the maximum from rows 451–890 in the upper 1024 rows after capping Rec.709 luminance to P99.7 and applying a Gaussian blur with sigma 0.017 of width and 0.06 of upper-hemisphere height. It lands at zero-based source pixel [2457, 643]."
+  },
+  "alignment": {
+    "worldDirection": [
+      0.707,
+      0.48,
+      0.707
+    ],
+    "plateSolar": [
+      -0.0250244140625,
+      0.37158203125,
+      0.28493757393884533
+    ],
+    "sourceCenterUVFacingPositiveZ": 0.7249755859375,
+    "bottomFade": "The existing skyDome shader fades from the horizon color to the plate from about 0.34 to 7.0 degrees."
+  },
+  "reproduction": {
+    "environment": {
+      "python": "3.13.11",
+      "numpy": "2.4.1",
+      "opencv": "4.10.0",
+      "pillow": "12.1.0",
+      "libwebp": "1.6.0"
+    },
+    "downloadCommand": "curl -fL 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/cedar_bridge_4k.hdr' -o cedar_bridge.hdr",
+    "bakeCommand": "python3 -c 'import json,sys; exec(\"\\n\".join(json.load(open(sys.argv.pop(1)))[\"reproduction\"][\"python\"]))' assets/lighting/sky/storm.sky.json cedar_bridge.hdr /tmp/storm-rebuilt.webp",
+    "python": [
+      "import sys",
+      "",
+      "import cv2",
+      "import numpy as np",
+      "from PIL import Image",
+      "",
+      "source = cv2.imread(sys.argv[1], cv2.IMREAD_UNCHANGED)",
+      "if source is None or source.shape != (2048, 4096, 3):",
+      "    raise ValueError(\"Expected the original 4096 × 2048 Radiance panorama\")",
+      "sky = source[:1024, :, ::-1].copy()",
+      "height, width = sky.shape[:2]",
+      "turn = (np.arange(width, dtype=np.float32) + .5) / width",
+      "altitude = (1 - (np.arange(height, dtype=np.float32) + .5) / height) * 90",
+      "distance = (turn - .09 + .5) % 1 - .5",
+      "cutoff = 7.4 + 5.2 * np.exp(-.5 * (distance / .036) ** 2)",
+      "t = np.clip(altitude / 24, 0, 1)",
+      "remapped_altitude = altitude[:, None] + (1 - t * t * (3 - 2 * t))[:, None] * cutoff[None, :]",
+      "x = np.broadcast_to(np.arange(width, dtype=np.float32), (height, width)).copy()",
+      "y = ((1 - remapped_altitude / 90) * height - .5).astype(np.float32)",
+      "sky = cv2.remap(sky, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)",
+      "sky *= np.array([.93, 1.003, 1.10], dtype=np.float32)",
+      "weights = np.array([.2126, .7152, .0722], dtype=np.float32)",
+      "meter = (altitude >= 4) & (altitude <= 37)",
+      "exposure = .22 / np.median((sky @ weights)[meter])",
+      "sky *= exposure",
+      "luminance = sky @ weights",
+      "excess = np.maximum(luminance - .60, 0)",
+      "shoulder = .60 + excess / (1 + excess / 1.40)",
+      "sky *= np.where(luminance > .60, shoulder / np.maximum(luminance, 1e-7), 1)[..., None]",
+      "sky = cv2.resize(sky, (3072, 768), interpolation=cv2.INTER_AREA)",
+      "encoded = np.rint(np.log2(1 + 5 * np.minimum(sky, 38.6)) * (255 / 7.6)).clip(0, 255).astype(np.uint8)",
+      "Image.fromarray(encoded).save(sys.argv[2], \"WebP\", quality=100, method=6)"
+    ]
+  }
+}

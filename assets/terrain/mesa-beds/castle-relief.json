@@ -1,0 +1,65 @@
+{
+  "file": "castle-relief.jpg",
+  "sha256": "e23e9b5590fa575a63c8dc731b6bd768e58162f64dcbb817dcd04f9f13931af8",
+  "page": "https://www.nps.gov/places/the-castle.htm",
+  "source": "https://www.nps.gov/common/uploads/cropped_image/primary/7ADDAC79-0CC2-491C-0479FF9E985F2D5C.jpg",
+  "sourceSha256": "a1353e9dead20ef42562131b3fd5e104fb51f6be2ec10dfcdaab2c3a5ba47748",
+  "author": "National Park Service",
+  "license": "Public domain",
+  "responseChannelQuads": {
+    "talus": [
+      [
+        1254,
+        798
+      ],
+      [
+        1929,
+        994
+      ],
+      [
+        2001,
+        1317
+      ],
+      [
+        1191,
+        1071
+      ]
+    ],
+    "ledge": [
+      [
+        1944,
+        24
+      ],
+      [
+        3339,
+        244
+      ],
+      [
+        3330,
+        468
+      ],
+      [
+        1950,
+        149
+      ]
+    ],
+    "mudstone": [
+      [
+        918,
+        1497
+      ],
+      [
+        1941,
+        1881
+      ],
+      [
+        1917,
+        2142
+      ],
+      [
+        966,
+        1761
+      ]
+    ]
+  }
+}

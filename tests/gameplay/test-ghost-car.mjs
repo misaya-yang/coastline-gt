@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import * as T from '../../vendor/three/build/three.module.js';
+import {buildGhostCar} from '../../src/vehicles/ghost-car.mjs';
+const root=new T.Group();root.position.set(100,75,-42);root.rotation.y=.7;
+const frame=new T.Group();frame.position.set(.4,1.2,-.3);root.add(frame);
+const solid=new T.Mesh(new T.BoxGeometry(2,1,4),new T.MeshStandardMaterial());frame.add(solid);
+const shadow=new T.Mesh(new T.PlaneGeometry(5,6),new T.MeshBasicMaterial({transparent:true}));shadow.name='shadow';root.add(shadow);
+const ghost=buildGhostCar(T,root);assert(ghost?.isGroup);assert.equal(ghost.children.length,1);assert.equal(ghost.children[0].geometry,solid.geometry);
+const bb=new T.Box3().setFromObject(ghost);assert.ok(bb.min.distanceTo(new T.Vector3(-.6,.7,-2.3))<1e-6);assert.ok(bb.max.distanceTo(new T.Vector3(1.4,1.7,1.7))<1e-6);
+assert.equal(ghost.children[0].geometry.index.count,36);assert.equal(ghost.children[0].material.depthWrite,false);
+assert.equal(buildGhostCar(T,new T.Group()),null);
+console.log('Selected car ghost: source geometry, world→local transform, excludes transparent FX, shared geometry, lazy empty fallback PASS');

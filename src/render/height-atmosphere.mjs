@@ -1,0 +1,185 @@
+/** Distance-and-altitude aerial perspective. Actual optical depth is integrated along each
+ * view ray through a near-ground exponential aerosol layer and a thin upper-air background.
+ * The region's photographic horizon and sun, not a new sky bill/texture, colour the haze.
+ * No new lights, targets, draws, downloads, per-pixel raymarch or CPU frame hook. */
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const shaderKey='|coast-height-air-v5';
+const shaderSources=new Map();
+const sourceId=fn=>{const src=String(fn);if(!shaderSources.has(src))shaderSources.set(src,shaderSources.size+1);return shaderSources.get(src);};
+const PROFILE={
+ // ground extinction / scale height metres / upper-air fraction / forward Mie lobe weight
+ clear:[.00162,85,.18,.38], rain:[.0055,42,.16,.025],
+ fog:[.0125,33,.19,.045], snow:[.0076,50,.19,.015]
+};
+// RGB chromaticities (Y=1) of the actual bundled *scene-linear RGBE HDRs*. Computed
+// offline once, not a copy of the sky: robust median-bright band 3–18° above the
+// horizon, excluding clipped sun/ground; from local CC0 capture, see QA sampler.
+// Where mountain silhouettes are photographed we still retain the sky author's low tint.
+const HDR_TINT={ginestre:[.9073,1.0154,1.1208],alpine:[1.0019,.9923,1.0702],bayin:[.8468,1.0060,1.3919],city:[.7646,1.0513,1.1853],desert:[.8255,1.0280,1.2360],forest:[1.1147,1.0139,.5247],akina:[.7574,1.0970,.7535]};
+// Layer depth and optical distances follow the actual route: sea-level salt
+// aerosol and port smog stay low; the arid alluvial / steppe stages have a
+// thin, warm mineral layer and cool upper haze; alpine ridges carry less air.
+// Values set a *physical* scale height and upper-air floor, not a screen tint.
+const MICRO={ginestre:[52,.12,1.04,.30,.025],bayin:[35,.085,.97,.58,-.045],alpine:[48,.063,.70,.48,-.035],
+ desert:[42,.12,1.47,.60,.018],city:[41,.17,1.37,.32,.030],forest:[54,.12,1.16,.39,-.017],akina:[39,.11,1.03,.025,-.090]};
+// Measured sky visibility proxy from the actual packed CC0 PMREMs, not a map
+// saturation preset. Fraction of inner zenith-face texels >30% of P85 linear Y
+// (qa/survey-probe.py). Forest has dense overhead foliage, unlike open alpine/desert.
+// In-scattering is weaker below such a canopy even when optical depth is the same.
+// V96 used a single max(0.00162*micro, scene.fog.density) for these
+// landscapes. It discarded each cartographer's clear visibility entirely.
+// Convert the authored Three Exp2 coefficient to our exponential layer by
+// matching transmission at a terrain landmark at distance 1/k: in both
+// models that is T=1/e at the reference altitude. Rain/fog still own their
+// respective driving visibility; do not tune away meteorological fog.
+const MATCH_CLEAR_VISIBILITY=new Set(['alpine','desert','forest','ginestre','bayin']);
+const SKY_OPEN={ginestre:1,alpine:.973,desert:1,city:.646,bayin:.647,forest:.422,akina:.971};
+export function heightAirOptics({baseY=0,scale=62,upper=.18,density=.002,gap=3}={},y0,y1,length){
+ const a=clamp((y0-baseY)/scale,-1.35,12),b=clamp((y1-baseY)/scale,-1.35,12),dh=Math.abs(b-a);
+ const mean=Math.exp(-Math.min(a,b))*(dh<.003?1-.5*dh+dh*dh/6:-Math.expm1(-dh)/dh);
+ const tau=density*Math.max(0,length-gap)*(upper+(1-upper)*mean);return -Math.expm1(-Math.max(0,tau));
+}
+const atmosphereSource=`
+uniform vec4 coastAirLayer;  // datum Y, inverse scale height, upper density ratio, clear metres
+uniform vec3 coastAirSky;    // linear radiance, pre-exposed to the visible horizon
+uniform vec3 coastAirLight;
+uniform vec3 coastAirSunDir;
+uniform float coastAirSunK;
+uniform float coastAirShelter;
+uniform float coastAirRho;
+vec3 coastAirBlend(vec3 surface,vec3 ray,float rho){
+ float range=max(length(ray),.001);
+ float cy=clamp((cameraPosition.y-coastAirLayer.x)*coastAirLayer.y,-1.35,12.);
+ float py=clamp((cameraPosition.y+ray.y-coastAirLayer.x)*coastAirLayer.y,-1.35,12.);
+ float dh=abs(py-cy);
+ // Exact exponential integral between endpoints, with a nonsingular horizontal-ray limit.
+ float mean=exp(-min(cy,py))*(dh<.003?1.-.5*dh+dh*dh*.166667:(1.-exp(-dh))/max(dh,.00001));
+ float tau=max(range-coastAirLayer.w,0.)*rho*mix(mean,1.,coastAirLayer.z);
+ float f=1.-exp(-clamp(tau,0.,12.));
+ float mu=max(0.,dot(ray/range,coastAirSunDir));float m2=mu*mu;
+ float solar=m2*m2*(.48+.52*m2*m2)*coastAirSunK;
+ vec3 air=mix(coastAirSky,coastAirLight,solar);
+ // A finite stand or street canyon shades the near scattering volume; the sky
+ // remains the far boundary condition. A view above the canopy is unshaded.
+ float inStand=(1.-smoothstep(10.,110.,max(0.,ray.y)))*(1.-smoothstep(65.,330.,range));
+ // A sky ray over a distant ridge crosses the same cloud deck. At
+ // optical saturation the boundary must match the cloud, even uphill.
+ air*=1.-coastAirShelter*inStand;
+ // In HDR this mix precedes the resolve. On the direct path both inputs
+ // are display linear. Neither path mixes gamma-encoded values.
+ return mix(surface,air,f);
+}`;
+export function installHeightAtmosphere(T,scene,terrain,track,{weather='clear'}={}){
+ const air=terrain?.air,pars=air?air.code(atmosphereSource):atmosphereSource;
+ const id=track?.circuitId||terrain?.climate||'ginestre',day=id==='akina'&&track?.day,night=id==='akina'&&!day;
+ let mode=PROFILE[weather]?weather:'clear',dead=false,materials=new Map(),nodes=new Set(),pending=0;
+ const activeSky=()=>scene.getObjectByName?.('Weather / cloud ceiling')?.material?.uniforms??null;
+ let base=0;const levels=[];
+ if(track?.sample&&track?.length)for(let i=0;i<48;i++){const a=track.sample(track.length*i/48);if(Number.isFinite(a?.y))levels.push(a.y);}
+ if(levels.length){levels.sort((a,b)=>a-b);base=levels[Math.floor(levels.length*.32)];}
+ const U={coastAirLayer:{value:new T.Vector4()},coastAirSky:{value:new T.Color()},coastAirLight:{value:new T.Color()},coastAirSunDir:{value:new T.Vector3(-.8,.13,-.58).normalize()},coastAirSunK:{value:0},coastAirShelter:{value:0},coastWxIBL:{value:new T.Vector4()},coastWxSky:{value:new T.Color()},coastAirRho:{value:.00162}};
+ // Keep an independent snapshot and no mutation of the renderer fog's distance or sky.
+ // Terrain's authored tint + HDR sample are stable even before asynchronous probe load.
+ if(air)Object.assign(U,air.uniforms);
+ const colorA=new T.Color(),lamp=new T.Color(),dir=new T.Vector3();
+ function lighting(){
+  const p=PROFILE[mode],sky=terrain?.sky?.material?.uniforms,cloud=mode==='clear'?null:activeSky();
+  const authored=cloud?.wxAir?.value??sky?.low?.value??scene.fog?.color??(scene.background?.isColor?scene.background:null);
+  const keyDir=sky?.sdir?.value,key=terrain?.sun,light=key?.color;
+  if(key?.position&&key?.target)dir.subVectors(key.position,key.target.position);else dir.set(-.8,.13,-.58);
+  if(keyDir?.isVector3)U.coastAirSunDir.value.copy(keyDir).normalize();else if(dir.lengthSq()>1e-6)U.coastAirSunDir.value.copy(dir).normalize();
+  const h=U.coastAirSky.value;if(authored?.isColor)h.copy(authored);else h.setHex(night?0x3b4963:0xb6c4ca);
+  if(mode==='clear'){
+   const src=day?[.88,1.015,1.15]:HDR_TINT[id]||HDR_TINT.ginestre,k=night?.085:id==='forest'?.10:.31;
+   h.r*=1+k*(src[0]-1);h.g*=1+k*(src[1]-1);h.b*=1+k*(src[2]-1);
+   // Regional sky shader is tone mapped; match its visible horizon instead of
+   // forcing all hills to a generic grey. Coastal capture is a display-referred plate.
+   if(!night&&id!=='ginestre')h.multiplyScalar(1.06);
+   if(night)h.lerp(colorA.setHex(0x354e77),.33);
+  }else if(!cloud){h.lerp(colorA.setHex(night?0x354c6a:mode==='snow'?0xafc1cc:0xa9b5be),.13);} // cloud horizon and distant scenery share ONE boundary colour
+  if(light?.isColor)lamp.copy(light);else lamp.setHex(0xffd5a7);
+  const lightY=lamp.r*.2126+lamp.g*.7152+lamp.b*.0722,airY=h.r*.2126+h.g*.7152+h.b*.0722;
+  const target=U.coastAirLight.value.copy(lamp).multiplyScalar(airY/Math.max(.02,lightY)*(night?1.08:1.16));if(cloud)target.copy(h);
+  if(!night&&mode==='clear')target.lerp(colorA.setRGB(airY*1.58,airY*.97,airY*.58),.45);
+  const micro=day?[78,.24,1,.36,-.018]:MICRO[id]||MICRO.ginestre,clear=mode==='clear';
+  if(clear){ // chromatic adaptation of captured illumination at the horizon
+   const w=micro[4];h.r*=1+w;h.g*=1+.11*w;h.b*=1-w*.94;}
+  U.coastAirSunK.value=clear?micro[3]:(night?.025:p[3]);
+  const sc=clear?micro[0]:p[1]*(id==='city'?.66:id==='ginestre'?.78:1)*(night?1.09:1);
+  // The sea-level marine layer originates at the rendered water plane, not
+  // the 32nd percentile of a road that climbs the coastal bluff.
+  const seaLevel=id==='ginestre'&&clear&&Number.isFinite(terrain?.sea?.position?.y)?terrain.sea.position.y:base;
+  U.coastAirLayer.value.set(seaLevel,1/sc,clear?micro[1]:p[2],clear?6:2.2);
+  U.coastAirShelter.value=(1-(day?.46:SKY_OPEN[id]??1))*(clear?.33:mode==='rain'?.81:.95);
+  // Retain the real environmental texture, orientation and shadows. Its direct
+  // sun highlights, however, cannot coexist with an unbroken, darker cloud deck.
+  // No resample or texture swap, and no second IBL for clearcoat/anisotropy.
+  const skyWX=cloud?.wxVapour?.value??h;
+  U.coastWxSky.value.copy(h).lerp(skyWX,.25);
+  const wxY=.2126*U.coastWxSky.value.r+.7152*U.coastWxSky.value.g+.0722*U.coastWxSky.value.b;
+  U.coastWxIBL.value.set(!clear&&!!cloud?1:0,Math.max(.08,wxY)*(mode==='fog'?2.0:2.4),mode==='fog'?.30:.52,0);
+  const adjust=clear?micro[2]:1;
+  // Existing weather chooses strength per route. Use exactly one atmospheric integral.
+  const authoredDensity=scene.fog?.isFogExp2?scene.fog.density:0;
+  U.coastAirRho.value=clear?((day||MATCH_CLEAR_VISIBILITY.has(id)||id==='city'&&terrain?.sky?.userData.photographicSky)&&authoredDensity>0?authoredDensity:Math.max(p[0]*adjust,authoredDensity)):Math.max(p[0]*(night?.83:1),authoredDensity);
+  air?.tune(U);
+ }
+ function patchShader(s,sea){
+  const f=s.fragmentShader,v=s.vertexShader;
+  if(f.includes('vec3 coastAirBlend('))return; // another material wrapper already chained ours
+  if(sea){
+   if(!f.includes('gl_FragColor=vec4(sea')||!f.includes('#include <colorspace_fragment>')||!f.includes('varying vec3 wp'))return;
+   // Original Ligurian sea includes both its own distance fog and the rain patch.
+   // Replace them, do not layer two fog equations over this already hazy water.
+   s.fragmentShader=pars+'\n'+f.replace(/float air=clamp\(1\.-exp\(-\.00064[^\n]+/, '').replace(/float air=1\.-exp\(-pow\(\.00052[^\n]+\s+sea=mix\(sea,skyHorizon,air\*\.91\);/,'').replace(/float wxDepth=abs\(\(viewMatrix[^\n}]+;/,'').replace('#include <colorspace_fragment>','gl_FragColor.rgb=coastAirBlend(gl_FragColor.rgb,wp-cameraPosition,coastAirRho);\n#include <colorspace_fragment>\n');Object.assign(s.uniforms,U);return;
+  }
+  if(!v.includes('#include <fog_vertex>')||!v.includes('#include <fog_pars_vertex>')||!f.includes('#include <fog_fragment>')||!f.includes('#include <fog_pars_fragment>')||!f.includes('#include <colorspace_fragment>'))return;
+  Object.assign(s.uniforms,U);
+  s.vertexShader=v.replace('#include <fog_pars_vertex>','#include <fog_pars_vertex>\n#ifdef USE_FOG\nvarying vec3 coastRay;\n#endif')
+   .replace('#include <fog_vertex>','#include <fog_vertex>\n#ifdef USE_FOG\n// Inverse view rotation; includes instancing, skinning, morphs, batching.\ncoastRay=mvPosition.xyz*mat3(viewMatrix);\n#endif');
+  let body=f;
+  if(f.includes('#include <envmap_physical_pars_fragment>')){
+   const chunk=T.ShaderChunk.envmap_physical_pars_fragment,anchor='vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );';
+   if(chunk.includes(anchor))body=body.replace('#include <envmap_physical_pars_fragment>','uniform vec4 coastWxIBL;\nuniform vec3 coastWxSky;\n'+chunk.replace(anchor,anchor+`
+   if(coastWxIBL.x>.5){
+    float lum=dot(envMapColor.rgb,vec3(.2126,.7152,.0722)),k=coastWxIBL.y;
+    float excess=max(0.,lum-k),upper=smoothstep(-.07,.27,reflectVec.y);
+    // Soft shoulder, continuous slope at k; upper solar peaks roll into an
+    // overcast value. Dark reflected branches and lower ground remain intact.
+    float capped=(lum-excess)+excess/(1.+excess/(k*1.30));
+    vec3 newLight=envMapColor.rgb*(capped/max(lum,.0001));
+    float gray=coastWxIBL.z*upper*smoothstep(k*.72,k*2.6,lum);
+    newLight=mix(newLight,coastWxSky*(capped/max(.0001,dot(coastWxSky,vec3(.2126,.7152,.0722)))),gray);
+    envMapColor.rgb=mix(envMapColor.rgb,newLight,upper);
+   }`));
+  }
+  s.fragmentShader=body.replace('#include <fog_pars_fragment>','#include <fog_pars_fragment>\n#ifdef USE_FOG\nvarying vec3 coastRay;\n'+pars+'\n#endif')
+   .replace('#include <fog_fragment>','// custom aerial perspective already applied in linear output space')
+   .replace('#include <colorspace_fragment>','#ifdef USE_FOG\ngl_FragColor.rgb=coastAirBlend(gl_FragColor.rgb,coastRay,coastAirRho);\n#endif\n#include <colorspace_fragment>');
+ }
+ function patch(m,sea=false){
+  if(!m||(!sea&&(m.fog!==true||m.isShaderMaterial||m.isMeshDepthMaterial||m.isMeshDistanceMaterial||m.isShadowMaterial)))return;
+  const last=materials.get(m);if(last&&m.onBeforeCompile===last.fn&&m.customProgramCacheKey===last.key)return;
+  const oldFn=last&&m.onBeforeCompile===last.fn?last.oldFn:m.onBeforeCompile,oldKey=last&&m.customProgramCacheKey===last.key?last.oldKey:m.customProgramCacheKey;
+  const idKey=sourceId(oldFn);
+  const fn=function(s,r){oldFn.call(this,s,r);patchShader(s,sea);};
+  const key=function(){return oldKey.call(this)+shaderKey+idKey+(air?.key??'');};
+  materials.set(m,{fn,key,oldFn,oldKey,sea});m.onBeforeCompile=fn;m.customProgramCacheKey=key;m.needsUpdate=true;
+ }
+ function scan(o){
+  if(!o||dead)return;
+  if(!nodes.has(o)){nodes.add(o);o.addEventListener?.('childadded',added);o.addEventListener?.('childremoved',removed);}
+  if(o.material&&o.renderOrder>-9000){const sea=o===terrain?.sea;if(Array.isArray(o.material))for(const m of o.material)patch(m,sea);else patch(o.material,sea);}
+  for(const child of o.children||[])scan(child);
+ }
+ function added(e){scan(e.child);}
+ function unwatch(o){if(!nodes.delete(o))return;o.removeEventListener?.('childadded',added);o.removeEventListener?.('childremoved',removed);for(const c of o.children||[])unwatch(c);}
+ function removed(e){unwatch(e.child);}
+ function refresh(){if(dead)return;lighting();scan(scene);}
+ function dispose(){if(dead)return;dead=true;for(const o of nodes){o.removeEventListener('childadded',added);o.removeEventListener('childremoved',removed);}nodes.clear();
+  for(const [m,p] of materials){if(m.onBeforeCompile===p.fn)m.onBeforeCompile=p.oldFn;if(m.customProgramCacheKey===p.key)m.customProgramCacheKey=p.oldKey;m.needsUpdate=true;}materials.clear();}
+ const captured=terrain?.scansReady,road=track?.scansReady;
+ for(const job of [captured,road])if(typeof job?.then==='function'){pending++;Promise.resolve(job).then(()=>{pending--;refresh();},()=>{pending--;});}
+ refresh();
+ return {mainDensity:U.coastAirRho,refresh,dispose,setWeather(w){if(dead)return;mode=PROFILE[w]?w:'clear';refresh();},inspect(){return {active:!dead,weather:mode,region:id,count:materials.size,watchCount:nodes.size,pending,drawsAdded:0,density:U.coastAirRho.value,baseY:U.coastAirLayer.value.x,shelter:U.coastAirShelter.value,weatherProbeKnee:U.coastWxIBL.value.x?U.coastWxIBL.value.y:null,scale:1/U.coastAirLayer.value.y,direction:U.coastAirSunDir.value.toArray(),tint:U.coastAirSky.value.getHexString(),sunTint:U.coastAirLight.value.getHexString(),sunWeight:U.coastAirSunK.value};}};
+}

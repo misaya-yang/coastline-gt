@@ -1,0 +1,56 @@
+{
+  "plank": {
+    "asset": "https://polyhaven.com/a/wood_planks_grey",
+    "authors": {
+      "Rob Tuytel": "All"
+    },
+    "license": "CC0-1.0",
+    "maps": {
+      "color": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_planks_grey/wood_planks_grey_diff_1k.jpg",
+        "size": 228279,
+        "md5": "f2b4a70fed329c13850917c5f2d1498c",
+        "sourceSha256": "d758be23e8fe7bfbd73bc4ab257cfd59406e1835f6557c12a67cd4fdb15de0d8"
+      },
+      "normal": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_planks_grey/wood_planks_grey_nor_gl_1k.jpg",
+        "size": 157419,
+        "md5": "fe633ea606ac22b732d4204a7fa52b03",
+        "sourceSha256": "5e570e57d688b016b217b9e8e0592f9a8b3364406e22bf6cd775da990452bdb6"
+      },
+      "rough": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_planks_grey/wood_planks_grey_rough_1k.jpg",
+        "size": 186804,
+        "md5": "eb620bf4c075153d9272de00f1bf7633",
+        "sourceSha256": "ef640502cec94bd2b6500e252891a778a7a721be16b5536d4efc9fe4d99b12aa"
+      }
+    }
+  },
+  "oxide": {
+    "asset": "https://polyhaven.com/a/rusty_metal_sheet",
+    "authors": {
+      "Amal Kumar": "All"
+    },
+    "license": "CC0-1.0",
+    "maps": {
+      "color": {
+        "size": 793031,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_sheet/rusty_metal_sheet_diff_1k.jpg",
+        "md5": "ccbfebdd62b6d021d1b3f890ab0e5a6d",
+        "sourceSha256": "ecfacdea466b43162b63867b419576b7d35d34ea37c96969cf05e5a07faeb705"
+      },
+      "normal": {
+        "size": 409291,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_sheet/rusty_metal_sheet_nor_gl_1k.jpg",
+        "md5": "ace5dbc3f612ed8f46e70a0bef3c162e",
+        "sourceSha256": "473e8ec4079a8be8c9bef59df8d95f61fd43f9961f4ec42421f21dee07713a5d"
+      },
+      "rough": {
+        "size": 626838,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_sheet/rusty_metal_sheet_rough_1k.jpg",
+        "md5": "91bd71b5e125d6a1a0143ed84bb7acb6",
+        "sourceSha256": "8d40e8422a234ecc036ad17be6669f9544e66c9a80816e159b9a5a7ac06a4a65"
+      }
+    }
+  }
+}

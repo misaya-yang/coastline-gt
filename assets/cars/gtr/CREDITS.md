@@ -1,0 +1,11 @@
+# Nissan GT-R (R35), adapted for Coastline GT
+
+This work is based on [Nissan Skyline GTR r35](https://sketchfab.com/3d-models/nissan-skyline-gtr-r35-7b142ea3376e4811a326256c59bbc7a2) by [Black Snow](https://sketchfab.com/BlackSnow02), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The author's license record is reproduced unaltered in [source-license.txt](source-license.txt).
+
+Download: [pinned glTF and mesh binary, with source license](https://github.com/kalpitgnagar/nissan_three_js/tree/d212d6f71757656ee7a08fc9c160176a7b7d628d). The mesh binary SHA-256 is `be2f404522abba1d7c9e502680a3a96f5c39204372044dcfdf9f93238a5f3dac`. Only the credited car geometry is reused, not that application or its code. No proprietary game extract is taken from the other candidate repositories. No official affiliation, CAD accuracy or endorsement is implied.
+
+Modifications: composed original glTF node transforms, recentered the car at the axle midpoint, stripped concealed engine/underbody detail for gameplay, cropped tiny untextured dashboard and decal planes, batched geometry by surface, instance-reused a straight wheel assembly, split rotating tyres/rims/discs from stationary calipers, authored local paint, glass, rubber, projector, tail/reverse optics and trim. Asset-local packaging and quantization add no runtime CDN or texture service dependency. Preview cards are renders of these same playable meshes.
+
+The playable package applies a per-material, normal-aware reduction via Arseny Kapoulkine's [meshoptimizer 0.24.0](https://github.com/zeux/meshoptimizer/tree/v0.24), MIT, used as an offline build tool only. It is not linked to the game or fetched by players. The encoded stream uses native DecompressionStream plus the shared asset codec. The separate bonded headlight covers, four curved LED optics, clear reversing inserts and rear trim are lit with the live scene rather than baked studio color. The screenshot shader approximates reflections; lighting naturally differs on different circuits.
+
+Coastline GT authored the existing blue livery's separate lacquer and pigment response, detail on the dark forged wheels and vulcanized tyre finish. [Nissan press kit on the multilayer Bayside Blue finish](https://usa.nissannews.com/en-US/releases/release-4f2065cde25171fbb9e957d64d000bda-2020-nissan-gt-r-press-kit)

@@ -1,0 +1,180 @@
+{
+  "scrub": [
+    {
+      "height": 0.5394943477585912,
+      "radius": 0.5469437716394212,
+      "parts": [
+        {
+          "cutout": false,
+          "lod": [
+            {
+              "file": "scrub-0-solid-0.geo.gz",
+              "tri": 1388
+            },
+            {
+              "file": "scrub-0-solid-1.geo.gz",
+              "tri": 240
+            }
+          ]
+        },
+        {
+          "cutout": true,
+          "lod": [
+            {
+              "file": "scrub-0-leaves-0.geo.gz",
+              "tri": 3408
+            },
+            {
+              "file": "scrub-0-leaves-1.geo.gz",
+              "tri": 878
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "height": 0.5412663070019335,
+      "radius": 0.3536402960922233,
+      "parts": [
+        {
+          "cutout": false,
+          "lod": [
+            {
+              "file": "scrub-1-solid-0.geo.gz",
+              "tri": 1826
+            },
+            {
+              "file": "scrub-1-solid-1.geo.gz",
+              "tri": 210
+            }
+          ]
+        },
+        {
+          "cutout": true,
+          "lod": [
+            {
+              "file": "scrub-1-leaves-0.geo.gz",
+              "tri": 2673
+            },
+            {
+              "file": "scrub-1-leaves-1.geo.gz",
+              "tri": 868
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "height": 0.44835134875029325,
+      "radius": 0.317735621022183,
+      "parts": [
+        {
+          "cutout": false,
+          "lod": [
+            {
+              "file": "scrub-2-solid-0.geo.gz",
+              "tri": 1452
+            },
+            {
+              "file": "scrub-2-solid-1.geo.gz",
+              "tri": 196
+            }
+          ]
+        },
+        {
+          "cutout": true,
+          "lod": [
+            {
+              "file": "scrub-2-leaves-0.geo.gz",
+              "tri": 2752
+            },
+            {
+              "file": "scrub-2-leaves-1.geo.gz",
+              "tri": 872
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "grass": [
+    {
+      "height": 0.17956401547417045,
+      "radius": 0.13397235986162667,
+      "parts": [
+        {
+          "cutout": true,
+          "lod": [
+            {
+              "file": "grass-0-leaves-0.geo.gz",
+              "tri": 1450
+            },
+            {
+              "file": "grass-0-leaves-1.geo.gz",
+              "tri": 420
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "height": 0.26037650322541595,
+      "radius": 0.24068538709859608,
+      "parts": [
+        {
+          "cutout": true,
+          "lod": [
+            {
+              "file": "grass-1-leaves-0.geo.gz",
+              "tri": 1450
+            },
+            {
+              "file": "grass-1-leaves-1.geo.gz",
+              "tri": 420
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "height": 0.4032361179124564,
+      "radius": 0.2802374556036894,
+      "parts": [
+        {
+          "cutout": true,
+          "lod": [
+            {
+              "file": "grass-2-leaves-0.geo.gz",
+              "tri": 1450
+            },
+            {
+              "file": "grass-2-leaves-1.geo.gz",
+              "tri": 420
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "wood": [
+    {
+      "height": 0.301045365999568,
+      "radius": 0.29426191071985924,
+      "parts": [
+        {
+          "cutout": false,
+          "lod": [
+            {
+              "file": "wood-0-solid-0.geo.gz",
+              "tri": 2998
+            },
+            {
+              "file": "wood-0-solid-1.geo.gz",
+              "tri": 610
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

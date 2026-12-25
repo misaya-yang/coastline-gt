@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import {createSkillChain} from '../../src/race/skill-chain.mjs';
+const a=createSkillChain(),h=1/120;
+let s={x:0,z:0,speed:45,driftAngle:.20,drifting:true,onCourse:true,impact:0};
+const step=(n,opts={})=>{for(let i=0;i<n;i++){s.z+=s.speed*h;a.tick(s,h,opts);}};
+step(180);assert.ok(a.snapshot().raw>100);assert.ok(a.snapshot().active);
+step(240);assert.ok(a.snapshot().multi>1);const b=a.snapshot().best;
+s.drifting=false;s.speed=15;step(35,{nearRail:true});const r=a.snapshot().raw;step(180,{nearRail:true});assert.equal(a.snapshot().raw,r,'near trigger one per pass');
+s.airborne=true;step(20);assert.ok(a.snapshot().raw>r);s.airborne=false;s.speed=0;step(540);assert.ok(a.snapshot().total>=b&&a.snapshot().raw===0);
+s.speed=45;s.drifting=true;step(180);const bank=a.snapshot().total;s.impact=.8;step(1);assert.equal(a.snapshot().raw,0);assert.equal(a.snapshot().total,bank);assert.equal(a.snapshot().last,'lost');
+s.impact=0;step(150);a.tick(s,h,{wreckage:1});assert.ok(a.snapshot().raw>0);
+a.reset();assert.deepEqual(a.snapshot(),{total:0,raw:0,multi:1,ttl:0,best:0,last:'',serial:0,active:false});
+console.log('Skill scoring: real input, sustained drift/speed, rail encounter debounce, actual air state, props, timed banking, crash loss and reset PASS');

@@ -1,0 +1,178 @@
+import {layout,cells} from './ginestre-uplands-data.mjs';
+import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
+
+const [left,front,step,nx,nz] = layout;
+const right=left+step*(nx-1),back=front+step*(nz-1);
+const grid=new Uint8Array(cells.length);
+for(let i=0;i<cells.length;i++)grid[i]=cells.charCodeAt(i);
+const mix=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,x)=>{
+ const t=Math.max(0,Math.min(1,(x-a)/(b-a)));
+ return t*t*(3-2*t);
+};
+const inside=(x,z)=>x>left&&x<right&&z>front&&z<back;
+
+function sample(x,z,out) {
+ const u=(x-left)/step,v=(z-front)/step;
+ const i=Math.floor(u),j=Math.floor(v),row=nx*4,k=(i+j*nx)*4;
+ function interpolate(f,scale) {
+  const a=f(k),b=f(k+4),c=f(k+row),d=f(k+row+4);
+  return mix(mix(a,b,u-i),mix(c,d,u-i),v-j)*scale;
+ }
+ out.y=interpolate(k=>grid[k]+grid[k+1]*256,.25);
+ out.woods=interpolate(k=>grid[k+2],1/255);
+ out.fields=interpolate(k=>grid[k+3],1/255);
+ return out;
+}
+
+function coverage(x,z,roadDistance) {
+ return smooth(245,506,x)*smooth(front,front+201,z)*
+  (1-smooth(back-190,back,z))*smooth(32,116,roadDistance);
+}
+
+const surface={};
+export function surveyedGinestreUplands(x,z,h,roadDistance) {
+ if(!inside(x,z)||roadDistance<=32)return h;
+ const w=coverage(x,z,roadDistance);
+ return mix(h,sample(x,z,surface).y,.84*w);
+}
+
+export function paintUplandCover(T) {
+ const evergreen=new T.Color(0x414f37),deciduous=new T.Color(0x566341);
+ const clearing=new T.Color(0x96875c),paint=new T.Color();
+ const sampleOut={};
+ return (color,x,z,slope,n,roadDistance) => {
+  if(!inside(x,z)||roadDistance<=32)return;
+  // Soil and forest advance downslope before the measured ridgeline does.
+  // Preserve the cultivated foreground and feather in the oak belt.
+  const w=smooth(226,337,x)*smooth(48,108,roadDistance)*
+   smooth(front,front+186,z)*(1-smooth(back-154,back,z));
+  if(w<=0)return;
+  const {woods,fields,y}=sample(x,z,sampleOut);
+  const treeCover=smooth(.21,.78,woods);
+  const orchard=smooth(.16,.72,fields)*(1-treeCover);
+  paint.copy(evergreen).lerp(deciduous,smooth(62,157,y)*(.68+.31*n));
+  paint.multiplyScalar(.87+.21*n);
+  color.lerp(clearing,w*orchard*.72);
+  color.lerp(paint,w*treeCover*(.98-.32*smooth(.55,1.12,slope)));
+ };
+}
+
+function noise(x,z,k) {
+ let a=Math.imul(x+4243,1549531)^Math.imul(z-413,5576203)^Math.imul(k,6214202);
+ a=Math.imul(a^(a>>>13),1597334677);
+ return ((a^(a>>>16))>>>0)/4294967296;
+}
+
+function standPatch(x,z,scale,seed) {
+ const u=x/scale,v=z/scale,i=Math.floor(u),j=Math.floor(v);
+ return mix(mix(noise(i,j,seed),noise(i+1,j,seed),smooth(0,1,u-i)),
+  mix(noise(i,j+1,seed),noise(i+1,j+1,seed),smooth(0,1,u-i)),smooth(0,1,v-j));
+}
+
+export function ginestreWoodlandMaterial(T,low){
+ const material=new T.MeshStandardMaterial({
+  color:0xf3f0df,vertexColors:true,roughness:.97,envMapIntensity:.32,
+  side:T.DoubleSide,forceSinglePass:true,alphaTest:.21,alphaToCoverage:!low,
+  name:'Ligurian ridge / baked broadleaf crowns',
+ });
+ material.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
+   float faceWeight=smoothstep(.08,.42,abs(dot(normalize(vNormal),normalize(vViewPosition))));
+   diffuseColor.a*=faceWeight;
+   #include <alphatest_fragment>`).replace('#include <normal_fragment_maps>',`
+   #include <normal_fragment_maps>
+   normal=normalize(mat3(viewMatrix)*vec3(.035,.98,.14)+.14*normal);`);
+ };
+ const ready=canLoadCoastal()?coastalTexture(T,'ginestre-upland-crowns.webp').then(atlas=>{
+  material.map=atlas;
+  material.needsUpdate=true;
+  material.visible=true;
+  return true;
+ }).catch(()=>false):Promise.resolve(false);
+ material.visible=false;
+ return {material,ready};
+}
+
+// Four fixed views of one crown from the local atlas. Geometry and terrain
+// contact remain stable as the car turns toward or away from the hillside.
+export function appendGinestreWoodland(buffers,{x,base,z,h,width,az,kind,leaf,low}){
+ const {points,colors,uv,indices}=buffers;
+ for(let slot=0;slot<4;slot+=low?2:1){
+  const a=az+slot*Math.PI/4;
+  const dx=Math.cos(a)*width*.5,dz=-Math.sin(a)*width*.5;
+  const k=points.length/3;
+  for(const [y,v] of [[base,0],[base+h,1]])for(const side of [-1,1]){
+   points.push(x+dx*side,y,z+dz*side);
+   colors.push(leaf.r,leaf.g,leaf.b);
+   uv.push((slot+.5+side*.489)/4,(1-kind+.010+.98*v)/2);
+  }
+  indices.push(k,k+1,k+2,k+2,k+1,k+3);
+ }
+}
+
+export function buildGinestreDistantWoods(T,root,bed,roadDistance,{low=false}={}) {
+ const sector=288,batches=new Map(),sampleOut={};
+ const planes=low?2:4;
+ const {material,ready}=ginestreWoodlandMaterial(T,low);
+ const leaf=new T.Color(),warm=new T.Color(0xf9efc7),cool=new T.Color(0xd8eccd);
+ let sum=0;
+ function add(x,z,i,j,stand){
+  const base=bed(x,z)-.12;
+  const age=noise(i,j,42),variation=noise(i,j,315),kind=age>.43?0:1;
+  const h=mix(3.5,8.6,age)*mix(.87,1.17,stand);
+  const width=h*mix(1.21,2.06,variation)*mix(.92,1.12,stand);
+  const az=noise(i,j,512)*Math.PI*2;
+  const id=Math.floor((x-left)/sector)+31*Math.floor((z-front)/sector);
+  if(!batches.has(id))batches.set(id,{points:[],colors:[],uv:[],indices:[]});
+  leaf.copy(cool).lerp(warm,noise(i,j,114)).multiplyScalar(.82+.27*variation);
+  appendGinestreWoodland(batches.get(id),{x,base,z,h,width,az,kind,leaf,low});
+  sum++;
+ }
+ function seedZone(x0,x1,z0,z1,spacing,seed){
+  for(let j=0;z0+(j+1)*spacing<z1;j++){
+   for(let i=0;x0+(i+1)*spacing<x1;i++){
+    const ix=seed+i;
+    const x=x0+(i+.06+.87*noise(ix,j,692))*spacing;
+    const z=z0+(j+.06+.87*noise(ix,j,317))*spacing;
+    const d=roadDistance(x,z);
+    const w=smooth(269,367,x)*smooth(78,137,d)*(1-smooth(back-130,back,z));
+    if(w<.23||d<(low?138:83))continue;
+    const {woods}=sample(x,z,sampleOut);
+    // Keep the actual woodland edge and let younger, denser stands develop
+    // underneath it in broad irregular pockets, with small sunlit clearings.
+    const patch=.72*standPatch(x,z,101,438)+.28*standPatch(x,z,31,872);
+    const stand=smooth(.29,.71,patch);
+    const occupied=smooth(.34,.78,woods)*w*(.14+.80*stand);
+    if(occupied<noise(ix,j,966))continue;
+    add(x,z,ix,j,stand);
+    if(!low&&stand>.51&&woods>.73&&noise(ix,j,652)<stand*.60){
+     const angle=noise(ix,j,533)*Math.PI*2;
+     const radius=3.2+3.0*noise(ix,j,683);
+     const cx=x+radius*Math.cos(angle),cz=z+radius*Math.sin(angle);
+     if(inside(cx,cz)&&sample(cx,cz,sampleOut).woods>.73&&roadDistance(cx,cz)>86)
+      add(cx,cz,ix+7100,j,stand);
+    }
+   }
+  }
+ }
+ seedZone(278,506,front+90,back-90,low?23:12.5,839);
+ seedZone(506,right-24,front+90,back-90,low?34:23.2,3491);
+ let triangles=0;
+ for(const {points,colors,uv,indices} of batches.values()){
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const mesh=new T.Mesh(geo,material);
+  mesh.name='Ginestre / surveyed ridge woodland';
+  mesh.userData.ginestreUplandForest=true;
+  mesh.userData.cardsPerCrown=planes;
+  root.add(mesh);
+  triangles+=indices.length/3;
+ }
+ return {trees:sum,triangles,sectors:batches.size,ready};
+}
