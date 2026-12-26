@@ -30,3 +30,27 @@ The Blender script writes two gzip packs. High quality loads both packs. Low qua
 | mud_forest_diff_1k.jpg | 6b874ef298dd06671624032311e0dd1456251a92e396883852bf5ec75cd099eb |
 | mud_forest_nor_gl_1k.jpg | 7ccce706a05d804ecf961c4c6be2ab5f496e717e05b13bd87fa086c9e082c3cf |
 | mud_forest_arm_1k.jpg | 5c2e4a8ab7146f98350d11de3c6a3032741509a7ac8aaf5c34b8277fb23d568b |
+
+## Shelter pine upper forks
+
+Coastline GT rebuilt the three upper forks on Pine Sapling Medium C, credited
+above. The repair splits the retained trunk at shared attachment points,
+tapers each limb along the original model's growth direction and seats its
+folded needle shoots on the bark rings. The three levels of detail keep
+the same branch origins. The existing CC0 bark and foliage maps are unchanged.
+
+A full source conversion includes the repair. To rebuild only this form
+with Blender 5.3, recover the two original ALPN packs in a separate directory
+from the earlier public revision. The packer checks both input hashes to
+prevent applying the repair twice.
+
+~~~sh
+source_dir=$(mktemp -d)
+for file in pine-detail.bin.gz pine-far.bin.gz; do
+  git show "4f36edec1b14a4379dd992101ebc89f6360c95f2:assets/terrain/woodland-v98/$file" > "$source_dir/$file"
+done
+blender -b --factory-startup --python-exit-code 1 --python tools/bake-alder-pines.py -- "$source_dir" --shelter-only --editable "$source_dir/editable"
+~~~
+
+The two runtime packs are written to this asset directory. The optional
+editable Blender project and glTF export stay outside the game package.

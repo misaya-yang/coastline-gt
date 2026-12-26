@@ -8,6 +8,7 @@ import argparse
 from collections import defaultdict
 import gc
 import gzip
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -457,6 +458,143 @@ def anchor_shoots(pair, tier, broadleaf):
     return stem,(points,adjusted,atlas,sprays)
 
 
+def shelter_crown(pair, tier):
+    """Rebuild the three live upper forks of Pine Sapling Medium, specimen C.
+
+    Coordinates trace the retained branch cross-sections in the packed
+    Y-up frame, in units of tree height. A common branching line keeps the
+    attachment stable when switching tiers. The lower growth, trunk foot
+    and neighbouring species keep the original conversion.
+    """
+    from mathutils import Vector
+    from mathutils.geometry import closest_point_on_tri
+
+    (wood, normal, grain, bark), (leaf, shade, uv, tips) = pair
+    wood = np.rint(wood*3000.)/3000.
+    keep = np.ones(len(bark),dtype=bool)
+    for group in connected_polygons(len(wood),bark):
+        indices = np.asarray(group)
+        level = wood[bark[indices],1]
+        if level.min()>.74 and level.max()>.78:
+            keep[indices] = False
+    used, mapped = np.unique(bark[keep],return_inverse=True)
+    p, n, tex = (list(data[used]) for data in (wood,normal,grain))
+    faces = list(map(tuple,mapped.reshape(-1,3)))
+    points, normals, atlas, sprays = map(list,(leaf.copy(),shade.copy(),uv.copy(),tips.copy()))
+
+    # Split the actual stem triangle at the fork. The root is a shared
+    # index, not a tip positioned close to a separate bark mesh.
+    trunk = next(c for c in connected_polygons(len(p),faces)
+                 if min(p[j][1] for i in c for j in faces[i])<-.03)
+    def graft(anchor):
+        v=Vector(anchor)
+        def distance(i):
+            a,b,c=(Vector(p[j]) for j in faces[i])
+            return (closest_point_on_tri(v,a,b,c)-v).length
+        k=min(trunk,key=distance)
+        if distance(k)>.009:
+            raise ValueError('Specimen C stem is missing at the registered branch fork')
+        a,b,c=faces[k]
+        r=len(p)
+        p.append(np.asarray(anchor))
+        n.append(unit(n[a]+n[b]+n[c]))
+        tex.append((.5,anchor[1]))
+        faces[k]=(a,b,r)
+        trunk.extend((len(faces),len(faces)+1))
+        faces.extend(((b,c,r),(c,a,r)))
+        return r
+
+    # The uppermost collar continues directly from the old leader.
+    crown = max((j for i in trunk for j in faces[i]),key=lambda j:p[j][1])
+    p[crown]=np.array([.029,.805,-.006])
+    left = graft((.022,.718,-.003))
+    right = graft((.027,.769,-.007))
+    paths = [
+        (left,[(-.005,.751,0),(-.022,.782,-.023),(-.052,.822,-.058),
+               (-.061,.840,-.077),(-.064,.877,-.090)]),
+        (right,[(.036,.791,-.020),(.047,.832,-.067),(.057,.872,-.112),
+                (.062,.901,-.130),(.062,.915,-.135)]),
+        (crown,[(.029,.821,.012),(.032,.841,.024),(.029,.856,.033),
+                (.026,.875,.039),(.030,.939,.081)])]
+    sides=(5,4,3)[tier]
+    joints=[]
+    for arm,(root,path) in enumerate(paths):
+        axis=np.asarray([p[root],*path])
+        prev=None
+        for j,at in enumerate(axis):
+            a=unit(axis[min(j+1,len(path))]-axis[max(j-1,0)])
+            u=unit(np.cross(a,[.51,.09,.83]))
+            v=unit(np.cross(a,u))
+            radius=(.0046 if arm!=2 else .0033)*(1-.79*j/len(path))
+            center=at+.0012*a if j==0 else at
+            ring=[]
+            for i in range(sides):
+                angle=math.tau*i/sides
+                radial=u*math.cos(angle)+v*math.sin(angle)
+                ring.append(len(p));p.append(center+radial*radius)
+                n.append(radial);tex.append((i/sides,.18+.70*j/len(path)))
+            for i in range(sides):
+                k=(i+1)%sides
+                if prev is None:
+                    faces.append((root,ring[k],ring[i]))
+                else:
+                    faces.extend(((prev[i],prev[k],ring[k]),(prev[i],ring[k],ring[i])))
+            if j:
+                joints.append((arm,j,at,a,u,v,ring))
+            prev=ring
+
+    # Plant the existing photographed apex shoots on the tapered wood.
+    # Keep the observed terminal position and move just the basal row.
+    support=np.array([p[k] for *_,ring in joints for k in ring])
+    for i in range(0,len(points),9):
+        if points[i+4][1]<.8:
+            continue
+        foot=points[i+1]
+        target=support[np.argmin(np.linalg.norm(support-foot,axis=1))]
+        if np.linalg.norm(foot-target)>.033:
+            raise ValueError('Upper shoot outside registered fork')
+        delta=target-foot
+        for k in range(3):
+            points[i+k]=points[i+k]+delta
+            points[i+3+k]=points[i+3+k]+.27*delta
+
+    # A short flush along each repaired limb. Each curved, banked spray
+    # starts at the actual bark ring. Reduce the secondary shoots first.
+    for h,(arm,j,at,a,u,v,ring) in enumerate(joints):
+        if tier==2 and j%2==0:
+            continue
+        for side in (1,-1) if tier==0 else (1,):
+            theta=arm*1.7+j*2.4+side*1.9
+            axis_weight=1.34 if j==5 else .73
+            ray=unit(a*axis_weight+u*math.sin(theta)+v*math.cos(theta)+np.array([0.,.29,0.]))
+            lateral=unit(np.cross(ray,[0.,1.,0.]))
+            up=unit(np.cross(lateral,ray))
+            base=p[ring[(h+side)%sides]]
+            length=(.094-.006*j)*(1.+.12*tier)
+            if j==5 and side==1:
+                # A woody midrib reaches under the terminal needles even
+                # when the edge of their photographed shoot is subpixel.
+                bud=len(p)
+                p.append(at+a*length*.73)
+                n.append(a)
+                tex.append((.5,.99))
+                for k in range(sides):
+                    faces.append((ring[k],ring[(k+1)%sides],bud))
+            start=len(points)
+            for f in (0.,.56,1.):
+                for k in (-1,0,1):
+                    span=length*k*(.41+.15*math.sin(math.pi*f))
+                    pt=base+ray*(f*length)+lateral*span+up*(.09*length*f-.51*abs(span)+.32*span*side)
+                    points.append(pt);normals.append(unit(up+.32*k*lateral))
+                    atlas.append((((h+int(side<0))%2+.026+.474*(k+1))*.5,.014+.969*f))
+            for row in (0,3):
+                i=start+row
+                sprays.extend(((i,i+1,i+4),(i,i+4,i+3),(i+1,i+2,i+5),(i+1,i+5,i+4)))
+    def mesh(parts):
+        return tuple(np.asarray(data,dtype=np.uint16 if i==3 else np.float32) for i,data in enumerate(parts))
+    return mesh((p,n,tex,faces)),mesh((points,normals,atlas,sprays))
+
+
 def mature_boughs(pair,tier):
     """Rejoin the outer sprays of Pine Tree 01 to its decimated scaffold."""
     body,(positions,normals,uv,faces)=pair
@@ -557,11 +695,58 @@ def write_editable(dest, built):
     bpy.ops.export_scene.gltf(filepath=str(dest/"alder-pine-lods.glb"),export_format="GLB")
 
 
+def rethread_shelter(source, editable):
+    """Offline rebuild using frozen, already simplified ALPN geometry."""
+    # This is a repair of the released derivative, not an additive step.
+    # Refuse reprocessing and unknown pack layouts before writing anything.
+    originals={
+        'pine-detail.bin.gz':'a4efa56501570b9e832a335a954ab595251dc731d3ad466ac31a72ddf378dae3',
+        'pine-far.bin.gz':'6c7b0cad3a974b2968e0593ac81b26c3299a60af84e5cabf4ec0ac04edcf755b',
+    }
+    def unpack(name):
+        packed=(source/name).read_bytes()
+        if hashlib.sha256(packed).hexdigest()!=originals[name]:
+            raise ValueError('Use the two unmodified ALPN files listed in PINE-FOREST-SOURCES.md')
+        data=gzip.decompress(packed)
+        magic,count,size=struct.unpack_from('<4sII',data)
+        off=12+4*count
+        if magic!=b'ALPN' or off+size!=len(data):
+            raise ValueError(name)
+        entries=[]
+        for length in struct.unpack_from('<'+'I'*count,data,12):
+            block=data[off:off+length]
+            typ,vertices,indices=struct.unpack_from('<4sII',block)
+            if typ!=b'CLDG' or length!=12+vertices*14+indices*2:
+                raise ValueError('Unexpected tree mesh')
+            def stream(offset,n,fmt):
+                return np.ndarray((vertices,n),fmt,block,12+offset,strides=(14,np.dtype(fmt).itemsize)).astype(np.float32)
+            model=(stream(0,3,'<i2')/3000,stream(6,3,'i1')/127,stream(10,2,'<u2')/65535,
+                   np.frombuffer(block,dtype='<u2',count=indices,offset=12+14*vertices).reshape(-1,3))
+            entries.append(model)
+            off+=length
+        return entries
+
+    detail=unpack('pine-detail.bin.gz')
+    far=unpack('pine-far.bin.gz')
+    built=[[tuple(detail[4*i:4*i+2]),tuple(detail[4*i+2:4*i+4]),tuple(far[2*i:2*i+2])] for i in range(6)]
+    built[2]=[shelter_crown(pair,tier) for tier,pair in enumerate(built[2])]
+    for tier,pair in enumerate(built[2]):
+        print('shelter-pine',tier,[len(x[-1]) for x in pair])
+    if editable:
+        write_editable(editable,built)
+    write_pack(DEST/'pine-detail.bin.gz',built,(0,1))
+    write_pack(DEST/'pine-far.bin.gz',built,(2,))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path)
     parser.add_argument("--editable",type=Path)
+    parser.add_argument("--shelter-only",action="store_true",
+                        help="Read the unmodified ALPN pair from SOURCE instead of the vendor library")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
+    if args.shelter_only:
+        return rethread_shelter(args.source,args.editable)
     built = []
     for source in dict.fromkeys(row[0] for row in FORMS):
         for obj, name in find_models(args.source,source,[(r[1],r[2]) for r in FORMS if r[0]==source]):
@@ -572,6 +757,8 @@ def main():
                      needles(estimates,wood,vertices,tier))
                     for tier, (parts,(_,_,budget)) in enumerate(zip((36,12,6),TIERS))]
             lods=[anchor_shoots(pair,tier,False) for tier,pair in enumerate(lods)]
+            if name=='shelter-pine':
+                lods=[shelter_crown(pair,tier) for tier,pair in enumerate(lods)]
             if name=='mature-pine':
                 lods=[mature_boughs(pair,tier) for tier,pair in enumerate(lods)]
             built.append(lods)
