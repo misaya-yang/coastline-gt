@@ -66,6 +66,17 @@ const districts=[
  [6130,6320,-1,9.4,25,'orchard'],[6310,6525,1,9.7,22,'orchard'],
  [6354,6458,-1,10.1,24,'dry'],[6547,6720,1,9.5,27,'maritime'],
 ];
+// Tussocks in the unfinished margins of the two wine districts. Plant
+// connected colonisation patches rather than individual waist-high dots.
+const wineMargins=[
+ [408,502,-1,9.3,19,'orchard'],[461,596,1,9.1,17,'maquis'],[506,588,-1,9.2,17,'maquis'],
+ [530,675,1,9.3,24,'orchard'],[557,645,-1,9.5,16,'dry'],[605,712,1,9.1,17,'maquis'],
+];
+const valleyMargins=[
+ [2712,2839,-1,9.7,23,'maquis'],[2801,2943,1,10.1,22,'maquis'],
+ [2842,3023,-1,9.3,18,'orchard'],[2933,3104,1,9.4,17,'maquis'],
+ [2988,3078,-1,9.4,17,'maquis'],[3044,3185,1,9.4,24,'orchard'],
+];
 const colours={
  maritime:[[.86, .85, .74], [.78, .81, .69]],
  orchard:[[.76, .78, .60], [.79, .83, .67]],
@@ -89,10 +100,14 @@ export function planCoastalUnderstory(track,surface,accept,low=false){
   cells.get(key).push({x,z,radius,type});
   return false;
  }
- for(const [start,end,side,edge,outer,habitat] of track.layout==='grand'?[...beds,...northFields,...lastre,...valley,...districts]:beds){
+ const margins=track.layout==='grand'?[...wineMargins,...valleyMargins]:wineMargins;
+ const base=track.layout==='grand'?[...beds,...northFields,...lastre,...valley,...districts]:beds;
+ for(const parcel of [...base,...margins]){
+  const [start,end,side,edge,outer,habitat]=parcel;
+  const vineyard=margins.includes(parcel);
   const next=makeRandom(start*1987+side*131);
   const maquis=habitat==='maquis';
-  for(let station=start+3;station<end;station+=14+next()*21){
+  for(let station=start+3;station<end;station+=(vineyard?9+next()*12:14+next()*21)){
    const centre=edge+(outer-edge)*(.10+.44*next());
    const length=6.8+next()*13.5,spread=2.9+next()*5.0;
    const quantity=habitat==='orchard'?12:habitat==='maritime'?20:18;
@@ -101,7 +116,7 @@ export function planCoastalUnderstory(track,surface,accept,low=false){
     const s=station+(next()+next()-1)*length;
     const d=side*Math.min(outer,Math.max(edge,centre+(next()+next()-1)*spread-(shrub?0:1.5)));
     const form=Math.floor(next()*3),yaw=next()*tau;
-    const scale=shrub?(maquis?1.71+1.76*next():.92+1.30*next()):.86+1.02*next();
+    const scale=vineyard?(shrub?1.44+1.18*next():1.06+1.04*next()):shrub?(maquis?1.71+1.76*next():.92+1.30*next()):.86+1.02*next();
     const colour=colours[habitat][i&1].map(v=>v*(.88+.17*next()));
     const keep=next();
     if(s<start||s>end||low&&keep<.29&&i>3)continue;
@@ -136,7 +151,7 @@ function leafMaterial(T,type,images,wind,low,weather){
  const material=new T.MeshStandardMaterial({
   name:`Coastal understory / ${type}`,map,normalMap,roughnessMap,
   normalScale:new T.Vector2(.50,.50),roughness:weather==='rain'?.86:1,
-  envMapIntensity:.37,side:T.DoubleSide,alphaTest:.36,alphaToCoverage:!low,
+  envMapIntensity:.37,side:T.DoubleSide,alphaTest:.32,alphaToCoverage:!low,
  });
  material.customProgramCacheKey=()=> 'coastal-understory / stem sway';
  material.onBeforeCompile=shader=>{
@@ -201,7 +216,8 @@ export function mountCoastalUnderstory(T,parent,track,surface,accept,{low,weathe
     for(let i=0;i<list.length;i++){
      const p=list[i],incline=type==='turf'?.75:.18;
      pose.position.set(p.x,p.y,p.z);
-     pose.scale.set(1.32*p.scale,p.scale,1.32*p.scale);
+     const horizontal=p.scale*(type==='scrub'?1.07:1.32);
+     pose.scale.set(horizontal,type==='scrub'?1.16*p.scale:p.scale,horizontal);
      pose.quaternion.setFromUnitVectors(up,lean.set(-p.dx*incline,1,-p.dz*incline).normalize())
       .multiply(yaw.setFromAxisAngle(up,p.yaw));
      pose.updateMatrix();

@@ -23,6 +23,9 @@ air.refresh();
 const program={...T.ShaderLib.standard,uniforms:{}};
 asphalt.onBeforeCompile(program,null);
 const shader=program.fragmentShader;
+assert(!shader.includes('#define REGIONAL_GRAIN_SAMPLE')&&shader.includes('float poreFloor=mesaPebble;')&&
+ shader.includes('float meniscus=')&&shader.includes('glancingSheet'),
+ 'the fallback rain film must not require the optional high-detail scan');
 assert(!program.uniforms.wxFilmicNoise,'the old wet highlight cannot run on a drainage road');
 if(circuitId==='forest'){
  assert(program.uniforms.mesaDrainage&&program.uniforms.regionalBinder&&program.uniforms.alderFrontClock);

@@ -9,6 +9,15 @@ const archives=[
  new URL('./chalk/cliffs-high.bin.gz',import.meta.url),
  new URL('./chalk/cliffs-low.bin.gz',import.meta.url),
 ];
+const contacts=[
+ new URL('./claron/benches-high.bin.gz',import.meta.url),
+ new URL('./claron/benches-low.bin.gz',import.meta.url),
+];
+const valleys=[
+ ['Tower',[48,160,272,384]],
+ ['Ferry',[1660,1772,1884,1996]],
+ ['Salt Pan',[6900,7012,7124,7236]],
+];
 
 function weatheredStone(T,wet,low,{photographs,scree},atlas,grain,relief){
  const material=new T.MeshStandardMaterial({name:'Chalk Narrows / sandstone and marl',vertexColors:true,
@@ -96,10 +105,13 @@ function weatheredStone(T,wet,low,{photographs,scree},atlas,grain,relief){
     float strata=clamp((cleavage.b-.263)*2.25,-.33,.32);
     float iron=smoothstep(.04,.46,.85*sampleStone.r+.28*chips.g+.37*cleavage.g);
     vec3 mineral=mix(vec3(1.,.98,.98),vec3(1.02,.85,.76),iron)*
-      mix(1.,grain,.68-.36*distantBed)*mix(1.,flutes,.69*veinWeight)*mix(1.,cavities,.56);
-    mineral*=1.+.46*strata+.22*rill;
+      mix(1.,grain,.54-.26*distantBed)*mix(1.,flutes,.83*veinWeight)*mix(1.,cavities,.43);
+    mineral*=1.+.61*strata+.26*rill;
     mineral*=mix(vec3(.94,.91,.90),vec3(1.03,1.06,1.11),smoothstep(-.23,.34,strata));
-    float faceWeight=smoothstep(.08,.92,stone+.22*chips.g+.23*chips2.g);
+    // Gravel spans a horizontal footprint. Hand its grain and lighting
+    // to the two upright scan planes as the apron steepens.
+    float cliffGrade=smoothstep(.10,.47,1.-abs(chalkAxis.y));
+    float faceWeight=max(.78*cliffGrade,smoothstep(.08,.92,stone+.22*chips.g+.23*chips2.g));
     float debris=clamp(1.+.49*chips.b+.37*chips2.b,.69,1.33);
     eroded=mix(vec3(1.),eroded*debris,.83);
     diffuseColor.rgb*=mix(vec3(1.),mix(eroded,mineral,faceWeight),.26+.74*abs(cliffSeat));
@@ -122,11 +134,14 @@ function weatheredStone(T,wet,low,{photographs,scree},atlas,grain,relief){
     vec3 seep=dFdx(reliefHeight)*biu+dFdy(reliefHeight)*biv;
     float determinant=dot(drawU,biu);
     if(abs(determinant)>.000001){
-     normal=normalize(normal-clamp(seep/determinant,vec3(-.44),vec3(.44))*.39*faceWeight);
+     // At grazing angles the finite derivative covers an entire joint.
+     // Suppress those unstable quads while retaining the measured normals.
+     float detail=1.-smoothstep(.05,.28,max(length(drawU),length(drawV)));
+     normal=normalize(normal-clamp(seep/determinant,vec3(-.44),vec3(.44))*.37*faceWeight*detail);
     }
    `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
     float overhang=1.-smoothstep(-.64,.07,chalkAxis.y);
-    float occlusion=clamp(1.-cliffOcclusion*.96,.32,1.);
+    float occlusion=clamp(1.-cliffOcclusion*1.12,.30,1.);
     reflectedLight.indirectDiffuse*=(1.-.20*channel-.17*overhang)*occlusion;
     reflectedLight.indirectSpecular*=occlusion;
    `);
@@ -140,19 +155,21 @@ function rowCount(points){
  return n;
 }
 
-export function buildChalkNarrows(T,group,{track,ground},raw,material){
- const forms=decodeTerraceArchive(raw,16);
+// Each bank has its own unrolled station frame. Bend the measured
+// sections and their seated fragments together onto the actual track.
+function buildBanks(T,group,{track,ground},forms,material,name,spans,sideAt,debrisAt){
  const result=new T.Group(),colourAt=surveySurface(group);
- result.name='Painted Rim / Chalk Narrows';
+ const strips=spans.length-1,origin=(spans[0]+spans.at(-1))*.5;
+ result.name='Painted Rim / '+name;
  const smooth=T.MathUtils.smoothstep,mix=T.MathUtils.lerp;
  for(const [i,{p,pigment,water,idx}] of forms.entries()){
-  const side=i%8<4?-1:1,range=spans.slice(i%4,i%4+2);
+  const side=sideAt(i),range=spans.slice(i%strips,i%strips+2);
   const points=new Float32Array(p.length),colours=new Float32Array(p.length);
   const facies=new Float32Array(p.length/3*4),contact=new Uint8Array(p.length/3);
-  const rubble=i>=8,width=rubble?0:rowCount(p);
+  const rubble=debrisAt(i),width=rubble?0:rowCount(p);
   let row,station;
   for(let j=0;j<p.length;j+=3){
-   if(station!==p[j]){station=p[j];row=track.sample(5465.5+station);}
+   if(station!==p[j]){station=p[j];row=track.sample(origin+station);}
    const d=side*p[j+2],x=row.x+d*Math.cos(row.yaw),z=row.z-d*Math.sin(row.yaw);
    // The low terrain uses a wider base grid. Seal all open sides against
    // its drawn triangles too, leaving the shared cross-sections intact.
@@ -193,7 +210,7 @@ export function buildChalkNarrows(T,group,{track,ground},raw,material){
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   const mesh=new T.Mesh(geometry,material);
-  mesh.name='Painted Rim / Chalk Narrows '+(side<0?'sandstone':'marl')+' '+range[0];
+  mesh.name=result.name+' '+(side<0?'sandstone':'marl')+' '+range[0];
   if(rubble)mesh.name+=' / debris';
   mesh.userData={range,side,debris:rubble};
   mesh.receiveShadow=true;
@@ -203,7 +220,8 @@ export function buildChalkNarrows(T,group,{track,ground},raw,material){
  // Split draw ranges share end stations. Retain a single lighting
  // normal at the weld, irrespective of the neighbouring tile's visibility.
  const joined=new T.Vector3(),adjacent=new T.Vector3();
- for(const index of [1,2,3,5,6,7]){
+ for(let index=1;index<forms.length;index++){
+  if(index%strips===0||debrisAt(index))continue;
   const a=result.children[index-1].geometry.attributes;
   const b=result.children[index].geometry.attributes;
   const count=rowCount(forms[index].p),first=a.position.count-count;
@@ -218,13 +236,81 @@ export function buildChalkNarrows(T,group,{track,ground},raw,material){
  return result;
 }
 
+export function buildChalkNarrows(T,group,survey,raw,material){
+ return buildBanks(T,group,survey,decodeTerraceArchive(raw,16),material,'Chalk Narrows',spans,
+  i=>i%8<4?-1:1,i=>i>=8);
+}
+
+export function buildClaronBanks(T,group,survey,raw,material){
+ const forms=decodeTerraceArchive(raw,36);
+ const result=new T.Group();
+ result.name='Painted Rim / Claron contacts';
+ for(const [j,[name,stations]] of valleys.entries()){
+  const n=stations.length-1,start=4*j*n;
+  const banks=buildBanks(T,group,survey,forms.slice(start,start+4*n),material,name,stations,
+   i=>i<2*n?-1:1,i=>i%(2*n)>=n);
+  result.add(banks);
+ }
+ return result;
+}
+
+// The cactus stems were rooted when the parent survey loaded. Re-seat
+// only the ones overtaken by a fan. An overhang should not teleport a
+// cactus onto the rim. Move it down the same transect to a stable pocket.
+export function seatClaronStems(T,group,banks,{ground,track}){
+ const cuts=banks.children.flatMap(g=>g.children.filter(m=>!m.userData.debris));
+ const matrix=new T.Matrix4(),cast=new T.Raycaster();
+ cast.ray.direction.set(0,-1,0);
+ for(const mesh of group.children){
+  if(!mesh.isInstancedMesh||!mesh.name.startsWith('Saguaro /'))continue;
+  let changed=false;
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,matrix);
+   const p=matrix.elements,x=p[12],z=p[14];
+   const near=cuts.filter(m=>{
+    const {min,max}=m.geometry.boundingBox;
+    return x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z;
+   });
+   if(!near.length)continue;
+   cast.ray.origin.set(x,260,z);
+   const hit=cast.intersectObjects(near,false)[0];
+   if(!hit||hit.point.y<=ground(x,z)+.04)continue;
+   const q=track.project(x,z),row=track.sample(q.s);
+   // Keep the offset of the stem in its original planting medium.
+   const root=p[13]-ground(x,z);
+   for(let d=Math.abs(q.lateral);d>=track.width+7;d-=1.4){
+    const a=row.x+d*Math.sign(q.lateral)*Math.cos(row.yaw);
+    const b=row.z-d*Math.sign(q.lateral)*Math.sin(row.yaw);
+    cast.ray.origin.set(a,260,b);
+    const floor=ground(a,b),under=cast.intersectObjects(cuts,false)[0];
+    if(under?.point.y>floor&&(under.face.normal.y<.64||under.point.y>row.y+8.3))continue;
+    p[12]=a;p[13]=Math.max(floor,under?.point.y??floor)+root-.11;p[14]=b;
+    mesh.setMatrixAt(i,matrix);changed=true;
+    break;
+   }
+  }
+  if(changed){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();}
+ }
+}
+
 export async function createChalkNarrows(T,group,survey){
  const {profile,wet,low,sediment}=survey;
  const photos=canyonPhotographs(profile);
  if(!photos)return;
  const face=(stem,colour)=>coastalTexture(T,'mesa-beds/cliff-side-'+stem+(low?'-lo':'')+'.webp',colour,true);
- const [raw,atlas,albedo,relief]=await Promise.all([
-  vehicleStream(archives[+low],1500000),sediment,face('colour',true),face('relief',false)
+ const [raw,atlas,albedo,relief,scarps]=await Promise.all([
+  vehicleStream(archives[+low],1500000),sediment,face('colour',true),face('relief',false),
+  vehicleStream(contacts[+low],2400000).catch(error=>console.warn('Claron relief unavailable',error))
  ]);
- return buildChalkNarrows(T,group,survey,raw,weatheredStone(T,wet,low,photos,atlas,albedo,relief));
+ const stone=weatheredStone(T,wet,low,photos,atlas,albedo,relief);
+ const result=buildChalkNarrows(T,group,survey,raw,stone);
+ if(scarps){
+  try{
+   const districts=buildClaronBanks(T,group,survey,scarps,stone);
+   seatClaronStems(T,group,districts,survey);
+   result.add(districts);
+   result.userData.claron=true;
+  }catch(error){console.warn('Claron banks unavailable',error);}
+ }
+ return result;
 }

@@ -4,10 +4,113 @@
 import {alderCreek,alderWater} from '../alder-ridge.mjs';
 import {alderLandingIsClear,alderOnLandingSpur} from '../alder-working-landing.mjs';
 import {alderTimberClearings} from '../alder-timber.mjs';
+import {alderOutwashAt,alderOutwashLandingAt} from '../alder-outwash-basin.mjs';
+import {alderCedarCreekAt} from '../alder-cedar-creek.mjs';
+import {forestHabitat,forestStemIndex} from '../forest-habitat.mjs';
 
 const tau=2*Math.PI;
 const clamp=x=>Math.min(1,Math.max(0,x));
 const generator=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+
+// The original timber stands are spaced for full-grown trees. Fill the
+// sunlit margins and moist benches with uneven-age regeneration, following
+// terrain contours instead of placing an equally wide row down each verge.
+// Shorter members of a group share its parentage, not its exact orientation.
+export function alderSuccession(track,ground,datum,landmarks,stems,low){
+ const grand=track.layout==='grand',decks=alderTimberClearings(track);
+ const mill=landmarks?.sawmill,taken=forestStemIndex();
+ // The POI pack and forest finish independently. Derive the two reserve
+ // centres from the same track offsets as region-poi, so which fetch
+ // finishes first cannot change the regeneration pattern.
+ function reserveAt(fraction,radius){
+  const p=track.sample(fraction*track.length);
+  const x=p.x+38*Math.cos(p.yaw),z=p.z-38*Math.sin(p.yaw);
+  return {x,z,y:ground(x,z),s:track.project(x,z).s,radius};
+ }
+ const tower=reserveAt(.62,5),trestle=grand?null:reserveAt(.394,16);
+ const approach=trestle&&tower?track.sample(trestle.s-90):null;
+ function reserved(x,z,top,width){
+  if(Math.hypot(tower.x-x,tower.z-z)<tower.radius+3+.33*width)return true;
+  if(!approach)return false;
+  if(Math.hypot(trestle.x-x,trestle.z-z)<trestle.radius+2+.30*width)return true;
+  // Preserve the view across the classic timber trestle approach to the
+  // fire tower. Stems below the viewing plane can still colonise the valley.
+  const dx=tower.x-approach.x,dz=tower.z-approach.z;
+  const t=((x-approach.x)*dx+(z-approach.z)*dz)/(dx*dx+dz*dz);
+  return t>0&&t<1&&Math.hypot(x-approach.x-t*dx,z-approach.z-t*dz)<11+.42*width&&
+   top>(approach.y+1.1)*(1.-t)+(tower.y+12)*t;
+ }
+ const conifers=[],riparian=[],ridge=[],outwash={},stream={},field={};
+ for(const p of stems){
+  if((p.distance??0)>220)continue;
+  taken.add(p.x,p.z,Math.min(4.1,1.35+.093*p.height));
+ }
+ const waterFree=(x,z,y)=>{
+  if(Math.abs(z-alderCreek(x))<19&&y<alderWater(x)+.98)return false;
+  if(!grand)return true;
+  if(alderOutwashAt(x,z,outwash).water>.09||alderCedarCreekAt(x,z,stream,field).stream>.10)return false;
+  return !alderLandingIsClear(x,z)&&!alderOnLandingSpur(x,z,3)&&!alderOutwashLandingAt(x,z,5);
+ };
+ for(const side of [-1,1]){
+  const cursor=generator(179032+side*3197);
+  for(let s=199;s<track.length-65;s+=11+cursor()*15){
+   const q=track.sample(s),sn=Math.sin(q.yaw),cs=Math.cos(q.yaw);
+   if(grand&&(s>4240&&s<4505||s>5060&&s<5200||s>5530&&s<5675))continue;
+   for(let band=0;band<3;band++){
+    const seed=Math.round(169.7*s)+band*15173+side*207;
+    const random=generator(seed),young=band===0,back=band===2;
+    const d=side*(young?14+random()*11:back?72+random()*99:30+random()*29);
+    const x=q.x+cs*d,z=q.z-sn*d,y=ground(x,z);
+    const habitat=forestHabitat(s,track.length,side,x,z);
+    const dx=ground(x+4,z)-ground(x-4,z),dz=ground(x,z+4)-ground(x,z-4);
+    const hollow=clamp(.51+.43*((ground(x+5,z)+ground(x-5,z)+ground(x,z+5)+ground(x,z-5))*.25-y));
+    const wet=clamp(.74*hollow+.54*clamp(1.-Math.abs(z-alderCreek(x))/61));
+    const grove=clamp(.28+.59*habitat.density+.26*wet+.12*Math.sin(.031*x+.039*z));
+    if(random()>grove+(young?.08:0)||y>208)continue;
+    const angle=(Math.hypot(dx,dz)<.22?random()*tau:Math.atan2(dz,dx)+Math.PI*.5)+(random()-.5)*.68;
+    const along=Math.cos(angle),across=Math.sin(angle);
+    const length=young?9+random()*8:back?32+random()*32:17+random()*11;
+    const hardwood=!back&&random()<(young?.30:.18)+.44*wet;
+    const height=(young?6.4+random()*5.7:back?17+random()*16:10+random()*11)*habitat.height;
+    const count=young?10:back?18:13;
+    for(let i=0;i<count;i++){
+     const a=i*2.4+random(),r=Math.sqrt(random()),u=length*r*Math.cos(a),v=length*r*Math.sin(a)*.57;
+     const px=x+along*u-across*v,pz=z+across*u+along*v;
+     const age=.49+.39*random()+.25*(1.-r),ink=random(),yaw=tau*random();
+     const broad=hardwood?ink>.16:!back&&ink<.14;
+     const h=broad?Math.min(12.2,Math.max(3.9,height*age)):Math.max(3.1,height*age);
+     const w=h*(broad?1.12+.32*ink:.81+.26*ink);
+     if(low&&i%2)continue;
+     const distance=datum?.near?.(px,pz)?.d??Math.abs(track.project(px,pz).lateral);
+     if(distance<track.width+5.9+.44*w||distance>215)continue;
+     if(mill&&Math.hypot(px-mill.x,pz-mill.z)<31)continue;
+     if(grand&&(Math.hypot(px-675,pz-155)<112||
+         Math.hypot((px-74)/157,(pz-495)/62)<1||
+         Math.hypot((px-796)/106,(pz+448)/115)<1))continue;
+     const station=s+(px-q.x)*sn+(pz-q.z)*cs;
+     if(decks.some(([at,off,wd,len])=>((station-at)/(len+4))**2+((side*distance-off)/(wd+4))**2<1))continue;
+     const py=ground(px,pz);
+     if(!Number.isFinite(py)||py<11.5||py>203||reserved(px,pz,py+h,w)||!waterFree(px,pz,py))continue;
+     const root=Math.max(.22,.026*w);
+     const a0=ground(px-root,pz),a1=ground(px+root,pz),b0=ground(px,pz-root),b1=ground(px,pz+root);
+     if(Math.hypot(a0-a1,b0-b1)>2.14*root||!taken.add(px,pz,1.43+.185*w))continue;
+     const place={x:px,z:pz,y:Math.min(py,a0,a1,b0,b1)-.062,s:station,lateral:side*distance,
+      distance,height:h,yaw,young:h<14,old:h>20};
+     if(broad){
+      riparian.push({...place,aspect:w/h,species:'river',variant:i%3,watershed:true,
+       color:wet>.55?0xb7c999:0xc3c398});
+     }else if(distance>109){
+      ridge.push({...place,ink,kind:ink<.28?1:wet>.45?2:0,width:w,radius:Math.hypot(.56*h,.63*w)});
+     }else{
+      conifers.push({...place,type:h>15?2:1,width:w,community:h<11?2:3,
+       seedling:h<6?0:h<16?1+Number(ink>.44):3,color:young?0xa7bb9f:0xa3b3a1});
+     }
+    }
+   }
+  }
+ }
+ return {conifers,riparian,ridge};
+}
 
 export function alderSkirtSites(track,ground,datum,landmarks,stems,low){
  const group={sword:[],brush:[]},grand=track.layout==='grand';
@@ -32,8 +135,8 @@ export function alderSkirtSites(track,ground,datum,landmarks,stems,low){
    const px=x+along*u-cross*v,pz=z+along*v+cross*u;
    const k=Math.floor(px/1.04)+Math.floor(pz/1.04)*4096;
    const shade=random(),variation=random(),yaw=random()*tau;
-   const bush=shade>.57+.18*wet||age<.18&&i%3===2;
-   const height=(bush?.68+variation*.82:.33+variation*.59)*size*(.74+.43*wet);
+   const bush=shade>.49+.23*wet||age<.18&&i%3===2;
+   const height=(bush?.74+variation*1.19:.34+variation*.69)*size*(.74+.43*wet);
    if(occupied.has(k)||low&&i%3===2)continue;
    const d=datum.near(px,pz)?.d??Math.abs(track.project(px,pz).lateral);
    if(d<track.width+3.6+height*1.18||d>(low?37:52))continue;
@@ -45,7 +148,7 @@ export function alderSkirtSites(track,ground,datum,landmarks,stems,low){
    const dx=ground(px+.50,pz)-ground(px-.50,pz),dz=ground(px,pz+.50)-ground(px,pz-.50);
    if(!Number.isFinite(y)||Math.hypot(dx,dz)>.82)continue;
    const layer=bush?'brush':'sword';
-   const tint=bush?(variation>.60?0xd3d0a6:0xb9c7a5):(shade>.36?0xb4c28f:0x94b296);
+   const tint=bush?(variation>.60?0xe2e2be:0xc1d0b9):(shade>.36?0xdde1b5:0xb1cbac);
    group[layer].push({x:px,z:pz,y:y-.106*height,dx,dz,scale:height,tint,shade:.31+.50*age,yaw,d});
    occupied.add(k);
   }
@@ -61,7 +164,7 @@ export function alderSkirtSites(track,ground,datum,landmarks,stems,low){
  // On the open inner bank, collect in shallow depressions along the toe.
  for(const side of [-1,1]){
   const random=generator(36298+side*131);
-  for(let s=stationMin;s<track.length;s+=5.8+random()*8.4){
+  for(let s=stationMin;s<track.length;s+=4.6+random()*7.1){
    const p=track.sample(s),d=side*(track.width+7+11*random()**1.6);
    const x=p.x+Math.cos(p.yaw)*d,z=p.z-Math.sin(p.yaw)*d;
    const hollow=.25*(ground(x+3,z)+ground(x-3,z)+ground(x,z+3)+ground(x,z-3))-ground(x,z);
@@ -70,6 +173,73 @@ export function alderSkirtSites(track,ground,datum,landmarks,stems,low){
   }
  }
  return group;
+}
+
+// Accumulated sedges and bunchgrass at the ditch lip. Colonies grow in
+// irregular, overlapping fans with both sun gaps and damp, taller pockets.
+// Each bent blade has a tapered tip and a shaded base. The same mesh is
+// instanced for short, matted tufts and for tall seed-bearing patches.
+export function alderSedgeSites(track,ground,datum,landmarks){
+ const sites=[],grand=track.layout==='grand',decks=alderTimberClearings(track),mill=landmarks?.sawmill;
+ for(const side of [-1,1]){
+  const rng=generator(61703+side*356);
+  for(let s=157;s<track.length-35;s+=4.6+3.1*rng()){
+   if(grand&&s>4281&&s<4490)continue;
+   const q=track.sample(s),sn=Math.sin(q.yaw),cs=Math.cos(q.yaw);
+   const d=side*(track.width+4.2+8.1*rng()**2);
+   const x=q.x+cs*d,z=q.z-sn*d,y=ground(x,z);
+   const water=clamp(.42+(ground(x+3,z)+ground(x-3,z)+ground(x,z+3)+ground(x,z-3))*.5-2*y);
+   const opening=clamp(.50+.24*Math.sin(.077*x-.06*z)+.31*Math.cos(.18*x+.067*z));
+   if(rng()>.40+.41*opening+.38*water)continue;
+   const length=3.6+6.8*rng(),yaw=q.yaw+.72*(rng()-.5),breadth=1.4+3.6*rng();
+   const count=8+Math.round(11*water+8*opening);
+   for(let i=0;i<count;i++){
+    const r=Math.sqrt(rng()),a=2.4*i+rng();
+    const u=length*r*Math.sin(a),v=breadth*r*Math.cos(a);
+    const px=x+u*Math.sin(yaw)+v*Math.cos(yaw),pz=z+u*Math.cos(yaw)-v*Math.sin(yaw);
+    const height=(.25+.42*rng()+.26*water+.18*opening)*(1.1-.47*r);
+    const clear=datum.near(px,pz).d;
+    if(clear<track.width+3.54+height*1.36||mill&&Math.hypot(px-mill.x,pz-mill.z)<24)continue;
+    if(grand&&(alderLandingIsClear(px,pz)||alderOnLandingSpur(px,pz,.9)||alderOutwashLandingAt(px,pz,2)))continue;
+    if(decks.some(([at,off,w,l])=>((s+u-at)/(l+1.5))**2+((side*clear-off)/(w+2))**2<1))continue;
+    const bed=ground(px,pz);
+    if(!Number.isFinite(bed)||Math.abs(pz-alderCreek(px))<12&&bed<alderWater(px)+.42)continue;
+    const dx=ground(px+.5,pz)-ground(px-.5,pz),dz=ground(px,pz+.5)-ground(px,pz-.5);
+    if(Math.hypot(dx,dz)>.91)continue;
+    const tint=water>.43?0xc3d29c:opening>.53?0xe1c791:0xb0bc8e;
+    sites.push({x:px,z:pz,y:bed-height*.14,scale:height,tint,yaw:tau*rng(),dx,dz,d:clear});
+   }
+  }
+ }
+ return sites;
+}
+
+export function alderSedgeMesh(T){
+ const p=[],tint=[],uv=[],idx=[],random=generator(129951);
+ // Taper every individual blade to a point. The old atlas rectangles
+ // included unrelated dry shoot fragments at grazing camera angles.
+ for(let i=0;i<24;i++){
+  const a=i*2.39996+random()*.77,s=Math.sin(a),c=Math.cos(a);
+  const inner=i/24,start=p.length/3,roll=(random()-.5)*1.12;
+  const rise=.35+.54*inner+.29*random(),lean=(1.-inner)*(.55+.32*random())+.086;
+  const root=(1.-inner)*.29,width=.022+.022*random();
+  const dry=random(),pigment=[.106+.088*dry,.195+.029*dry,.053+.012*dry];
+  for(const t of [0,.61,1]){
+   const reach=root+lean*t*t;
+   const light=.24+.91*t;
+   for(const edge of t===1?[0]:[-1,1]){
+    const k=edge*width*(1.-.44*t);
+    p.push(c*reach-s*k,rise*t+.09*Math.sin(t*Math.PI)+roll*k,s*reach+c*k);
+    tint.push(pigment[0]*light,pigment[1]*light,pigment[2]*light);
+    uv.push(.5+.5*edge,t);
+   }
+  }
+  idx.push(start,start+1,start+2,start+2,start+1,start+3,start+2,start+3,start+4);
+ }
+ const g=new T.BufferGeometry();
+ for(const [name,list,n] of [['position',p,3],['color',tint,3],['uv',uv,2]])g.setAttribute(name,new T.Float32BufferAttribute(list,n));
+ g.setIndex(idx);g.computeVertexNormals();g.computeBoundingBox();
+ return g;
 }
 
 export function alderSkirtMesh(T,bush,low){

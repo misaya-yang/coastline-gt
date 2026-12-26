@@ -121,6 +121,8 @@ const lowerMoraineGroves=[
   [-287,514,.57,42,13,47,123],[-264,539,.23,44,14,55,126],[-236,552,.31,51,15,53,130],
   [-70,410,-.19,42,16,49,128],[-40,409,.17,45,15,57,137],[-7,399,-.2,47,13,42,143],
   [34,408,.61,53,17,61,141],[66,417,.61,43,15,48,142],
+  [-271,483,.91,30,13,59,115],[-248,533,.57,28,12,63,112],[-221,543,.56,48,13,69,115],
+  [-201,498,.36,43,17,49,108],[-306,507,1.63,27,18,30,139],[-199,573,.39,31,16,44,134],
 ];
 
 const colGroves=[
@@ -176,6 +178,10 @@ const returnMoraines=[
   [-108,-574,-.89,60,19,50,43],[-109,-550,-.21,50,20,50,39],[-101,-526,1.01,52,16,51,44],
   [-123,-502,1.32,56,24,57,41],[-133,-473,1.21,55,20,49,39],[-108,-435,.48,47,23,48,40],
   [-75,-417,.52,43,19,40,39],[-60,-382,.42,50,21,44,43],
+  [139,-650,-.06,31,15,44,31],[94,-643,.22,30,13,62,28],[61,-638,-.28,23,11,41,24],
+  [132,-685,.71,31,23,48,48],[56,-665,.37,25,15,46,39],[-2,-659,.14,36,18,57,56],
+  [24,-537,-1.2,28,10,32,18],[52,-561,-.45,24,11,24,20],[87,-578,.21,25,13,31,18],
+  [143,-568,.21,28,9,23,18],[170,-565,-.01,31,9,32,21],
 ];
 
 const refugeGroves=[
@@ -237,6 +243,18 @@ const classicBelts=[
   [1923,1,80,89,36,34],[1989,-1,90,79,37,41],[2094,1,77,83,36,38],
   [2184,-1,63,77,25,36],[2271,1,49,64,24,39],
 ];
+
+// Test the upslope edge of a crown, not just its centre. Low branches
+// need flatter seed beds than mature trees with a clear trunk.
+export function crownFits(ground,x,z,height,radius,young){
+  const floor=ground(x,z),reach=Math.max(.45,radius*.78);
+  const rise=Math.min(reach*(young?.46:.79),height*(young?.127:.225));
+  for(let i=0;i<8;i++){
+    const angle=i*Math.PI*.25;
+    if(ground(x+Math.cos(angle)*reach,z+Math.sin(angle)*reach)-floor>rise)return false;
+  }
+  return true;
+}
 
 export function planAlpineForestBelts(track,ground,datum,landmarks,low){
   const classic=track.layout!=='grand';
@@ -309,7 +327,10 @@ export function planAlpineForestBelts(track,ground,datum,landmarks,low){
         vigor:.88+.27*phase+.12*age,color:exposure});
     }
   }
-  return sites;
+  return sites.filter(({x,z,height,kind})=>{
+    const young=kind==='juvenile';
+    return crownFits(ground,x,z,height,height*(young?.35:.25),young);
+  });
 }
 
 function refugeTerrace(T,shelf,{track,ground,datum,material,low}){

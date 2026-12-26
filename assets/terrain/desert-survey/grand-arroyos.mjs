@@ -132,7 +132,7 @@ function walkFan(ground,datum,track,head,flow,width,initial){
  return points;
 }
 
-export function grandArroyoSites({track,ground,datum,returnGround,juniper=false}){
+export function grandArroyoSites({track,ground,datum,returnGround,juniper=false,claron,low=false}){
  const tiles=new Map(),occupied=new Set();
  if(track.layout!=='grand')return tiles;
  const rng=randomSource(957185);
@@ -254,6 +254,29 @@ export function grandArroyoSites({track,ground,datum,returnGround,juniper=false}
    plant(position.x,position.z,s,'wash',true);
   }
  }
+ // Root the old dry-wash species on pockets in the new fan triangles.
+ // Sample the baked surface itself: the parent DEM is now underground
+ // and a separate height lookup would lose the overhanging lips.
+ if(claron)claron.traverse(mesh=>{
+  if(!mesh.isMesh||mesh.userData.debris)return;
+  const {position:p,normal, chalkBeds:field}=mesh.geometry.attributes;
+  const [begin,end]=mesh.userData.range;
+  const attempts=low?96:142;
+  for(let k=0;k<attempts;k++){
+   const i=Math.floor(rng()*p.count);
+   if(field.getW(i)<.4||field.getX(i)>.43||normal.getY(i)<.82)continue;
+   const x=p.getX(i),z=p.getZ(i),y=p.getY(i),key=Math.round(x/2.1)+65536*Math.round(z/2.1);
+   if(occupied.has(key)||y<ground(x,z)+.28)continue;
+   const s=mix(begin,end,i/p.count),water=field.getY(i);
+   const gully=fit(.8*water+.27*field.getZ(i),0,1);
+   if(rng()>.32+gully)continue;
+   occupied.add(key);
+   const role=(rng()<gully?0:rng()<.57?2:4)+Number(rng()<.5);
+   const size=mix(.58,1.79,rng()**1.3)*(1+.54*gully);
+   tileAt(x,z,s).objects.push({x,z,y:y-.12,size,sy:mix(.85,1.16,rng()),bearing:rng()*6.2832,
+    role,tint:mix(.69,.99,rng()),s});
+  }
+ });
  return tiles;
 }
 
@@ -355,7 +378,7 @@ function mountTile(T,details,geometries,tile,env,materials,index){
 
 export async function installGrandArroyos(T,group,env){
  if(env.track.layout!=='grand')return;
- const [tiers,returnGround]=await Promise.all([loadArroyoKit(T,env.low),env.returnBeds]);
+ const [tiers,returnGround,sections]=await Promise.all([loadArroyoKit(T,env.low),env.returnBeds,env.chalk]);
  const groundPigment=env.rockMaterial?surveySurface(group):null;
  const mountedEnv={...env,groundPigment};
  const materials=[
@@ -366,7 +389,8 @@ export async function installGrandArroyos(T,group,env){
   groundPigment?env.rockMaterial:new T.MeshStandardMaterial({name:'Painted Rim / depositional fines',vertexColors:true,
    roughness:env.wet?.88:1,envMapIntensity:.38})
  ];
- const cells=grandArroyoSites({...env,returnGround,juniper:!!group.userData.topographicalSurvey?.juniper});
+ const claron=sections?.getObjectByName('Painted Rim / Claron contacts');
+ const cells=grandArroyoSites({...env,returnGround,claron,juniper:!!group.userData.topographicalSurvey?.juniper});
  const basin=new T.Group();basin.name='Painted Rim / surveyed dry washes';
  for(const [key,tile] of cells){
   const levels=new T.LOD();levels.name='Painted Rim arroyo region '+key;

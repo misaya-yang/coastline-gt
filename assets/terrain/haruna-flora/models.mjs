@@ -1,6 +1,11 @@
 // Separate packed detail tiers. Only the selected Akina route asks for these
 // Blender meshes and reuses the same CC0 texture URLs as its lower shrubs.
 import { decodeCoastalGeometry, coastalTexture } from '../coastal-scans.mjs';
+import { alderFirSprays } from '../alder-conifers.mjs';
+
+export async function loadHarunaNeedles(T) {
+  return await alderFirSprays(T) ?? coastalTexture(T, 'woodland-v98/alder-needles.webp');
+}
 
 export function decodeHarunaWoods(T, buffer) {
   const view = new DataView(buffer), stems = [];
@@ -21,7 +26,11 @@ export function decodeHarunaWoods(T, buffer) {
         const radius = Math.hypot(points.getX(p), points.getZ(p));
         const open = Math.max(0, Math.min(1, radius * 1.81 + y * .63));
         const shade = (i ? .56 : .67) + .42 * open;
-        colors.set([shade, shade * (i ? 1.00 : .97), shade * .91], p * 3);
+        // The scanned fresh fir tips are brighter than mature sugi.
+        // Only the living exterior of the crown carries the spring flush.
+        const cedar = kind >= 3 && i === 1;
+        colors.set(cedar ? [shade * .83, shade * (.62 + open * .15), shade * .89] :
+          [shade, shade * (i ? 1.00 : .97), shade * .91], p * 3);
       }
       shape.setAttribute('color', new T.BufferAttribute(colors, 3));
       parts.push(shape);
@@ -50,7 +59,7 @@ export async function loadHarunaWoods(T, { low = false } = {}) {
     far,
     coastalTexture(T, 'haruna-flora/hardwood-shoots.webp'),
     coastalTexture(T, 'port-industrial/street-tree-bark.webp'),
-    coastalTexture(T, 'woodland-v98/alder-needles.webp'),
+    loadHarunaNeedles(T),
   ]);
   return { high: upper, far: reduced, leafMap, barkTexture, needleMap };
 }

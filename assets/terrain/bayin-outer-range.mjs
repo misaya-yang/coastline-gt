@@ -31,7 +31,7 @@ export function buildWatershed(T,field,low,slope=null,rockScan=null){
   const step=low?2:1,columns=field.n/step,rows=field.rows/step;
   const count=columns*(rows+1);
   const pos=new Float32Array(count*3),colors=new Float32Array(count*3),geo=new T.BufferGeometry();
-  const uv=new Float32Array(2*count);
+  const uv=new Float32Array(2*count),climate=new Uint8Array(3*count);
   const tau=2*Math.PI/columns;
   const at=(i,j)=>field.height[Math.max(0,Math.min(j,field.rows))*field.n+(i+field.n)%field.n];
   for(let j=0;j<=rows;j++){
@@ -52,12 +52,15 @@ export function buildWatershed(T,field,low,slope=null,rockScan=null){
       const slopeMean=(east+west+at(u+4,v)+at(u-4,v)+at(u-7,v)+at(u+7,v)+2*center)/8;
       const rib=center-slopeMean;
       const gully=(at(u-2,v-1)+at(u+2,v+1)+at(u-1,v+1)+at(u+1,v-1))*.25-center;
-      const height=.24*rangeMean+.57*center+.19*slopeMean+
-        Math.min(49,Math.max(-65,rib*.63-gully*.24))+(low?.29*(peak-center):0);
+      // Keep the bearing of measured crests, but restore the broad divide
+      // around them. Isolated 1-sample radial peaks otherwise become cones.
+      const spine=(at(u-9,v)+at(u+9,v)+at(u-14,v)+at(u+14,v)+2*rangeMean)/6;
+      const height=.22*rangeMean+.27*center+.31*slopeMean+.20*spine+
+        Math.min(42,Math.max(-49,rib*.28-gully*.17))+(low?.22*(peak-center):0);
       // Keep the apparent height angle of a mountain at measured range.
       // Use the actual Earth-curvature drop after the first catchment.
       const distance=21600+68400*t;
-      const vertical=2.45*radius/distance;
+      const vertical=2.94*radius/distance;
       const curvatureDrop=(distance*distance-21600**2)/(2*6371000);
       const actual=24+(height-.63*curvatureDrop)*vertical;
       uv[2*(j*columns+i)]=.5+distance*Math.sin(a)/184000;
@@ -73,9 +76,27 @@ export function buildWatershed(T,field,low,slope=null,rockScan=null){
       const snow=ease(1080,1460,center+183*shelter-88*Math.cos(a)+.61*relief)*
         (1-.77*ease(.14,.66,rawGrade));
       const luminance=(1-.34*shelter)*(.79+.21*ease(-34,110,curvature));
+      // Retain real elevation above the basin datum and grade. Snow
+      // belongs to the source mountain, independent of radial compression.
+      climate[k]=255*clamp(center/2240);
+      climate[k+1]=255*clamp(rawGrade*1.55);
+      climate[k+2]=255*clamp(.5+curvature/215);
       colors[k]=luminance*(.178-high*.047+snow*.49);
       colors[k+1]=luminance*(.166-high*.025+snow*.52);
       colors[k+2]=luminance*(.102+high*.057+snow*.56);
+    }
+  }
+  // A 68 km radial transect occupies 820 game metres. Extend the
+  // descending faces of steep crests over several rings. Keep the sampled
+  // links to neighbouring ridges and the elevations of the summits.
+  const run=820/rows;
+  for(let i=0;i<columns;i++){
+    let apron=-62;
+    for(let j=rows;j>=0;j--){
+      const k=3*(j*columns+i);
+      const fall=.84+.53*(climate[k+1]/255);
+      apron=Math.max(pos[k+1],apron-run*fall);
+      pos[k+1]+=(apron-pos[k+1])*.78*ease(.008,.26,j/rows);
     }
   }
   const tris=[];
@@ -90,6 +111,7 @@ export function buildWatershed(T,field,low,slope=null,rockScan=null){
     }
   }
   geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+  geo.setAttribute('highDivide',new T.BufferAttribute(climate,3,true));
   geo.setAttribute('position',new T.BufferAttribute(pos,3));
   geo.setAttribute('color',new T.BufferAttribute(colors,3));
   geo.setIndex(tris);
@@ -100,15 +122,15 @@ export function buildWatershed(T,field,low,slope=null,rockScan=null){
   rock.name='Tian Shan / high scree, snowfields and basin haze';
   if(slope||rockScan){
     rock.map=slope;
-    rock.customProgramCacheKey=()=>rockScan?'tianshan-outer-source-rock':'tianshan-outer-measured-normal';
+    rock.customProgramCacheKey=()=>rockScan?'tianshan-outer-snow-beds':'tianshan-outer-measured-normal';
     rock.onBeforeCompile=shader=>{
       if(rockScan)shader.uniforms.divideRock={value:rockScan};
       shader.vertexShader=shader.vertexShader
-        .replace('#include <common>','#include <common>\nvarying vec3 divideP,divideN;')
-        .replace('#include <begin_vertex>','#include <begin_vertex>\ndivideP=position;divideN=normal;');
+        .replace('#include <common>','#include <common>\nvarying vec3 divideP,divideN,divideClimate;attribute vec3 highDivide;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\ndivideP=position;divideN=normal;divideClimate=highDivide;');
       shader.fragmentShader=shader.fragmentShader
         .replace('#include <common>',`#include <common>
-          varying vec3 divideP,divideN;
+          varying vec3 divideP,divideN,divideClimate;
           ${rockScan?'uniform sampler2D divideRock;':''}`)
         .replace('#include <map_fragment>',`
           #ifdef USE_MAP
@@ -122,7 +144,7 @@ export function buildWatershed(T,field,low,slope=null,rockScan=null){
           // Same licensed oblique capture as the foreground, planar on
           // each facet. Select mineral and snow by grade, altitude and
           // measured channel curvature, independently of solar lighting.
-          vec3 q=divideP/57.;
+          vec3 q=divideP/92.;
           #ifdef USE_MAP
           vec3 weights=pow(abs(normalize(divideN)),vec3(3.));
           weights/=max(.001,dot(weights,vec3(1.)));
@@ -134,15 +156,18 @@ export function buildWatershed(T,field,low,slope=null,rockScan=null){
           #endif
           grain=clamp((dot(stone,vec3(.213,.715,.072))-.117)*4.1,-.34,.67);
           `:''}
-          float settled=smoothstep(107.,190.,divideP.y-58.*(1.-divideN.y)-38.*outerSlope.z+57.*grain);
-          vec3 limestone=mix(vec3(.11,.107,.087),vec3(.19,.166,.12),.5+.5*outerSlope.z);
-          vec3 exposed=mix(limestone*(.89+grain),vec3(.56,.61,.67),settled);
+          float highSnow=divideClimate.x*2240.-230.*divideClimate.y
+            -256.*(divideClimate.z-.5)-307.*outerSlope.z-130.*divideN.z+350.*grain;
+          float settled=smoothstep(1170.,1480.,highSnow)
+            *(1.-.64*smoothstep(.36,.89,divideClimate.y+.22*length(outerSlope.xy)));
+          vec3 limestone=mix(vec3(.071,.065,.059),vec3(.20,.153,.110),.5+.5*outerSlope.z);
+          vec3 exposed=mix(limestone*(.89+grain),vec3(.49,.54,.58),settled);
         `)
         .replace('#include <normal_fragment_maps>',`
           #include <normal_fragment_maps>
           vec3 slopeVector=mat3(viewMatrix)*vec3(outerSlope.x,.32,outerSlope.y);
-          normal=normalize(normal+.66*(slopeVector-normal*dot(slopeVector,normal)));
-          diffuseColor.rgb=mix(diffuseColor.rgb,exposed,.76)*screeVein;
+          normal=normalize(normal+.93*(slopeVector-normal*dot(slopeVector,normal)));
+          diffuseColor.rgb=mix(diffuseColor.rgb,exposed,.84)*screeVein;
         `);
     };
   }

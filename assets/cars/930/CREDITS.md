@@ -27,3 +27,9 @@ The resulting runtime image is 3,894 bytes (SHA-256 `e4824d8ed1f9b8a1d83d507c5fe
 Coastline GT replaces the opaque centre of each round front headlamp in `headlamps.mjs`. The original model supplies the raked glass shape and aperture. The fitted reflector cup, optical flutes, bulb and hardware are new game geometry under the project terms. The historical photographs and parts diagram informed the form and placement. [1975 Turbo front photographs](https://collectingcars.com/for-sale/1975-porsche-911-930-turbo-3-0) · [1975–77 Turbo headlamp parts](https://www.design911.co.uk/diagrams/d/40305/91163111600)
 
 The original transfer stream remains intact. Runtime assembly omits 1,232 opaque source triangles at the two apertures, retaining 832 original cover triangles. Coastline GT authored 5,116 optical triangles, with profile-seam UVs for the turned hardware and front-plane UVs on the flutes.
+
+The Coastline GT team added an original passenger cell under the project
+terms. The exterior and cockpit share seat profiles from
+[`porsche-trim.mjs`](../cabins/porsche-trim.mjs). The fitted floor pan, door
+trim, front bulkhead and rear parcel shelf close the sightlines through the
+source glazing. The credited model and its glass retain their existing terms.

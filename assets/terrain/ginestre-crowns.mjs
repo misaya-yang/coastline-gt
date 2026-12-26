@@ -92,8 +92,8 @@ export function growGinestreCrown(T, {kind, variant, low = false, fullCanopy = f
   const yaw = angle + between(-1,.76), grade = between(.87,1.19);
   // Older branch pads overlap along a fork. The silver olive sprays
   // spread and hang lower than the upward needle tufts.
-  const depth=spread*(pine?1.39:1.51)*(fullCanopy?1.10:1);
-  height*=pine?1.11:1.30;
+  const depth=spread*(pine?1.69:1.86)*(fullCanopy?1.10:1);
+  height*=pine?1.66:1.93;
   if (!low) packet(leaves,outer?detailed:distant,tip,yaw,depth,height,grade*tint);
   if (far) packet(coarseLeaves,distant,tip,yaw,depth*1.07,height,grade*tint*1.04);
  }
@@ -175,7 +175,7 @@ export function growGinestreCrown(T, {kind, variant, low = false, fullCanopy = f
   const root = [at(.095), extend(at(.027),a,.038,0), extend(at(-.043),a,between(.065,.112),-.020)];
   tube(bark, root, [.023,.016,.0035], 6, a);
  }
- const count = pine ? (mature ? 9 : 7) : (mature ? 7 : 8);
+ const count = pine ? (mature ? 9 : 8) : (mature ? 8 : 9);
  for (let j = 0; j < count; j++) {
   // Scaffolds bifurcate at different heights. A gap between adjacent limbs
   // stays open through both LODs, while the sky-facing needle pads overlap.
@@ -183,10 +183,12 @@ export function growGinestreCrown(T, {kind, variant, low = false, fullCanopy = f
   const root = at((pine ? .49 : .31) + j / count * .21 + between(-.06,.036));
   const windward = Math.cos(a - wind);
   const l = (pine ? (mature ? .44 : .32) : .35) * between(.74,1.12) * (1 + .14 * windward);
-  const plane = pine ? (mature ? .90 : .84) : .83;
+  // Older stone pines have a spreading, wind-parallel table of boughs.
+  // The pruned olives open around their older centre and dip at the tips.
+  const plane = pine ? (mature ? .84 : .78) : .73;
   const retreat = mature ? l * .19 : j/count * .21;
-  const downwind=.063*Math.sin(a+wind*.82);
-  const height = plane - retreat + between(-.119,.072) + .036 * windward + downwind;
+  const downwind=.042*Math.sin(a+wind*.82)+.045*Math.cos(2.7*a);
+  const height = plane - retreat + between(-.081,.073) + .051 * windward + downwind;
   const mid = extend(root, a, l * .39, (height - root.y) * .56);
   const tip = extend(mid, a + between(-.37,.43), l * .53, height - mid.y);
   const limb = pine ? between(.011,.023) : between(.017,.031);
@@ -200,9 +202,9 @@ export function growGinestreCrown(T, {kind, variant, low = false, fullCanopy = f
    // A lower side shoot interrupts the silhouette along exposed branches.
    if (fork && j%2===0 && !low) {
     const bud=split.clone().lerp(end,.66);
-    const down=extend(bud,theta-.61*fork,l*.26,-.048);
+    const down=extend(bud,theta-.61*fork,l*.26,-.101);
     tube(bark,[bud,down],[limb*.16,.001],3,theta);
-    foliageAt(down,theta,.081,.080,.94,false,false);
+    foliageAt(down,theta,.115,.107,.90,false,false);
    }
    const spread=pine ? between(.116,.163) : between(.111,.154);
    const depth=pine ? between(.097,.139) : between(.112,.155);
@@ -222,7 +224,7 @@ export function growGinestreCrown(T, {kind, variant, low = false, fullCanopy = f
   tube(bark,[at(y-.09),bud],[.009,.002],5,angle);
   foliageAt(bud,angle,.157,.123,.93+j*.018,true,false);
  }
- const crown = at(pine ? .918 : .83);
+ const crown = at(pine ? .883 : .78);
  foliageAt(crown,wind,mature ? .172 : .153,pine ? .126 : .147,1.12,true);
  for (let j=0;j<(pine ? 6 : 4);j++) {
   const angle=wind+j*gold;
@@ -265,8 +267,8 @@ export function ginestreSprigMaterial(T,olive,low) {
        float inner=side*smoothstep(.09,.32,stem)*(1.-smoothstep(.65,.92,stem));
        // A mip contains several leaves per pixel. Restore projected area
        // through the central vein while retaining the scalloped outer gaps.
-       float retained=vSprigCover.z>1.5?.11+.20*inner:.06+.23*inner;
-       sprig.a=min(1.,sprig.a*1.06);
+       float retained=vSprigCover.z>1.5?.12+.26*inner:.035+.33*inner;
+       sprig.a=min(1.,sprig.a*1.24);
        diffuseColor.a*=max(sprig.a,retained);
        ${lit?'diffuseColor.rgb*=.23+min(1.11,6.3*dot(sprig.rgb,vec3(.21,.72,.07)));':''}
       }

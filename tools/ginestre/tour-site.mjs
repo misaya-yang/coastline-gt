@@ -16,6 +16,7 @@ for(const low of [false,true]){
  const track=createTrack(Three,scene,{circuitId:'ginestre',layout:'grand',quickArt:true});
  roadWidth=track.width;
  const terrain=createTerrain(Three,scene,track,{coastArt,low,quickArt:true});
+ const classicBed=createTerrain(Three,new Three.Scene(),classic,{coastArt,low,quickArt:true}).renderedGroundY;
  const region=[];
  for(const site of ginestreTour){
   const [x0,x1,z0,z1]=site.bounds,spacing=3;
@@ -23,15 +24,16 @@ for(const low of [false,true]){
   // Coastal cells, including the Cala bundle, preserve the footprint of
   // both layouts even where only the long loop draws those source meshes.
   const bothLayouts=site.shared||site.bundle==='cala';
-  const y=[],d=[];
+  const y=[],d=[],classicY=site.id==='ponente'?[]:undefined;
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
    const x=x0+i*spacing,z=z0+j*spacing;
+   classicY?.push(Math.round(classicBed(x,z)*100));
    y.push(Math.round(terrain.renderedGroundY(x,z)*100));
    const grandDistance=Math.abs(track.project(x,z).lateral);
    const distance=bothLayouts?Math.min(grandDistance,Math.abs(classic.project(x,z).lateral)):grandDistance;
    d.push(Math.round(distance*100));
   }
-  region.push({site:site.id,grid:[x0,z0,spacing,w,h],y,d});
+  region.push({site:site.id,grid:[x0,z0,spacing,w,h],y,d,classicY});
  }
  quality.push(region);
 }

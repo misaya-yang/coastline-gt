@@ -20,7 +20,7 @@ const HDR_TINT={ginestre:[.9073,1.0154,1.1208],alpine:[1.0019,.9923,1.0702],bayi
 // aerosol and port smog stay low; the arid alluvial / steppe stages have a
 // thin, warm mineral layer and cool upper haze; alpine ridges carry less air.
 // Values set a *physical* scale height and upper-air floor, not a screen tint.
-const MICRO={ginestre:[52,.12,1.04,.30,.025],bayin:[35,.085,.97,.58,-.045],alpine:[48,.063,.70,.48,-.035],
+const MICRO={ginestre:[52,.12,1.04,.30,.025],bayin:[52,.286,.97,.50,-.045],alpine:[48,.063,.70,.48,-.035],
  desert:[42,.12,1.47,.60,.018],city:[41,.17,1.37,.32,.030],forest:[54,.12,1.16,.39,-.017],akina:[39,.11,1.03,.025,-.090]};
 // Measured sky visibility proxy from the actual packed CC0 PMREMs, not a map
 // saturation preset. Fraction of inner zenith-face texels >30% of P85 linear Y

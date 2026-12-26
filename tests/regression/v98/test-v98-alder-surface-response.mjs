@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as T from '../../../vendor/three/build/three.module.js';
-import {alderGround} from '../../../assets/terrain/alder-ground.mjs';
+import {alderGround,stampAlder} from '../../../assets/terrain/alder-ground.mjs';
+import {celestialDirection} from '../../../assets/lighting/sky/registered-light.mjs';
 import {lightAlderNeedles} from '../../../assets/terrain/woodland-v98/alder-needle-light.mjs';
 import {lightFoliage} from '../../../src/render/foliage-light.mjs';
 
@@ -50,3 +51,15 @@ assert.ok(growth(main.vertexShader),'world-rooted lateral growth remains active'
 assert.equal(growth(main.vertexShader),growth(depth.vertexShader),'depth and beauty passes must agree');
 assert.match(main.fragmentShader,/float upward=dot\(branchNormal,upDirection\)/);
 assert.match(shader,/growthNormal=rgBasis\(vb,-vViewPosition,mossUV\)/);
+assert.match(main.vertexShader,/vNormalMapUv.y=abs\(vNormalMapUv.y\)/);
+assert.match(shader,/!defined\(STATIC_SITE_LIGHT\)[^#]+float canopyShadow/);
+const key=new T.DirectionalLight();
+key.target.position.set(47,19,-86);
+key.position.copy(key.target.position).addScaledVector(new T.Vector3(...celestialDirection('forest')),124);
+stampAlder(T,soil,[[0,0,4,18]],'grove',()=>0,key);
+stampAlder(T,soil,[[-16,-21,2]],'late gravel');
+const [x,z,sx,sz]=ground.uniforms.alderRect.value.toArray();
+const {width:w,height:h,data}=ground.uniforms.alderAO.value.image;
+const shadowAt=(u,v)=>data[4*(Math.floor((u-x)*sx*w)+w*Math.floor((v-z)*sz*h))+1];
+assert.ok(shadowAt(4.35,-8.96)>180,'registered sun lands east of this tree despite camera translation');
+assert.equal(shadowAt(-12,-14),0,'no ghost of the old westward shadow');

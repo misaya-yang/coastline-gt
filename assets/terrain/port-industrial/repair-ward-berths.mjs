@@ -106,12 +106,26 @@ function transferHall({place,track,ground}){
   }
   // The landward face stays open to the road so the volume, two cranes and
   // maintenance bays are visible. Staggered cladding keeps the wharf sightline.
-  for(const [a,b] of [[-25.34,-1.03],[.42,26.19]]){
+  for(const [a,b] of [[-25.34,-.27],[-.27,26.19]]){
    const z=(a+b)*.5,L=b-a;
    k.slab('sheet',weatheredTeal,[-5.83,eave+1.03,z],[9.69,.23,L],[0,0,.237]);
    k.slab('sheet',0x71847c,[3.51,eave+1.02,z],[9.67,.23,L],[0,0,-.235]);
    k.beam('iron',steel,[-1.18,eave+2.24,a],[-1.18,eave+2.24,b],.28,.21);
    k.slab('sheet',0x88998f,[-9.66,top+8.2,z],[.21,2.28,L-.36]);
+   const pitch=.235;
+   const roof=(x,q)=>[x,eave+2.35-Math.abs(x+1.18)*Math.tan(pitch),q];
+   for(const edge of [-10.48,8.11]){
+    k.beam('iron',steel,roof(edge,a),roof(edge,b),.41,.46);
+    if(detail)for(let i=a+.44;i<b;i+=1.73)
+     k.beam('iron',steel,roof(-1.18,i),roof(edge,i),.091,.132);
+   }
+   // Monitor and extractors run along the ridge, behind the street eave.
+   const mid=a< -1?z-1.36:z+2.21,span=a< -1?16.91:12.14;
+   k.slab('sheet',weatheredTeal,[-1.18,eave+2.49,mid],[4.2,1.61,span]);
+   k.slab('glass',0x638484,[1.00,eave+2.87,mid],[.16,.86,span-.17]);
+   k.slab('iron',oxide,[-1.18,eave+3.36,mid],[4.81,.22,span+.68]);
+   for(let q=mid-span*.5;q<mid+span*.5;q+=2.23)
+    k.slab('iron',steel,[1.11,eave+2.89,q],[.21,.98,.152]);
   }
   // The inner slip has an enclosed plate store and a clerestory along
   // the water side. Light enters beneath the road-facing runway.
@@ -122,6 +136,23 @@ function transferHall({place,track,ground}){
    k.slab('iron',steel,[-9.78,top+10.98,z],[.32,.57,len]);
    k.slab('sheet',0x866956,[7.73,top+10.43,z],[.18,1.91,len]);
    k.slab('iron',steel,[7.82,top+9.42,z],[.32,.17,len]);
+   // Sliding weather screens in the two outside bays stay behind the
+   // crane runway. The central track remains open for hull transfer.
+   if(a<-20||a>10){
+    const edge=a<-20?b-1.34:b-2.21;
+    for(let i=0;i<3;i++){
+     const q=edge-2.12*i;
+     k.slab('sheet',i===0?0x7b8984:0x7d908b,[7.89,top+4.76,q],[.21,9.13,2.21]);
+     k.slab('iron',steel,[8.04,top+4.76,q+1.03],[.27,9.22,.16]);
+     for(const h of [1.03,6.02,8.78])
+      k.slab('iron',steel,[8.04,top+h,q],[.27,.17,2.16]);
+    }
+   }
+   for(const q of [a+.31,b-.34]){
+    k.beam('iron',steel,[8.05,top+8.37,q],[9.14,top+9.46,q],.14,.21);
+   }
+   k.slab('sheet',spanTrim,[8.56,top+9.54,z],[1.77,.18,len],[0,0,-.064]);
+   k.slab('iron',steel,[9.39,top+9.34,z],[.24,.23,len]);
    k.beam('iron',steel,[-9.47,top+.31,a],[-9.47,top+6.91,b],.12,.19);
    if(detail)for(let j=a+1.92;j<b;j+=1.92)
     k.slab('iron',steel,[-9.69,top+10.06,j],[.15,1.63,.091]);
@@ -131,6 +162,29 @@ function transferHall({place,track,ground}){
    const pts=[[-9.68,eave,z],[7.64,eave,z],[-1.18,eave+2.17,z]];
    k.face('sheet',0x637773,z<0?pts.reverse():pts);
    k.slab('iron',steel,[-1.00,top+9.07,z],[17.39,.17,.37]);
+   const front=z+Math.sign(z)*.32;
+   for(const edge of [-10.51,8.03])
+    k.beam('iron',spanTrim,[-1.18,eave+2.28,front],[edge,eave+.03,front],.34,.49);
+   for(let i=-9.34;i<7.78;i+=2.26){
+    k.slab('glass',0x698282,[i,top+10.35,front],[1.94,1.27,.17]);
+    k.slab('iron',steel,[i,top+10.35,front+.12*Math.sign(z)],[.112,1.45,.11]);
+   }
+   for(const h of [9.57,11.12])k.slab('iron',steel,[-.97,top+h,front],[17.72,.24,.39]);
+   if(z<0){
+    for(let i=0;i<3;i++){
+     const x=-8.64+i*2.49;
+     k.slab('sheet',weatheredTeal,[x,top+4.58,front],[2.49,8.97,.25]);
+     k.slab('iron',steel,[x+1.15,top+4.62,front-.18],[.18,9.05,.22]);
+    }
+    // A shallow gallery breaks up the gable and frames the machinery.
+    k.slab('iron',steel,[-.97,top+8.7,front-.69],[17.86,.29,1.78]);
+    for(const h of [9.35,9.89])
+     k.slab('iron',spanTrim,[-.97,top+h,front-1.46],[17.86,.082,.08]);
+    for(let x=-9.77;x<8;x+=1.63){
+     k.slab('iron',steel,[x,top+9.26,front-1.46],[.09,1.27,.09]);
+     k.beam('iron',steel,[x,top+8.67,front-1.38],[x,top+9.27,front+.11],.11);
+    }
+   }
   }
   const bayStart=-22.85,bayEnd=3.23;
   // Tall control bay behind the transfer opening, with physical window jambs
@@ -149,7 +203,7 @@ function transferHall({place,track,ground}){
     k.round('iron',x<-4?steel:oxide,[x,top+.71,z-1.70],[x,top+.71,z+1.72],.29);
    }
   }
- },{near:142,range:670,shadows:false,datum:tide});
+ },{near:142,range:670,shadows:true,datum:tide});
 }
 
 function lockWorks({place,ground}){
@@ -167,7 +221,13 @@ function lockWorks({place,ground}){
   }
   const wallTop=p+11.31;
   k.slab('concrete',0x998170,[4.42,p+3.99,-8.53],[12.96,7.93,26.27]);
-  k.slab('sheet',weatheredTeal,[4.40,p+8.12,-8.67],[13.68,.29,27.21],[0,0,-.067]);
+  k.slab('sheet',weatheredTeal,[4.40,p+8.12,-8.67],[13.68,.29,27.21]);
+  for(const end of [-21.78,4.73]){
+   k.slab('iron',steel,[4.41,p+7.88,end],[13.74,.39,.29]);
+   for(const u of [.24,4.37,8.52]){
+    k.slab('concrete',spanTrim,[u,p+3.99,end],[.60,7.97,.58]);
+   }
+  }
   for(const z of [-17.16,-10.13,-3.38,3.51]){
    k.slab('glass',0x637774,[-2.11,p+5.70,z],[.095,1.99,4.82]);
    k.slab('concrete',concrete,[-2.18,p+4.69,z],[.34,.15,5.06]);
@@ -178,12 +238,26 @@ function lockWorks({place,ground}){
    k.beam('iron',steel,[x+u,p+1.5,z-3.46],[x+u,wallTop,z-3.46],.40,.47);
   }
   k.slab('concrete',0xa19377,[x,p+8.23,z],[8.04,2.68,10.11]);
-  k.slab('sheet',weatheredTeal,[x,wallTop+.35,z],[8.56,.35,10.71],[0,0,.071]);
-  k.slab('sheet',0x88958a,[x,p+10.70,z],[8.04,1.17,10.13]);
-  k.slab('glass',0x566c68,[x-4.04,p+10.71,z],[.091,.85,5.88]);
+  // A real continuous control floor sits on the lift's concrete lintel.
+  // The old sheet cap lacked a load path and hung above two empty gaps.
+  k.slab('iron',steel,[x,p+9.63,z],[8.64,.41,10.85]);
+  k.slab('glass',0x536f71,[x,p+10.95,z],[7.81,2.28,9.96]);
+  k.slab('sheet',weatheredTeal,[x,p+12.31,z],[9.58,.51,11.66]);
+  for(const side of [-1,1]){
+   for(const u of [-4.92,-2.47,0,2.47,4.92])
+    k.slab('iron',steel,[x+side*3.97,p+10.94,z+u],[.32,2.56,.19]);
+   for(const u of [-3.89,-1.92,0,1.92,3.89])
+    k.slab('iron',steel,[x+u,p+10.94,z+side*5.00],[.19,2.56,.32]);
+   k.slab('iron',oxide,[x+side*4.78,p+12.17,z],[.17,.42,11.65]);
+   k.slab('iron',oxide,[x,p+12.17,z+side*5.82],[9.61,.42,.16]);
+   k.slab('concrete',concrete,[x+side*3.14,p+3.61,z+5.07],[1.72,7.12,.56]);
+  }
+  k.slab('iron',steel,[x,p+3.39,z+3.83],[4.67,6.88,.26]);
+  for(let i=0;i<9;i++)
+   k.slab('sheet',weatheredTeal,[x,p+.65+i*.69,z+4.05],[4.51,.51,.24]);
   girder(k,[-10.62,p+6.2,11.8],[3.98,p+6.2,11.8],.36,.57,oxide);
   k.beam('iron',steel,[-10.59,p+.26,11.83],[-10.59,p+6.29,11.83],.42,.51);
-  k.round('iron',oxide,[x+1.93,wallTop+.42,z+1.44],[x+1.93,wallTop+4.22,z+1.44],.32);
+  k.round('iron',oxide,[x+1.93,wallTop+.99,z+1.44],[x+1.93,wallTop+4.22,z+1.44],.32);
   if(detail)for(const q of [-19.8,-12.4,-4.3,3.51,12.46,20.65]){
    k.round('iron',steel,[-11.43,p,q],[-11.43,p+.71,q],.142);
   }

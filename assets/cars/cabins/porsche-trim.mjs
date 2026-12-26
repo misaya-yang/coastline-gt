@@ -13,24 +13,33 @@ function skin(T,kit,tag,rows,vertex,resolution=20,columns=12){
    indices.push(a,b,a+1,b,b+1,a+1);
   }
  }
- kit.append(tag,points,indices);
+ kit.append(tag,points,indices,columns);
 }
 
-function upholstery(T,kit,side){
+function upholstery(T,kit,side,exterior=false){
  const centre=side*.337;
  const sections=[[.379,.193,-.465,.052],[.449,.183,-.479,.063],[.568,.178,-.505,.071],
   [.704,.183,-.539,.059],[.821,.193,-.581,.042],[.904,.151,-.625,.015],
   [.951,.107,-.641,.008],[.982,.069,-.650,.002]];
  const point=([y,width,z,wing],u)=>[centre+u*width,y-.023*u*u,z+wing*Math.sqrt(Math.abs(u))];
- skin(T,kit,'seat',sections,point,19);
- skin(T,kit,'seatEdge',sections,([y,w,z,h],u)=>[centre+u*w,y-.023*u*u,z-.049+h*Math.sqrt(Math.abs(u))],17);
+ const back=([y,w,z,h],u)=>[centre+u*w,y-.023*u*u,z-.049+h*Math.sqrt(Math.abs(u))];
+ skin(T,kit,'seat',sections,point,exterior?7:19,exterior?8:12);
+ skin(T,kit,'seatEdge',sections,back,exterior?7:17,exterior?8:12);
+ if(exterior){
+  // Turn the rounded headrest over to meet the padded rear of the seat.
+  skin(T,kit,'seatEdge',[[0],[.5],[1]],([f],u)=>{
+   const [x,y,z]=point(sections.at(-1),u);
+   return [x,y+.008*Math.sin(Math.PI*f),z-.049*f];
+  },2,8);
+ }
  for(const u of [-1,1]){
   const p=sections.map(row=>point(row,u));
   const a=p.flatMap(([x,y,z])=>[x,y,z,x,y,z-.049]),tri=[];
   for(let j=0;j<p.length-1;j++){const i=j*2;tri.push(i,i+1,i+2,i+1,i+3,i+2);}
-  kit.append('seatEdge',a,tri);
-  kit.cord('piping',sections.map(row=>point(row,u*.67)),.0018);
+  kit.append('seatEdge',a,tri,1);
+  if(!exterior)kit.cord('piping',sections.map(row=>point(row,u*.67)),.0018);
  }
+ if(exterior)return;
  for(const u of [-.49,-.24,0,.24,.49])kit.cord('seatEdge',sections.slice(0,6).map(row=>{
   const [x,y,z]=point(row,u);return [x,y,z+.0009];
  }),.0010);
@@ -40,7 +49,7 @@ function upholstery(T,kit,side){
  for(const u of [-.65,.65])kit.cord('piping',bottom.map(([z,w,y])=>[centre+u*w,y+.051*u*u+.002,z-.025*u*u]),.0017);
 }
 
-export function classicTrim(T,kit) {
+function classicDash(T,kit){
  // The street-shell donor has no dashboard, tub, seat form or front bulkhead.
  // Close the cabin at the factory window-line and hide the exposed front tires.
  const rows=[[.871,.622],[.866,.502],[.863,.372],[.849,.290],[.820,.246],
@@ -49,6 +58,66 @@ export function classicTrim(T,kit) {
   const rake=Math.max(0,(z-.255)/(.622-.255));
   return [u*.691,y-.025*u*u,z-.031*u*u-.242*rake*Math.abs(u)**3];
  });
+ skin(T,kit,'seatEdge',[[.714,.293],[.580,.422],[.394,.572],[.241,.59]],
+  ([y,z],u)=>[u*.712,y-.004*u*u,z-.068*u*u],9,10);
+}
+
+const doors930=[[-.725,.728,.645],[-.470,.810,.713],[-.205,.819,.720],[.102,.819,.718],[.333,.785,.667]];
+function classicDoor(T,kit,side){
+ skin(T,kit,'seatEdge',doors930,([z,y,x],u)=>{
+  const h=(u+1)*.5;return [side*(x-.031*(1-h)**3),.246+h*(y-.246),z];
+ },12,6);
+}
+
+// Coastline GT original 930 fit, in metres. The donor's outward-facing
+// undertray is at .231 m. The rear engine bay rises to .714 m behind the
+// seats. Follow that section up to the sloping window's lower surround.
+function classicTub(T,kit){
+ skin(T,kit,'floor',[[.594,.247],[.18,.245],[-.43,.244],[-.668,.255],
+  [-.711,.348],[-.782,.548],[-.856,.686],[-.922,.772]],
+  ([z,y],u)=>[u*.683,y+.024*u*u,z],18,8);
+ skin(T,kit,'upper',[[-.914,.758,.677],[-.945,.801,.669],[-1.02,.814,.654],
+  [-1.26,.818,.625],[-1.435,.846,.571],[-1.542,.864,.502]],
+  ([z,y,w],u)=>[w*u,y-.037*u*u,z+.052*u*u],12,12);
+ for(const side of [-1,1]){
+  skin(T,kit,'seat',[[.399,-.705,.244],[.485,-.713,.261],[.646,-.791,.276],
+   [.768,-.855,.279],[.802,-.879,.273],[.808,-.914,.265],[.787,-.967,.256]],
+   ([y,z,w],u)=>[side*(.288+u*w),y-.011*u*u,z+.022*u*u],11,8);
+ }
+}
+
+// One opaque batch in the garage and exterior cameras. Reuse the driver
+// view's sections without loading its controls, gauges or individual seams.
+export function roadCabin930(T){
+ const positions=[],indices=[],colors=[],uv=[];
+ const tones={floor:0x292826,upper:0x373530,seat:0x50483f,seatEdge:0x302e28};
+ const kit={append(tag,points,triangles,columns){
+  const start=positions.length/3,rows=points.length/3/(columns+1)-1;
+  const tone=new T.Color(tones[tag]);
+  positions.push(...points);
+  for(let i=0;i<points.length/3;i++){
+   colors.push(tone.r,tone.g,tone.b);
+   uv.push((i%(columns+1))/columns,Math.floor(i/(columns+1))/rows);
+  }
+  for(const i of triangles)indices.push(start+i);
+ }};
+ classicDash(T,kit);
+ classicTub(T,kit);
+ for(const side of [-1,1]){
+  classicDoor(T,kit,side);
+  upholstery(T,kit,side,true);
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+ return g;
+}
+
+export function classicTrim(T,kit) {
+ classicDash(T,kit);
+ classicTub(T,kit);
  const edge=Array.from({length:17},(_,i)=>-1+i/8);
  kit.cord('seatEdge',edge.map(u=>[u*.691,.766-.025*u*u,.234-.031*u*u]),.0084);
  kit.cord('rim',edge.map(u=>[u*.691,.715-.024*u*u,.244-.031*u*u]),.0029);
@@ -57,23 +126,14 @@ export function classicTrim(T,kit) {
   const x=side*.292;
   for(let i=0;i<10;i++)kit.solid('rim',new T.BoxGeometry(.008,.002,.038),x+i*.009,.867,.475,-.1);
  }
- skin(T,kit,'seatEdge',[[.714,.293],[.580,.422],[.394,.572],[.220,.59]],
-  ([y,z],u)=>[u*.712,y-.018*u*u,z-.068*u*u],9,10);
- skin(T,kit,'floor',[[-.907,.244],[-.704,.206],[-.29,.195],[.10,.22],[.555,.224]],
-  ([z,y],u)=>[u*.692,y+.047*u*u,z],13,10);
- skin(T,kit,'floor',[[.246,-.789],[.484,-.788],[.589,-.816],[.734,-.903],[.812,-.916]],
-  ([y,z],u)=>[u*.686,y+.008*u*u,z-.019*u*u],12);
  skin(T,kit,'headliner',[[-.822,1.178],[-.601,1.226],[-.328,1.233],[-.049,1.231],[.119,1.211]],
   ([z,y],u)=>[u*.557,y-.026*u*u,z-.04*u*u],9);
  for(const side of [-1,1]){
-  const doors=[[-.725,.728,.645],[-.470,.810,.713],[-.205,.819,.720],[.102,.819,.718],[.333,.785,.667]];
-  skin(T,kit,'seatEdge',doors,([z,y,x],u)=>{
-   const h=(u+1)*.5;return [side*(x-.031*(1-h)**3),.246+h*(y-.246),z];
-  },12);
-  skin(T,kit,'door',doors,([z,y,x],u)=>{
+  classicDoor(T,kit,side);
+  skin(T,kit,'door',doors930,([z,y,x],u)=>{
    const h=(u+1)*.5;return [side*(x-.021-.014*Math.sin(h*Math.PI)),.435+h*(y-.481),z];
   },14);
-  kit.cord('upper',doors.map(([z,y,x])=>[side*(x-.009),y-.030,z]),.013);
+  kit.cord('upper',doors930.map(([z,y,x])=>[side*(x-.009),y-.030,z]),.013);
   kit.cord('seatEdge',[[side*.663,.632,-.434],[side*.681,.653,-.256],[side*.676,.647,-.048],
    [side*.647,.631,.058]],.024);
   kit.cord('rim',[[side*.667,.688,-.188],[side*.661,.695,-.108],[side*.669,.687,-.024]],.0056);

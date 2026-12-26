@@ -116,12 +116,13 @@ export function mount(T,skin,model){
  }
  group.add(steering(T,model,materials));skin.add(group);
  const old=classic?null:oldGT3Wheel(T,skin),display=classic?null:gt3Display(T,materials);
+ const exterior=classic?skin.getObjectByName('930 cabin / passenger cell'):null;
  if(display)group.add(display.mesh);
  let disposed=false;
- function hide(){group.visible=false;old?.hide();}
+ function hide(){group.visible=false;old?.hide();if(exterior)exterior.visible=true;}
  return {
   hide,
-  show(){if(!disposed){old?.show();group.visible=true;}},
+  show(){if(!disposed){old?.show();if(exterior)exterior.visible=false;group.visible=true;}},
   update(state){if(!disposed&&group.visible)display?.update(state);},
   dispose(){
    if(disposed)return;

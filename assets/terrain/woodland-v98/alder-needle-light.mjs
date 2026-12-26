@@ -5,6 +5,14 @@ export function lightAlderNeedles(material) {
  const previous=material.onBeforeCompile, key=material.customProgramCacheKey;
  material.onBeforeCompile=function(shader,renderer){
   previous.call(this,shader,renderer);
+  // The negative UV is the inward fold of the same shoot. Resolve it
+  // before constructing the tangent frame for the photographed needles.
+  shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+   #include <uv_vertex>
+   #ifdef USE_NORMALMAP
+    vNormalMapUv.y=abs(vNormalMapUv.y);
+   #endif
+  `);
   shader.fragmentShader=shader.fragmentShader.replace(
    'normal = normalize(canopyNormal + .10 * normal);',`
     vec3 sprayNormal=normal;
@@ -13,9 +21,9 @@ export function lightAlderNeedles(material) {
     // outer shoots. Use an upper-hemisphere cluster normal across the
     // needle cylinders. Preserve the directional shadow from real branches.
     vec3 upDirection=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));
-    vec3 branchNormal=mix(canopyNormal,sprayNormal,.42);
+    vec3 branchNormal=mix(canopyNormal,sprayNormal,.52);
     float upward=dot(branchNormal,upDirection);
-    normal=normalize(branchNormal+upDirection*(.16-.46*min(0.,upward)));
+    normal=normalize(branchNormal+upDirection*(.19-.69*min(0.,upward)));
    `).replace('float exitance = saturate(-dot(canopyNormal, directLight.direction));',`
     float exitance=saturate(-dot(normal, directLight.direction));
     exitance=mix(.26,1.,exitance)*mix(1.20,.73,sprayCoverage);
@@ -33,7 +41,7 @@ export function lightAlderNeedles(material) {
     reflectedLight.indirectSpecular*=mix(.16,.74,crownSky)*mix(.45,1.,sprayCoverage);
    `);
  };
- material.customProgramCacheKey=function(){return key.call(this)+'|alder-needle-response-1';};
+ material.customProgramCacheKey=function(){return key.call(this)+'|alder-needle-response-2';};
  material.needsUpdate=true;
 }
 

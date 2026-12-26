@@ -10,12 +10,49 @@ const profile={
  ginestre:['ginestre-rain',.08,.00067,72,1.07,[.078,.087,.095]],
  alpine:  ['alpine-rain',.48,.00057,105,1.15,[.138,.139,.148]],
  bayin:   ['bayin-rain',.05,.00048,85,1.09,[.135,.109,.071]],
- haruna:  ['storm',.64,.00136,59,.93,[.065,.071,.056]],
- akina:   ['storm',.64,.00158,46,.166,[.021,.028,.039]],
- forest:  ['storm',.33,.00123,53,.63,[.047,.058,.041]],
- city:    ['city-rain',.80,.00089,62,1.04,[.077,.081,.088]],
+ haruna:  ['storm',.64,.00136,59,1.10,[.065,.071,.056]],
+ akina:   ['storm',.64,.00158,46,.232,[.021,.028,.039]],
+ forest:  ['storm',.33,.00123,53,1.12,[.047,.058,.041]],
+ city:    ['city-rain',.80,.00089,62,1.40,[.077,.081,.088]],
  desert:  ['storm',.44,.00121,72,.99,[.13,.075,.046]]
 };
+
+// tools/measure-overcast.py integrates the log-encoded sky over solid
+// angle. Columns: E/pi, bright-sector share, incoming unit vector, RGB/Y.
+const measurements={
+ 'storm':[0.347904,0.268942,0.542837,0.703816,0.458226,0.882810,0.996202,1.382705],
+ 'alpine-rain':[0.423679,0.113364,0.298360,0.951172,0.079080,1.003392,0.998956,1.000355],
+ 'city-rain':[0.265857,0.054815,0.548750,0.753274,0.362564,1.008650,0.997879,0.995536],
+ 'ginestre-rain':[0.334360,0.188360,0.182795,0.944589,0.272650,0.895187,1.014984,1.160199],
+ 'bayin-rain':[0.313085,0.159146,0.396710,0.903018,0.164863,0.897741,1.008421,1.217694]
+};
+// Open-sky diffuse response for a white horizontal test card. In the
+// game these are art-direction targets in scene-linear space, not lux.
+const daylight={forest:.97,haruna:.90,akina:.44,city:.91,bayin:.91,ginestre:.88,desert:.88,alpine:.96};
+export function rainLighting(id){
+ const [source,turns,,,level,ground]=profile[id];
+ const [L,fraction,x,y,z,r,g,b]=measurements[source];
+ const a=turns*2*Math.PI,c=Math.cos(a),s=Math.sin(a);
+ const direction=[x*c+z*s,y,z*c-x*s];
+ const cap=id==='forest',night=id==='akina';
+ const intensity=night?1.48:id==='haruna'?1.24:cap?1.14:1.18;
+ // The forest ceiling compresses highlights and mixes in a lower cloud
+ // deck. Reserve that component before splitting the remaining flux.
+ const vault=cap?.77*L*level/(1.+Math.max(0,L*level-.31)*1.7)+.23*.18:L*level;
+ const horizontal=daylight[id],residual=Math.max(.04,horizontal-vault*intensity);
+ const opening=Math.min(residual*.54,horizontal*fraction*(cap?.57:night?.12:.86));
+ const key=opening*Math.PI/y,fill=(residual-opening)*Math.PI;
+ const sky=night?[.68,.93,1.39]:[r,g,b].map(v=>1+.55*(v-1));
+ const tint=night?[.62,.86,1.39]:[1.02,.997,.98];
+ const soil=ground.map(v=>Math.min(.68,v*2.14));
+ // A droplet sees the upper AND lower hemisphere. It scatters incident
+ // radiance and should not also inherit the solid-surface bounce gain.
+ // In chase view most forward scattering is from the sky ahead.
+ // Weight by the sky-facing fraction, with a smaller lobe for ground.
+ const diffuse=sky.map((v,i)=>.79*v*(1-fraction)*vault+.21*ground[i]);
+ const openingRadiance=fraction*vault/y;
+ return {direction,key,fill,sky,tint,soil,intensity,diffuse,openingRadiance,probeY:vault*intensity};
+}
 
 export function regionalAir(id,low,options){
  if(id==='akina'&&options?.track?.day)id='haruna';
@@ -112,7 +149,7 @@ export async function lightRain(T,renderer,scene,terrain,id,low,track){
    terrain.rainProbe?.dispose();
    terrain.rainProbe=probe;
    scene.environment=probe.texture;
-    scene.environmentIntensity=id==='akina'?1.48:id==='haruna'?1.24:alder?1.04:1.18;
+   scene.environmentIntensity=rainLighting(id).intensity;
   }finally{gen.dispose();}
  }
  terrain.refreshSky=bake;

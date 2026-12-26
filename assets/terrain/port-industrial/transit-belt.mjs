@@ -11,7 +11,8 @@ export const transitBeltBuildings=Object.freeze([
  {id:'coastal-plate-mill',kind:'coastal-mill',pack:'belt',
   title:'Coastal steel works / brick northlight plate mill',point:[529,-754],yaw:1.25,replaces:[482,-755]},
  {id:'coastal-outbound',kind:'freight-exchange',pack:'belt',
-  title:'Coastal steel works / covered dispatch platforms',point:[452,-829],yaw:1.62},
+  title:'Coastal steel works / covered dispatch platforms',point:[443.72,-826.56],yaw:2.6334,
+  replaces:[435,-848],replacesName:'South ship repair reach / provisional rail hall'},
  {id:'coastal-scale-recovery',kind:'scale-recovery',pack:'belt',
   title:'Coastal steel works / scale recovery bins and loading incline',point:[541,-786],yaw:1.05}
 ]);

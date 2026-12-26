@@ -144,7 +144,20 @@ function cliffLenses(track,surface){
       const half=span*.46,mid=sample(0),slope=(sample(2)-sample(-2))*.25;
       const residual=Math.max(Math.abs(sample(half)-mid-half*slope),
         Math.abs(sample(-half)-mid+half*slope));
-      sites.push([s,offset,span,depth,exposed,roll,which,Math.abs(slope)>1||residual>span*.32]);
+      // A local exposure can also wrap around a break when its two
+      // endpoints clear the fold. Check both diagonals on the bank in
+      // world metres, including the width of the narrow scan window.
+      let distorted=Math.abs(slope)>1||residual>span*.32;
+      for(const [u,v] of [[.5,.5],[.5,-.5],[0,.86]]){
+        const along=u*half,across=v*depth*.5;
+        const dx=Math.cos(heading)*along+Math.sin(heading)*across;
+        const dz=-Math.sin(heading)*along+Math.cos(heading)*across;
+        const reach=Math.hypot(dx,dz);
+        const left=surface(x-dx,z-dz)-mid,right=surface(x+dx,z+dz)-mid;
+        if(Math.max(Math.abs(left),Math.abs(right))>1.21*reach||
+           Math.abs(left+right)>1.22*reach)distorted=true;
+      }
+      sites.push([s,offset,span,depth,exposed,roll,which,distorted]);
     }
   }
   return sites;

@@ -107,6 +107,28 @@ const resolve = `
    return mix(mix(a.x,a.y,t.x),mix(a.z,a.w,t.x),t.y);
  }
  #endif
+ #ifdef LOCAL_WET_SKY
+ uniform highp samplerCube wetSky;
+ uniform float wetSkyWidth;
+ // The rough fraction sees the valley, canopy and gantries even when a
+ // surface lies outside the chase frustum. The wet plane already resolves
+ // nearby contacts, so the upper cube lobes carry no sharp second image.
+ vec3 reflectedSurroundings(vec3 base,vec3 p,vec3 n,float water){
+   if(water<.019||dot(n,upView)<.80)return base;
+   float nearWeight=1.-smoothstep(24.,63.,-p.z);
+   vec3 ray=normalize(p);
+   float cosine=clamp(dot(-ray,n),0.,1.);
+   float fresnel=.0204+.9796*pow(1.-cosine,5.);
+   vec3 reflected=mat3(wetWorld)*reflect(ray,n);
+   float continuity=smoothstep(.06,.52,water);
+   float spread=mix(.096,.024,continuity)+.052*(1.-nearWeight);
+   float lod=clamp(log2(1.+wetSkyWidth*spread),1.,5.);
+   vec3 incoming=textureLod(wetSky,reflected,lod).rgb;
+   if(!finiteReturn(incoming))return base;
+   float coverage=water*(.36+.64*nearWeight);
+   return mix(base,incoming,coverage*(.11+.76*fresnel)*(1.-.46*continuity));
+ }
+ #endif
  // A wet chip-seal surface has a rough, broken reflection. March in eye
  // space and bisect a crossing. Reject occluded, off-frame and grazing hits.
  vec3 rainReflection(vec3 base,vec3 p,vec3 n,float film){
@@ -240,7 +262,15 @@ const resolve = `
      vec3 norm=cross(dx,dy);
      norm*=inversesqrt(max(1e-15,dot(norm,norm)));
      #ifdef ROAD_RAIN
-       if(src.a<.99)col=rainReflection(col,point,norm,1.-src.a);
+       if(src.a<.99){
+        vec3 unresolved=col;
+        #ifdef LOCAL_WET_SKY
+         col=reflectedSurroundings(col,point,norm,1.-src.a);
+        #endif
+        col=rainReflection(col,point,norm,1.-src.a);
+        // Hand both lobes back to the material before the depth budget ends.
+        col=mix(col,unresolved,smoothstep(70.,98.,-point.z));
+       }
      #endif
      // Distant steep slopes have already been integrated against the
      // horizon. Depth derivatives there follow the coarse triangle planes.
@@ -366,6 +396,12 @@ export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,
   rainAirMounted=true;
   surface.needsUpdate=true;
  }
+ function setWetSky(texture){
+  if(!texture?.isCubeTexture||!surface.defines.ROUGH_WATER||uniforms.wetSky?.value===texture)return;
+  uniforms.wetSky={value:texture};
+  uniforms.wetSkyWidth={value:texture.image[0].width};
+  surface.defines.LOCAL_WET_SKY=1;surface.needsUpdate=true;
+ }
  function resetMotion(){continuous=false;uniforms.shutter.value=0;}
  const totals={calls:0,triangles:0};
  function resize(){
@@ -433,7 +469,7 @@ export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,
  function lanternAir(setup,fixtures){
    if(!low && fixtures && uniforms.night.value)setup(surface,fixtures,weather);
  }
- return {resize,compile,render,resetMotion,airlight,rainAir,lanternAir,get active(){return active;},
+ return {resize,compile,render,resetMotion,setWetSky,airlight,rainAir,lanternAir,get active(){return active;},
    get volumeLights(){return active&&!!column;},
    get stats(){return active?totals:renderer.info.render;},
    dispose(){column?.dispose();mirror?.dispose();geo.dispose();surface.dispose();target.dispose();}};

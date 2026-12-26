@@ -5,7 +5,7 @@ import * as Three from '../../../vendor/three/build/three.module.js';
 import {createTrack} from '../../../src/world/track.mjs';
 import {installRegionalAsphalt} from '../../../assets/track/asphalt/regional.mjs';
 import {applyWeather} from '../../../src/weather/weather.mjs';
-import {buildWaterField} from '../../../src/weather/water-film.mjs';
+import {buildWaterField,installWaterFilm} from '../../../src/weather/water-film.mjs';
 import {pavementRepairSettlement,surveyPavementRepairs} from '../../../assets/track/asphalt/repairs.mjs';
 import {gravelBoundary,roadCourses} from '../../../assets/track/asphalt/regional-course.mjs';
 import {installUnsealedFinish} from '../../../assets/track/asphalt/unsealed.mjs';
@@ -157,6 +157,14 @@ try{
    'absolute roughness of the scan must not be added to already rough tarmac');
   assert(shader.fragmentShader.includes('textureGrad(regionalGrainMap,closeB,closeBX,closeBY)'));
   assert(shader.fragmentShader.indexOf('float asphaltHash(')<shader.fragmentShader.indexOf('vec4 regionalMaintenance('));
+  const film=installWaterFilm(T,track,{low:false,regional:true});
+  const wet=shaderFor(asphalt).fragmentShader;
+  const request=wet.indexOf('#define REGIONAL_GRAIN_SAMPLE');
+  const sample=wet.indexOf('regionalClose=mix(');
+  const consume=wet.indexOf('float crests=clamp(.5+3.34*(regionalClose.b-.5)+.63*(regionalClose.a-.86)');
+  assert(request>=0&&sample>request&&consume>sample&&wet.includes('float meniscus=')&&wet.includes('glancingSheet'),
+   circuitId+' must reuse the sampled grain and roughness in the wet film');
+  film.dispose();
   await track.furnitureReady;
  }
  assert.equal(closeGrain.size,3,'one of three measured road surfaces, shared by climate');

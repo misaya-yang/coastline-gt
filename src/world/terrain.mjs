@@ -136,11 +136,12 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
     if(grand){
       const graded=datum.gradeGrand(x,z,surface,hit,roadWidth);
       const shaped=shapeInland?.(x,z,graded,d)??graded;
-      return coastArt?.shapeGinestreNorthFields?.(x,z,shaped,d)??shaped;
+      const fields=coastArt?.shapeGinestreNorthFields?.(x,z,shaped,d)??shaped;
+      return coastArt?.shapePonente?.(x,z,fields,d,roadWidth)??fields;
     }
-    if(d>72)return surface;
     // Ensure both triangle corners and the banks sit under the cambered ribbon.
-    return lerp(berm,surface,sm(roadWidth+7,67,d));
+    const classic=d>72?surface:lerp(berm,surface,sm(roadWidth+7,67,d));
+    return coastArt?.shapePonente?.(x,z,classic,d,roadWidth)??classic;
   }
   const sky=photographicSky?null:skyMap(T);scene.background=sky??new T.Color(0xa9bcc2);scene.environment=sky;scene.environmentIntensity=.68;scene.backgroundIntensity=.97;
   scene.fog=new T.FogExp2(0xd2c6b3,.00048);
@@ -222,7 +223,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   const groundMat=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.98,map:texGrain()});
   const terrainScans={ground:'local scan loading',rockShelves:0,grassTufts:0};group.userData.scans=terrainScans;
   const surfaceReady=applyScannedGround(T,groundMat,terrainScans).then(ok=>{
-    if(grand&&ok)coastArt?.finishGinestreInlandMaterial?.(groundMat);
+    if(ok)coastArt?.finishGinestreInlandMaterial?.(groundMat);
     return ok;
   });
   // Shared vertex buffers with separate visibility bounds. Near turns do not render the whole 3km height field.

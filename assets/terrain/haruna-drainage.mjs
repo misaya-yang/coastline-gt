@@ -26,6 +26,34 @@ const wallSites=[
 // continues between the existing rooted rocks on the slope.
 const drainStation=(s,skew,offset,t)=>s+skew*t+.53*Math.sin(t*Math.PI)-offset*ease((t-.15)/.30);
 
+// Query the actual chutes from the bank plan. Leave the flared ends and
+// the uphill maintenance strip clear even on the reduced survey.
+export function harunaDrainageOffset(station,lateral){
+ const side=Math.sign(lateral),d=Math.abs(lateral);
+ let best=Infinity;
+ for(const [s,bank,foot,head,skew,width,offset=0] of drainSites){
+  if(side!==bank)continue;
+  const t=clamp((d-foot)/(head-foot),0,1);
+  const across=(Math.abs(station-drainStation(s,skew,offset,t))-1.8*width-.8)/1.38;
+  best=Math.min(best,Math.max(across,foot-d-1,d-head-1));
+ }
+ for(const [start,end,bank,depth] of wallSites){
+  if(side===bank)best=Math.min(best,Math.max(start-station,station-end,Math.abs(d-depth)-1.1));
+ }
+ return best;
+}
+export const harunaDrainageClear=(station,lateral,radius)=>harunaDrainageOffset(station,lateral)>radius;
+export function harunaDrainageFlanks(){
+ const flanks=[];
+ for(const [s,bank,foot,head,skew,,offset=0] of drainSites){
+  for(const wing of [-1,1]){
+   const t=wing===bank?.69:.88;
+   flanks.push([drainStation(s,skew,offset,t)+wing*3.82,bank*mix(foot,head,t),wing]);
+  }
+ }
+ return flanks;
+}
+
 function local(track,s,d){
  const {x,z,yaw}=track.sample(s);
  const c=Math.cos(yaw),n=Math.sin(yaw);

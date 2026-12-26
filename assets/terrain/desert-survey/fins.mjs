@@ -33,14 +33,14 @@ function cutRock(out,ground,datum,clear,seed,site,low){
  const a0=(rnd()-.5)*.43,lean=(rnd()-.5)*.21;
  const chips=Array.from({length:9},(_,i)=>[(i+.3*rnd())*TAU/9,.68+.36*rnd(),rnd()]);
  const planes=Array.from({length:7},(_,i)=>[(i+.42*rnd())*TAU/7+a0,.71+.25*rnd()]);
- const col=low?20:40;
+ const col=low?23:54;
  // Adjacent buttes lose the same weak strata to undercutting. Level spacing
  // is in metres. Clamp only the upper ranks that form the weathered crown.
  const rise=top-y,base=y-Math.max(14,r*.95),span=top-base;
- const rings=low?10:Math.max(17,Math.min(30,Math.ceil(span/1.38)));
+ const rings=low?13:Math.max(21,Math.min(43,Math.ceil(span/1.17)));
  const offset=out.p.length/3;
  for(let j=0;j<=rings;j++){
-  const t=j/rings,cap=ease((t-.834)/.166),floor=1-ease(t/.23);
+  const t=j/rings,cap=ease((t-.926)/.074),floor=1-ease(t/.23);
   const h=base+span*t;
   for(let i=0;i<col;i++){
    const theta=TAU*i/col,dx=Math.cos(theta),dz=Math.sin(theta);
@@ -49,23 +49,26 @@ function cutRock(out,ground,datum,clear,seed,site,low){
    let radial=1.09,groove=0;
    for(const [a,d]of planes)radial=Math.min(radial,d/Math.max(.08,Math.cos(theta-a)));
    for(const [a,depth,u]of chips){
-    const width=.11+.15*u;
-    const cut=sat(1-Math.sqrt(Math.max(0,2-2*Math.cos(theta-a+lean*t+.042*Math.sin(h*.27+a))))/width);
-    groove+=cut*cut*depth*(.18+.11*u);
+    const width=.076+.22*u;
+    const fault=theta-a+lean*t+.026*Math.sin(h*.27+a);
+    const cut=sat(1-Math.sqrt(Math.max(0,2-2*Math.cos(fault)))/width);
+    groove+=ease(cut*1.64)*depth*(.13+.14*u);
    }
    const strike=x+.81*z+dx*r+dz*w;
    const dip=h+.024*x-.017*z+.68*Math.sin(.041*strike);
    const band=.51*Math.sin(.27*dip)+.25*Math.sin(.71*dip+.032*strike)+.24*Math.sin(1.59*dip+.1*theta);
    const clay=ease((-.27-band)/.58),joint=ease((groove-.05)/.20);
    const debris=1-ease((h-y+1)/(rise*.62+3));
-   const rough=.043*Math.sin(11*theta+.092*h)+.014*Math.cos(7*theta-.64*h);
+   const ridge=dx*r+.32*dz*w+.055*h;
+   const spall=ease((Math.sin(.67*ridge+.23*z)+.27*Math.cos(1.38*ridge+.23*h)-.65)*5.2);
+   const rough=.026*Math.sin(.53*ridge-.12*h)+.013*Math.cos(.71*strike-.63*h)-.054*spall;
    const flared=.43*ease((.56-t)/.38);
-   const extent=radial*(1.08-.25*t+.17*debris+flared-.068*clay+.016*band+rough-1.26*groove)*(1-.38*cap);
+   const extent=radial*(1.05-.20*t+.15*debris+flared-.048*clay+.012*band+rough-1.04*groove)*(1-.18*cap);
    const u=r*(extent*dx+lean*t),v=w*extent*dz;
    const px=x+u*c+v*s,pz=z+v*c-u*s;
    const soil=ground(px,pz);
    const breaks=Math.sin(.27*px-.16*pz)+.59*Math.sin(.53*pz+.44*px);
-   const rim=top-1.3*joint+.93*breaks-.05*u;
+   const rim=top-3.7*joint+.72*breaks-.05*u-1.18*spall;
    const py=h+cap*(rim-top)+.18*breaks*(1-cap);
    const shade=.84-.27*joint-.21*clay+.09*band;
    out.p.push(px,py+floor*(Math.min(py,soil-2.2)-py),pz);

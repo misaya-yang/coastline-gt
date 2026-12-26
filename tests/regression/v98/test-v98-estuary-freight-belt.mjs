@@ -27,7 +27,8 @@ const terrain=createTerrain(T,scene,track,{quickArt:true});
 await terrain.scansReady;
 const groundY=terrain.renderedGroundY;
 assert.equal(await installEstuary(T,scene,{track:classic,groundY}),null);
-const full=await installEstuary(T,scene,{track,groundY,scan:false});
+const wind={value:13.75};
+const full=await installEstuary(T,scene,{track,groundY,scan:false,wind});
 const highSites=full.userData.estuary.sites;
 assert.equal(full.userData.estuary.skipped.length,0);
 assert(highSites.filter(s=>s.gap!==null).every(s=>s.gap>=track.width+4.4));
@@ -90,6 +91,21 @@ for(const port of [full,low]){
 }
 
 const water=full.getObjectByName('East canal / surface at tidal datum');
+for(const name of ['South repair / inner working basin','South repair / secondary slip basin',
+ 'East harbour / working basin','South outer harbour / estuary at chart datum']){
+  const surface=full.getObjectByName(name);
+  const shader={...T.ShaderLib.standard,uniforms:{}};
+  surface.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.eWind?.value,wind.value,name+' tracks wind instead of a flat material clone');
+  assert.equal(shader.uniforms.eWind,wind,'Shared wind updates reach the outer water every frame');
+  assert.match(shader.fragmentShader,/mat3\(viewMatrix\)\*perturb/);
+}
+const plateRail=highSites.find(s=>s.name==='East slip / heavy rail feeding the plate and hull shops');
+for(let z=-80;z<=80;z+=2)for(const x of [-8.2,0,8.2]){
+  const c=Math.cos(plateRail.yaw),s=Math.sin(plateRail.yaw);
+  const h=groundY(plateRail.x+c*x+s*z,plateRail.z-s*x+c*z);
+  assert(h>OUTER_HARBOUR.tide+1.65,'Plate receipt rails follow the dry bank instead of crossing a dredged inlet');
+}
 const underwater=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
 full.updateMatrixWorld(true);
 const eastLanding='East Basin / canal gate apron and canal-side train bank';

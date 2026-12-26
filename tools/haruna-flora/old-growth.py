@@ -43,22 +43,25 @@ def tree(kind,light):
             start=stem(h)
             wood.tube([start,start+polar(a,.041,.014),start+polar(a-.21,.073,-.016)],
                      [.014,.012,.006],4 if light else 7,a)
-    count=[19,15,13,12][kind]
+    # Close up the empty tiers on the two conifers. Divide the same
+    # branchlet budget between more primary whorls and shorter forks.
+    count=[29,24,13,12][kind]
     for i in range(count):
         branch=random.Random(6907+391*kind+713*i)
         progress=i/(count-1)
-        h=soils+(1-soils)*progress+branch.uniform(-.027,.027)
+        h=soils+(.983-soils)*progress+branch.uniform(-.018,.018)
         angle=base_angle+i*2.39996+branch.uniform(-.26,.26)
         # Deciduous lower limbs curve towards the nearest skylight. Unlike
         # the older, open sugi bole, an oak carries several crown lobes.
         lobe=.85+.19*cos(angle*2.7+base_angle)
-        profile=(1-.80*progress)**.61 if needles else (.54+.46*sin(pi*(.075+.91*progress)))**.77
+        profile=(1-.89*progress)**.55 if needles else (.54+.46*sin(pi*(.075+.91*progress)))**.77
         diameter=[.29,.32,.45,.50][kind]*profile*branch.uniform(.78,1.20)
         if not needles:
             diameter*=lobe
         # An asymmetric mature canopy follows the prevailing opening.
-        diameter*=1-([.19,.54,.24,.33][kind])*(.5+.5*cos(angle-base_angle-.8))**2
-        start=stem(h)
+        diameter*=1-([.19,.32,.24,.33][kind])*(.5+.5*cos(angle-base_angle-.8))**2
+        lower,upper=next((a,b) for a,b in zip(rings,rings[1:]) if a<=h<=b)
+        start=stem(lower).lerp(stem(upper),(h-lower)/(upper-lower))
         opening=branch.uniform(-.34,.37)
         arch=branch.uniform(.09,.61)
         elbow=start+polar(angle-.16,diameter*.36,diameter*(-.18 if needles else .41+opening*.26))
@@ -69,14 +72,15 @@ def tree(kind,light):
         if light:
             radii=[max(r,.00265) for r in radii]
         wood.tube([start,elbow,bend,tip],radii,4 if light else 7,angle)
-        for twig in range(6):
-            if light and twig in (1,4):
+        forks=4 if needles else 6
+        for twig in range(forks):
+            if light and (twig in (1,3) if needles else twig in (1,4)):
                 continue
             shoot=random.Random(693+5221*kind+937*i+121*twig)
-            a=(twig+.32)/6
+            a=(twig+.51)/forks
             socket=elbow.lerp(bend,2*a) if a<.5 else bend.lerp(tip,2*a-1)
             side=angle+(-1 if twig%2 else 1)*shoot.uniform(.43,1.31)
-            span=min(.165,diameter*.79)*shoot.uniform(.79,1.21)
+            span=min(.175,diameter*(1.03 if needles else .79))*shoot.uniform(.79,1.21)
             rise=span*shoot.uniform(-.58,.52) if needles else span*shoot.uniform(-.50,.89)
             end=socket+polar(side,span,rise)
             # Every surviving shoot needs its own woody support. Reduced
@@ -88,18 +92,29 @@ def tree(kind,light):
                 a=(blade+.58)/5
                 foot=socket.lerp(end,a)
                 twist=side+(-1 if blade%2 else 1)*shoot.uniform(.39,1.59)
-                length=span*shoot.uniform(.57,1.23)*(1.12 if light else 1)
+                length=span*shoot.uniform(.67,1.25)*(1.26 if light else 1)
                 lift=length*shoot.uniform(-.84,.86)
                 roll=shoot.uniform(-1.14,1.16) if needles else shoot.uniform(-1.21,1.21)
                 if light and blade%2:
                     continue
                 if needles:
-                    leaves.spray(foot,foot+polar(twist,length,lift),length*.68,roll,(i+blade)%2,2,light)
+                    leaves.shoot(foot,foot+polar(twist,length,lift),length*.74,roll,(i+blade)%2,2,light)
                 else:
-                    leaves.spray(foot,foot+polar(twist,length*1.14,lift),length*.71,roll,(i+twig+blade)%4,4,light)
+                    leaves.shoot(foot,foot+polar(twist,length*1.14,lift),length*.71,roll,(i+twig+blade)%4,4,light)
             # Extend the terminal spray over its twig to cover the alpha margin.
             if light:
-                leaves.spray(end.lerp(socket,.23),end+polar(side,span*.77,span*.30),span*.48,.28,i%(2 if needles else 4),2 if needles else 4,True)
+                leaves.shoot(end.lerp(socket,.23),end+polar(side,span*.77,span*.30),span*.48,.28,i%(2 if needles else 4),2 if needles else 4,True)
+    if needles:
+        # Living terminal growth on the upper stem between the last whorls.
+        # Both tiers use identical forks and the same uphill/downhill reach.
+        for k in range(21):
+            h=.748+.248*k/21
+            lower,upper=next((a,b) for a,b in zip(rings,rings[1:]) if a<=h<=b)
+            root=stem(lower).lerp(stem(upper),(h-lower)/(upper-lower))
+            angle=base_angle+2.39996*k+.27*cos(k*1.7)
+            length=(.128-.0044*k)*(.87+.16*sin(k*.91))
+            bud=root+polar(angle,length,.48*length+.018)
+            leaves.shoot(root,bud,.81*length,.88*cos(k*1.43),k%2,2,light)
     return wood,leaves
 
 
@@ -168,7 +183,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version=0
     mats=[make_material('Cedar bark / CC0 bark proxy',ROOT/'pine-bark.webp',False),
-          make_material('Cedar branchlets / CC0 twig photograph',ROOT/'woodland-v98/alder-needles.webp',True),
+          make_material('Cedar branchlets / CC0 twig photograph',ROOT/'woodland-v98/fir-sprays.webp',True),
           make_material('Broadleaf bark / CC0 atlas',ROOT/'port-industrial/street-tree-bark.webp',False),
           make_material('Oak and shrubby leaves / CC0 atlas',ROOT/'haruna-flora/hardwood-shoots.webp',True),
           make_material('Fractured andesite / CC0 Rock Face',ROOT/'regions/bedrock-albedo.webp',False),

@@ -121,10 +121,22 @@ function buildFans(T,group,environment,tileData,sites,returning=false){
  const result=[];
  for(const [i,[name,begin,end,side,width,rise]] of sites.entries()){
   if(!returning&&environment.juniper&&begin>=1196)continue;
-  const template=tileData[i],station=(begin+end)*.5;
+  let template=tileData[i];
+  const station=(begin+end)*.5;
   const formation=returning?'return-bank':'northern-fan';
   // The sheltered washes taper toward the road below the higher beds.
   const washes=returning&&begin===6819;
+  if(returning&&environment.claron&&(washes||begin===6834)){
+   // Keep the lower Salt Pan floodway and the two ends of its terrace.
+   // Strip only the old overburden where the newly exposed beds replace it.
+   const p=template.p.slice();
+   for(let j=0;j<p.length;j+=3){
+    const s=mix(begin,end,clamp(p[j]/300+.5)),v=p[j+2]/64+.5;
+    const bank=smooth(6900,6931,s)*(1-smooth(7204,7236,s));
+    p[j+1]=mix(p[j+1],-3,bank*(1-smooth(.38,.79,v)));
+   }
+   template={...template,p};
+  }
   const mount=washes?{...environment,verge:[7.4,12.75]}:environment;
   const mesh=terrainReach(T,[name,station,side,0,0,1,1,rise,formation],template,mount,
    bedFrame(environment.track,begin,end,side,width,returning,washes?11.6:13));
@@ -182,18 +194,19 @@ function exposeFace(T,group,{track,datum,ground,wet},specimen,site,fanPanels,mat
  mesh.receiveShadow=true;group.add(mesh);
 }
 
-export async function installRedMesaBeds(T,group,{track,datum,ground,low,wet,floodplain,cliffs,rockMaterial,sediment}){
+export async function installRedMesaBeds(T,group,{track,datum,ground,low,wet,floodplain,cliffs,rockMaterial,sediment,chalk}){
  if(track.layout!=='grand'||!rockMaterial)return;
- const [floor,tiles,returnTiles,material,sandstone]=await Promise.all([
+ const [floor,tiles,returnTiles,material,sandstone,sections]=await Promise.all([
   floodplain,vehicleStream(archives[+low],490000).then(decodeNorthernFans),
   vehicleStream(returnArchives[+low],900000).then(decodeReturnFans).catch(error=>{
    console.warn('Optional Red Mesa return strata unavailable',error);
    return null;
   }),
   loadSediment(T,rockMaterial,sediment??sedimentAtlas(T,low)),
-  loadOutcrops(T,{ids:['sandstone-face'],low:true,far:false})
+  loadOutcrops(T,{ids:['sandstone-face'],low:true,far:false}),chalk
  ]);
- const bottom=floor??ground,env={track,datum,ground:bottom,material,pigment:surveySurface(group),wet,juniper:!!group.userData.topographicalSurvey?.juniper};
+ const bottom=floor??ground,env={track,datum,ground:bottom,material,pigment:surveySurface(group),wet,
+  juniper:!!group.userData.topographicalSurvey?.juniper,claron:sections?.userData.claron};
  const scans=new Map([...cliffs,...sandstone].map(o=>[o.id,o]));
  const scanMaterials=new Map([...scans].map(([key,{material:source}])=>{
   const m=source.clone();m.vertexColors=true;m.roughness=wet?.92:1;m.aoMapIntensity=.78;m.normalScale.setScalar(.87);

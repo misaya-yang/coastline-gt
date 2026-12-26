@@ -5,6 +5,7 @@ import {shadeHarunaCanopy} from '../haruna-cedar.mjs';
 import {noteCanopy} from '../../../src/render/ground-cover.mjs';
 import {lightFoliage} from '../../../src/render/foliage-light.mjs';
 import {clearHarunaPlanting} from './reserves.mjs';
+import {loadHarunaNeedles} from './models.mjs';
 import {switchbackChutes,switchbackGroves,switchbackShelves} from './switchback-woods.mjs';
 import {gorgeGroves,gorgeShelves} from '../haruna-geology/gorge-plan.mjs';
 import {westGroves,westToes} from '../haruna-geology/forest-ravine-plan.mjs';
@@ -251,8 +252,8 @@ function materials(T,maps,low,day,wet){
  cedar.customProgramCacheKey=()=>'Haruna / world-scaled cedar bark v1';
  const hardwood=new T.MeshStandardMaterial({map:oak,color:0xc4bfb0,roughness:wet?.87:.97});
  const sprigs=[needles,leaves].map((map,i)=>{
-  const m=new T.MeshStandardMaterial({map,color:i?0xf8f8ed:0xd8e8c4,side:T.DoubleSide,roughness:.91,
-    alphaTest:i?.23:.24,alphaToCoverage:!low,envMapIntensity:.20});
+  const m=new T.MeshStandardMaterial({map,color:i?0xf8f8ed:0xcfdbc0,side:T.DoubleSide,roughness:.91,
+    alphaTest:i?.27:.35,alphaToCoverage:!low,envMapIntensity:.20});
   lightFoliage(T,m,{center:.53,spread:1.94,transmission:i?.41:.22});
   shadeHarunaCanopy(T,m,false,day);
   return m;
@@ -373,7 +374,7 @@ export function installHarunaWoodlandCloses(T,parent,{track,ground,datum,stems=[
  const detailed=low?reduced:load(T,new URL('./old-growth-high.bin.gz',import.meta.url)).catch(()=>reduced);
  const local=Promise.all([
   coastalTexture(T,'pine-bark.webp',true,true),coastalTexture(T,'pine-bark-height.webp',false,true),
-  coastalTexture(T,'port-industrial/street-tree-bark.webp'),coastalTexture(T,'woodland-v98/alder-needles.webp'),
+  coastalTexture(T,'port-industrial/street-tree-bark.webp'),loadHarunaNeedles(T),
   coastalTexture(T,'haruna-flora/hardwood-shoots.webp'),coastalTexture(T,'regions/bedrock-albedo.webp',true,true),
   coastalTexture(T,'regions/bedrock-normal.webp',false,true),coastalTexture(T,'woodland-v98/leaf-litter-color.webp',true,true),
   low?null:coastalTexture(T,'woodland-v98/leaf-litter-surface.webp',false,true),

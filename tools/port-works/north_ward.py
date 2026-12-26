@@ -42,8 +42,8 @@ def canopy(n, a, b, depth, width, height, finish, detail):
                 (x,height+.17,depth+width*.94),.061,.074)
 
 
-def dock_doors(wall, half, edge, rows, top, base, depth):
-    facade("z",1,edge,half,top,rows,wall,base,bay_depth=depth)
+def dock_doors(wall, half, edge, rows, top, base, depth, *, liner_offset=.037):
+    facade("z",1,edge,half,top,rows,wall,base,bay_depth=depth,liner_offset=liner_offset)
     for x, low, end, width, state, _ in rows:
         if state == "window":
             continue

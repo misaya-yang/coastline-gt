@@ -1001,8 +1001,10 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    woodland=installHarunaWoods(T,group,plan.undergrowth,{low,ridgeTrack:track,ground:groundY.rendered||groundY});
   }
   if(id==='alpine'){
-   const {planAlpineTreeline}=await import('./alpine-treeline.mjs');
-   foliageSites.push(...planAlpineTreeline(track,groundY.rendered,datum,landmarks,{low}));
+   const [{planAlpineTreeline},{alpineCirqueField}]=await Promise.all([
+    import('./alpine-treeline.mjs'),import('./alpine-cirques/loader.mjs')]);
+   const field=await alpineCirqueField(T,track,groundY.rendered,low)?.catch(()=>null);
+   foliageSites.push(...planAlpineTreeline(track,groundY.rendered,datum,landmarks,{low,surface:field?.surface}));
   }
   if(!foliageSites.length)return woodland?.ready;
   flora=createFoliage(T,group,{quickArt:!!track.quickArt,woodland:id==='forest'||id==='alpine',sugi:id==='akina',day:!!track.day,low});

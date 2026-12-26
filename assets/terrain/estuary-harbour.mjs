@@ -273,9 +273,9 @@ export function buildEstuaryHarbour({T,place,attach,ground,track}){
   buildShippingChannel(place,tide);
   buildTransferYard({place,ground});
   basinSurface(T,attach.group,attach.waterMaterial,932,1226,-511,123,'East reach / tidal fairway');
-  const base=attach.waterMaterial.clone();
-  base.name='Meridian outer harbour / open tidal water';
-  base.color.setHex(0x2c4c52);base.roughness=.272;
+  // Cloning MeshStandardMaterial drops its shader callbacks. Keep the tide,
+  // wind field, roughness and wet-weather response continuous over the cuts.
+  const base=attach.waterMaterial;
   basinSurface(T,attach.group,base,961,1255,235,1063,'East harbour / working basin');
   basinSurface(T,attach.group,base,709,1118,-867,-511,'South repair / dredged berth');
   basinSurface(T,attach.group,base,-279.19,661,-1185, -974,'South outer harbour / estuary at chart datum');

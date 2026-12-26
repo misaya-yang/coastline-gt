@@ -247,6 +247,7 @@ function attach(T,material,field,uniforms,{low,shoulder,channel,grandDesert}){
  const air=uniforms.sky;
  const waterCourse=field.independent&&!channel?uniforms.wearingCourse:null;
  const portFilm=field.port&&waterCourse&&!low&&!shoulder;
+ const onSeal=field.independent&&!shoulder&&!channel;
  material.onBeforeCompile=function(shader,renderer){
   compile.call(this,shader,renderer);
   Object.assign(shader.uniforms,{
@@ -338,6 +339,18 @@ float mesaBrokenFilm=mesaPoreFilm*mix(.61,1.,smoothstep(.19,.81,mesaPatch*.72+me
 ${waterCourse?`mesaBrokenFilm*=mix(.63,1.,regionalWaterLip)*wetPoreProfile.y;`:''}
 float mesaSheet=max(${field.independent?'.27':'.39'}*mesaBrokenFilm+.065*mesaFlow*mesaBrokenFilm,mesaPool*.85);
 float mesaWet=max(mesaPore*.72,mesaSheet);
+${onSeal?`// The stone sample encodes light exposed grains in B and roughness
+// in A. The film first bridges the shallow pockets between crests.
+float poreFloor=mesaPebble;
+#ifdef REGIONAL_GRAIN_SAMPLE
+ float crests=clamp(.5+3.34*(regionalClose.b-.5)+.63*(regionalClose.a-.86),.04,.96);
+ poreFloor=mix(mesaPebble,1.-crests,regionalScanNear*.78);
+#endif
+float surfaceSupply=.42*mesaPore+.30*mesaBrokenFilm+.28*smoothstep(.0005,.005,mesaWater.r*.020);
+float meniscus=smoothstep(.26,.76,surfaceSupply+.31*(poreFloor-.48))*
+  mix(.51,1.,smoothstep(.26,.73,mesaPatch))*(1.-.56*mesaPool);
+mesaSheet=max(mesaSheet,.56*meniscus);
+mesaWet=max(mesaWet,.83*meniscus);`:''}
 ${field.pass&&waterCourse?`// Water above the road binder remains below the aggregate crests
 // on a grade. It catches lamps even when there is no deep pool.
 float harunaFilm=smoothstep(.32,.78,.59*mesaWater.g+.24*regionalWaterLip+
@@ -361,6 +374,7 @@ mesaWet=max(mesaWet,.86*harunaFilm);`:''}
 float mesaDryRgh=roughnessFactor;
 float mesaDampRgh=clamp(${waterCourse?'wetPoreProfile.w':field.independent?'.64':'.57'}+.15*(1.-mesaWater.b)-.13*mesaBrokenFilm-.030*mesaFlow,.44,.82);
 roughnessFactor=mix(mesaDryRgh,mesaDampRgh,mesaWet);
+${onSeal?`roughnessFactor=mix(roughnessFactor,.47+.11*(1.-poreFloor),meniscus*.78);`:''}
 ${field.pass&&waterCourse?`roughnessFactor=mix(roughnessFactor,.457-.139*harunaCrevices,harunaFilm);`:''}
 roughnessFactor=mix(roughnessFactor,${waterCourse?'.205+.04*wetPoreProfile.z':'.131'}+.19*(1.-mesaPool)+.027*(1.-mesaWater.b),mesaPool*.95);
 diffuseColor.rgb*=mix(1.,${waterCourse?'.63+.13*wetPoreProfile.z':'.61'},mesaPore)*
@@ -458,6 +472,14 @@ float harunaGrazing=smoothstep(.065,.51,mesaCos);
 float harunaVault=mix(.23,.96,harunaOpening)*mix(.58,1.,harunaGrazing);
 mesaReflectedSky*=(.31+.43*mesaPool+.12*mesaWater.b)*harunaVault*harunaGloss;
 `:''}
+${onSeal&&!field.pass?`// Couple cloud radiance to actual sky visibility in the reflected
+// direction. A valley wall can occupy the same angle as a bright sky.
+float skyWindow=.67;
+#ifdef PASS_WET_APERTURE
+ skyWindow=passWetAperture;
+#endif
+float reflectedFilm=mesaWaterFresnel*(${low?'.24*meniscus+.19*mesaPool':'.061*meniscus+.048*mesaPool'});
+mesaReflectedSky=(mesaReflectedSky+reflectedFilm)*mix(.19,1.,skyWindow);`:''}
 outgoingLight=mix(outgoingLight,mesaSkyRadiance,mesaReflectedSky);
 #include <opaque_fragment>`)
    .replace('#include <dithering_fragment>',`
@@ -528,9 +550,15 @@ float portSeep=portCrests*smoothstep(.42,.78,mesaPore)*(.048+.16*mesaNearCar);
 float portInterior=smoothstep(.0027,.0091,portStanding);
 mesaTraceConfidence=clamp(.66*mesaPool+.26*portInterior*portCrests+portSeep,0.,.82);
 `:field.port?`mesaTraceConfidence*=.83+.16*mesaPool;`:''}
+${onSeal?`// A broken film transmits a blurred silhouette at grazing incidence.
+float glancingSheet=meniscus*(.18+.14*mesaWaterFresnel)*(.79+.21*poreFloor);
+float joinedPool=mesaPool*mix(.48,.81,mesaWater.g);
+float groundReturn=(glancingSheet+joinedPool)*mesaSsrTexture;
+${grandDesert?'groundReturn*=1.-smoothstep(14.,37.,length(vViewPosition));':''}
+mesaTraceConfidence=max(mesaTraceConfidence,groundReturn);`:''}
 gl_FragColor.a=1.-mesaTraceConfidence;`}`);
  };
- material.customProgramCacheKey=function(){return key.call(this)+'|mesa-drainage-11/'+Number(field.port)+'/'+Number(field.independent)+'/'+Number(low)+'/'+Number(shoulder)+(waterCourse?'/regional-course':'')+(portFilm?'/quay-pools':'')+(field.pass?'/haruna':'')+(channel?'/U-channel':'')+(grandDesert?'/joined-mesa-film':'');};
+ material.customProgramCacheKey=function(){return key.call(this)+'|mesa-drainage-12/'+Number(field.port)+'/'+Number(field.independent)+'/'+Number(low)+'/'+Number(shoulder)+(waterCourse?'/regional-course':'')+(portFilm?'/quay-pools':'')+(field.pass?'/haruna':'')+(channel?'/U-channel':'')+(grandDesert?'/joined-mesa-film':'');};
  material.needsUpdate=true;
  return ()=>{
   material.onBeforeCompile=compile;material.customProgramCacheKey=key;material.needsUpdate=true;

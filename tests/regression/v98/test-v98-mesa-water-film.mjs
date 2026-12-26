@@ -113,6 +113,8 @@ for(const low of [false,true]){
  assert(!fragmentShader.includes('mesaLocalGrade*mesaCarriageway'),
   'broad damp asphalt should scatter cloud light without an image of the rim');
  assert.equal(grandRoad.customProgramCacheKey().includes('/joined-mesa-film'),!low);
+ assert.equal(fragmentShader.includes('groundReturn*=1.-smoothstep(14.,37.,length(vViewPosition))'),!low,
+  'the rough lobe cannot restore the distant image after the canyon contact fades');
  film.dispose();
 }
 console.log('PASS Mesa drainage, contact, wetness ABI, scan composition and low-quality branch');

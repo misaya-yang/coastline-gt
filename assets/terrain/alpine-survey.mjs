@@ -1,4 +1,4 @@
-import {alpineBedProjection} from './alpine-schist/projection.mjs';
+import {alpineBedProjection,alpineFootProjection} from './alpine-schist/projection.mjs';
 import {coastalTexture} from './coastal-scans.mjs';
 import {alpineSouthernRidges} from './landform-surface.mjs';
 import {alpineReturnCut} from './alpine-return-cut.mjs';
@@ -135,7 +135,26 @@ export function alpineHeadwall(sample,x,z,elevation,clearance) {
   const rib=Math.abs(Math.cos(exposed))**1.54;
   const fracture=Math.sin(.16*x-.091*z+.69*Math.sin(z*.071));
   const lateIce=patch*(14.1*(rib-.46)+3.6*fracture*fracture*Math.sign(fracture));
-  return weight*(Math.min(9.6,Math.max(-11.8,ridge*.86+narrowRib*1.12))+lateIce);
+  // The outer survey is decimated to 8–40 m. Sample across and then
+  // along the actual fall line before that decimation erases a tributary.
+  // A saddle drains into asymmetric incisions, while the higher shoulders
+  // keep a connected skyline. Both terms vanish on a planar grade.
+  const east=sample(x+15,z)-sample(x-15,z);
+  const south=sample(x,z+15)-sample(x,z-15);
+  const length=Math.max(1,Math.hypot(east,south));
+  const u=east/length,v=south/length;
+  const upper=sample(x+u*32,z+v*32),lower=sample(x-u*32,z-v*32);
+  const westLip=sample(x+v*34,z-u*34),eastLip=sample(x-v*34,z+u*34);
+  const bed=.5*(westLip+eastLip)-centre;
+  const shoulder=.5*(upper+lower)-centre;
+  const channel=cubic(1.2,9,bed)*(1-cubic(2,28,shoulder));
+  const cliff=cubic(8,24,length)*(1-cubic(3,15,bed));
+  const cap=cubic(3,24,-shoulder);
+  const flank=sample(x+v*13-u*8,z-u*13-v*8)+sample(x-v*13+u*8,z+u*13+v*8)-2*centre;
+  const erosion=cliff*Math.max(-9,Math.min(6,-.68*flank-.29*bed))
+       -channel*(7.2+5.8*cubic(2,21,bed))-cap*(2.3+7.9*cubic(7,26,-bed));
+  const detail=cubic(182,346,clearance)*cubic(70,156,elevation);
+  return weight*(Math.min(9.6,Math.max(-11.8,ridge*.86+narrowRib*1.12))+lateIce+detail*erosion);
 }
 
 export function bakeAlpineHeadwall(T, sample, low) {
@@ -215,7 +234,7 @@ export function applyAlpineCover(material, cover, headwall, grade, schist) {
     shader.vertexShader = 'attribute float alpineSurveyWeight;varying float galibierWeight;\n' +
       shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\ngalibierWeight=alpineSurveyWeight;');
-    shader.fragmentShader = `${schist?alpineBedProjection:''}
+    shader.fragmentShader = `${schist?alpineBedProjection+alpineFootProjection:''}
 ${grade?'uniform sampler2D galibierGrade;':''}${schist?'uniform sampler2D alpineSchist,alpineSchistRelief;':''}uniform sampler2D galibierCover,galibierRelief;varying float galibierWeight;\n` +
       shader.fragmentShader.replace('diffuseColor.rgb=terrainBase*', `
         vec4 colCover=texture2D(galibierCover,wp.xz/3648.+.5);
@@ -324,7 +343,26 @@ ${grade?'uniform sampler2D galibierGrade;':''}${schist?'uniform sampler2D alpine
           smoothstep(.30,.74,.48*slab+.38*divide+.14*warmFace96));
         headRock=mix(headRock,summerSod*(.56+.46*upperCover.a+.26*sharpTalus),lowerTurf*.89);
         vec3 drift=mix(vec3(.34,.442,.526),vec3(.73,.741,.688),clamp(.77-parallaxSun*.21-.27*shelter,0.,1.));
-        drift*=.81+.35*upperCover.a+.11*couloir;
+        // Split the upper walls at their measured subsidiary valleys.
+        // Snow retreats from protruding ribs, survives on the lee slope
+        // and runs into the tributaries rather than coating every summit.
+        float highRim=smoothstep(91.,174.,wp.y);
+        float channel=smoothstep(.32,.72,.43*couloir+.28*hollow96+.22*erosion.b+.19*shelter);
+        float windward=smoothstep(.20,.67,angleProxy+.13*divide+.085*nose96);
+        float rupture=smoothstep(.27,.69,.62*sharpTalus+.19*slab+.19*oxide);
+        float avalanche=wp.y+57.*channel+39.*shelter+48.*(melt-.5)+37.*(rupture-.48);
+        float driftLine=smoothstep(204.,239.,avalanche-98.*windward-46.*divide);
+        float fretted=(1.-smoothstep(.36,.67,angleProxy+.21*divide+.08*rupture));
+        float oldFirn=driftLine*fretted*(.57+.43*channel);
+        snowTaper=max(snowTaper,oldFirn*(1.-.66*smoothstep(.79,.94,parting)));
+        float striae=smoothstep(.18,.74,.38*slab+.29*oxide+.33*rupture);
+        vec3 carbonates=mix(vec3(.056,.074,.084),vec3(.319,.282,.257),striae);
+        vec3 chips=mix(vec3(.084,.047,.038),vec3(.298,.164,.095),striae);
+        float ochre=smoothstep(.31,.68,.47*melt+.28*warmFace96+.25*fracture);
+        vec3 exposedSlate=mix(carbonates,chips,ochre*.67*(1.-highRim*.47));
+        exposedSlate*=mix(.71,1.24,rupture)*mix(.73,1.14,smoothstep(.14,.78,parting));
+        headRock=mix(headRock,exposedSlate,smoothstep(.08,.54,cutRock+.4*highRim)*.68);
+        drift*=.74+.36*upperCover.a+.11*couloir;
         terrainBase=mix(terrainBase,mix(headRock,drift,snowTaper),alpineHead*.98);
         // Below the measured cliff rim, rockfall accumulates on flatter
         // ground. Carry the exposed lithology into those tongues; turf breaks
@@ -353,6 +391,10 @@ ${grade?'uniform sampler2D galibierGrade;':''}${schist?'uniform sampler2D alpine
         }
         ${grade ? galibierGradeFragment : ''}
         ${schist ? galibierSchistFragment : ''}
+        ${schist?`float meltZone=(1.-smoothstep(.055,.255,angleProxy))*
+          (1.-smoothstep(41.,192.,length(vViewPosition)))*(1.-alpineHead);
+        vec3 contactGround=alpineFoot(wp,angleProxy,foldRelief,fractures);
+        terrainBase=mix(terrainBase,contactGround*(.76+.24*chip96),meltZone*.87);`:''}
         diffuseColor.rgb=terrainBase*`)
       .replace('#include <metalnessmap_fragment>', `
         ${schist ? `roughnessFactor=mix(roughnessFactor,.56+.42*

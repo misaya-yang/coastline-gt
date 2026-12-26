@@ -5,7 +5,8 @@ import * as T from '../../../vendor/three/build/three.module.js';
 import {alderClassicRelief,alderClassicField,growAlderClassicRegrowth} from '../../../assets/terrain/alder-classic-regrowth.mjs';
 import {decodeAlderHemlocks} from '../../../assets/terrain/woodland-v98/alder-hemlocks.mjs';
 import {decodeVineMaple} from '../../../assets/terrain/woodland-v98/vine-maple.mjs';
-import {alderSkirtSites} from '../../../assets/terrain/woodland-v98/forest-skirts.mjs';
+import {alderSkirtSites,alderSuccession,alderSedgeSites,alderSedgeMesh} from '../../../assets/terrain/woodland-v98/forest-skirts.mjs';
+import {alderWithin} from '../../../assets/terrain/woodland-v98/alder-spacing.mjs';
 import {createTrack} from '../../../src/world/track.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
 
@@ -16,6 +17,7 @@ async function mesh(name){
 for(const tier of ['near','mid','far']){
  const forms=decodeAlderHemlocks(T,await mesh('east-fork-conifers-'+tier));
  for(const [wood,leaf] of forms){
+  assert(leaf.boundingBox.min.y>.025,'hanging hemlock shoots stop above the root plane');
   const p=wood.attributes.position;
   for(let i=0;i<p.count;i++)if(p.getY(i)<.096){
    assert.ok(Math.hypot(p.getX(i),p.getZ(i))<.058,'no stilt roots protruding past the continuous trunk flare');
@@ -30,12 +32,23 @@ for(const tier of ['near','mid','far']){
  }
 }
 for(const name of ['cedar-creek-maple','vine-maple'])for(const tier of ['high','low']){
- const [,leaf]=decodeVineMaple(T,await mesh(name+'-'+tier));
+ const [wood,leaf]=decodeVineMaple(T,await mesh(name+'-'+tier));
+ const grain=wood.attributes.uv;
+ assert.ok(grain.count===wood.attributes.position.count&&grain.array.some(v=>v>60000));
+ const indices=wood.index.array;
+ for(let i=0;i<indices.length;i+=3){
+  const [a,b,c]=indices.subarray(i,i+3);
+  const ratio=(grain.getX(a)-grain.getX(b))*(grain.getY(c)-grain.getY(b))-
+   (grain.getY(a)-grain.getY(b))*(grain.getX(c)-grain.getX(b));
+  assert(Math.abs(ratio)>.00001,'bark has real UV area instead of a constant brown texel');
+ }
  const {uv}=leaf.attributes;
  assert.equal(new Set(Array.from({length:uv.count},(_,i)=>Math.floor(uv.getX(i)*4))).size,4);
 }
 const track=createTrack(T,null,{circuitId:'forest',layout:'classic',quickArt:true});
-const ground=createTerrain(T,new T.Scene(),track,{quickArt:true}).renderedGroundY;
+const terrain=createTerrain(T,new T.Scene(),track,{quickArt:true});
+await terrain.scansReady;
+const ground=terrain.renderedGroundY;
 const datum={near:(x,z)=>({d:Math.abs(track.project(x,z).lateral)})};
 assert.equal(alderClassicRelief(124,-295,24),0);
 assert.ok(alderClassicRelief(124,-295,55)>5);
@@ -46,10 +59,39 @@ for(const low of [false,true]){
  const stems=Object.values(trees).flat();
  assert.ok(stems.some(p=>p.height>24)&&stems.some(p=>p.height<8));
  assert.ok(stems.every(p=>p.y<ground(p.x,p.z)&&Math.abs(p.lateral)>track.width+6));
+ const growth=alderSuccession(track,ground,datum,terrain.landmarks,stems,low);
+ const reserve=Object.values(growth).flat();
+ assert.ok(reserve.every(p=>p.y<ground(p.x,p.z)&&p.distance>track.width+5.9));
+ assert.ok(growth.ridge.some(p=>p.distance>122&&p.height>16));
+ for(let section=0;section<4;section++){
+  const edge=reserve.filter(p=>p.distance<44&&Math.floor(4*p.s/track.length)===section);
+  assert.ok(edge.some(p=>p.height<8)&&edge.some(p=>p.height>11));
+ }
+ const {timberLookout, timberTrestle}=terrain.landmarks;
+ assert.ok(reserve.every(p=>Math.hypot(p.x-timberLookout.x,p.z-timberLookout.z)>8&&
+  Math.hypot(p.x-timberTrestle.x,p.z-timberTrestle.z)>18));
  const beds=alderSkirtSites(track,ground,datum,null,stems,low);
  for(const plants of Object.values(beds)){
   assert.ok(plants.length>0);
   assert.ok(plants.every(p=>p.d>track.width+3.5+p.scale&&p.y<ground(p.x,p.z)));
+ }
+}
+const rushes=alderSedgeSites(track,ground,datum,terrain.landmarks);
+assert.ok(rushes.length&&rushes.every(p=>p.y<ground(p.x,p.z)&&p.d>track.width+3.5+p.scale));
+const patch=alderSedgeMesh(T),span=patch.boundingBox.getSize(new T.Vector3());
+assert.ok(span.x>1&&span.z>1&&span.y>.75);
+const blade=patch.attributes.position;
+for(let i=0;i<blade.count;i+=5){
+ const width=(a,b)=>Math.hypot(blade.getX(a)-blade.getX(b),blade.getZ(a)-blade.getZ(b));
+ assert.ok(width(i,i+1)<.095&&width(i+2,i+3)<width(i,i+1),'each shoot narrows towards its tip');
+ assert.ok(blade.getY(i+4)>blade.getY(i+2),'individual tips rise above the bend');
+}
+const rows=[],near=alderWithin(rows);
+for(let i=-27;i<=27;i++){
+ rows.push({x:i*2.93,z:Math.sin(i)*9.1});
+ for(const r of [.47,1.03,8.,10.7]){
+  const x=Math.floor(i/3)*8,z=-Math.cos(i*2.1)*11;
+  assert.equal(near(x,z,r),rows.some(p=>(x-p.x)**2+(z-p.z)**2<r*r));
  }
 }
 console.log('Alder tiered stem contact, crown atlas area and classic shoulder clearance PASS.');

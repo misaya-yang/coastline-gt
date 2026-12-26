@@ -1,5 +1,6 @@
 import {alderLitter} from './alder-ground.mjs';
 import {alderCreek,alderWater} from './alder-ridge.mjs';
+import {alderWithin} from './woodland-v98/alder-spacing.mjs';
 
 // A few prominent uprooted trees help establish the direction of old
 // windthrow. All dimensions are metres and seat checks use the actual bed.
@@ -12,10 +13,10 @@ const TAU=2*Math.PI;
 const groundColors=[0x705847,0x6c5743,0x605244,0x79664c,0x4b4936,0x6b654a];
 
 export function alderWindfallSites(track,bed,datum,stems){
- const sites=[];
+ const sites=[],stemNear=alderWithin(stems);
  const clear=(x,z,pad)=>{
   const h=datum?.near?.(x,z)??track.project(x,z),d=h.d??Math.abs(h.lateral);
-  return d>track.width+3.25+pad&&!stems.some(p=>(x-p.x)**2+(z-p.z)**2<(pad+.79)**2);
+  return d>track.width+3.25+pad&&!stemNear(x,z,pad+.79);
  };
  for(const [s,side,offset,radius,length] of track.layout==='grand'?divide:classic){
   const r=rand(s*35639+77);

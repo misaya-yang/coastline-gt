@@ -150,3 +150,18 @@ Blender --background --factory-startup --threads 3 --python-exit-code 1 \
   --python tools/redmesa/sculpt-chalk.py -- --out assets/terrain/desert-survey/chalk \
   --blend /tmp/red-mesa-chalk.blend
 ```
+
+### Claron contacts on the long route
+
+Coastline GT authored the two-sided sandstone and gravel sections at Water Tower (48–384 m), Ferry Creek (1660–1996 m) and Salt Pan (6900–7236 m). This original mesh artwork is CC0 1.0. The road, USGS 3DEP survey and the existing earthworks define the reference surface. The surviving cap heights, joint planes, sediment boundaries and contact slopes are interpretations for the fictional alignment. Outside the close cuts, both layouts now use oblique fracture fields on the measured upper slopes and exposed fins.
+
+[Poly Haven CC0 meshes and authors](../mesa-outcrops/CREDITS.md) supplied Namaqualand Cliff 02 for frontal relief samples, with Boulders 02 and 05 and Rocks 01 simplified and seated on the bank triangles. The two detail levels share the existing [Cliff Side PBR and NPS rock photographs](../mesa-beds/README.md), [Rock Ground and Sandy Gravel 02](north-beds/sources.json), and [regional ground scans](../regions/README.md). No new photograph is distributed. The renderer uses metre-scale world projections, sampled material normals and roughness, and the short-range ambient occlusion baked in Blender. Existing Coastline GT CC0 wash shrubs follow the exposed gravel pockets. The older aprons remain as a loading fallback.
+
+Rebuild from the repository root using Node and Blender 5.3.1. The temporary datum contains elevations in centimetres sampled on a two-metre grid. The editable Blender scene has unrolled sections in metres, with local X along the road, Y across the bank and Z above road level. Each runtime section is bent onto the original route by the loader.
+
+```sh
+node tools/redmesa/claron-datum.mjs > /tmp/gt-claron-datum.json
+Blender --background --factory-startup --threads 3 --python-exit-code 1 \
+  --python tools/redmesa/sculpt-claron.py -- --datum /tmp/gt-claron-datum.json \
+  --blend /tmp/gt-claron.blend
+```

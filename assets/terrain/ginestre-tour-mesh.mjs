@@ -90,6 +90,7 @@ export function decodeGinestreTour(T,buffer,materials=styles.map((_,i)=>finishMa
   for(const [k,row] of rows.entries()){
    transform.position.fromArray(row);
    if(origin)transform.position.sub(origin);
+   else if(ground)transform.position.y=ground(row[0],row[2])-.055;
    transform.rotation.y=row[3];
    transform.scale.fromArray(row,4);
    transform.updateMatrix();
@@ -124,9 +125,12 @@ export function decodeGinestreTour(T,buffer,materials=styles.map((_,i)=>finishMa
    for(const {tree,flags} of trees){
     const kind=flags&7;
     if(far&&kind===7)continue;
-    // Keep a full three-dimensional silhouette when approaching even a
-    // back-row tree. At long range, group variants by the source atlas row.
-    const key=far?(kind|32):(flags&~32);
+    // A back row still uses a branched 3D crown. Reserve the high-detail
+    // twigs for stems within reach of a roadside camera. Group two old
+    // growth variants that use the same source pair in the woodland kit.
+    const rear=!low&&(flags&32)&&kind<=4;
+    const nearFlags=kind===3||kind===4?flags&~16:flags;
+    const key=far?(kind|32):rear?(kind|(nearFlags&8)|128):(nearFlags&~32);
     if(!kinds.has(key))kinds.set(key,[]);
     kinds.get(key).push(tree);
    }
@@ -152,7 +156,7 @@ function distantCrown(T,material,low,kind,variant){
  return [{geometry:g,material}];
 }
 
-function liveCrowns(T,low,grand){
+function liveCrowns(T,low){
  const needles=ginestreSprigMaterial(T,false,low),broad=ginestreSprigMaterial(T,true,low);
  const woodland=ginestreWoodlandMaterial(T,low),forms=new Map();
  const bark=new T.MeshStandardMaterial({vertexColors:true,roughness:.97,envMapIntensity:.33,color:0xab9c89});
@@ -165,14 +169,15 @@ function liveCrowns(T,low,grand){
   woodlandMeshes=wood;deciduous.map=map;deciduous.needsUpdate=true;
  }).catch(()=>null);
  let cropParts=null;
- const cropReady=grand?(()=>{
+ const cropReady=(()=>{
   const vine=ginestreVines(T,{low});
   return vine.ready.then(ready=>{
    if(ready)cropParts=[{geometry:vine.geometry.scale(1.32,1.13,2.03).rotateY(Math.PI/2),material:vine.material}];
   });
- })():Promise.resolve();
+ })();
  function detail(flags){
   const kind=flags&7,variant=(flags>>3)&3,distant=Boolean(flags&32),fullCanopy=Boolean(flags&64);
+  const reduced=Boolean(flags&128);
   if(!kind)return fullCanopy?cropParts:null;
   if(kind===6)return null;
   if(kind===7){
@@ -189,13 +194,13 @@ function liveCrowns(T,low,grand){
     // Reuse the dimensional, photo-cut deciduous crown and split branch mesh.
     // Two silhouettes and their different spread keep the canopy irregular.
     const specs=woodlandMeshes[4+(variant%2)];
-    const pair=specs[0].map(g=>g.clone().scale(kind===4?.91:1.04,.92,kind===4?.90:1.05));
+    const pair=specs[reduced?1:0].map(g=>g.clone().scale(kind===4?.91:1.04,.92,kind===4?.90:1.05));
     forms.set(flags,[{geometry:pair[0],material:bark},{geometry:pair[1],material:deciduous}]);
    }
    else{
     const pine=kind===1||kind===5;
     const species=kind===1?'pine':kind===5?'cypress':'olive';
-    const crown=growGinestreCrown(T,{kind:species,variant,low:low||kind===5,fullCanopy});
+    const crown=growGinestreCrown(T,{kind:species,variant,low:low||reduced||kind===5,fullCanopy});
     const pair=(kind===1||fullCanopy)&&!low?crown.near:crown.far;
     forms.set(flags,[{geometry:pair[0],material:bark},{geometry:pair[1],material:(pine?needles:broad).material,depth:(pine?needles:broad).shadow}]);
    }
@@ -207,19 +212,17 @@ function liveCrowns(T,low,grand){
 }
 
 let surfaces,normalMaps,buildingScans,buildingRelief;
-function districtMaterials(T,low,grand){
+function districtMaterials(T,low){
  const materials=styles.map((_,i)=>finishMaterial(T,i));
  surfaces??=Promise.all(['grand/liguria-diff.webp','regions/bedrock-albedo.webp','path-color.webp']
   .map(path=>terrainTile(T,path,true).catch(()=>null)));
  if(!low)normalMaps??=Promise.all(['grand/liguria-nor_gl.webp','regions/bedrock-normal.webp']
   .map(path=>terrainTile(T,path,false).catch(()=>null)));
- if(grand){
-  buildingScans??=Promise.all(['regions/coast2-albedo.webp','ginestre-vallone/roof-albedo.webp']
+ buildingScans??=Promise.all(['regions/coast2-albedo.webp','ginestre-vallone/roof-albedo.webp']
    .map(path=>terrainTile(T,path,true).catch(()=>null)));
-  if(!low)buildingRelief??=Promise.all(['regions/coast2-relief.webp','ginestre-vallone/roof-normal.webp','ginestre-vallone/roof-rough.webp']
+ if(!low)buildingRelief??=Promise.all(['regions/coast2-relief.webp','ginestre-vallone/roof-normal.webp','ginestre-vallone/roof-rough.webp']
    .map(path=>terrainTile(T,path,false).catch(()=>null)));
- }
- const ready=Promise.all([surfaces,low?[null,null]:normalMaps,grand?buildingScans:[],grand&&!low?buildingRelief:[]])
+ const ready=Promise.all([surfaces,low?[null,null]:normalMaps,buildingScans,low?[]:buildingRelief])
   .then(([[wall,rock,path],[wallNormal,rockNormal],[lime,tile],[limeDetail,tileNormal,tileRough]])=>{
   for(const [i,map,norm] of [[0,rock,rockNormal],[1,wall,wallNormal],[5,path,null]]){
    if(!map)continue;
@@ -259,8 +262,8 @@ export function retireReplacedRidgeHomes(root,district,roof){
 export function buildGinestreTour(T,root,{low=false,grand=false,ground}={}){
  if(!canLoadCoastal()||typeof DecompressionStream!=='function')return Promise.resolve();
  const variants=grand?['shared','inland','cala']:['shared'];
- const {materials,ready}=districtMaterials(T,low,grand);
- const crowns=liveCrowns(T,low,grand);
+ const {materials,ready}=districtMaterials(T,low);
+ const crowns=liveCrowns(T,low);
  const load=variants.map(async region=>{
   const url=new URL(assetNames[region][Number(low)],import.meta.url);
   const response=await fetch(url,{signal:AbortSignal.timeout(15000)});

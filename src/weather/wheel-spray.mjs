@@ -162,7 +162,7 @@ function makeParticles(T,lighting,limit,low,canyon){
     #ifdef CANYON_SPRAY
     // Fine aerosol occupies a connected wheel-width wake. A short exposure
     // elongates individual splash droplets, never the whole aerosol cloud.
-    width=mix(support,radius*(.89+1.39*f),ml);
+    width=mix(support,radius*(1.12+1.71*f),ml);
     line=mix(width+min(.023,.0031*length(facing)),radius*(1.97+1.71*f),ml);
     float waft=sin(sprayShape.y*61.+13.*f)*.22*ml*f*f;
     q.xy+=vec2(-axis.y,axis.x)*waft;
@@ -210,16 +210,18 @@ function makeParticles(T,lighting,limit,low,canyon){
     #ifdef CANYON_SPRAY
     // Continuous density across the body of each filament. Most variation
     // is across the wake, where water dragged by the tire meets clean air.
-    float band=.63+.37*sin(8.1*q.x+4.2*q.y+29.*seed+2.*vapour.w);
+    float band=.65+.35*sin(6.1*q.x+2.2*q.y+29.*seed+2.*vapour.w);
     // Expand a fixed amount of aerosol into a widening wake. The short
     // near-wheel filaments stay visible while old spray loses column density.
-    float dispersion=1./(1.+2.8*vapour.w);
+    float dispersion=1./(1.+1.83*vapour.w);
     plume=dispersion*exp(-2.9*q.x*q.x-.52*q.y*q.y)*(1.-smoothstep(.38,1.,d))*
        mix(.56,1.,band)*(.78+.22*fibre);
     softContact=smoothstep(.006,mix(.029,.079,mist),aboveRoad);
     settling=mix(1.,1.-smoothstep(.31,.65,aboveRoad),mist);
     #endif
-    float a=mix(drop,plume,mist)*vapour.y*softContact*settling;
+    // Convert overlapping aerosol columns to transmittance before blending.
+    float depth=plume*vapour.y*softContact*settling;
+    float a=mix(drop*vapour.y*softContact*settling,1.-exp(-depth),mist);
     if(a<.002)discard;
     float g=.56,mu=clamp(-dot(normalize(toEye),toLight),-.99,.995);
     float phase=clamp((1.-g*g)/pow(1.+g*g-2.*g*mu,1.5),.24,3.1);
@@ -230,7 +232,7 @@ function makeParticles(T,lighting,limit,low,canyon){
     vec3 dropLight=skyIrradiance*(.55+.82*edgeLight)+keyTint*(.17*phase+.82*sparkle);
     vec3 mistLight=skyIrradiance*(.76+.12*fibre)+keyTint*.10*phase;
     #ifdef CANYON_SPRAY
-    mistLight=(skyIrradiance*(.60+.055*fibre)+keyTint*(.07+.10*phase))*
+    mistLight=(skyIrradiance*(.89+.075*fibre)+keyTint*(.16+.55*phase))*
       mix(.76,1.05,smoothstep(.015,.28,aboveRoad));
     #endif
     vec3 c=mix(dropLight,mistLight,mist);
@@ -244,7 +246,7 @@ function makeParticles(T,lighting,limit,low,canyon){
  return {mesh,origin,velocity,info,shape,clock,bodyVelocity,screen};
 }
 
-export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
+export function createWheelSpray(T,scene,track,car,{low=false,canyon=false,stormLight=null}={}){
  const climate=banks[track.circuitId];
  // All six regional routes use the wheel-load and tread pickup model.
  // Preserve the lightweight path for unconfigured and synthetic courses.
@@ -284,6 +286,18 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
   crown.mesh.visible=false;drops.mesh.visible=false;
  }
  function refreshLight(){
+  if(stormLight){
+   toLight.fromArray(stormLight.direction);
+   skyIrradiance.setRGB(...stormLight.diffuse);
+   keyTint.setRGB(...stormLight.tint).multiplyScalar(stormLight.openingRadiance);
+   // The airborne water shares the same occluded horizon as the treetops.
+   if(canopy){
+    const horizon=ceiling?.alderSkyHorizon?.value??ceiling?.wxAir?.value;
+    if(horizon)skyIrradiance.lerp(horizon,.26);
+    keyTint.multiplyScalar(night?.12:.57);
+   }
+   return;
+  }
   if(key){
    key.getWorldPosition(aWorld);key.target.getWorldPosition(aTarget);
    toLight.subVectors(aWorld,aTarget).normalize();
@@ -362,7 +376,10 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false}={}){
     mist?(low?.091:.096)+.080*hint**1.7+.027*puddle:.0009+.0081*r**2.15+.005*puddle;
   // Spread a given volume of aerosol into more, thinner filaments.
   // Individual splashes still depend on each tyre's true water depth.
-  const coverage=canopy&&mist?alpha*(alderWake?.51+.31*puddle:.43+.24*puddle):alpha;
+  // Optical thickness rises with the volume entrained between the
+  // wheels. In shelter, the wake shears less and stays near the tyre.
+  const column=canopy?(alderWake?.85+.42*puddle:.67+.33*puddle):1.21+.34*puddle;
+  const coverage=mist&&stormLight?alpha*column:alpha;
   drops.info.setXYZW(i,clock-(1-f)*dt,life,Number(mist),coverage);
   const wetRadius=alderWake&&!mist?radius+.0012*puddle:radius;
   drops.shape.setXYZW(i,wetRadius,rand(),ly,launch);

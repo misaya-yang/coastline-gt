@@ -6,7 +6,7 @@ import {createTrack} from '../../../src/world/track.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
 import {bayinRiverFrame} from '../../../assets/track/routes.mjs';
 import {decodeSurvey95} from '../../../assets/terrain/survey-relief.mjs';
-import {applyBayinLandscape,bayinExtent,decodeBayinField,basinHorizon,fairBayinSaddles} from '../../../assets/terrain/bayin-landscape.mjs';
+import {applyBayinLandscape,bayinExtent,decodeBayinField,basinHorizon,fairBayinSaddles,settleBayinPass} from '../../../assets/terrain/bayin-landscape.mjs';
 import {bayinSteppePlan,bayinTerraceShrubPlan,installBayinSteppe} from '../../../assets/terrain/bayin-steppe.mjs';
 
 const fixture = filename=>{
@@ -20,6 +20,9 @@ assert.throws(()=>decodeBayinField(field.slice(0,-1)),/Incomplete/);
 const gullies=fixture('bayin/tributaries.bin.gz');
 const uplands=decodeBayinField(field,null,gullies);
 assert.throws(()=>decodeBayinField(field,null,gullies.slice(0,-1)),/tributary/);
+const corrupt=gullies.slice(0);
+new Uint8Array(corrupt)[0]=0;
+assert.throws(()=>decodeBayinField(field,null,corrupt),/tributary/);
 const uncut=decodeBayinField(field);
 let grooves=0,ribs=0;
 for(let z=-1540;z<1470;z+=17)for(let x=-1540;x<1470;x+=17){
@@ -29,6 +32,39 @@ for(let z=-1540;z<1470;z+=17)for(let x=-1540;x<1470;x+=17){
  if(delta > 3)ribs++;
 }
 assert(grooves>300&&ribs>300,'Secondary drainage cuts and divides exist across the upper survey');
+{
+ // The compressed survey used to produce extensive folds steeper than 55°
+ // on these grazing slopes. Keep the major divides as well as open fans.
+ const grades=[];
+ let highest=0;
+ for(let z=-1490;z<-615;z+=8)for(let x=-1430;x<-540;x+=8){
+  const y=uplands(x,z).y;
+  if(y<67)continue;
+  highest=Math.max(highest,y);
+  grades.push(Math.hypot(uplands(x+8,z).y-uplands(x-8,z).y,
+                        uplands(x,z+8).y-uplands(x,z-8).y)/16);
+ }
+ grades.sort((a,b)=>a-b);
+ const p90=grades[Math.floor(.9*grades.length)];
+ assert(grades.length>9000&&highest>220&&p90>.45&&p90<.91,
+  'Preserve the upper ridge and descending spurs without near-vertical folds');
+}
+{
+ const axis=Array.from({length:490},(_,i)=>-1230+i*5),n=axis.length;
+ const mesh=new Float32Array(3*n*n),bed=new Float32Array(n*n).fill(87);
+ const distance=new Float32Array(n*n).fill(62);
+ const at=(x,z)=>axis.indexOf(x)+n*axis.indexOf(z);
+ const spur=at(205,-985),shoulder=at(200,-975),marsh=at(560,385);
+ bed[spur]=bed[shoulder]=121;
+ bed[marsh]=24;
+ distance[shoulder]=23;
+ for(let i=0;i<bed.length;i++)mesh[3*i+1]=bed[i];
+ settleBayinPass(axis,bed,mesh,distance);
+ assert(bed[spur]>87&&bed[spur]<104,'The shoulder receives material from the overlapping scarp');
+ assert.equal(bed[shoulder],121,'The road protection margin is outside the settlement pass');
+ assert.equal(bed[marsh],24,'The eastern floodplain keeps its original water datum');
+ assert(bed.every((y,k)=>y===mesh[3*k+1]),'The material, footing and horizon samplers share the new grade');
+}
 {
  const axis=Array.from({length:260},(_,i)=>-960+5*i);
  const n=axis.length,mesh=new Float32Array(3*n*n),ground=new Float32Array(n*n).fill(84);

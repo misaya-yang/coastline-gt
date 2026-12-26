@@ -2,6 +2,10 @@ import {portBrickTextures,portConcreteTextures,portEnamelTextures,portSheetTextu
 import {meridianWorksFallback} from './works-sites.mjs';
 
 const files={
+ 'inner-wool-bond-near':new URL('./works-inner-wool-bond-near.bin.gz',import.meta.url),
+ 'inner-wool-bond-far':new URL('./works-inner-wool-bond-far.bin.gz',import.meta.url),
+ 'slip-tender-near':new URL('./works-slip-tender-near.bin.gz',import.meta.url),
+ 'slip-tender-far':new URL('./works-slip-tender-far.bin.gz',import.meta.url),
  'slip-traveller-near':new URL('./works-slip-traveller-near.bin.gz',import.meta.url),
  'slip-traveller-far':new URL('./works-slip-traveller-far.bin.gz',import.meta.url),
  'slip-launch-near':new URL('./works-slip-launch-near.bin.gz',import.meta.url),
@@ -157,21 +161,24 @@ function finishes(T,wet){
  const mat=(name,roughness,metalness,lighting=.68)=>new T.MeshStandardMaterial({
   name:'Meridian works / '+name,vertexColors:true,roughness,metalness,envMapIntensity:lighting
  });
- const glass=mat('depth-set industrial glass',wet?.19:.25,.10,1.05);
+ const glass=mat('depth-set industrial glass',wet?.20:.265,.025,1.24);
  glass.customProgramCacheKey=()=>'meridian-glazing';
  glass.onBeforeCompile=s=>{
   s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
 attribute vec4 pane;
 varying vec4 windowFrame;
+varying vec2 casementOrigin;
 varying vec3 windowEye;`)
    .replace('#include <begin_vertex>',`#include <begin_vertex>
 windowFrame=pane;
 vec3 scaleSq=vec3(dot(modelMatrix[0].xyz,modelMatrix[0].xyz),
  dot(modelMatrix[1].xyz,modelMatrix[1].xyz),dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
 vec3 oblique=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix)/scaleSq-position;
-windowEye=abs(normal.x)>.92?oblique.zyx:oblique;`);
+windowEye=abs(normal.x)>.92?oblique.zyx:oblique;
+casementOrigin=vec2(abs(normal.x)>.92?position.z:position.x,position.y)-pane.xy+modelMatrix[3].xz;`);
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
 varying vec4 windowFrame;
+varying vec2 casementOrigin;
 varying vec3 windowEye;`)
    .replace('#include <color_fragment>',`#include <color_fragment>
 vec2 paneExtent=max(windowFrame.zw,vec2(.1));
@@ -181,17 +188,27 @@ vec2 viewed=paneUV-windowEye.xy/max(.32,abs(windowEye.z))*.74/paneExtent;
 float reveal=step(.35,windowFrame.z)*step(.43,windowFrame.w);
 vec2 edgeView=min(viewed,1.-viewed);
 float shade=smoothstep(-.07,.07,min(edgeView.x,edgeView.y));
-float transom=1.-smoothstep(.02,.045+pixelPane.y,abs(viewed.y-.81));
-float warm=shade*transom*reveal;
+// One contiguous loading floor often has the same blind height. Individual
+// panes retain different reflected daylight without a glowing strip in every bay.
+vec2 originCell=floor(casementOrigin*3.+.5);
+vec3 hash=fract(vec3(originCell.xyy)*vec3(.1053,.0981,.4631));
+hash+=dot(hash,hash.yzx+33.33);
+float sash=fract((hash.x+hash.y)*hash.z);
+float storey=fract(originCell.y*.1333);
+float liner=step(.54,sash)*smoothstep(.13+storey*.53,.19+storey*.53,viewed.y)*shade*reveal;
+float transom=1.-smoothstep(.012,.054+pixelPane.y,abs(viewed.y-.81));
+float warm=shade*transom*reveal*smoothstep(.52,.91,sash)*(1.-liner);
 vec2 bars=abs(fract(paneUV*vec2(4.,3.)+.5)-.5);
 vec2 line=(1.-smoothstep(vec2(.008),vec2(.028)+pixelPane,bars))*(1.-smoothstep(vec2(.035),vec2(.13),pixelPane));
 float frame=max(line.x,line.y)*reveal;
-diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.37,.47,.49)*(.41+.77*shade),reveal);
+diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.48,.62,.70)*(.38+.81*shade),reveal);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.172,.13),liner*.61);
 diffuseColor.rgb*=1.-.56*frame;`)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-roughnessFactor=mix(roughnessFactor,.68,frame);`)
+roughnessFactor=mix(roughnessFactor+.12*sash*reveal,.68,frame);`)
    .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-totalEmissiveRadiance+=vec3(.093,.071,.044)*warm*(1.-frame);`);
+vec3 bounced=vec3(.029,.042,.051)*(.24+.83*sash)*shade*reveal;
+totalEmissiveRadiance+=(bounced+vec3(.099,.071,.044)*warm+vec3(.076,.057,.036)*liner)*(1.-frame);`);
  };
  return {brick:mat('aged clay salts and mortar',wet?.84:.93,0),
   concrete:mat('worn precast support',wet?.78:.92,0),

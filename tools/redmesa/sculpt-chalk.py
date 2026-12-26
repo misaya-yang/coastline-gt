@@ -447,7 +447,8 @@ def clast_forms(low):
     return forms
 
 
-def scree(index, side, shape, forms, low):
+def scree(index, side, shape, forms, low, *, sections=SECTIONS, origin=CENTRE,
+          joints=CLEAVAGE, trace=None, datum=survey, live=(5292, 5639), gravel_count=31, burial=4.25):
     """Sample the actual triangulated slope before locating a toe deposit."""
     shape.calc_loop_triangles()
     surface = BVHTree.FromPolygons(
@@ -455,7 +456,7 @@ def scree(index, side, shape, forms, low):
         [tuple(t.vertices) for t in shape.loop_triangles],
         all_triangles=True,
     )
-    start, end = SECTIONS[index : index + 2]
+    start, end = sections[index : index + 2]
     points, colours, rock, fissure, gravel, faces = [], [], [], [], [], []
     down = Vector((0.0, 0.0, -1.0))
     up = Vector((0.0, 0.0, 1.0))
@@ -466,17 +467,17 @@ def scree(index, side, shape, forms, low):
             return
         if not start + 0.54 * scale < s < end - 0.54 * scale or d < 11.82 + 0.44 * scale:
             return
-        if not 5292 < s < 5639:
+        if not live[0] < s < live[1]:
             return
         if any((s - x) ** 2 + (d - y) ** 2 < (0.30 * (scale + size)) ** 2 for x, y, size in occupied):
             return
-        spot, normal, _, _ = surface.ray_cast(Vector((s - CENTRE, d, 55)), down, 65)
+        spot, normal, _, _ = surface.ray_cast(Vector((s - origin, d, 55)), down, 65)
         if spot is None or normal.z < 0.62:
             return
-        ground, _ = survey(s, side)
+        ground, _ = datum(s, side)
         # A vertical projection can hit an overhang instead of a fan.
         # Keep fallen material below the elevated wall and its cap.
-        if not -0.10 <= spot.z - ground(d) < 4.25:
+        if not -0.10 <= spot.z - ground(d) < burial:
             return
         original, tri, top = forms[style]
         spin = up.rotation_difference(normal) @ Quaternion(up, rotation)
@@ -511,11 +512,11 @@ def scree(index, side, shape, forms, low):
     rng = Random(149 + index * 97 + side * 47)
     # The broadest sheets collect below a broken member. Narrow channels
     # have smaller clasts and fan out in a wider arc near their mouths.
-    for axis, spread, depth, drift in CLEAVAGE:
-        centre = axis + (0 if side < 0 else 15)
+    for axis, spread, depth, drift in joints:
+        centre = axis + (0 if side < 0 or trace else 15)
         if centre < start - 6 or centre > end + 6:
             continue
-        dist, _ = profile(WINGATE if side < 0 else MARL, centre)
+        dist = profile(trace or (WINGATE if side < 0 else MARL), centre)[0]
         weight = 1 if side < 0 else 0.76
         for j in range(3):
             position = centre + rng.uniform(-5, 6)
@@ -530,7 +531,7 @@ def scree(index, side, shape, forms, low):
                 rng.uniform(0.68, 1.08),
                 rng.uniform(0.28, 0.46),
             )
-        for j in range(31):
+        for j in range(gravel_count):
             t = rng.random()
             position = centre + (spread * 0.6 + 6 * t + 1.13) * rng.uniform(-1, 1)
             transverse = mix(min(24, dist - 2), 12.44, t) + rng.uniform(-2.0, 2.32)

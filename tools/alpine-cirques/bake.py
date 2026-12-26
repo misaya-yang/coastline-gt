@@ -312,7 +312,7 @@ def limestone_cuts(x,z,y,s,lateral,grade,exposure,background):
         return height,(*soil,limestone)
     margin=smooth(17.5,36,abs(lateral)) if wooded else smooth(20,35,abs(lateral))
     if ascent:
-        margin=smooth(22,37,abs(lateral))
+        margin=smooth(22,37,abs(lateral))*smooth(875,895,s)*(1-smooth(1650,1670,s))
     if wooded:
         # The near grass pans in the descent remain intact. The sculpted
         # upper shelf sinks into the grade outside the view of the sill.
@@ -743,6 +743,83 @@ def moraine_benches(field, survey, origin, count, step, layout):
             break
 
 
+# Cross sections at the contacts between intact calcschist, recently
+# plucked faces and lower-angle talus. Traces run with the strike of the
+# rock (positive offset is the downhill side), not with the road tangent.
+PLUCKED=list(prepare_ribbons(DESIGN['escarpments']))
+
+
+def scarp_footings(field,survey,origin,count,step):
+    # Rebuild whole scarps in the existing terrain. Heights are absolute
+    # relative to the survey, never stacked on each individual moraine peak.
+    for spec,segments,total,(xmin,xmax,zmin,zmax) in PLUCKED:
+        seed=spec['seed']
+        for j in range(max(0,math.floor((zmin-origin)/step)),min(count,math.ceil((zmax-origin)/step))):
+            z=origin+j*step
+            for i in range(max(0,math.floor((xmin-origin)/step)),min(count,math.ceil((xmax-origin)/step))):
+                k=j*count+i
+                ground,_,lateral=survey[k]
+                if abs(lateral)<16 or ground< -24:
+                    continue
+                x=origin+i*step
+                at,d=ribbon_sample(x,z,segments,total)
+                end=min(at,1-at)*total
+                if end<.25 or d < -spec['back'] or d>spec['front']:
+                    continue
+                w=smooth(0,31,end)*smooth(16,23 if spec.get('meadow') else 36,abs(lateral))
+                w*=1-smooth(.64,1,abs(d)/(spec['front'] if d>0 else spec['back']))
+                if w<.004:
+                    continue
+                along=at*total
+                cleavage=noise((x-.25*z)/24,(z+.22*x)/31,seed)
+                roll=noise((along-.28*d)/13,(d+.19*along)/22,seed+29)
+                flake=noise(x/5.8,z/7.1,seed+7)
+                axis=d+12*(cleavage-.5)+5*(roll-.5)+2*(flake-.5)
+                # Merge side channels into the scree below the cleft. Each
+                # gully widens and loses depth as it approaches the fan toe.
+                cut=wash=0
+                for run,width,angle in spec['chutes']:
+                    cross=abs(along-run*total-angle*d-6*(roll-.5)-3*(flake-.5))
+                    spread=width*(.78+.66*smooth(-8,24,axis))
+                    cut=max(cut,1-smooth(.06,1,cross/spread))
+                    wash=max(wash,1-smooth(.34,1.8,cross/spread))
+                rim=smooth(-spec['back'],-5,axis)
+                face=(1-smooth(-4,5,axis))
+                ledge=(1-smooth(-1,8,axis-8+6*(roll-.51)))
+                apron=1-smooth(2,spec['front'],axis)
+                cliff=rim*(.53*face+.27*ledge+.20*apron)
+                top=(.56+.51*cleavage+.27*roll)*(1-.89*cut)
+                crest=cliff*top
+                slip=smooth(-4,13,axis)*apron
+                transport=(.25+.28*roll+.17*wash+.11*flake)*slip
+                higher=spec['lift']*(crest+transport)
+                _,rise,soil=field[k]
+                # Never remove the soil bridge over the low return trench:
+                # this bank rests on its glacial fill, not on the old void.
+                underlying=max(0,rise) if spec.get('fill') else max(0,rise)*.27
+                target=underlying+.4+higher+(.79*flake+.73*roll)*apron
+                exposed=clamp(.085+1.02*cliff+.28*roll-.59*wash)
+                scree=clamp(.36+.48*slip+.28*wash+.25*flake-.31*exposed)
+                snow=spec['snow']*clamp(.75*cut+.27*wash+.24*slip-.11*exposed)
+                wet=clamp(.16+.31*wash+.36*cut+.27*cleavage-.15*cliff)
+                if spec.get('fill'):
+                    # A thin, soil-bearing mantle on the outer moraine.
+                    wash=smooth(.20,.78,.56*wash+.22*roll+.25*flake)
+                    exposed=.045+.22*roll+.17*wash
+                    scree=.06+.52*wash+.10*flake
+                    wet=.38+.41*cleavage+.11*roll
+                if spec.get('meadow'):
+                    # On the low side keep the original valley in view.
+                    # Build the eroded lip, then let it sink immediately
+                    # into the downhill face instead of filling the trough.
+                    target=min(4.1,target*(.53+.51*roll)+1.34*(1-cut))
+                    wet=.63+.25*roll
+                    scree=.04+.5*wash
+                layers=(exposed,max(snow,soil[1]*(.98-.41*exposed)),scree,wet,*soil[4:])
+                lift=rise+(target-rise)*w
+                field[k]=(ground,lift,tuple(a+(b-a)*w for a,b in zip(soil,layers)))
+
+
 def stepped_lips(field,survey,count):
     # Remove isolated spikes caused by the max of intersecting lobes, but
     # retain genuine extended arêtes and the measured grade underneath.
@@ -771,6 +848,7 @@ def stepped_lips(field,survey,count):
 # Apply the signed relief of CC0 Mountainside to exposed rock, in measured
 # slope coordinates. The independently rendered scan lenses remain intact.
 def relief_windows():
+    import numpy as np
     from mathutils.bvhtree import BVHTree
     raw = gzip.decompress((RUNTIME.parent/'alpine-strata/limestone-high.bin.gz').read_bytes())
     signature, count = struct.unpack_from('<4sH', raw)
@@ -786,15 +864,18 @@ def relief_windows():
         offset += 11*vertices
         faces = list(struct.iter_unpack('<HHH',raw[offset:offset+2*indices]))
         offset += 2*indices
-        windows.append(BVHTree.FromPolygons(points,faces,all_triangles=True))
+        window=BVHTree.FromPolygons(points,faces,all_triangles=True)
+        cloud=np.asarray(points)
+        basis=np.column_stack((cloud[:,:2],np.ones(vertices)))
+        plane=np.linalg.lstsq(basis,cloud[:,2],rcond=None)[0]
+        windows.append((window,tuple(map(float,plane))))
     return windows
 
 
-def pluck_rock(field, survey, count, step):
+def pluck_rock(field, survey, count, step, windows):
     # Each scan enters the slope across the local strike. Only the exposed
     # centre can move the surface. Adjacent windows blend across a feathered
     # radius and no material seam or road edge gets displaced.
-    windows=relief_windows()
     height=[ground+max(0,lift) for ground,lift,_ in field]
     support=[0.]*len(height)
     relief=[0.]*len(height)
@@ -817,7 +898,7 @@ def pluck_rock(field, survey, count, step):
             length=12+17*cell(i,j,301)
             width=9+10*cell(i,j,502)
             depth=(3.8+4.6*cell(i,j,340))*smooth(.25,.97,slope)
-            sample=windows[min(5,int(6*cell(i,j,844)))]
+            sample,_=windows[min(5,int(6*cell(i,j,844)))]
             for bj in range(-8,9):
                 for bi in range(-8,9):
                     target=k+bj*count+bi
@@ -846,6 +927,142 @@ def pluck_rock(field, survey, count, step):
         offset=relief[i]/max(1,total)*amount*smooth(.28,1.2,lift)
         lift+=max(-lift*.58,min(4.7,offset))
         field[i]=(h,lift,soil)
+
+
+def glacial_erosion(field, origin, count, step, windows):
+    # Trace the upper surface of each scan in a frame tangent to the bank.
+    # Remove the best-fit plane of each window before using its relief.
+    # This keeps its signed steps and rubble but doesn't add the slope twice.
+    transfers={}
+    for spec,segments,total,_ in PLUCKED:
+        if spec.get('meadow'): continue
+        seed=spec['seed']
+        for interval in (19,10):
+            along=interval*.48
+            while along<total:
+                start=along
+                along+=interval*(.62+.47*cell(int(start),interval,seed))
+                px,pz,u,v,span,base=next(s for s in segments if s[5]+s[4]>=start)
+                spread=(cell(int(start),interval,seed+4)-.44)*interval*1.24
+                x=px+u*(start-base)+spread*v
+                z=pz+v*(start-base)-spread*u
+                ix,iz=round((x-origin)/step),round((z-origin)/step)
+                k=iz*count+ix
+                def at(n):
+                    y,h,_=field[n]
+                    return y+max(0,h)
+                dx=(at(k+1)-at(k-1))/(2*step)
+                dz=(at(k+count)-at(k-count))/(2*step)
+                grade=math.hypot(dx,dz)
+                yaw=math.atan2(dz,dx)+.7*(cell(ix,iz,seed+13)-.5)
+                c,s=math.cos(yaw),math.sin(yaw)
+                reach=interval*(.92+.35*cell(ix,iz,seed+9))
+                width=reach*(.63+.17*cell(ix,iz,seed+7))
+                depth=1.17*width*min(1.68,math.hypot(1,grade))*(.37+.63*smooth(.14,.89,grade))
+                if spec.get('fill'): depth*=.54
+                shape,plane=windows[min(5,int(6*cell(ix,iz,seed+2)))]
+                # Sample the entire strike from both bed and fan in metres.
+                for zz in range(math.floor(z-reach),math.ceil(z+reach)+1):
+                    for xx in range(math.floor(x-reach),math.ceil(x+reach)+1):
+                        a=((zz-z)*c-(xx-x)*s)/reach
+                        b=((xx-x)*c+(zz-z)*s)*math.hypot(1,.83*grade)/width
+                        r2=a*a+b*b
+                        if r2>.88: continue
+                        probe=shape.ray_cast((a,b,2),(0,0,-1),4)[0]
+                        if probe is None: continue
+                        w=1-smooth(.23,.88,r2)
+                        q=transfers.setdefault((xx,zz),[0.,0.])
+                        q[0]+=w*depth*(probe.z-(plane[0]*a+plane[1]*b+plane[2]))
+                        q[1]+=w
+    return {key:val/max(1,weight) for key,(val,weight) in transfers.items()}
+
+
+def detailed_beds(field, sky, survey, origin, count, step, relief, quality):
+    # Split only cells within a surveyed exposure. A side adjacent to the
+    # original bed retains its two end vertices and its original edge.
+    skip=2 if quality=='low' else 1
+    pitch=int(step*skip)
+    active=set()
+    for x,z in relief:
+        i=(x-origin)//pitch*skip
+        j=(z-origin)//pitch*skip
+        if (i,j) in active: continue
+        k=j*count+i
+        if all(field[n][1]>.27 and abs(survey[n][2])>20
+               for n in (k,k+skip,k+skip*count,k+skip*(count+1))):
+            active.add((i,j))
+    from functools import lru_cache
+
+    @lru_cache(None)
+    def bed(x,z):
+        i=(x-origin)//pitch*skip
+        j=(z-origin)//pitch*skip
+        k=j*count+i
+        u,v=(x-origin)%pitch/pitch,(z-origin)%pitch/pitch
+        if u+v>1:
+            k+=skip*(count+1)
+            path=(k,k-skip,k-skip*count)
+            u,v=1-u,1-v
+        else:
+            path=(k,k+skip,k+skip*count)
+        weights=(1-u-v,u,v)
+        y,rise,soil=zip(*(field[n] for n in path))
+        a=sum(h*w for h,w in zip(y,weights))
+        r=sum(h*w for h,w in zip(rise,weights))
+        cover=tuple(sum(f*w for f,w in zip(layer,weights)) for layer in zip(*soil))
+        # Sediment is continuous. Geological province, on the other
+        # hand, changes at the watershed between two road arms. A new
+        # fine vertex cannot carry a face from across that divide.
+        if max(survey[n][1] for n in path)-min(survey[n][1] for n in path)>65 and max(weights)<1:
+            cover=(*cover[:4],*(min(layer) for layer in list(zip(*soil))[4:]))
+        openness=sum(sky[n]*w for n,w in zip(path,weights))
+        # Rims are shared with the neighbouring course. Displace material
+        # only where the entire vertex star lies inside a refined area.
+        cells=[(i,j)]
+        if u==0 or u==1: cells.append((i-skip,j))
+        if v==0 or v==1: cells.append((i,j-skip))
+        if len(cells)==3: cells.append((i-skip,j-skip))
+        dr=0
+        if all(q in active for q in cells):
+            rock,snow,gravel,wet=cover[:4]
+            weight=(.43+.57*rock)*(1-.62*snow)*(1-.27*gravel)
+            dr=max(-r*.72,min(4.3,relief.get((x,z),0)*weight))
+        return a,r+dr,cover,openness
+
+    def fine(x,z):
+        y,r,soil,openness=bed(x,z)
+        def at(x,z):
+            a,b,*_=bed(x,z)
+            return a+max(0,b)
+        d=pitch//4
+        l,e,n,s=at(x-d,z),at(x+d,z),at(x,z-d),at(x,z+d)
+        dx,dz=(e-l)/(2*d),(s-n)/(2*d)
+        scale=math.hypot(dx,1,dz)
+        cavity=(.25*(l+e+n+s)-y-r)/(scale*d)
+        light=openness*(1-.31*smooth(.06,.64,cavity))
+        return (x,y,z,r,soil,(-dx/scale,1/scale,-dz/scale),round(light))
+
+    def tile(i,j,points,faces,indices):
+        if (i,j) not in active: return False
+        def vertex(u,v):
+            # Adjacent coarser cells share a single straight edge.
+            if (u==0 and (i-skip,j) not in active) or (u==4 and (i+skip,j) not in active):
+                v=0 if v<2 else 4
+            if (v==0 and (i,j-skip) not in active) or (v==4 and (i,j+skip) not in active):
+                u=0 if u<2 else 4
+            key=(i+u*skip*.25,j+v*skip*.25)
+            if key not in indices:
+                indices[key]=len(points)
+                points.append(fine(origin+int(key[0]*step),origin+int(key[1]*step)))
+            return indices[key]
+        for v in range(4):
+            for u in range(4):
+                a,b,c,d=vertex(u,v),vertex(u,v+1),vertex(u+1,v),vertex(u+1,v+1)
+                if len({a,b,c})==3: faces.append((a,b,c))
+                if len({b,c,d})==3: faces.append((c,b,d))
+        return True
+
+    return tile,active,fine
 
 
 def sky_access(field,count,step):
@@ -881,7 +1098,7 @@ def packed_tile(points, faces):
     return result
 
 
-def make_tile(field, sky, source_low, source_step, source_count, col, row, size, quality):
+def make_tile(field, sky, source_low, source_step, source_count, col, row, size, quality, detail):
     skip=2 if quality=='low' else 1
     points, indices, faces = [], {}, []
     origin=source_low
@@ -890,6 +1107,12 @@ def make_tile(field, sky, source_low, source_step, source_count, col, row, size,
         key=i,j
         if key in indices:
             return indices[key]
+        if detail:
+            _,active,fine=detail
+            if any((i-dx,j-dz) in active for dx in (0,skip) for dz in (0,skip)):
+                indices[key]=len(points)
+                points.append(fine(int(origin+i*source_step),int(origin+j*source_step)))
+                return indices[key]
         y, delta, soil=field[source_count*j+i]
         indices[key]=len(points)
         def surface(px,pz):
@@ -906,6 +1129,8 @@ def make_tile(field, sky, source_low, source_step, source_count, col, row, size,
 
     for j in range(row,min(source_count-1,row+size),skip):
         for i in range(col,min(source_count-1,col+size),skip):
+            if detail and detail[0](i,j,points,faces,indices):
+                continue
             coords=[(i,j),(i,j+skip),(i+skip,j),(i+skip,j+skip)]
             for abc in ((0,1,2),(2,1,3)):
                 verts=[coords[k] for k in abc]
@@ -927,6 +1152,7 @@ def make_material():
     image.label='CC0 Rock Face 03; runtime uses its separately baked PBR channels'
     image.image=bpy.data.images.load(str(RUNTIME.parent/'alpine-schist/schist-color.webp'))
     image.image.pack()
+    image.image.filepath='//../../../assets/terrain/alpine-schist/schist-color.webp'
     return material
 
 
@@ -1011,9 +1237,13 @@ def main():
                 if abs(x-cx)<radius+17 and abs(z-cz)<radius+17:
                     blend*=smooth(radius,radius+17,math.hypot(x-cx,z-cz))
             field[k]=(ground,-1.7+blend*(delta+1.7),soil)
+    if not classic:
+        scarp_footings(field,survey,origin,count,step)
     stepped_lips(field,survey,count)
-    pluck_rock(field,survey,count,step)
+    windows=relief_windows()
+    pluck_rock(field,survey,count,step,windows)
     sky=sky_access(field,count,step)
+    relief={} if classic else glacial_erosion(field,origin,count,step,windows)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     EDITABLE.parent.mkdir(exist_ok=True,parents=True)
     material=make_material()
@@ -1021,11 +1251,12 @@ def main():
         collection=bpy.data.collections.new(f'Alpine / {quality} resolution')
         bpy.context.scene.collection.children.link(collection)
         collection.hide_viewport=collection.hide_render=(quality=='low')
+        detail=detailed_beds(field,sky,survey,origin,count,int(step),relief,quality) if relief else None
         pieces=[]
         vertex_count=0
         for row in range(0,count-1,32):
             for col in range(0,count-1,32):
-                points,faces=make_tile(field,sky,origin,step,count,col,row,32,quality)
+                points,faces=make_tile(field,sky,origin,step,count,col,row,32,quality,detail)
                 if not faces:
                     continue
                 editable(points,faces,f'Moraine {col:03d} / {row:03d} ({quality})',collection,material)

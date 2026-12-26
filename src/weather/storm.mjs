@@ -6,12 +6,12 @@ import {setCanyonPaintRain,setForestPaintRain} from './rain-on-paint.mjs';
 // The rain sky, direct key and ground bounce are all authored together in
 // scene.mjs. Keep the regular circuit's daylight wet-coat overrides out of
 // the pass so they cannot undo the material response of this road.
-export function startStorm(T,scene,track,car,{low,resolve,regional=false,bankClock}){
+export function startStorm(T,scene,track,car,{low,resolve,regional=false,stormLight,bankClock}){
  const film=installWaterFilm(T,track,{low:low||!resolve,regional});
  const canyon=!regional;
  if(canyon)setCanyonPaintRain(car,!low);
  if(regional&&track.circuitId==='forest')setForestPaintRain(car);
- const spray=createWheelSpray(T,scene,track,car,{low,canyon});
+ const spray=createWheelSpray(T,scene,track,car,{low,canyon,stormLight});
  const rain=rainfall(T,scene,low,track,{canyon,bankClock});
  const stains=new Set();
  if(!regional)track.root.traverse(o=>{

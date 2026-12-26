@@ -1,15 +1,21 @@
-"""Sculpt short, connected dry tributaries from the already checked-in DEM.
+"""Build the Bayanbulak watershed, tributary mesh and matching normal field.
 
-No remote sources: NASA/SRTM and Copernicus attribution in the terrain notes.
-Run with the project root as cwd. The signed residual uses 12.5 cm per sample.
+Starts with the checked-in 4 m SRTM / Copernicus WorldDEM derivative. The
+authoring mesh contains separate grade and weathering shape keys. Coordinates
+on the Blender plane are X and -Z in game metres, with elevation along +Z.
+Sources, licences and example commands are in assets/terrain/bayin/README.md.
 """
 import argparse
 import gzip
 from pathlib import Path
 import struct
+import sys
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, map_coordinates
+
+SIDE, STEP = 1021, 4
+OUT = Path(__file__).resolve().parents[2]/'assets/terrain/bayin'
+NAME = 'Bayanbulak | upper watershed'
 
 
 def smooth(a, b, x):
@@ -17,57 +23,174 @@ def smooth(a, b, x):
     return t*t*(3.-2.*t)
 
 
-def bake(field):
-    # The 4 m lattice is deliberately much finer than the distance mesh.
-    # Split weathering into shallow fingers and larger ribs which survive
-    # both sampling tiers, without changing the datum of the main drainage.
-    z, x = np.indices(field.shape, dtype=np.float32)
-    relief = gaussian_filter(field, .72)
-    gz, gx = np.gradient(gaussian_filter(field, 2.4))
-    steep = np.hypot(gz, gx)/4.
-    shoulder = smooth(.076, .52, steep)*smooth(37., 103., relief)
-    hollow = gaussian_filter(field, 5.6) - relief
-    upland = smooth(34., 86., relief)
-    # A second high-pass band is taken from steep catchments of the same
-    # survey, rotated and re-scaled. Transport streaks follow the receiving
-    # slope, never the image axes or the camera.
-    def small(rx, rz, a, b):
-        return map_coordinates(field, [rz*x+rx*z+b, rx*x-rz*z+a],
-                               order=1, mode='reflect')
-    clasts = small(2.43, 1.19, 121, -194)
-    ridges = small(-1.23, 1.71, -218, 371)
-    micro = np.tanh((clasts-gaussian_filter(clasts, 1.37))/5.0)
-    scar = np.tanh((ridges-gaussian_filter(ridges, 3.11))/9.0)
-    advance = .93/np.maximum(.24, np.hypot(gz,gx))
-    receivers = [z + gz*advance, x + gx*advance]
-    grains = micro
-    for _ in range(5):
-        grains = .33*micro+.67*map_coordinates(grains,receivers,order=1,mode='nearest')
-    rills = smooth(.11,.78,-grains) * smooth(-3.5,3.,hollow-.92*scar)
-    loose = shoulder*(4.7*rills+1.61*smooth(.16, .74, -scar))
-    fan = np.zeros_like(loose)
-    bed = loose
-    for _ in range(5):
-        bed = .81*map_coordinates(bed, receivers,order=1,mode='nearest')
-        fan += bed
-    # Scale the real survey's short-wave crests while incising narrow gullies.
-    # Taper the valley grade out entirely near wet benches.
-    edges = np.minimum.reduce([x,z,field.shape[0]-1-x,field.shape[1]-1-z])
-    head = np.tanh((relief-gaussian_filter(field,3.3))/5.)
-    wall = np.tanh((relief-gaussian_filter(field,8.7))/15.)
-    abrasion = (4.8*head+3.8*wall+3.6*scar+2.9*grains)*(.34*upland+.66*shoulder)
-    apron = (1.-smooth(.14,.58,steep))*.28*fan
-    return smooth(0.,12.,edges)*upland*np.clip(abrasion+apron-loose,-13.,11.5)
+def survey():
+    raw = gzip.decompress((OUT/'tianshan-field.bin.gz').read_bytes())
+    assert struct.unpack_from('<4sHh', raw) == (b'BYN1', SIDE, 2040)
+    rows = np.frombuffer(raw, '<i2', SIDE**2, 8).reshape(SIDE, SIDE)
+    return np.cumsum(rows, axis=1, dtype=np.float32)/8.
+
+
+def regrade(h):
+    """Correct the different horizontal and vertical reductions by wavelength."""
+    from scipy.ndimage import gaussian_filter as blur
+
+    # 15.9 surveyed metres per horizontal metre, but only 5.08 per vertical
+    # metre. Keep the long mountain chains. Bring the slopes of individual
+    # side valleys back toward their original angles, retaining the passes.
+    head = blur(h, 4.8)
+    bench = blur(h, 15.6)
+    divide = blur(h, 38.)
+    high = 25.+.95*(divide-25.)+.73*(bench-divide)+.40*(head-bench)+.26*(h-head)
+    # The eastern watershed has an existing, independently authored fold.
+    # Avoid cutting those already retreated slopes twice on the long route.
+    east = np.zeros_like(h)
+    patch = gzip.decompress((OUT/'east-wall.bin.gz').read_bytes())
+    east[46:350, 530:882] = np.frombuffer(patch, 'i1').reshape(304, 352)
+    retained = 1.-.87*smooth(5., 31., blur(abs(east), 5.2))
+    return h + smooth(36., 74., head)*smooth(30., 57., h)*retained*(high-h)
+
+
+def rills(h, pitch):
+    """Route two scales of erosion along the local slope, across tile boundaries."""
+    from scipy.ndimage import gaussian_filter as blur, map_coordinates
+
+    z,x = np.indices(h.shape, dtype='f4')
+    high = blur(h, 22./pitch)
+    bank = blur(h, 6./pitch)
+    dz,dx = np.gradient(bank, pitch)
+    slope = np.hypot(dz,dx)
+    grade = smooth(.06, .61, slope)
+    hollow = smooth(-5., 7., high-bank)
+    # Large and small tributaries have different contributing lengths.
+    # Samples from upslope are traced through bends, so ribs bifurcate at
+    # local divides and merge near the foot instead of forming parallel folds.
+    source = (h-blur(h, 2.8/pitch))+.48*(bank-high)
+    rng = np.random.default_rng(34051)
+    fields = []
+    for span,length in [(4.3, 53.), (1.74, 21.)]:
+        scatter = blur(rng.standard_normal(h.shape, dtype=np.float32), span/pitch)
+        scatter = scatter * (3.*span/pitch)
+        signal = .27*np.tanh(source*.8)+.73*scatter
+        step = min(6., 1.32*pitch)/np.maximum(.07, slope)/pitch
+        receiver = [z + step*dz, x + step*dx]
+        carry = signal.copy()
+        for _ in range(round(length/min(6., 1.32*pitch))):
+            carry = .16*signal + .84*map_coordinates(carry, receiver, order=1, mode='nearest')
+        fields.append(carry)
+    trunk, fork = fields
+    bed = smooth(.13, .61, -.87*trunk-.38*fork)*(.53+.47*hollow)
+    rib = np.tanh(2.15*trunk)+.50*np.tanh(2.6*fork)
+    # Spurs retreat into their catchments. A short talus apron settles at
+    # the first reduction in grade, on the downstream side of the break.
+    cut = grade*bed
+    load = cut.copy()
+    deposit = np.zeros_like(h)
+    for _ in range(7):
+        load = .82*map_coordinates(load, receiver, order=1, mode='nearest')
+        deposit += load
+    weather = 2.55*grade*rib-4.2*cut+2.25*(1.-grade)*deposit
+    return weather*smooth(34., 74., h)
+
+
+def geology(h):
+    grade = regrade(h)
+    return grade, grade+rills(grade, STEP)
+
+
+def author(bpy, h):
+    grade, weathered = geology(h)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    mesh = bpy.data.meshes.new(NAME)
+    z,x = np.indices(h.shape, dtype='f4')
+    xy = np.stack([(x-510)*STEP,(510-z)*STEP,h], axis=-1)
+    a = np.arange(h.size, dtype=np.int32).reshape(h.shape)[:-1,:-1].ravel()
+    faces = np.stack([a,a+SIDE,a+SIDE+1,a+1],axis=-1)
+    mesh.vertices.add(h.size)
+    mesh.vertices.foreach_set('co', xy.ravel())
+    mesh.loops.add(faces.size)
+    mesh.loops.foreach_set('vertex_index', faces.ravel())
+    mesh.polygons.add(a.size)
+    mesh.polygons.foreach_set('loop_start', np.arange(0,faces.size,4,dtype='i4'))
+    mesh.polygons.foreach_set('use_smooth', np.ones(a.size,dtype=bool))
+    mesh.update(calc_edges=True)
+    obj = bpy.data.objects.new(NAME, mesh)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    obj['source'] = 'SRTM / Copernicus WorldDEM-30. See assets/terrain/bayin/README.md'
+    obj['metres_per_grid_step'] = STEP
+    basis = obj.shape_key_add(name='Survey', from_mix=False)
+    for name, level in [('Valley shoulders',grade),('Rills and fans',weathered)]:
+        key = obj.shape_key_add(name=name, from_mix=False)
+        key.relative_key = basis
+        xy[:,:,2] = level
+        key.data.foreach_set('co',xy.ravel())
+        key.value = 1.
+        basis = key
+    return obj
+
+
+def surface(bpy, options, h):
+    if options.input:
+        bpy.ops.wm.open_mainfile(filepath=str(options.input.resolve()))
+        obj = bpy.data.objects[NAME]
+    else:
+        obj = author(bpy, h)
+    if options.blend:
+        bpy.ops.wm.save_as_mainfile(filepath=str(options.blend.resolve()),compress=True)
+    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    points = np.empty((SIDE,SIDE,3),dtype='f4')
+    evaluated.data.vertices.foreach_get('co',points.ravel())
+    axis = np.arange(-2040,2041,STEP)
+    if not (np.isfinite(points).all() and np.all(points[:,:,0]==axis[None,:])
+            and np.all(points[:,:,1]==-axis[:,None])):
+        raise ValueError('Only height edits on the survey lattice can be packed')
+    return points[:,:,2]
+
+
+def pack(output, original, edited):
+    from scipy.ndimage import gaussian_filter as blur, zoom
+    from PIL import Image
+
+    # Keep the wetland datum even after manual sculpt edits. The shared road
+    # and river blend remains at runtime, after interpolation on both tiers.
+    shift = np.where(original<=30., 0., edited-original)
+    shift = np.clip(shift,-63.5,63.5)
+    delta = np.rint(shift*2.).astype('i1')
+    output.mkdir(exist_ok=True,parents=True)
+    payload = b'BYT2'+delta.tobytes()
+    (output/'tributaries.bin.gz').write_bytes(gzip.compress(payload,mtime=0))
+
+    # Derive fine normals from this mesh before half-metre quantization.
+    # Upper ridges get narrower flow-aligned cuts below the triangle pitch.
+    fine = zoom(original+shift,(2*SIDE-1)/SIDE,order=3)
+    fine += .39*rills(fine, STEP/2)
+    for stride,suffix in [(1,''),(4,'-lo')]:
+        surface = blur(fine,.55*stride)[::stride,::stride]
+        step = STEP*stride/2
+        dz,dx = np.gradient(surface,step)
+        norm = np.sqrt(1+dx*dx+dz*dz)
+        convex = .67*(surface-blur(surface,6.5/step))+.33*(surface-blur(surface,20./step))
+        curve = np.tanh(convex/(.87+.24*norm))
+        relief = np.stack([-dx/norm,-dz/norm,curve],axis=-1)
+        image = np.clip(np.rint(128.+127.*relief),1,255).astype('u1')
+        Image.fromarray(image).save(output/f'tianshan-relief{suffix}.jpg',
+                                    quality=86,subsampling=0,optimize=True)
 
 
 if __name__ == '__main__':
-    source = Path('assets/terrain/bayin')
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--output', type=Path, default=source/'tributaries.bin.gz')
-    args = p.parse_args()
-    raw = gzip.decompress((source/'tianshan-field.bin.gz').read_bytes())
-    assert struct.unpack_from('<4sHh',raw)==(b'BYN1',1021,2040)
-    arr = np.frombuffer(raw,'<i2',1021**2,8).reshape(1021,1021)
-    heights = np.cumsum(arr,axis=1,dtype=np.float32)/8.
-    delta = np.rint(8.*bake(heights)).astype('i1')
-    args.output.write_bytes(gzip.compress(delta.tobytes(),mtime=0))
+    p.add_argument('--output',type=Path,default=OUT)
+    p.add_argument('--input',type=Path)
+    p.add_argument('--blend',type=Path)
+    p.add_argument('--site-packages',type=Path)
+    args = p.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else None)
+    if args.site_packages:
+        sys.path.append(str(args.site_packages))
+    base = survey()
+    if 'bpy' in sys.modules or args.input or args.blend:
+        import bpy
+        terrain = surface(bpy,args,base)
+    else:
+        terrain = geology(base)[1]
+    pack(args.output, base,terrain)

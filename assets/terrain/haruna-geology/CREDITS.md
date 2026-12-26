@@ -224,3 +224,17 @@ node tools/haruna-geology/survey-ravines.mjs /tmp/haruna-pine-valley.json pines
 blender -b --python-exit-code 4 -P tools/haruna-geology/ravines.py -- \
   /tmp/haruna-pine-valley.json /tmp/haruna-pine-valley.blend
 ```
+
+### Weathered road cuts
+
+Coastline GT fitted the existing [Mountainside](https://polyhaven.com/a/mountainside)
+scan by Dario Barresi and Rico Cilliers to lower slope breaks and the
+upper joints above them. The [placement and projection](saddle-ledges.mjs)
+follow each displayed elevation grid, recess the rock at the concrete
+drainage channels and trim buried faces. [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01)
+by Rob Tuytel supplies the downslope fragments. Their mineral mix uses
+the same [Rock Face](https://polyhaven.com/a/rock_face) photograph by
+Greg Zaal and Dario Barresi as the bank. All three scan sources and
+their mesh and material derivatives retain [CC0 1.0](https://polyhaven.com/license).
+The game generates these contacts at load time from the existing packs.
+The original Copernicus notice above continues to apply to the elevation data.

@@ -4,6 +4,7 @@ import {forestStemIndex} from '../forest-habitat.mjs';
 import {lightFoliage} from '../../../src/render/foliage-light.mjs';
 import {shadeHarunaCanopy} from '../haruna-cedar.mjs';
 import {clearHarunaPlanting} from './reserves.mjs';
+import {harunaDrainageClear} from '../haruna-drainage.mjs';
 
 const mix=(a,b,t)=>a+(b-a)*t;
 const slope=(surface,x,z,m)=>[
@@ -26,6 +27,46 @@ const stands=[
  [3094,3230,-1,'maple',13,38], [3262,3477,1,'maple',22,47], [3280,3460,-1,'bamboo',10,24],
  [3480,3700,1,'bamboo',11,28], [3684,3917,-1,'grass',10,29], [3920,4116,-1,'maple',13,37],
 ];
+// Regeneration follows the bench below a felled coupe. The narrow fringe
+// has sasa at its damp foot and a broken edge of smaller maple leaders.
+// Crossing the drainage or the edge of the forest park interrupts both.
+const skirts=[
+ [156,460,-1],[403,638,1],[649,837,1],[842,1166,-1],[871,1221,1],
+ [1220,1529,1],[1340,1556,-1],[1552,1861,-1],[1738,1835,1],
+ [2062,2229,1],[2135,2391,-1],[2312,2477,1],[2618,2807,1],
+ [2857,3060,-1],[2930,3164,1],[3345,3653,-1],[3570,3798,1],[3878,4115,-1]
+];
+
+export function harunaForestSkirts(track,ground,datum,canopyPass){
+ const rand=random(11949018),shoots=[];
+ for(const [first,last,side] of skirts){
+  for(let center=first;center<last;center+=13+rand()*20){
+   const span=7+rand()*13,band=14.6+rand()*3.8;
+   const seedAge=rand(),light=rand();
+   for(let i=0;i<22;i++){
+    const tree=i<5,phase=i*2.39996+center;
+    const s=center+span*(.74*Math.cos(phase)+.57*(rand()-.5));
+    const d=side*(band+.048*(s-center)+3.27*Math.sin(phase)+rand()*1.86+(tree?1:0));
+    const height=tree?3.1+4.5*seedAge+2.6*rand():.72+.69*rand()+.49*light;
+    const width=tree?height*(.71+.42*rand()):height*(1.28+.54*rand());
+    const spread=tree?width*.58:width*.83;
+    const yaw=rand()*6.283185,tint=.60*light+.40*rand();
+    if(canopyPass!==tree||s<first||s>=last||!clearHarunaPlanting(s,d,spread)||!harunaDrainageClear(s,d,spread))continue;
+    const [x,z,road]=anchor(track,s,d);
+    const clearance=tree?Math.max(8.8,5.4+spread):3.35+spread;
+    if(datum.near(x,z).d<=track.width+clearance)continue;
+    const y=ground(x,z),rise=y-road;
+    if(rise< -1.36||rise>(tree?6.1:4.6))continue;
+    const [dx,dz]=slope(ground,x,z,tree?.84:.38),pitch=Math.hypot(dx,dz);
+    if(pitch>(tree?.99:1.35))continue;
+    const foot=tree?Math.min(y,ground(x+.39,z),ground(x-.39,z),ground(x,z+.39),ground(x,z-.39))-.062:y-.071;
+    shoots.push({kind:tree?'maple':'bamboo',x,y:foot,z,station:s,height,width,tint,yaw,
+     dx,dz,side,spread,economy:i%2===0});
+   }
+  }
+ }
+ return shoots;
+}
 function anchor(track,s,d){
  const p=track.sample(s);
  return [p.x+Math.cos(p.yaw)*d,p.z-Math.sin(p.yaw)*d,p.y];
@@ -68,6 +109,10 @@ export function planHarunaBiomes(track,surface,datum,stems=[],canopyPass=false){
    }
   }
  }
+ for(const p of harunaForestSkirts(track,surface,datum,canopyPass)){
+  if(!patches.add(p.x,p.z,canopyPass?2.44+p.height*.14:.87))continue;
+  colonies.push(p);
+ }
  return colonies;
 }
 
@@ -96,7 +141,7 @@ async function unpack(T,url){
 }
 
 function colors(T,parts){
- const shades=[[0x495f2c,0x93ae62],[0x5f6737,0xd1bd90]];
+ const shades=[[0x384522,0x73884c],[0x5f6737,0xd1bd90]];
  for(let i=0;i<2;i++){
   const p=parts[i].attributes.position, color=[];
   const a=new T.Color(shades[i][0]),b=new T.Color(shades[i][1]),c=new T.Color();

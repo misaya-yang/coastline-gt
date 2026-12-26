@@ -48,19 +48,27 @@ class Form:
                   for t, across, height in shape]
         self.write(points, colour, ((0,1,2),(0,2,3),(1,4,2),(2,4,6),(2,6,5),(2,5,3)))
 
-    def crown_pad(self, root, direction, length, width, rise, colour):
-        axis = Vector(direction).normalized()
-        side = Vector((-axis.z, 0, axis.x)).normalized()
-        above = side.cross(axis).normalized()
-        # A low, scalloped cohort of older foliage keeps gaps between the
-        # smaller new leaves. The silhouette varies in all three axes.
-        rim = ((.03,-.21,-.13),(.20,-.72,.13),(.46,-.96,-.07),(.71,-.76,.16),
-               (1,-.12,-.12),(.84,.47,.08),(.57,.85,-.07),(.32,.88,.04),(.13,.54,-.18))
-        section = rim + ((.50,-.12,1),(.56,.15,-.58))
-        points = [root+axis*(t*length)+side*(x*width)+above*(y*rise) for t,x,y in section]
-        faces = [(j,(j+1)%len(rim),9) for j in range(len(rim))]
-        faces.extend((j,10,(j+1)%len(rim)) for j in range(len(rim)))
-        self.write(points, colour, faces, [(.5+.465*x,.025+.95*t,1) for t,x,y in section])
+    def crown_pad(self, root, tip, width, arch, roll, colour):
+        axis=(tip-root).normalized()
+        lateral=Vector((-axis.z,0,axis.x)).normalized()
+        above=lateral.cross(axis)
+        side=lateral*cos(roll)+above*sin(roll)
+        points,uv,faces=[],[],[]
+        for j,(run,girth,bend) in enumerate(((0,.16,0),(.34,.96,.86),
+                                            (.68,1,1),(1,.54,.21))):
+            anchor=root.lerp(tip,run)
+            for k in (-1,0,1):
+                curl=arch*(bend-.84*abs(k)*girth)
+                points.append(anchor+side*(width*k*girth)+above*curl)
+                uv.append((.5+.48*k,.016+.968*run,1))
+            if j:
+                for i in range(2):
+                    a=3*j+i
+                    faces.extend(((a-3,a,a+1),(a+1,a-2,a-3)))
+        self.write(points,colour,faces,uv)
+        for j in range(12):
+            exposure=.66+.25*(j//3)/3+.13*(j%3==1)
+            self.tones[-12+j]=tuple(c*exposure for c in colour)
 
     def wedge(self, base, end, width, rise, colour):
         axis = (end - base).normalized()
@@ -91,42 +99,37 @@ class Form:
 
 
 def branch_packet(low, pine):
-    """One shoot fan, with a lifted leader and older laterals below it.
+    """A fan of recurved needle sprays or pendent olive twigs.
 
-    Use the same envelope on both detail levels. Broad, pointed lobes are
-    separate shells with a photographed leaf mask, not a uniform solid ball.
-    The trunk and forks are positioned by ginestre-crowns.mjs.
+    Each folded shoot faces a different part of the sky, with root and
+    growing tip on the axis and the two shoulders rolled off the side.
+    Preserve the four largest forks in both models.
     """
     form=Form()
     rng=Random(941 if pine else 139)
-    # The first three sprays also make the lower detail branch silhouette.
-    for i,(az,reach,rise) in enumerate(((.12,.90,.56),(2.31,.75,-.26),
-                                        (4.11,.78,1.01),(5.39,.81,-.38),
-                                        (3.05,.86,.43),(1.22,.74,1.34),
-                                        (4.78,.86,.31),(.66,.92,-.43))):
-        if low and i>=3:
+    for i,(az,reach,lift) in enumerate(((.17,1.04,.58),(2.44,.90,-.06),
+            (4.57,.91,1.03),(5.72,.69,-.57),(3.32,1.08,.41),(1.47,.79,.89),
+            (4.28,.85,-.49),(.72,.91,-.12),(2.17,.64,1.18),(5.39,.93,.42),
+            (3.92,.77,.24),(1.40,.98,-.48))):
+        if low and i>=4:
             break
-        az += (0 if pine else .62) + rng.uniform(-.21,.21)
-        if pine:
-            rise = rise*.70+.21
-        tip=Vector((reach*cos(az),rise,reach*sin(az)))
-        start=Vector((-.17*tip.x,-.21,-.13*tip.z))
-        gain=rng.uniform(.84,1.13)*(.91+.16*rise)
-        tone=(.064,.102,.050) if pine else (.105,.133,.073)
+        angle=az+(0 if pine else .35)+rng.uniform(-.17,.17)
+        scale=1.14 if low else 1.
+        up=lift*.84+.04 if pine else lift*.89-.03
+        tip=Vector((reach*scale*cos(angle),up,reach*scale*sin(angle)))
+        start=Vector((-.16*tip.x,-.19-.08*(i%2),-.14*tip.z))
+        gain=rng.uniform(.79,1.12)*(.94+.26*up)
+        tone=(.071,.109,.047) if pine else (.099,.126,.064)
         colour=tuple(v*gain for v in tone)
-        width=(.49 if low else .36)*rng.uniform(.85,1.09)
-        form.crown_pad(start,tip-start,(tip-start).length,width,.34 if low else .26,colour)
-        # Younger shoots emerge above the denser, older parts of the crown.
-        for j in range(1 if low else 2):
-            angle=az+(.88 if j else -.61)
-            lift=rng.uniform(.18,.84) if pine else rng.uniform(-.40,.71)
-            direction=(cos(angle),lift,sin(angle))
-            p=start.lerp(tip,.38+.30*j)
-            light=rng.uniform(1.01,1.36)
-            shoot=tuple(v*light for v in colour)
-            form.blade(p,direction,.31,.05,.027,shoot)
-            if not low and not pine and j==0:
-                form.leaflet(p,(cos(angle-.54),lift-.32,sin(angle-.54)),.26,.04,.02,shoot)
+        width=(.74 if low else .53)*rng.uniform(.85,1.06)
+        roll=(-1 if i%2 else 1)*rng.uniform(.19,.99)
+        form.crown_pad(start,tip,width,.30 if pine else .23,roll,colour)
+        if not low:
+            mid=start.lerp(tip,.71)
+            side=angle+rng.uniform(-.84,.78)
+            rise=rng.uniform(.14,.86) if pine else rng.uniform(-.51,.57)
+            form.blade(mid,(cos(side),rise,sin(side)),.28,.045,.023,
+                       tuple(v*1.23 for v in colour))
     return form
 
 

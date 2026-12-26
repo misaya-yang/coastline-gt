@@ -48,3 +48,7 @@
 Coastline GT 依据同一 IGN 高程底面独立制作经典线坡脊、谷地与保留地块，并在两条路线按公路高度构造山侧阶地、冲沟和砾石扇。Blender 将 [Mountainside 的六块实测剖面](../alpine-strata/CREDITS.md) 沿真实坡向嵌入岩面，重算顶点法线与天空可见度。露头根据坡折、线路净距和建筑位置选择落点。高程网格、坡积层及露头共用上表 Rock Face 03 色图和 [已打包的法线、粗糙度及遮挡数据](../alpine-schist/CREDITS.md)，细骨料沿用 Rock Face。两套 CC0 材料及扫描件均来自仓内既有授权资产，无新增外部下载依赖。高低档表面覆盖、接地、测区与可编辑源重建见[离线步骤](../../../tools/alpine-cirques/README.md)。
 
 经典线的索道桩脚、气象站分脚底座、支承架和检修平台为 Coastline GT 原创结构设计。两档在运行时使用本地三角面标高。针叶树使用[已署名的树体网格和摄影衍生图](../alpine-biome/CREDITS.md)。
+
+## 迎风岩坡、支沟和融雪扇
+
+Coastline GT 在 Blender 中重绘长线西侧折返弯、雪廊上缘、回程冰碛和谷侧草阶。使用原有法国 IGN LiDAR HD Galibier 高程及地被衍生图（Licence Ouverte 2.0）。在坡面走向上重新采样六个 [Mountainside 扫描窗口](../alpine-strata/CREDITS.md)，采用去除窗口倾斜基准后的三维高差。作者为 Dario Barresi 和 Rico Cilliers，Poly Haven CC0。裂隙、坡脚、剩雪与霜线使用表内 Rock Face、Rock Face 03 和已有 [IGN 地被、草甸及碎石材质](../alpine-survey-CREDITS.md) 重新分区，共用原纹理及法线、粗糙度和遮挡通道。云杉、冷杉及落叶松复用[针峰林木](../alpine-biome/CREDITS.md)，沿支沟处的可见地面接地。摄影参考沿用[Galibier 地形与岩性资料](../alpine-schist/CREDITS.md)。未引入外部图像或新许可。可编辑源与重建工具见[折坡局部加密](../../../tools/alpine-cirques/README.md#折坡局部加密)。

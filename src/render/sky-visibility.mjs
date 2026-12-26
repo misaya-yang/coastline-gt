@@ -1,5 +1,5 @@
 import {groundBounce} from './ground-bounce.mjs';
-import {cloudCover,applyCover,projectSurveyClouds} from './cloud-cover.mjs';
+import {readDaySky,skySectors,cloudCover,applyCover,projectSurveyClouds} from './cloud-cover.mjs';
 import {analyticFogBeam} from './night-lighting.mjs';
 // Static visibility of the solar disc and the diffuse sky. All nine views are
 // captured once, from the course meshes, without the player or camera LOD.
@@ -91,7 +91,13 @@ const skyShader=`
  #endif
  uniform highp sampler2DShadow siteDepth;
  uniform mat4 siteClip[9];
- uniform vec3 siteDir[9];
+ // xyz ray direction. w holds the solar texel width in metres for
+ // the first tile, relative sky radiance for the eight diffuse tiles.
+ uniform vec4 siteDir[9];
+ #ifdef SITE_LEAF
+  uniform vec3 crownIrradiance;
+  float rearAccess;
+ #endif
  uniform float siteSun;
  float sector(int i,vec3 p,vec2 tile,float size){
    vec3 clip=(siteClip[i]*vec4(p,1.)).xyz;
@@ -117,13 +123,33 @@ const skyShader=`
    return texture(siteDepth,vec3((tap+.5)*scale,z));
  }
  float siteSunlight(vec3 p,vec3 n){
-   vec3 dir=siteDir[0];
-   vec3 surface=cross(dFdx(p),dFdy(p));
-   float incidence=dot(surface,dir);
-   float divisor=sign(incidence)/max(1.e-12,abs(incidence));
+   vec3 dir=siteDir[0].xyz;
+   #ifdef SITE_HEIGHTFIELD
+    // A DEM's face normals alternate across a grazing ridge. The signed
+    // inverse slope of either triangle diverges at the terminator. Use
+    // the continuous survey normal, regularize the inverse there and
+    // set the clearance in world metres relative to one atlas texel.
+    float incidence=dot(n,dir);
+    float divisor=incidence/(incidence*incidence+.0049);
+    vec3 surface=n;
+    // On a broad shallow slope the smooth tangent differs from each
+    // rendered facet. Bound the depth error over a tap's diagonal by
+    // their normal difference. A single bias misses alternating rows.
+    vec3 face=cross(dFdx(p),dFdy(p));
+    face*=inversesqrt(max(1.e-18,dot(face,face)));
+    float spread=length(n-(dot(face,n)<0.?-face:face));
+    float grazing=1.-smoothstep(.06,.48,abs(incidence));
+    float lift=.055+min(.52,siteDir[0].w*(.24*grazing+min(.36,1.4142*spread)));
+   #else
+    // Retain the exact planar slope for hard edges, asphalt and markings.
+    vec3 surface=cross(dFdx(p),dFdy(p));
+    float incidence=dot(surface,dir);
+    float divisor=sign(incidence)/max(1.e-12,abs(incidence));
+    float lift=.055;
+   #endif
    vec2 slope=vec2(dot(surface,sunPixelX),dot(surface,sunPixelY))*divisor;
    slope=clamp(slope,vec2(-.003),vec2(.003));
-   vec3 projected=(siteClip[0]*vec4(p+.055*n+.069*dir,1.)).xyz;
+   vec3 projected=(siteClip[0]*vec4(p+lift*n+.069*dir,1.)).xyz;
    float rim=max(abs(projected.x),abs(projected.y));
    if(rim>.997)return 1.;
    vec2 scale=1./vec2(textureSize(siteDepth,0));
@@ -135,6 +161,9 @@ const skyShader=`
    return mix(1.,solar,siteSun);
  }
  float skyAccess(vec3 p,vec3 n){
+   #ifdef SITE_LEAF
+    rearAccess=0.;
+   #endif
    float area=.0,openSky=.0;
    #ifdef PASS_WET_APERTURE
     // Look along the reflected view. On a bend this distinguishes a cut
@@ -144,10 +173,17 @@ const skyShader=`
    #endif
    for(int i=1;i<=8;i++){
     vec2 tile=i<=4 ? vec2(2+(i-1)%2,(i-1)/2):vec2(i-5,2);
-    vec3 ray=siteDir[i];
-    float cosine=max(0.,dot(ray,n));
-    float w=.065+cosine/ray.y;
-    float transmitted=sector(i,p+n*.86+ray*.46,tile,1.);
+    vec3 ray=siteDir[i].xyz;
+    float cosine=dot(ray,n);
+    float w=(.065+max(0.,cosine)/ray.y)*siteDir[i].w;
+    #ifdef SITE_LEAF
+     // Both sides of a branch see the same opening. Offset towards that
+     // opening rather than along a camera-facing cutout normal.
+     float transmitted=sector(i,p+ray*1.24,tile,1.);
+     rearAccess+=siteDir[i].w*(.12+max(0.,-cosine)/ray.y)*transmitted;
+    #else
+     float transmitted=sector(i,p+n*.86+ray*.46,tile,1.);
+    #endif
     openSky+=w*transmitted;area+=w;
     #ifdef PASS_WET_APERTURE
      float match=max(.0,dot(bounced,ray));
@@ -168,9 +204,27 @@ const attenuate=`
  #include <lights_fragment_end>
  {
    vec3 siteP=cameraPosition+geometryPosition*mat3(viewMatrix);
-   vec3 siteN=nonPerturbedNormal*mat3(viewMatrix);
+   #ifdef SITE_LEAF
+    vec3 siteN=geometryNormal*mat3(viewMatrix);
+   #else
+    vec3 siteN=nonPerturbedNormal*mat3(viewMatrix);
+   #endif
    float losses=1.-skyAccess(siteP,siteN);
-   reflectedLight.indirectDiffuse*=1.-losses*vec3(.76,.79,.81);
+   #ifdef SITE_LEAF
+    // Transmission of diffuse skylight through the shoots. The direct
+    // beam is already scattered by lightFoliage. Neither term is emissive.
+    float leafT=mix(.23,.47,foliageVolume.w)*rearAccess/8.;
+    reflectedLight.indirectDiffuse*=1.-losses*vec3(.55,.51,.60);
+    reflectedLight.indirectDiffuse+=material.diffuseColor*crownIrradiance*vec3(.91,1.,.64)*(leafT/PI);
+   #else
+    #ifdef MEASURED_SKY
+     // The lower lobe of the probe sees reflected ground. The mountains
+     // and buildings in the upper hemisphere cannot obscure it.
+     float facing=clamp(.5+.5*siteN.y,0.,1.);
+     losses*=mix(.22,1.,facing/(.19+.81*facing));
+    #endif
+    reflectedLight.indirectDiffuse*=1.-losses*vec3(.76,.79,.81);
+   #endif
    reflectedLight.indirectSpecular*=1.-.59*losses;
  }`;
 
@@ -178,8 +232,14 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
  const size=1024;
  if(renderer.capabilities.maxTextureSize<4*size||!terrain.sun)return;
  const layout=skyViews(T,track,terrain.sun);
+ const daylight=weather==='clear'&&(track.circuitId!=='akina'||track.day);
+ const photo=daylight?readDaySky(terrain.sky):null;
+ const sectors=photo?skySectors(photo,layout):null;
+ const crown=sectors&&track.circuitId==='forest'?new T.Vector3(...sectors.incident)
+  .multiplyScalar(scene.environmentIntensity*(terrain.sky.material.uniforms.level?.value??1)):null;
+ const sky=daylight&&terrain.climate?cloudCover(T,track,terrain.sky,layout[0].direction,photo):null;
  const bounce=weather==='clear'&&(track.day||['ginestre','city','alpine','bayin','forest'].includes(track.circuitId)||terrain.sky?.material?.uniforms?.layerHaze)?
-  groundBounce(T,renderer,track,terrain.sun,layout[0]):null;
+  groundBounce(T,renderer,track,terrain.sun,layout[0],sky):null;
  const depth=new T.DepthTexture(size*4,size*3,T.UnsignedShortType);
  depth.compareFunction=T.LessEqualCompare;
  depth.minFilter=depth.magFilter=T.LinearFilter;
@@ -187,13 +247,13 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
  const atlas=new T.WebGLRenderTarget(size*4,size*3,{depthTexture:depth,format:T.RedFormat,depthBuffer:true});
  const {cam,size:tilesAcross}=layout[0];
  const metresToDepth=1/((cam.far-cam.near)*tilesAcross*size);
+ const sunTexel=Math.max(cam.right-cam.left,cam.top-cam.bottom)/(tilesAcross*size);
  const uniforms={
   sunPixelX:{value:new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0).multiplyScalar((cam.right-cam.left)*metresToDepth)},
   sunPixelY:{value:new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1).multiplyScalar((cam.top-cam.bottom)*metresToDepth)},
   siteDepth:{value:depth},siteClip:{value:layout.map(v=>v.projection)},
-  siteDir:{value:layout.map(v=>v.direction)},
+  siteDir:{value:layout.map(({direction:d},i)=>new T.Vector4(d.x,d.y,d.z,i===0?sunTexel:(sectors?.weights[i-1]??1)))},
   siteSun:{value:track.circuitId==='akina'&&!track.day?0:weather==='clear'?.90:.35}};
- const sky=weather==='clear'&&terrain.climate?cloudCover(T,track,terrain.sky,layout[0].direction):null;
  const survey=sky&&['bayin','alpine'].includes(track.circuitId)?projectSurveyClouds(T,terrain.group,sky):null;
  const direct='getDirectionalLightInfo( directionalLight, directLight );';
  const patched=new WeakSet();
@@ -205,7 +265,7 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
    old.call(this,s,r);
    if(!s.fragmentShader.includes('#include <lights_fragment_end>'))return;
    Object.assign(s.uniforms,uniforms);
-   if(weather==='rain'&&track.circuitId==='akina'&&s.uniforms.wetPoreProfile)
+   if(weather==='rain'&&s.uniforms.mesaDrainage)
     s.defines={...s.defines,PASS_WET_APERTURE:1};
    // Scope the horizon to daylight. Fog lamps and headlamps must still
    // illuminate a shadowed corner even at the bottom of a ravine.
@@ -222,10 +282,17 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
    // so the heightfield, cliff normals and visibility atlas all stay bound.
    if(weather==='fog'&&(s.uniforms.mesaTerrain||s.uniforms.bayinCover||s.uniforms.galibierCover))
     s.fragmentShader=analyticFogBeam(s.fragmentShader);
+   if(daylight&&s.uniforms.coverMap&&track.circuitId!=='city')
+    s.defines={...s.defines,SITE_HEIGHTFIELD:1};
+   if(sectors)s.defines={...s.defines,MEASURED_SKY:1};
+   if(crown&&s.fragmentShader.includes('varying vec4 foliageVolume;')){
+    s.defines={...s.defines,SITE_LEAF:1};
+    s.uniforms.crownIrradiance={value:crown};
+   }
    if(sky)applyCover(s,sky,survey?.has(m));
    if(bounce)bounce.attach(s,m);
   };
-  m.customProgramCacheKey=()=>key+'|site-visibility/'+weather+(sky?'|projected-clouds':'')+(bounce?'|ground-return':'');
+  m.customProgramCacheKey=()=>key+'|site-visibility/'+weather+(sectors?'|measured-sky':'')+(sky?'|projected-clouds':'')+(bounce?'|ground-return':'');
   m.needsUpdate=true;
  }
  function capture(){

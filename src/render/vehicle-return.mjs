@@ -109,7 +109,9 @@ const shader=`
    fade*=smoothstep(.012,.16,film);
   #endif
   float effective=fade*(.039+grazing*.961)*waterCoherence;
-  return mix(background,asphalt,alpha*fade)+effective*(max(reflected.rgb,vec3(0.))-alpha*asphalt);
+  // In a meniscus the planar camera sees only the connected fraction.
+  // Preserve the rough environment for the rest of the footprint.
+  return mix(background,asphalt,alpha*fade*layer)+effective*(max(reflected.rgb,vec3(0.))-alpha*asphalt);
  }`;
 
 export function installVehicleReturn(T,renderer,material,uniforms,{port=false,ultra=false}={}){
@@ -136,7 +138,7 @@ export function installVehicleReturn(T,renderer,material,uniforms,{port=false,ul
  const size=new T.Vector3();
  function addReflector(o,cityFacility=false){
   if(o.isLight){o.layers.enable(layer);return;}
-  if(!o.isMesh||o.userData.drivingSurface||o.material?.transparent||
+  if(!o.isMesh||!o.layers.isEnabled(0)||o.userData.auditMeshOnly||o.userData.drivingSurface||o.material?.transparent||
      o.geometry.isInstancedBufferGeometry||o.userData.mesaDetail)return;
   const m=o.material,g=o.geometry;
   if(!m?.isMeshStandardMaterial&&!m?.isMeshBasicMaterial)return;

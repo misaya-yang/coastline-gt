@@ -9,6 +9,7 @@ import { clearHarunaPlanting } from '../../../assets/terrain/haruna-flora/reserv
 import { decodeHarunaWoods } from '../../../assets/terrain/haruna-flora/models.mjs';
 import { planHarunaRidgeWoods, installHarunaRidgeWoods } from '../../../assets/terrain/haruna-ridge-woods.mjs';
 import { planHarunaDuff } from '../../../assets/terrain/haruna-flora/duff.mjs';
+import { harunaCedar } from '../../../assets/terrain/haruna-cedar.mjs';
 
 const base = new URL('../../../assets/terrain/', import.meta.url);
 function binary(file) {
@@ -19,6 +20,29 @@ function binary(file) {
 const full = decodeHarunaWoods(T, binary('haruna-flora/woods.bin.gz'));
 const reduced = decodeHarunaWoods(T, binary('haruna-flora/woods-light.bin.gz'));
 assert.equal(full.length, 5);
+// All tree packs use folded sprays. The middle vertex of their first
+// row lies on a real woody axis, including on the reduced hairpin trees.
+// Check the closest surface, allowing for the radius of a primary limb.
+const branch = new T.Triangle(), socket = new T.Vector3(), foot = new T.Vector3();
+function checkSprays([wood, crown], low, name) {
+  const { index, attributes: { position: stem } } = wood;
+  const leaves = crown.attributes.position;
+  const stride = low ? 6 : 9;
+  assert.equal(leaves.count % stride, 0);
+  for (let i = 1; i < leaves.count; i += stride) {
+    socket.fromBufferAttribute(leaves, i);
+    let gap = Infinity;
+    for (let j = 0; j < index.count && gap > .01; j += 3) {
+      branch.setFromAttributeAndIndices(stem, index.getX(j), index.getX(j+1), index.getX(j+2));
+      gap = Math.min(gap, socket.distanceTo(branch.closestPointToPoint(socket, foot)));
+    }
+    assert.ok(gap <= .01, `${name} / reduced=${low} / unsupported spray ${i} at ${gap} tree heights`);
+  }
+}
+for (const low of [false, true]) {
+  for (const [k, parts] of (low ? reduced : full).entries()) checkSprays(parts, low, 'Haruna pack ' + k);
+  for (let k = 0; k < 4; k++) checkSprays(harunaCedar(T, k, low), low, 'Hairpin sugi ' + k);
+}
 for (const [kind, [wood, leaves]] of full.entries()) {
   const [quickWood, quickLeaves] = reduced[kind];
   assert.ok(wood.boundingBox.min.y < -.034, 'Root flare penetrates the terrain');

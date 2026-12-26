@@ -5,7 +5,7 @@
 // by Rico Cilliers and Rob Tuytel. See woodland-v98/CREDITS.md and SOURCES.md.
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
 import {forestStemIndex} from './forest-habitat.mjs';
-import {alderForestNeedles,alderNeedles,alderStandConifer} from './alder-conifers.mjs';
+import {alderFirSprays,alderForestNeedles,alderNeedles,alderStandConifer} from './alder-conifers.mjs';
 import {alderLitter,stampAlder} from './alder-ground.mjs';
 import {mountPlantBatches} from './mesa-flora/index.mjs';
 import {lightFoliage} from '../../src/render/foliage-light.mjs';
@@ -16,7 +16,7 @@ import {alderStumpSites,mountAlderStumps} from './alder-cutover.mjs';
 import {mountAlderYard} from './alder-yard.mjs';
 import {alderDeadfallSites,mountAlderDeadfall} from './alder-deadfall.mjs';
 import {alderFloorSites,mountAlderFloor} from './alder-floor.mjs';
-import {alderSkirtSites} from './woodland-v98/forest-skirts.mjs';
+import {alderSkirtSites,alderSedgeSites,alderSuccession} from './woodland-v98/forest-skirts.mjs';
 import {mountAlderWindfall} from './alder-windfall.mjs';
 import {planSouthWindthrow,mountSouthWindthrow} from './alder-south-windthrow.mjs';
 import {alderTimberClearings,mountAlderTimber} from './alder-timber.mjs';
@@ -171,6 +171,7 @@ function dressRootHollows(track,ground,datum,stems,floor,low){
 }
 
 function pineType(track,site){
+ if(site.seedling!==undefined)return stems.length+site.seedling;
  if(site.eastFork!==undefined)return eastForkIndex+site.eastFork;
  if(site.interiorHemlock!==undefined)return hemlockIndex+site.interiorHemlock;
  if(site.northForkForm!==undefined)return site.northForkForm;
@@ -387,17 +388,19 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
  if(caches.has(key))return caches.get(key);
  const bark=new T.MeshStandardMaterial({color:0xb1a492,vertexColors:true,side:T.DoubleSide,roughness:.96,envMapIntensity:.23});
  const leaves=alderNeedles(T);
- const needle=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,forceSinglePass:true,roughness:.99,envMapIntensity:.24,
+ const needle=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,forceSinglePass:true,roughness:.99,envMapIntensity:.40,
   map:leaves.preview,alphaTest:.252,alphaToCoverage:!low});
- const far=needle.clone();far.alphaTest=low?.208:.236;far.alphaToCoverage=!low;
- const pineNeedle=needle.clone();pineNeedle.envMapIntensity=.36;pineNeedle.alphaTest=low?.235:.259;
+ const far=needle.clone();far.alphaTest=low?.208:.236;
+ const pineNeedle=needle.clone();pineNeedle.envMapIntensity=.46;pineNeedle.alphaTest=low?.235:.259;
  const broadleaf=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,forceSinglePass:true,
-  roughness:.87,envMapIntensity:.33,alphaTest:.32,alphaToCoverage:!low});
+  roughness:.87,envMapIntensity:.44,alphaTest:.32,alphaToCoverage:!low});
  const smoothBark=new T.MeshStandardMaterial({color:0x838171,vertexColors:true,side:T.DoubleSide,
   roughness:.89,envMapIntensity:.25});
  const mapleLeaf=broadleaf.clone();
  lightFoliage(T,broadleaf,{center:.47,spread:1.82,transmission:.22});
  lightFoliage(T,mapleLeaf,{center:.48,spread:1.44,transmission:.20});
+ lightAlderNeedles(broadleaf);
+ lightAlderNeedles(mapleLeaf);
  lightFoliage(T,pineNeedle,{center:.47,spread:1.93,transmission:.38});
  lightAlderNeedles(pineNeedle);
  for(const leaf of [needle,far]){
@@ -423,13 +426,21 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
  const wood=canLoadCoastal()?coastalTexture(T,'pine-bark.webp',true,true).catch(()=>null):null;
  const barkRelief=!low&&canLoadCoastal()?coastalTexture(T,'pine-bark-height.webp',false,true).catch(()=>null):null;
  const alder=canLoadCoastal()?coastalTexture(T,'regions/akina-broadleaf.webp').catch(()=>null):null;
- const pinePhoto=leaves.photo;
- const photograph=alderForestNeedles(T);
+ // The nursery and live alder carry whole branches, while small shrubs
+ // keep the original leaf-sized photograph. Low uses existing compact maps.
+ const scans=!low&&canLoadCoastal()?Promise.all([
+  alderFirSprays(T),
+  coastalTexture(T,'woodland-v98/fir-sprays-normal.webp',false).catch(()=>null),
+  coastalTexture(T,'woodland-v98/alder-boughs.webp').catch(()=>null),
+  coastalTexture(T,'port-industrial/street-tree-bark.webp',true,true).catch(()=>null)
+ ]):[];
+ const photograph=low?alderForestNeedles(T):
+  Promise.resolve(scans).then(([spray])=>spray??alderForestNeedles(T));
  const maple=withMaple?alderVineMaple(T,low):null,hemlock=withHemlock?loadAlderHemlocks(T,low):null;
  const creekMaple=withCreekMaple?alderVineMaple(T,low,true):null;
  const eastFork=withEastFork?loadAlderHemlocks(T,low,true):null;
- const ready=Promise.all([photograph,wood,barkRelief,loadAlderPines(T,low),alder,pinePhoto,maple,hemlock,creekMaple,eastFork]).then(
-  ([leaf,trunk,relief,pines,leafAtlas,pineAtlas,mapleModels,hemlocks,creekMaples,eastModels])=>{
+ const ready=Promise.all([photograph,wood,barkRelief,loadAlderPines(T,low),alder,leaves.photo,maple,hemlock,creekMaple,eastFork,scans]).then(
+  ([leaf,trunk,relief,pines,leafAtlas,pineAtlas,mapleModels,hemlocks,creekMaples,eastModels,[spray,normal,boughs,alderBark]])=>{
   if(leaf)for(const mat of [needle,far]){mat.map=leaf;mat.needsUpdate=true;}
   if(trunk){
    bark.map=trunk;
@@ -437,8 +448,33 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
    if(relief){bark.bumpMap=relief;bark.bumpScale=.032;}
    bark.needsUpdate=true;
   }
-  if(leafAtlas)for(const mat of [broadleaf,mapleLeaf]){mat.map=leafAtlas;mat.needsUpdate=true;}
+  if(leafAtlas||boughs)for(const mat of [broadleaf,mapleLeaf]){
+   mat.map=boughs??leafAtlas;
+   if(boughs)mat.alphaTest=.393;
+   mat.needsUpdate=true;
+  }
+  if(alderBark){
+   // The branch atlas occupies the left half of Tree Small 02. The right
+   // half is a separate trunk projection, with an incompatible UV seam.
+   alderBark.repeat.set(.47,2.4);
+   alderBark.offset.set(.012,.029);
+   smoothBark.color.setRGB(1.07,1.07,1.03);
+   smoothBark.map=alderBark;
+   smoothBark.bumpMap=alderBark;
+   smoothBark.bumpScale=.017;
+   smoothBark.needsUpdate=true;
+  }
   if(pineAtlas){pineNeedle.map=pineAtlas;pineNeedle.needsUpdate=true;}
+  if(spray)for(const mat of [needle,far,pineNeedle]){
+   mat.map=spray;
+   mat.color.setRGB(.84,.71,.92);
+   mat.alphaTest=mat===far?.365:.388;
+   if(normal&&mat!==far){
+    mat.normalMap=normal;
+    mat.normalScale.set(.76,.76);
+   }
+   mat.needsUpdate=true;
+  }
   for(const mat of [bark,needle,far,pineNeedle])shapeAlderCrown(T,mat);
   const trees=pines??[models[1],models[1],models[2],models[0]];
   const all=[...models,...trees];
@@ -452,10 +488,10 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
    all[eastForkIndex]=eastModels?.[0]??hemlocks?.[1]??pines?.[2]??models[1];
    all[eastForkIndex+1]=eastModels?.[1]??pines?.[0]??models[0];
   }
-  return {models:all,bark,needle,far,broadleaf,smoothBark,pineNeedle,mapleLeaf,
-   hasCreekMaple:!!(pines&&leafAtlas&&creekMaples),
-   hasMaple:!!(pines&&leafAtlas&&mapleModels),
-   hasAlder:!!(pines&&leafAtlas),hasPines:!!(pines&&pineAtlas)};
+  return {models:all,bark,needle,far,broadleaf,smoothBark,pineNeedle,mapleLeaf,leafAtlas,
+   hasCreekMaple:!!(pines&&broadleaf.map&&creekMaples),
+   hasMaple:!!(pines&&broadleaf.map&&mapleModels),
+   hasAlder:!!(pines&&broadleaf.map),hasPines:!!(pines&&pineNeedle.map!==leaves.preview)};
  });
  caches.set(key,ready);
  return ready;
@@ -487,6 +523,11 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   south=planSouthWindthrow(track,surface,datum,rainStems,slopeFloor,low);
   rainStems.push(...south.conifers);
   sites.conifers.push(...rainStems.slice(established));
+ }
+ const succession=alderSuccession(track,surface,datum,landmarks,rainStems,low);
+ for(const [kind,rows] of Object.entries(succession)){
+  sites[kind].push(...rows);
+  rainStems.push(...rows);
  }
  rainfallCanopy.set(parent,rainStems);
  group.name='Alder Mill / riparian, retention and regeneration forest';
@@ -564,7 +605,8 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
  for(const rows of Object.values(skirts))for(const plant of rows){
   if(plant.scale>.87)noteCanopy(parent,plant.x,plant.z,'scrub',plant.scale*1.65,plant.scale);
  }
- const floor=mountAlderFloor(T,group,{...floorSites,...skirts},low,pack.then(p=>p.broadleaf.map));
+ if(!low)skirts.sedge=alderSedgeSites(track,surface,datum,landmarks);
+ const floor=mountAlderFloor(T,group,{...floorSites,...skirts},low,pack.then(p=>p.leafAtlas));
  const litter=alderLitter(T),duffBanks=mountAlderDuffBanks(T,group,track,surface,litter,low);
  const windfalls=mountAlderWindfall(T,group,track,surface,datum,[...rainStems,...dead],low);
  const windthrow=south?mountSouthWindthrow(T,group,south.uproots,surface,low):null;
@@ -588,14 +630,15 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
    [-.24,.24].map(a=>[x+Math.sin(yaw)*a*length,z+Math.cos(yaw)*a*length,width*.49]));
   const erratics=floorSites.stone.map(s=>[s.x,s.z,.21+s.scale*.48]);
   const rootFeet=windfalls.sites.map(s=>[s.x,s.z,s.radius]);
-  stampAlder(T,material,[...footprints,...deckFeet,...landing.footprints,...erratics,...rootFeet,...(south?.footprints??[]),...cover],'Alder forest and landings',surface);
+  const sun=parent.children.find(light=>light.isDirectionalLight);
+  stampAlder(T,material,[...footprints,...deckFeet,...landing.footprints,...erratics,...rootFeet,...(south?.footprints??[]),...cover],'Alder forest and landings',surface,sun);
   stats.contactStems=cover.length;
  }
  const prev=new T.Vector3(Infinity,Infinity,Infinity),orientation=new T.Quaternion();
  const viewProjection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere();
  const temp=new T.Object3D(),color=new T.Color(),tiles=new Map(),sets=[];
  const size=54,key=(x,z)=>x+4096*z;
- const counts=species.map(()=>0),staged=[];
+ const counts=species.map(()=>0),staged=[],limit=low?250:428;
  let broadleaf=null,lastCamera=null,disposed=false;
  function gather(site,type){
   const keyX=Math.floor(site.x/size),keyZ=Math.floor(site.z/size),id=key(keyX,keyZ);
@@ -610,7 +653,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   temp.updateMatrix();
   const leafTone=clamp(.86+.22*patch(site.x*.055+2,site.z*.06)+.050*(site.young?1:0),.85,1.15);
   color.setHex(site.color).multiplyScalar(leafTone);
-  tiles.get(id).push({...site,type,position:new T.Vector3(site.x,site.y+site.height*.50,site.z),
+  tiles.get(id).push({type,height:site.height,young:site.young,position:new T.Vector3(site.x,site.y+site.height*.50,site.z),
    radius:Math.hypot(site.height*.52,site.width*.36),matrix:temp.matrix.clone(),tint:color.clone(),tier:1,rank:0});
   counts[type]++;
  }
@@ -653,11 +696,14 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
     const hardwood=maple||type>=broadleafIndex&&type<mapleIndex;
     const shade=maple?mapleLeaf:hardwood?broadleaf:(hasPines&&type>=stems.length)||type>=hemlockIndex?pineNeedle:low||tier?far:needle;
     const trunk=hardwood?smoothBark:bark;
-    const a=new T.InstancedMesh(body,trunk,counts[type]),b=new T.InstancedMesh(crown,shade,counts[type]);
+    // The static sky survey keeps the complete set of matrices above.
+    // Each moving LOD can only contain the active view's visible prefix.
+    const capacity=Math.min(limit,counts[type]);
+    const a=new T.InstancedMesh(body,trunk,capacity),b=new T.InstancedMesh(crown,shade,capacity);
     a.name='Alder timber / '+species[type]+' '+tier;
     b.name='Alder canopy / '+species[type]+' '+tier;
     a.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    a.instanceColor=new T.InstancedBufferAttribute(new Float32Array(counts[type]*3),3).setUsage(T.DynamicDrawUsage);
+    a.instanceColor=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
     b.instanceMatrix=a.instanceMatrix;
     b.instanceColor=a.instanceColor;
     if(low||tier===tiers.length-1){
@@ -713,7 +759,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
    camera.updateMatrixWorld();
    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   }
-  const range=low?375:535,limit=low?250:428;
+  const range=low?375:535;
   // A 30 m crown still fills most of the image at 45 m. Select the
   // hemlock and fir skeleton by apparent height in the active lens.
   const focal=camera.isPerspectiveCamera?.5*camera.projectionMatrix.elements[5]:1.;
@@ -753,7 +799,12 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   for(const tiers of sets)for(const b of tiers??[]){
    b.crown.count=b.bark.count=b.size;b.crown.visible=b.bark.visible=b.size>0;
    if(b.changed){
-    b.changed=false;b.bark.instanceMatrix.needsUpdate=true;b.bark.instanceColor.needsUpdate=true;
+    b.changed=false;
+    for(const attribute of [b.bark.instanceMatrix,b.bark.instanceColor]){
+     attribute.clearUpdateRanges();
+     attribute.addUpdateRange(0,b.size*attribute.itemSize);
+     attribute.needsUpdate=true;
+    }
    }
    if(b.size){stats.draws+=2;stats.triangles+=b.triangles*b.size;}
   }

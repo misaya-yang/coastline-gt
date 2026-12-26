@@ -161,8 +161,34 @@ float shortWave=cos(dot(p,vec2(1.92,-1.19))+eNoise(p*.31)*7.2-1.52*eWind);
 float windcap=(eNoise(p*vec2(.2,1.55)+eWind*.19)-.5)*(.38+.62*stain);
 vec3 perturb=vec3(.012*wide+.017*shortWave+.025*windcap,0.,.021*wide-.014*shortWave+.086*windcap);
 perturb*=distanceFalloff*(.39+.98*stain);
+// Cross-chop on the exposed slips. Low-amplitude ripples break up reflected
+// structures at the shoreline without adding a normal texture or a render pass.
+float exposed=1.-smoothstep(-650.,-510.,p.y);
+float ripple=eNoise(p*vec2(1.49,3.82)+vec2(.61,-.85)*eWind)-.5;
+float gust=eNoise(p*vec2(.089,.36)+vec2(-.06,.13)*eWind);
+perturb.xz+=exposed*distanceFalloff*(.56+.65*gust)*vec2(windcap+.35*ripple,ripple)*${wet?'.165':'.102'};
 normal=normalize(normal+mat3(viewMatrix)*perturb);`)
       .replace('#include <opaque_fragment>',`
+if(p.y< -714. && p.y> -982. && p.x>536. && p.x<810. && cameraPosition.z>p.y){
+  // Reflect the finite, stationary quay profiles at chart datum. Reverse
+  // the south-facing Z axis so the same metric section test works at both
+  // ends of the harbour. The moving normal only affects the reflected ray.
+  vec3 surface=vec3(p.x,-.55,-p.y);
+  vec3 southEye=vec3(cameraPosition.xy,-cameraPosition.z);
+  vec3 ray=reflect(normalize(surface-southEye),normalize(vec3(perturb.x,1.,-perturb.z)));
+  float berth=quayProfile(surface,ray,794.,vec2(648.,1.15),vec2(22.2,1.34));
+  berth=max(berth,quayProfile(surface,ray,806.,vec2(666.,1.08),vec2(11.91,1.48)));
+  berth=max(berth,quayProfile(surface,ray,848.,vec2(626.,1.16),vec2(24.,1.49)));
+  float wall=quayProfile(surface,ray,811.,vec2(666.,7.36),vec2(4.81,5.46));
+  wall=max(wall,quayProfile(surface,ray,830.,vec2(660.,5.67),vec2(7.66,4.12)));
+  wall=max(wall,quayProfile(surface,ray,842.,vec2(594.,11.55),vec2(19.1,5.26)));
+  float beam=quayProfile(surface,ray,902.,vec2(613.,41.38),vec2(37.8,2.73));
+  float reach=(1.-smoothstep(116.,211.,d))*smoothstep(.02,.15,ray.z);
+  vec3 reflected=vec3(.024,.036,.038)+diffuseColor.rgb*.43;
+  reflected=mix(reflected,vec3(.118,.099,.078),wall*(1.-berth));
+  reflected=mix(reflected,vec3(.208,.109,.032),beam*(1.-max(berth,wall)));
+  outgoingLight=mix(outgoingLight,reflected,max(max(berth,wall),beam)*reach*(.63+.26*gust));
+}
 if(p.y>817. && p.x<471. && cameraPosition.z<p.y){
   vec3 surface=vec3(p.x,-.55,p.y);
   vec3 eyeRay=reflect(normalize(surface-cameraPosition),normalize(vec3(0.,1.,0.)+perturb*.55));

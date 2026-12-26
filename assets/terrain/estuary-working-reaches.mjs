@@ -41,7 +41,7 @@ export function edgeLine(k,at,x,start,end,tone,raised=.089){
 
 // Two distinct roof systems mark freight receipt and the later repair district.
 // Each frame meets a cast footing and each opening contains a usable bay.
-function openHall(k,at,{x,z,width,length,height,repair=false,detail}){
+function openHall(k,at,{x,z,width,length,height,repair=false,fitting=false,detail}){
  const X=width*.5,Z=length*.5,a=x-X,b=x+X,u=z-Z,v=z+Z;
  const rise=repair?2.75:1.62,peak=height+rise;
  let deck=0;
@@ -94,6 +94,78 @@ function openHall(k,at,{x,z,width,length,height,repair=false,detail}){
   k.slab('sheet',roof,[x,top+.95,z+Z*.095],[4.27,.22,length*.64]);
   k.slab('concrete',0x827a6c,[b-.53,deck+height*.46,u+2.2],[4.78,height*.89,6.7]);
   k.slab('iron',oxide,[b-.53,deck+height*.89,u+2.16],[4.99,.34,6.91]);
+ }
+ if(fitting)fittingBay(k,{x,z,a,b,u,v,eave,top,deck,detail});
+}
+
+// The high fitting-out shed has a clear assembly lane, a half-open pair
+// of sliding doors and a darker, enclosed motor shop on the second lane.
+function fittingBay(k,{x,z,a,b,u,v,eave,top,deck,detail}){
+ const buff=0xb7a68c,marine=0x617977,girder=0xb18952,lip=0x4f5d59;
+ const center=x+4.52,W=b-a,F=v+.12,L=v-u;
+ const ground=deck+.16,reveal=eave-4.08;
+ k.slab('concrete',0x746f5f,[x,ground-.44,z],[W,.88,L+.3]);
+ k.slab('sheet',0x63726c,[x,(eave+ground)*.5,u+.28],[W,eave-ground,.37]);
+ k.slab('iron',lip,[x,eave-.11,F],[W+.69,.38,.68]);
+ for(const s of [-1,1]){
+  k.beam('iron',buff,[x+s*W*.5,eave,F+.09],[x,top,F+.09],.27,.46);
+ }
+ for(const j of [a,a+5.95,center-8.03,center+8.03,b]){
+  k.slab('concrete',concrete,[j,ground+.86,F],[.89,1.72,1.11]);
+  k.slab('iron',steel,[j,(ground+eave)*.5,F],[.59,eave-ground,.67]);
+ }
+ for(const [lo,hi] of [[a,center-8.03],[center+8.03,b]]){
+  const mid=(lo+hi)*.5;
+  k.slab('sheet',marine,[mid,(ground+reveal)*.5,F-.22],[hi-lo,reveal-ground,.29]);
+  k.slab('concrete',buff,[mid,ground+.84,F-.06],[hi-lo,1.67,.46]);
+  for(let i=lo+1.39;i<hi;i+=1.53)
+   k.slab('iron',0x758781,[i,(ground+reveal)*.5,F],[.115,reveal-ground,.17]);
+ }
+ k.slab('sheet',0xa68b6b,[x,eave-3.2,F-.12],[W,1.76,.36]);
+ k.slab('glass',0x546462,[x,eave-1.25,F-.28],[W,2.17,.21]);
+ for(let i=a+.71;i<b;i+=detail?1.49:2.98)
+  k.slab('iron',steel,[i,eave-1.25,F-.07],[.142,2.34,.29]);
+ for(const h of [eave-.23,eave-2.19,reveal]){
+  k.slab('iron',lip,[x,h,F+.09],[W+.85,.24,.54]);
+ }
+ for(const [side,travel] of [[-1,6.78],[1,4.19]]){
+  const dx=center+side*(4+travel),y=(ground+reveal)*.5,H=reveal-ground;
+  k.slab('sheet',0x718984,[dx,y,F+.55],[8,H,.19]);
+  for(const px of [-3.92,0,3.92])k.slab('iron',lip,[dx+px,y,F+.69],[.14,H,.28]);
+  for(const py of [ground+.2,ground+3.22,reveal-.2])
+   k.slab('iron',lip,[dx,py,F+.69],[7.98,.23,.26]);
+  k.beam('iron',lip,[dx-3.84,ground+3.22,F+.65],[dx+3.84,reveal-.18,F+.65],.18,.19);
+  for(const s of [-1,1]){
+   k.slab('enamel',girder,[dx+s*3.96,ground+1.69,F+.86],[.19,3.01,.13]);
+   k.slab('iron',steel,[dx+s*2.26,reveal+.14,F+.66],[1.14,.46,.54]);
+  }
+ }
+ k.slab('iron',steel,[x,reveal+.33,F+.63],[W,.27,1.51]);
+ k.slab('sheet',buff,[x,reveal+.62,F+.69],[W+.84,.23,2.1],[.114,0,0]);
+ // The sawn cross section of a curved hull is rolled on two transfer
+ // bogies through the opening. Frame webs join each chine to the keel.
+ const head=v+2.45,tail=z-3.7;
+ for(const side of [-1,1]){
+  const X=center+side*3.21;
+  k.beam('rail',steel,[X,ground+.12,u+1.07],[X,ground+.12,v+3.56],.21,.18);
+  k.slab('iron',lip,[X,ground+.53,(head+tail)*.5],[.69,.78,head-tail]);
+  const profile=[[0,1.52],[2.81,1.61],[4.17,2.68],[4.78,5.06],[4.78,6.12]];
+  const P=(j,q)=>[center+side*profile[j][0],ground+profile[j][1],q];
+  for(let i=1;i<profile.length;i++){
+   const pts=[P(i-1,tail),P(i-1,head),P(i,head),P(i,tail)];
+   k.face('enamel',i<3?0x91442f:0x6e4937,side<0?pts:pts.reverse());
+   k.face('iron',0x724736,pts.reverse());
+   for(let q=head;q>tail;q-=detail?2.13:4.26)
+    k.beam('iron',oxide,P(i-1,q),P(i,q),.27,.25);
+  }
+  for(const q of [head-.67,z+6,tail+.67])
+   k.beam('iron',steel,[X,ground+.92,q],P(2,q),.48,.47);
+  k.beam('iron',girder,[X,ground+.96,head-.56],[X,ground+.96,tail+.36],.44,.47);
+  k.beam('iron',buff,P(4,tail),P(4,head),.23,.27);
+ }
+ for(const q of [z+5.3,z-6.77]){
+  k.slab('enamel',girder,[x,eave-2.37,q],[W-.62,1.21,1.21]);
+  k.slab('iron',steel,[center,eave-3.04,q],[2.83,1.3,1.59]);
  }
 }
 
@@ -220,10 +292,15 @@ function northTerminal({place,ground}){
 
 function shipFittingYards({place,ground}){
  const court=[435,-848],yaw=-2.079;
+ // Keep the paved court and the separate stores. The enclosed rail hall
+ // occupies the same plot as this fallback, so retire just the shed once
+ // the surveyed freight exchange has been decoded.
+ place('South ship repair reach / provisional rail hall',court,yaw,(k,detail,y)=>{
+  openHall(k,localGround(ground,court,yaw,y),{x:12,z:-9,width:26,length:67,height:11.02,repair:true,detail});
+ },{near:139,range:576,shadows:false});
  place('South ship repair reach / plate shops and steel preparation court',court,yaw,(k,detail,y)=>{
   const at=localGround(ground,court,yaw,y);
   shoreSlabs(k,at,{left:-8,right:40,start:-68,end:64});
-  openHall(k,at,{x:12,z:-9,width:26,length:67,height:11.02,repair:true,detail});
   const wing=footing(k,at,33,25,13.1,36,.27);
   k.slab('concrete',0x8f8777,[33,wing+3.74,25],[12.9,7.48,35.68]);
   k.slab('sheet',0x72817c,[33,wing+7.67,25],[13.36,.28,36.34]);
@@ -323,7 +400,7 @@ function shipFittingYards({place,ground}){
  place('South ship repair reach / fitting-out shed and tidal service berth',dock,dir,(k,detail,y)=>{
   const at=localGround(ground,dock,dir,y),deck=2.20-y;
   shoreSlabs(k,at,{left:-36,right:35,start:-11,end:36,light:true});
-  openHall(k,at,{x:-10,z:14,width:39.6,length:36.8,height:14.16,repair:true,detail});
+  openHall(k,at,{x:-10,z:14,width:39.6,length:36.8,height:14.16,repair:true,fitting:true,detail});
   // A shorter steel loading cover leaves the heavy fitting-out crane visible.
   const h=footing(k,at,22.3,14.5,14.44,30.2,.31);
   k.slab('sheet',0x6a7977,[22.3,h+3.8,14.5],[14.03,7.6,29.9]);
@@ -359,7 +436,7 @@ function shipFittingYards({place,ground}){
    k.round('iron',steel,[x,deck+16.26,z-13.54],[x,deck+9.24,z-13.54],.056);
    k.slab('enamel',warpedPaint,[x,deck+9.14,z-13.54],[.74,.29,.51]);
   }
- },{near:170,range:652,shadows:false});
+ },{near:170,range:652,shadows:true});
 }
 
 function freightAccess({place,ground}){

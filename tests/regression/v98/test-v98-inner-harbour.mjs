@@ -5,6 +5,8 @@ import * as T from '../../../vendor/three/build/three.module.js';
 import {innerHarbourBuildings,innerHarbourPack} from '../../../assets/terrain/port-industrial/inner-harbour.mjs';
 import {surveyPortFootprint} from '../../../assets/terrain/port-industrial/renewal.mjs';
 import {decodeMeridianWorks} from '../../../assets/terrain/port-industrial/works.mjs';
+import {eastTender} from '../../../assets/terrain/port-industrial/slipway.mjs';
+import {OUTER_HARBOUR} from '../../../assets/terrain/estuary-landform.mjs';
 import {decodeCoastalGeometry} from '../../../assets/terrain/coastal-scans.mjs';
 import {bankPlanting} from '../../../assets/terrain/port-industrial/embankment.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
@@ -43,6 +45,11 @@ for(const kind of new Set(innerHarbourBuildings.map(innerHarbourPack))){
 }
 assert(innerHarbourBuildings.some(site=>site.id==='port-authority-release'));
 assert(innerHarbourBuildings.some(site=>site.id==='inner-bonded-berth'));
+assert.equal(innerHarbourPack(innerHarbourBuildings.find(p=>p.id==='town-side-goods')),'inner-wool-bond');
+const dispatch=innerHarbourBuildings.find(p=>p.id==='coastal-outbound');
+assert.equal(dispatch.replacesName,'South ship repair reach / provisional rail hall',
+ 'The loaded exchange must retire the shed in its loading aisle');
+assert.deepEqual(dispatch.replaces,[435,-848]);
 assert(innerHarbourBuildings.some(site=>site.id==='machine-foundry'));
 assert(innerHarbourBuildings.some(site=>site.id==='civic-return'));
 assert.deepEqual(innerHarbourBuildings.find(site=>site.id==='coastal-plate-mill').replaces,[482,-755]);
@@ -94,11 +101,51 @@ for(const site of innerHarbourBuildings){
  }
 }
 
-for(const kind of ['slip-traveller','slip-launch']){
+for(const model of cache.get('inner-wool-bond')){
+ model.updateMatrixWorld(true);
+ const cast=(x,y)=>new T.Raycaster(new T.Vector3(x,y,19),new T.Vector3(0,0,-1),0,31)
+  .intersectObject(model,true)[0];
+ assert(cast(-12.75,3).distance>11,'Wagon doors reveal a multi-metre loading bay');
+ assert(cast(-9.98,3).distance<8,'Masonry bears on the pier between two wagon doors');
+ // Aim between the steel mullions. The former 9 mm glass-to-liner
+ // clearance produced diagonal depth interference on the long approach.
+ const pane=cast(8.48,16.94);
+ assert.equal(pane.object.name,'glass','Top sorting floor survives at distance');
+ assert(pane.point.z<11.1,'Glass is recessed inside the outer wall');
+ const backing=new T.Raycaster(new T.Vector3(8.48,16.94,19),new T.Vector3(0,0,-1),0,31)
+  .intersectObject(model.getObjectByName('steel'),false)[0];
+ assert(backing.distance-pane.distance>.11,'The full glass cavity survives both distance tiers');
+ assert(new T.Box3().setFromObject(model).max.y>26,'Loft and water tower retained');
+}
+for(const model of cache.get('belt-scale-recovery')){
+ model.updateMatrixWorld(true);
+ const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,32);
+ for(const x of [-7.41,-2.39,2.40]){
+  ray.ray.origin.set(x+1.55,27,-2.94);
+  assert(ray.intersectObject(model,true)[0]?.point.y>16,'Separated dust collectors sit over the hopper line');
+ }
+}
+for(const kind of ['slip-traveller','slip-launch','slip-tender']){
  const low=await decode(kind,'far'),high=await decode(kind,'near');
  assert(low.triangles<high.triangles);
  for(const {model} of [low,high]){
   const bounds=new T.Box3().setFromObject(model);
+  if(kind==='slip-tender'){
+   assert.equal(eastTender.y,OUTER_HARBOUR.tide);
+   assert(bounds.min.y< -2.4&&bounds.max.y>24,'The floating tender has a keel and radar mast');
+   const p=new T.Vector3(),up=new T.Vector3(0,1,0);
+   for(const mesh of model.children){
+    const stream=mesh.geometry.attributes.position;
+    for(let i=0;i<stream.count;i++){
+     p.fromBufferAttribute(stream,i);
+     if(p.y>0)continue;
+     p.applyAxisAngle(up,eastTender.yaw);
+     const bed=ground(p.x+eastTender.point[0],p.z+eastTender.point[1]);
+     assert(eastTender.y+p.y-bed>.72,'Actual deployed keel clears the bed of the slip');
+    }
+   }
+   continue;
+  }
   assert(Math.abs(bounds.min.y)<.001,kind+' sits at the rail or the apron datum');
   if(kind==='slip-traveller'){
    assert(bounds.max.y>29&&bounds.max.y<32);

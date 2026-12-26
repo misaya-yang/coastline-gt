@@ -7,6 +7,14 @@ const iron=0x606b64,redOxide=0x997357,steel=0x798880;
 const paving=0x919187,kerb=0xa49980,serviceAsphalt=0x666b64,ballast=0x847e6a;
 
 export const southWardBuildings=Object.freeze([
+ {id:'east-lift-plate-shop',kind:'coastal-mill',pack:'belt',title:'East slip / far-bank forming mill',
+  point:[652,-988],yaw:-.51,range:756},
+ {id:'east-lift-headworks',kind:'hydraulic',pack:'north',title:'East slip / hydraulic winch drive',
+  point:[699,-953],yaw:-.7,range:720},
+ {id:'east-lift-fabrication',kind:'hull-hall',pack:'south',title:'East slip / block assembly and transfer',
+  point:[747,-917],yaw:-.94,range:760},
+ {id:'east-lift-engineering',kind:'maintenance',pack:'west-city',title:'East slip / pipe fitters and parts store',
+  point:[792,-885],yaw:-.96,range:647},
  {id:'east-slip-receipt',kind:'receiving',pack:'south',title:'East slip / covered berth transit hall',
   point:[676,-667],yaw:-1.39,replaces:[674,-668],range:630},
  {id:'south-hull-repair',kind:'hull-hall',pack:'south',title:'South slip / open heavy hull assembly and fitting shed',
@@ -93,6 +101,68 @@ function shoulder({place,track,ground},site){
    }
   },{near:110,range:475,shadows:false});
  }
+}
+
+// The heat treatment line shares one flue and one dust collector bank,
+// behind the covered assembly halls. Pipes run over the plate transfer lane.
+function rollingPlant({place,ground}){
+ const point=[697,-999],yaw=.94;
+ place('East slip / flue, recuperators and plate mill trunking',point,yaw,(k,detail,y)=>{
+  const at=localGround(ground,point,yaw,y);
+  shoreSlabs(k,at,{left:-12,right:11,start:-22,end:38});
+  const top=footing(k,at,0,3,17.4,39.1,.42);
+  const stack=(x,z,h,tone)=>{
+   const base=footing(k,at,x,z,6.13,6.13,.60);
+   k.slab('concrete',paving,[x,base+1.87,z],[5.13,3.74,5.13]);
+   const joints=[3.67,h*.32,h*.57,h*.83,h];
+   for(let i=1;i<joints.length;i++){
+    const a=base+joints[i-1],b=base+joints[i],r=2.55-.31*i;
+    k.round('enamel',tone,[x,a,z],[x,b,z],r);
+    k.round('iron',steel,[x,b-.31,z],[x,b+.15,z],r+.12);
+    if(i===2||i===4){
+     k.round('iron',iron,[x,b-.97,z],[x,b-.66,z],r+.81);
+     for(let j=0;j<10;j++){
+      const p=i=>[x+(r+.71)*Math.cos(i*Math.PI/5),b+.45,z+(r+.71)*Math.sin(i*Math.PI/5)];
+      const v=p(j);
+      k.beam('iron',iron,[v[0],b-.81,v[2]],v,.107);
+      k.beam('iron',iron,v,p(j+1),.086);
+     }
+    }
+   }
+  };
+  stack(-5.4,-11.19,41.32,0x9b694f);
+  stack(5.2,-4.47,29.14,0x9e9682);
+  for(const [x,z] of [[-4.3,3],[-4.3,12],[4.14,6.6],[4.14,15.71]]){
+   for(const s of [-1,1])for(const t of [-1,1]){
+    const a=x+s*2.32,b=z+t*2.34;
+    k.slab('iron',iron,[a,top+3.48,b],[.58,6.96,.57]);
+    k.beam('iron',redOxide,[a,top+.71,b],[a,top+6.35,z-t*2.33],.22);
+   }
+   k.round('vessel',0xa29c8a,[x,top+6.45,z],[x,top+20.43,z],3.49);
+   for(const h of [6.66,15.43,20.42])
+    k.round('iron',iron,[x,top+h-.28,z],[x,top+h,z],3.66);
+   k.round('iron',steel,[x,top+20.36,z],[x,top+22.24,z],.96);
+   k.round('iron',steel,[x,top+22.20,z],[0,top+22.20,z],.94);
+  }
+  k.round('iron',steel,[0,top+22.14,-11.17],[0,top+22.14,16.09],1.31);
+  for(const [x,z] of [[-5.4,-11.19],[5.20,-4.47]])
+   k.round('iron',steel,[x,top+22.14,z],[0,top+22.14,z],1.14);
+  for(let z=20.4;z<=81;z+=9.6){
+   for(const x of [-2.6,2.6]){
+    const f=footing(k,at,x,z,1.62,1.66,.32);
+    k.beam('iron',iron,[x,f,z],[x,top+9.08,z],.43,.49);
+    k.beam('iron',redOxide,[x,top+4.89,z],[x*.13,top+9.07,z],.236);
+   }
+   k.slab('iron',steel,[0,top+9.16,z],[6.19,.61,.56]);
+  }
+  for(const [x,r] of [[-1.21,.91],[1.11,.68]]){
+   const h=top+9.42+r;
+   k.round('enamel',0x9e9176,[x,h,15.66],[x,h,78.7],r);
+   k.round('enamel',0x9e9176,[x,h,78.67],[x,at(x,78.67)-.11,78.67],r);
+   if(detail)for(let z=21.6;z<76;z+=6.18)
+    k.round('iron',steel,[x,h,z],[x,h,z+.23],r+.10);
+  }
+ },{near:221,range:938,shadows:false});
 }
 
 function loadingRoad({place,ground},site){
@@ -249,7 +319,9 @@ function pilotJetty({place,track,ground},station){
 
 export function buildSouthernWard(context){
  for(const site of accessWays)shoulder(context,site);
+ rollingPlant(context);
  for(const site of [
+  {title:'East slip / heavy rail feeding the plate and hull shops',point:[699,-913],yaw:.94,L:160,W:16.4,style:'rail'},
   {title:'East slip / paved between shore cranes and covered transit',point:[659,-663],yaw:.11,L:125,W:18.6,style:'inspection'},
   {title:'South slip / heavy widened plate transfer rail court',point:[431,-942],yaw:-1.98,L:61,W:15.0,style:'rail'},
   {title:'South fitting ward / rolling-stock interchange and truck staging',point:[218,-875],yaw:-1.17,L:91,W:29.8,style:'staging'},

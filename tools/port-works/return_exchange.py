@@ -1,5 +1,6 @@
 """Original return approach industrial and civic buildings in port metres."""
 from pathlib import Path
+import math
 import sys
 
 from mathutils import Quaternion
@@ -8,7 +9,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from docks import bake_contact, tube
 from inner_harbour import arch, author_model, foundation, gable
-from model import C, D, G, beam, box, facade, pack
+from model import C, D, G, beam, box, facade, mesh, pack
 from north_ward import dock_doors
 from transit_belt import rolled_section
 
@@ -24,6 +25,63 @@ OXIDE = ("steel", 0x8f6d52)
 ZINC = ("steel", 0x899584)
 
 
+def roof_gallery(detail):
+    """Barrel roof with glazed north return and a fire-separated accumulator."""
+    bronze=('steel',0x50786f)
+    copper=('sheet',0x5d8479)
+    for x in (-21.42,4.66):
+        box("Arcade curb wall",FIRE,(x,17.12,1.1),(.76,2.19,22.6),.023)
+        box("Springing ledge",LIME,(x,18.26,1.1),(1.34,.38,22.95),.022)
+    def edge(t,z):
+        return (-8.38+13.12*math.sin(t),18.3+5.55*math.cos(t),z)
+    n=16 if detail else 10
+    for j in range(n):
+        a=math.pi*(j/n-.5)
+        b=math.pi*((j+1)/n-.5)
+        for u,v in ((-10.28,-4.1),(-4.1,-2.09),(-2.09,3.96),(3.96,5.78),(5.78,12.42)):
+            pts=[edge(a,u),edge(a,v),edge(b,v),edge(b,u)]
+            mesh("Glazed and copper roof lights",G if v in (-2.09,5.78) else copper,pts,[(0,1,2,3)])
+        for z in (-10.31,12.43):
+            front=2 if z>0 else 0
+            sector=[(-8.38,18.23,z),edge(a,z),edge(b,z)]
+            mesh("Lunette glazing",G,sector,[(2,1,0) if front else (0,1,2)])
+            beam("Arch fascia",bronze,edge(a,z),edge(b,z),.34,.37)
+            beam("Radial glazing bar",ZINC,(-8.38,18.26,z),edge(a,z),.135)
+        if detail:
+            for z in (-7.31,-1.18,5.88,8.86):
+                beam("Curved standing seam",bronze,edge(a,z),edge(b,z),.133,.094)
+    for z in (-10.29,12.4):
+        box("Glass return over arcade",G,(-8.38,17.15,z),(26.13,2.19,.16))
+        box("Arch bearer",bronze,(-8.38,18.12,z),(26.6,.47,.71))
+        for i in range(13):
+            box("Sash",STEEL,(-20.35+2*i,17.14,z),(.17,2.01,.24))
+    # The plant is consolidated on one end of the goods floors so the
+    # headgear can be serviced from a lower terrace.
+    x,z=15.83,-4.93
+    box("Hydraulic stair block",FIRE,(x,20.28,z),(10.87,8.40,10.46),.071)
+    for a in (-1,1):
+        for h in (18.1,21.57):
+            box("Ventilation recess",G,(x+a*5.44,h,z),(.199,1.89,6.32),.039)
+            box("Ventilation recess",G,(x,h,z+a*5.23),(6.32,1.89,.163),.039)
+            box("Window sill",LIME,(x,h-1,z+a*5.25),(6.86,.21,.46))
+            for u in (-2.0,0,2.0):
+                box("Upper mullion",ZINC,(x+u,h,z+a*5.30),(.16,1.95,.28))
+        for c in (-1,1):
+            box("Tower corner",BRICK,(x+5.24*a,20.70,z+5.13*c),(.89,9.36,.91),.05)
+            box("Crenel",LIME,(x+5.25*a,25.41,z+5.12*c),(1.11,.24,1.15),.036)
+    box("Crown projecting cornice",LIME,(x,24.23,z),(11.94,.46,11.55),.046)
+    box("Tank base",bronze,(x,24.56,z),(11.46,.21,11.33))
+    tube("Riveted water cistern",bronze,(x,24.62,z),(x,28.69,z),4.11,28 if detail else 16)
+    for h in (24.79,26.63,28.65):
+        tube("Band around tank",ZINC,(x,h,z),(x,h+.135,z),4.26,28 if detail else 16)
+    for i in range(14):
+        a=i*math.tau/14
+        b=(i+1)*math.tau/14
+        def top(t):
+            return (x+4.33*math.cos(t),28.86,z+4.33*math.sin(t))
+        mesh("Tank rain cap",copper,[(x,30.54,z),top(b),top(a)],[(0,1,2)])
+
+
 def exchange_house(detail):
     """Converted customs building above a full-width loading podium."""
     foundation(52.1,31.53,.47)
@@ -31,15 +89,15 @@ def exchange_house(detail):
     portals=[(x,.49,5.57,5.48,'open',0) for x in (-17.64,-9.07,.34,9.76,19.18)]
     upper=[(x,base,base+2.15,3.65,'window',0) for x in (-20.19,-15.25,-9.11,-3.00,3.0,9.31,15.4,21.3)
            for base in (6.85,10.07,13.07)]
-    dock_doors(BRICK,w,d,portals+upper,eave,.49,11.08)
-    facade("z",-1,d,w,eave,upper,DARK,.47)
+    dock_doors(BRICK,w,d,portals+upper,eave,.49,11.08,liner_offset=.15)
+    facade("z",-1,d,w,eave,upper,DARK,.47,liner_offset=.15)
     for side in (-1,1):
         offices=[(z,base,base+2.02,4.11,'window',0) for z in (-8.21,0.0,8.21) for base in (5.2,8.35,11.68)]
-        facade("x",side,w,d,eave,offices,FIRE,.47)
+        facade("x",side,w,d,eave,offices,FIRE,.47,liner_offset=.15)
         box("Stone console and cornice over both side streets",LIME,(side*(w+.13),15.58,0),(.63,.42,28.28),.036)
         box("Plain stone foot engaged with the paving and ramp",CAST,(side*(w+.06),.94,0),(.38,.85,27.62),.044)
     for x in (-17.64,-9.07,.34,9.76,19.18):
-        arch("Cut nursing arch on old wagon portal",LIME,x,4.68,d+.20,2.81,2.58,.36)
+        arch("Stone arch on old wagon portal",LIME,x,3.44,d+.20,2.81,2.58,.36)
         box("Deep freight wing masonry end",DARK,(x+2.75,2.93,7.08),(.42,4.92,11.78),.042)
         box("Old timber packing bench",("brick",0x85715b),(x+.26,1.41,6.05),(3.36,1.44,2.68),.057)
     for h in (6.39,9.46,12.52,15.68):
@@ -55,11 +113,10 @@ def exchange_house(detail):
         Quaternion((1,0,0),.055))
     box("Open bronze loading canopy",ROOF,(-.03,5.05,d+1.65),(50.73,.23,3.73),.048,Quaternion((1,0,0),.073))
     box("Slightly recessed membrane roof",ROOF,(0,16.03,.12),(50.56,.29,28.12),.057)
-    box("Offset three-quarter brick services tower",DARK,(14.48,16.89,-5.3),(13.11,2.49,10.94),.057)
-    box("Roof house stair windows",G,(14.49,17.08,.25),(9.36,1.28,.16),.018)
-    box("Roof house drip and lip",LIME,(14.48,18.25,-5.3),(13.63,.32,11.42),.055)
-    for x in (-15.78,-13.38,-10.98):
-        tube("Paired workshop air outlets",ZINC,(x,16.16,-8.81),(x,18.06,-8.81),.34,14 if detail else 8)
+    for x in (-24.4,-18.0,-12.21,-6.0,0,6.02,12.23,18.31,24.49):
+        box("Full height pilaster",FIRE,(x,11.05,d+.17),(.72,10.05,.79),.022)
+        box("Rolled sandstone head",LIME,(x,15.67,d+.24),(1.02,.49,.96),.035)
+    roof_gallery(detail)
 
 
 def maintenance_quarters(detail):

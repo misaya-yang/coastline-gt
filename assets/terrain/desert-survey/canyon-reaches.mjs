@@ -263,6 +263,7 @@ export async function installCanyonReaches(T,group,{track,datum,ground,low,rockM
  const {juniper,waterTower}=group.userData.topographicalSurvey??{};
  for(const site of reaches){
   if(scarps&&site[1]>=5327&&site[1]<=5592)continue;
+  if(scarps?.userData.claron&&[154,263,7055,7060,7137].includes(site[1]))continue;
   if(juniper&&site[1]>=1490&&site[1]<=2340)continue;
   if(waterTower&&(site[1]===493||site[1]===611))continue;
   const shape=template(site[8],site[9]);

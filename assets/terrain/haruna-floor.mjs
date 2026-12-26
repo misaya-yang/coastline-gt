@@ -6,10 +6,11 @@ import { mountHarunaDuff } from './haruna-flora/duff.mjs';
 import {installHarunaBiomes} from './haruna-flora/biomes.mjs';
 import {installHarunaWoodlandCloses} from './haruna-flora/old-growth.mjs';
 import {installHarunaWeirs} from './haruna-geology/weirs.mjs';
-import {installHarunaDrainage} from './haruna-drainage.mjs';
+import {harunaDrainageClear,installHarunaDrainage} from './haruna-drainage.mjs';
+import {harunaToeProfiles} from './haruna-geology/saddle-ledges.mjs';
 import {installHarunaReach} from './haruna-reach.mjs';
 import {installHarunaStrata} from './haruna-geology/strata.mjs';
-import {harunaStonePhoto,parentRock} from './haruna-geology/andesite.mjs';
+import {harunaStonePhoto,harunaTalusMaterial,parentRock} from './haruna-geology/andesite.mjs';
 import {harunaRunoffSamples} from './haruna-geology/runoff.mjs';
 import {watershedChannels,watershedReach} from './haruna-geology/watershed-plan.mjs';
 import { clearHarunaPlanting } from './haruna-flora/reserves.mjs';
@@ -163,20 +164,21 @@ ${parentRock}
     vec3 hMoss=mix(vec3(.019,.037,.012),vec3(.074,.101,.032),.66*moss+.34*hGravel);
     vec3 hDuff=mix(hLitter,hMoss,hCrust)*clamp(da*3.3,.45,1.65);
     vec3 hFine=mix(hDuff,bb*vec3(.47,.45,.38),hm.b*(1.-.60*hSoil));
-    vec3 hIntact=hFace*clamp(.68+1.04*detailLuma,.61,1.53);
-    vec3 hTuft=hMoss*(.47+4.2*hPores);
-    vec3 hStone=mix(hIntact,hTuft,.56*hCrust);
+    float hSeep=smoothstep(.29,.74,.32*ashJoint+.22*fall+.27*seepage+.34*hm.g+.10*hWet);
+    vec3 hIntact=hFace*clamp(.55+1.59*detailLuma,.53,1.58);
+    vec3 hTuft=hMoss*(.40+4.8*hPores);
+    vec3 hStone=mix(hIntact,hTuft,.41*hCrust+.36*hSeep);
     hStone*=mix(vec3(.91,.92,.91),vec3(1.14,1.06,.89),hBreak);
     vec3 hLayer=mix(hFine,hStone,hExposure);
     // Steep banks retain the vertical photograph under the foliage, even
     // where the nearest terrain triangle has no root cover stamped into it.
-    hLayer=mix(hLayer,hStone,hWall*.72);
-    hLayer*=(1.-.19*hPocket*hWet)*(1.-.16*hm.r);
+    hLayer=mix(hLayer,hStone,hWall*.64);
+    hLayer*=(1.-.19*hPocket*hWet)*(1.-.16*hm.r)*(1.-.28*hSeep);
     float hCover=max(hBank,hWall);
     terrainBase*=mix(1.,clamp(.32+2.78*da,.45,1.54),hDetail*(1.-hCover));
     terrainBase=mix(terrainBase,hLayer,.92*hCover);
-    float hRough=.95-.16*hWet-.12*hPocket-.07*hBreak;
-    float hGrain=mix(.013*hFibre+.014*hGravel,.071*hPores+.018*hJoint,hExposure);
+    float hRough=.95-.14*hWet-.12*hPocket-.07*hBreak-.11*hWet*hSeep;
+    float hGrain=mix(.017*hFibre+.018*hGravel,.14*hPores+.023*hJoint+.049*detailLuma,hExposure);
     hGrain*=hCover*(1.-smoothstep(32.,86.,hRange));
     diffuseColor.rgb=terrainBase*`)
      // Run after regional triplanar roughness and normal assignment.
@@ -287,23 +289,45 @@ export function harunaRockSites(track, ground, datum) {
       rooted.push({x,z,s,dx,dz,w,yaw:random()*tau,model:Math.floor(random()*3)});
     }
   }
+  // The fresh joint and its fan share a source. Largest fragments stop
+  // just below it, while chips fan sideways across the lower bench.
+  for(const {s,d,width,phase,upper} of harunaToeProfiles(track,ground)){
+    if(upper)continue;
+    const side=Math.sign(d);
+    for(let j=0;j<13;j++){
+      const portion=Math.sqrt((j+.6)/13),drop=portion*Math.min(9.2,Math.abs(d)-13.1);
+      const span=width*(.26+.34*portion);
+      const station=s+.35*drop*Math.sin(phase)+span*(random()+random()-1);
+      const reach=d-side*(drop+random()*1.75);
+      const fragment=j<3?2.31+1.48*random():.55+2.75*(1.-portion)*random();
+      const [x,z,angle]=at(track,station,reach),y=ground(x,z);
+      const w=Math.min(fragment,(datum.near(x,z).d-track.width-4.7)/1.9);
+      if(w<.49||y<track.sample(station).y-1.30||!harunaDrainageClear(station,reach,w)||
+        !clearHarunaPlanting(station,reach,w))continue;
+      const dx=(ground(x+.72,z)-ground(x-.72,z))/1.44,dz=(ground(x,z+.72)-ground(x,z-.72))/1.44;
+      const grade=Math.hypot(dx,dz);
+      if(grade<.18||grade>1.87)continue;
+      rooted.push({x,z,s:station,dx,dz,w,yaw:angle+.67*Math.cos(phase)+.8*(random()-.5),
+        model:Math.floor(3*random()),shale:j<3});
+    }
+  }
   return rooted;
 }
 
-function mountHarunaRock(T,root,track,ground,datum,low,surfaces){
+function mountHarunaRock(T,root,track,ground,datum,low,surfaces,wet){
   const pack=[
     './regions/akina-moss-a.geo','./regions/akina-moss-b.geo','./regions/akina-moss-c.geo'
   ];
   const sites=harunaRockSites(track,ground,datum);
   return Promise.all([
-    surfaces,
+    surfaces,harunaStonePhoto(T,root.parent),
     ...pack.map(file=>fetch(new URL(file,import.meta.url),{signal:AbortSignal.timeout(18000)})
       .then(r=>r.ok?r.arrayBuffer():Promise.reject(Error('Haruna rock scan HTTP '+r.status))))
-  ]).then(([[map,normalMap],...parts])=>{
-    const material=new T.MeshStandardMaterial({
+  ]).then(([[map,normalMap],photo,...parts])=>{
+    const material=harunaTalusMaterial(new T.MeshStandardMaterial({
       map,normalMap,normalScale:new T.Vector2(.66,.66),roughness:.95,
       color:0x8c8d85,envMapIntensity:.18
-    });
+    }),photo,wet);
     const o=new T.Object3D(),p=new T.Vector3(),up=new T.Vector3(0,1,0);
     const normal=new T.Vector3(),yaw=new T.Quaternion();
     const tiles=new Map();
@@ -527,7 +551,7 @@ export function installHarunaFloor(T, parent, { track, groundY, datum, stems, gr
   const ready = mossScans?Promise.all([
     textures,biome.ready,oldGrowth.ready,mossScans.then(surfaces=>installHarunaStrata(T,root,ground,surfaces,low,wet)).catch(
       error=>console.warn('Haruna shaped strata unavailable',error)),
-    mountHarunaRock(T,root,track,ground,datum,low,mossScans).catch(
+    mountHarunaRock(T,root,track,ground,datum,low,mossScans,wet).catch(
       error=>console.warn('Haruna bedrock scans unavailable',error))
   ]):textures;
   function update(camera) {

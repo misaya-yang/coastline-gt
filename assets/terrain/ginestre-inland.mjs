@@ -232,7 +232,8 @@ export function finishGinestreInlandMaterial(material) {
     sod*=1.-.22*clay;
     float ochre=coastNoise(vec2(fold.x*.061,(fold.y+fold.z*.22)*.22));
     vec3 band=mix(vec3(.69,.72,.75),vec3(1.03,.99,.91),smoothstep(.18,.83,ochre));
-    float fleck=mix(.71,1.15,smoothstep(.24,.86,grain));
+    float distant=smoothstep(56.,194.,length(vViewPosition));
+    float fleck=mix(mix(.71,1.15,smoothstep(.24,.86,grain)),.94,distant*.81);
     float edge=mix(.68,1.21,smoothstep(.22,.87,coarse));
     diffuseColor.rgb*=mix(sod,band,cliffs)*edge*fleck*(.86+.27*macro);`)
    .replace('float grazingFade=1.-smoothstep(32.,145.,length(vViewPosition));',`

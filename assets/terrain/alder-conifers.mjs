@@ -227,6 +227,19 @@ export function alderNeedles(T){
  return r;
 }
 const forestTextures=new WeakMap();
+const firTextures=new WeakMap();
+export function alderFirSprays(T){
+ if(!canLoadCoastal())return Promise.resolve(null);
+ if(!firTextures.has(T)){
+  const photo=coastalTexture(T,'woodland-v98/fir-sprays.webp').catch(error=>{
+   firTextures.delete(T);
+   console.warn('Alder fir sprays unavailable',error);
+   return null;
+  });
+  firTextures.set(T,photo);
+ }
+ return firTextures.get(T);
+}
 export function alderForestNeedles(T){
  if(!canLoadCoastal())return Promise.resolve(null);
  if(!forestTextures.has(T)){
@@ -247,10 +260,10 @@ export function dressAlderNeedles(T,material,far=false,{sugi=false,day=false}={}
   material.color.setRGB(.80,.87,.72);
   if(material.isMeshStandardMaterial)material.roughness=.99;
  }
- const r=alderNeedles(T);
+ const r=sugi?{preview:coarse(T),photo:alderFirSprays(T)}:alderNeedles(T);
  const apply=t=>{
   material.map=t;
-  material.alphaTest=sugi?(far?.155:.255):(far?.19:.27);
+  material.alphaTest=sugi?(far?.30:.36):(far?.19:.27);
   material.alphaToCoverage=!far;
   material.envMapIntensity=sugi?.19:.35;
   material.needsUpdate=true;

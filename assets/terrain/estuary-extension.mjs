@@ -98,7 +98,7 @@ export async function installEstuary(T,parent,{track,groundY,low=false,weather='
   parent.add(group);
   const planting=growBank(T,group,track,ground,low).catch(e=>console.warn('Inner dyke trees unavailable',e));
   const renewal=canLoadCoastal()?installMeridianRenewal(T,group,{track,groundY:ground,low,wet:weather==='rain',scan}):null;
-  const districts=canLoadCoastal()?installInnerHarbour(T,group,{track,ground,low,wet:weather==='rain',scan}):null;
+  const districts=canLoadCoastal()?installInnerHarbour(T,group,{track,ground,low,wet:weather==='rain',scan,place:attach}):null;
   if(scan&&!low){
     const ranges=await loadEstuarySurfaces(T,materials);
     stats.scans=ranges.filter(v=>v.status==='fulfilled').length;

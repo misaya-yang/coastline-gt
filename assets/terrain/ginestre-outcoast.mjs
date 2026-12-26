@@ -36,3 +36,4 @@ export {paintGinestreGrandCape,plantGinestreGrandCape} from './ginestre-grand-ca
 export {ginestreInlandRelief,paintGinestreInland,finishGinestreInlandMaterial,dressGinestreInland,seatGinestreInlandVerge} from './ginestre-inland.mjs';
 
 export {ginestreValleyRise} from './ginestre-fondovalle.mjs';
+export {shapePonente} from './ginestre-ponente-plan.mjs';

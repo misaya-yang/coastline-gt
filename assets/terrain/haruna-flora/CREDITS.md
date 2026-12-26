@@ -15,7 +15,8 @@ The game uses original woodland layouts fitted to the fictional Akina route. Ter
 Coastline GT modeled five crown forms in Blender. The three deciduous trees represent Japanese oak, maple and hornbeam habits. Two evergreen specimens represent Japanese cedar and hinoki cypress. Modeling includes tapered trunks, attached roots and irregular branching. The leaf materials use these bundled photographs as approximate foliage references:
 
 - [Tree Small 02](https://polyhaven.com/a/tree_small_02) by Rico Cilliers, CC0. The crown uses the existing derivative called `akina-broadleaf.webp`, recorded in the [canopy ledger](../regions/CANOPY-SOURCES.json). The two-part bark atlas reuses the [Meridian derivative](../port-industrial/street-tree.source.json).
-- [Pine Tree 01](https://polyhaven.com/a/pine_tree_01), textures photographed by Rob Tuytel from an asset modeled by Rico Cilliers, CC0. Evergreen twig photos and bark reuse the [bundled conifer derivatives](../woodland-v98/CREDITS.md).
+- [Pine Tree 01](https://polyhaven.com/a/pine_tree_01), photographed by Rob Tuytel and modeled by Rico Cilliers, CC0. The bark and backup needle atlas reuse the [bundled conifer derivatives](../woodland-v98/CREDITS.md).
+- [Fir Tree 01](https://polyhaven.com/a/fir_tree_01), photographed by Rob Tuytel and modeled by Rico Cilliers, [CC0 1.0](https://polyhaven.com/license). Coastline GT reused the two photographed branchlet crops in `woodland-v98/fir-sprays.webp` as a needle material proxy for the Japanese cedars and hinoki. The [atlas packer](../../../tools/alder-interior/bake-sprays.py) reads the CC0 twig color and coverage sources in the [Alpine ledger](../alpine-biome/CREDITS.md).
 - `ridge-atlas.webp` is a Blender render of four authored crowns from four different angles. It carries transparent cutouts and diffuse color. The runtime applies light, exposure and fog to the atlas. The ridge group keeps each view plane at a fixed angle to the world.
 - `woods.bin.gz` and `woods-light.bin.gz` contain two indexed meshes per species in order of oak, maple, hornbeam, cedar and cypress. Each record is prefixed with a little-endian byte count. Geometry is stored in the project’s existing coastal mesh format. The lighter file uses the same trunk line and crown dimensions.
 - Bamboo-grass clumps, underbrush, foliage litter and twig fragments use original geometry. Slope litter uses modeled folded leaves. Fallen trunks reuse the documented [bark and relief textures](../woodland-v98/CREDITS.md).
@@ -42,7 +43,7 @@ were used for forest structure and species. The drainage collars fit three
 fictional outlets already present on the route. Photography is reused as a
 material proxy, with no photographic landmarks shipped from those references.
 
-- Sugi uses the existing [Pine Tree 01](https://polyhaven.com/a/pine_tree_01) bark, height and twig derivatives, by Rico Cilliers and Rob Tuytel under CC0. Bark is sampled at a consistent longitudinal scale across the different-sized specimens. Oak and maple reuse the existing [Tree Small 02](https://polyhaven.com/a/tree_small_02) leaf derivative and [attributed bark atlas](../port-industrial/street-tree.source.json).
+- Sugi uses the Pine Tree 01 bark and height and Fir Tree 01 tips credited above. Bark is sampled at a consistent longitudinal scale across the different-sized specimens. Oak and maple reuse the existing [Tree Small 02](https://polyhaven.com/a/tree_small_02) leaf derivative and [attributed bark atlas](../port-industrial/street-tree.source.json).
 - Rock pores come from ray samples of [Mountainside](https://polyhaven.com/a/mountainside), by Dario Barresi and Rico Cilliers, CC0. The stone uses the existing [Rock Face](https://polyhaven.com/a/rock_face) diffuse and normal derivative by Greg Zaal and Dario Barresi. The duff uses Rob Tuytel’s [Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) CC0 albedo, with red/green tangent normal and blue roughness on high only. [Derivative ledger](../woodland-v98/CREDITS.md)
 
 Rebuild the editable Blender scene and the two instanced mesh packs from the repository root:
@@ -76,3 +77,20 @@ Rico Cilliers, [CC0](https://polyhaven.com/license), as identified in the
 [bark source record](../port-industrial/street-tree.source.json).
 The clusters are mapped to individual forked sprays on the oak, maple
 and hornbeam models. Both tiers retain the structural branches.
+
+### Road cut regeneration
+
+Coastline GT rebuilt the oak, maple, hornbeam, sugi and hinoki meshes
+and their reduced tiers with Blender 5.3.1. Their terminal shoots now
+attach directly to tapered twigs. The mature and young cedars have
+separate upper whorls and curved secondary sprays. The hairpin cedars
+use the same upright and hanging growth pattern on a separate procedural
+skeleton. Sasa leaves fold along the midrib and taper to a point.
+These original mesh derivatives retain [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+Rebuild the shoots before the two mesh packs and ridge renders with the
+commands above. The editable inputs are the scripts, existing scan
+derivatives and [planting plan](biomes.mjs). The same plan checks both
+road legs and the concrete drainage clearances. The reference for the
+woodland edge was [Japan Tohge Project's Haruna bend](https://www.tohge-project.jp/tohge/?id=7).
+The reference photo stays outside the game.

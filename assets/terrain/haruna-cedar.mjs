@@ -25,7 +25,13 @@ export function shadeHarunaCanopy(T,material,bark=false,day=false) {
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
       .replace(daylight,daylight+'\ndirectLight.color*='+attenuation+';');
-    if(!bark)shader.fragmentShader=shader.fragmentShader.replace(crownAO,crownAO+`
+    if(!bark)shader.fragmentShader=shader.fragmentShader
+      // Keep the opposite side of a hanging spray in the same volume, but
+      // expose the fold to skylight instead of shading the whole whorl alike.
+      .replace('normal = normalize(canopyNormal + .10 * normal);',`
+        vec3 harunaSpray = normal * (dot(normal, canopyNormal) < 0. ? -1. : 1.);
+        normal = normalize(canopyNormal + .38 * harunaSpray);`)
+      .replace(crownAO,crownAO+`
       #if NUM_HEMI_LIGHTS > 0
         // Sky can reach the back of an exposed twig without reaching the
         // woody interior. Derive it from the current hemispherical lighting
@@ -100,30 +106,50 @@ export function harunaCedar(T, variant = 0, far = false) {
       }
     }
   }
+  // A triangular taper keeps every living limb at distance. Cutting just
+  // its stem at the LOD transition used to leave unsupported shelves.
+  function leaderTwig(a, b, radius) {
+    const root = wood.p.length / 3;
+    const aim = b.clone().sub(a).normalize();
+    const axis = point(0, 1, 0).cross(aim).normalize();
+    for (let i = 0; i < 3; i++) {
+      const n = axis.clone().applyAxisAngle(aim, tau * i / 3);
+      const v = a.clone().addScaledVector(n, radius);
+      wood.p.push(v.x, v.y, v.z);
+      wood.n.push(n.x, n.y, n.z);
+      wood.u.push(i / 3, .14);
+      wood.c.push(.58,.46,.34);
+      wood.i.push(root+i, root+(i+1)%3, root+3);
+    }
+    wood.p.push(b.x, b.y, b.z);
+    wood.n.push(aim.x, aim.y, aim.z);
+    wood.u.push(.5,.65);
+    wood.c.push(.58,.46,.34);
+  }
   function spray(base, tip, width, pitch, tile, tint, brow) {
     const d = tip.clone().sub(base);
-    const side = point(d.z, 0, -d.x).normalize();
+    const side = point(d.z, 0, -d.x).normalize().applyAxisAngle(d.clone().normalize(), -pitch);
     const start = needles.p.length / 3;
     const rows = far ? [0, 1] : [0, .49, 1];
     for (const [row, t] of rows.entries()) {
       const arch = Math.sin(Math.PI * t);
-      const silhouette = far ? .77 - .18 * t : .43 + .12 * (1 - t) + .51 * arch;
+      const silhouette = .68 + .12 * (1 - t) + .34 * arch;
       for (let n = -1; n <= 1; n++) {
         const uneven = 1 + n * (.18 * pitch + (tile ? -.12 : .13));
         const across = n * width * silhouette * uneven;
         const q = base.clone().addScaledVector(d, t).addScaledVector(side, across);
-        q.y += pitch * across * (1.27 - .44 * t) + brow * arch
-          - Math.abs(across) * (.14 + .63 * t);
+        q.y += brow * arch - Math.abs(across) * (.21 + .32 * t);
+        if (young && q.y < .077) q.y = .077 + (q.y - .077) * .32;
         needles.p.push(q.x, q.y, q.z);
-        const vn = point(q.x, .16 + .13 * t, q.z).normalize();
+        const vn = point(q.x, .12 + .19 * t, q.z).addScaledVector(side,.32*n).normalize();
         needles.n.push(vn.x, vn.y, vn.z);
         needles.u.push((tile + .50 + .468 * n) / 2, .018 + .96 * t);
         // New needles toward lit tips are yellow-green. Interior needles and
         // trailing tips retain the older blue-green pigment of shaded growth.
         const rim = Math.abs(n);
-        const light = (.48 + .35 * t - .071 * rim) * tint;
+        const light = (.58 + .40 * t - .076 * rim) * tint;
         const growth = t * Math.max(0, tint - .64) * (tile ? .70 : 1.12);
-        needles.c.push(light * (.76 + .28 * growth), light * (.95 + .16 * growth), light * (.84 - .21 * growth));
+        needles.c.push(light * (.69 + .28 * growth), light * (.74 + .16 * growth), light * (.78 - .19 * growth));
       }
       if (row) {
         const k = start + row * 3;
@@ -162,11 +188,13 @@ export function harunaCedar(T, variant = 0, far = false) {
       const windSide = (.5 + .5 * Math.cos(a - az));
       const bare = random(), incline = random(), grace = random(), width = random(), tint = random();
       const gap = windSide ** 3 * (.26 + .65 * Math.sin(i * 1.2 + heading) ** 2) * form.cleft;
-      const r = form.spread * convexity * flare * (.72 + .62 * width) * (1 - gap);
+      const upper = Math.max(0, (f-.59)/.41);
+      const r = form.spread * convexity * flare * (.72 + .62 * width) * (1 - gap) *
+        (1 + (young ? .19 : .58) * upper);
       // Older shaded leaders droop before the outer, sun-seeking tip.
       // Lateral sub-branches attach to that bend and project down one
       // side of it. Both detail levels preserve the same attachment.
-      const sag = (.023 + .042 * incline) * (1 - .79 * f);
+      const sag = (.014 + .045 * incline) * (1 - .79 * f);
       const dir = point(Math.cos(a), 0, Math.sin(a));
       const cross = point(-dir.z, 0, dir.x);
       const elbow = base.clone().addScaledVector(dir, .47 * r).addScaledVector(cross, (grace - .5) * r * .29);
@@ -178,32 +206,29 @@ export function harunaCedar(T, variant = 0, far = false) {
         branch([base, snapped], [.0052, .0017], far ? 3 : 4, .62, true);
         continue;
       }
-      if (!far || (i + j) % 4 === 0) {
-        const l = .80 - .53 * f;
-        const elbowVisible = !far && (i + j) % 3 === 0;
-        branch(elbowVisible ? [base, elbow, tip] : [base, tip],
-          elbowVisible ? [.0066 * l, .0034 * l, .0010] : [(far ? .0038 : .0066) * l, .0010], far ? 3 : 4, .82);
-      }
-      const anchor = base.clone().lerp(elbow, .24);
+      const l = .80 - .53 * f;
+      if (far) leaderTwig(base, elbow, .0072 * l);
+      else branch([base, elbow], [.0066 * l, .0016], 4, .82);
+      const anchor = base.clone().lerp(elbow, .32);
       const tile = ((i + j) % 3) & 1, green = .80 + .40 * tint;
-      spray(anchor, tip, r * (far ? .45 : .41), (incline - .50) * 2.26, tile, green, .013);
-      if (!far || (i + j) % 3 === 0) {
+      spray(anchor, tip, r * (.52 + .11 * upper), (incline - .50) * 2.72, tile, green, .018);
+      if (!far || (i + j) % 3 === 0 || young && f < .22 || !young && !broken && f > .72) {
         const sign=j % 2 ? -1 : 1;
         const other = elbow.clone().addScaledVector(dir, (.32 + .12 * grace) * r)
           .addScaledVector(cross, .53 * r * sign);
-        other.y += (.038 + .049 * incline) * (1 - .42 * f);
-        spray(base.clone().lerp(elbow, .52), other, .31 * r, .59 * sign, 1 - tile, green * .94, .012);
+        other.y += (.055 + .063 * incline) * (1 - .42 * f);
+        spray(base.clone().lerp(elbow, .58), other, .46 * r, (1.2-.32*grace) * sign, 1 - tile, green * .94, .012);
       }
       // Older twigs hang below the primary. Each one retains a rotated plane
       // through the needle mass, so the crown reads from a low roadside view.
-      if (f > .15 && f < .89 && (!far && (i + 2 * j) % 7 !== 0 || far && young && (i + j) % 4 === 0)) {
+      if (f > .15 && f < .89 && (!far && (i + 2 * j) % 7 !== 0 || far && (young && (i + j) % 4 === 0 || broken && f < .36))) {
         const joint = elbow.clone().lerp(tip, .38 + .17 * grace);
         const wing = Math.sin(i * 31.8 + j * 27.1) > 0 ? 1 : -1;
         const hanging = joint.clone().addScaledVector(dir, r * .38)
           .addScaledVector(cross, r * .22 * wing);
-        hanging.y -= (.032 + .044 * incline) * (1 - f * .52);
-        spray(elbow.clone().lerp(joint, .33), hanging, r * .34, wing * (1.18 + .79 * grace),
-          1 - tile, green * .902, .018);
+        hanging.y -= (.042 + .048 * incline) * (1 - f * .52);
+        spray(elbow.clone().lerp(base, .07), hanging, r * .42, wing * (.98 + .61 * grace),
+          1 - tile, green * .902, .007);
       }
     }
   }
@@ -220,7 +245,7 @@ export function harunaCedar(T, variant = 0, far = false) {
   } else {
     for (let i = 0; i < 4; i++) {
       const a = heading + i * tau / 4;
-      spray(leader, leader.clone().add(point(.045 * Math.cos(a), .092, .045 * Math.sin(a))), .018, .16, i % 2, .91, .007);
+      spray(leader, leader.clone().add(point(.059 * Math.cos(a), .092, .059 * Math.sin(a))), .036, .27, i % 2, .91, .007);
     }
   }
   const make = b => {

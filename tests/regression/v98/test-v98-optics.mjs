@@ -71,6 +71,8 @@ const renderer={
 assert.equal(createOptics(T,renderer,{coarse:true}),null);
 assert.equal(createOptics(T,{getContext:()=>({getExtension:()=>false})},{}),null);
 const post=createOptics(T,renderer,{weather:'rain'});
+const wetSky=new T.WebGLCubeRenderTarget(128);
+post.setWetSky(wetSky.texture);
 post.resize();
 await post.compile(scene,camera);
 assert.equal(renderTarget,null);
@@ -82,6 +84,12 @@ assert.ok(draws[0][1].depthTexture.isDepthTexture);
 assert.equal(draws[1][1],null);
 assert.equal(draws[1][0].children[0].material.uniforms.depthMap.value,draws[0][1].depthTexture);
 assert.equal(post.stats.calls,2);
+const resolve=draws[1][0].children[0].material;
+assert.equal(resolve.uniforms.wetSky.value,wetSky.texture);
+assert.equal(resolve.uniforms.wetSkyWidth.value,128);
+assert.equal(resolve.defines.LOCAL_WET_SKY,1,'the sky tap is in the existing resolve');
+assert(resolve.fragmentShader.indexOf('col=mix(col,unresolved,smoothstep(70.,98.,-point.z))')>
+ resolve.fragmentShader.indexOf('col=rainReflection('),'fade the full reflection at the far depth cutoff');
 renderer.getDrawingBufferSize=v=>v.set(3840,2160);
 post.resize();
 assert.equal(post.active,false);
@@ -89,6 +97,15 @@ post.render(scene,camera,false);
 assert.equal(draws.length,3);
 assert.equal(draws[2][1],null);
 post.dispose();
+for(const options of [{weather:'clear'},{low:true,weather:'rain'},{mesa:true,weather:'rain'}]){
+ const independent=createOptics(T,renderer,options);
+ renderer.getDrawingBufferSize=v=>v.set(1280,720);
+ independent.setWetSky(wetSky.texture);
+ independent.resize();independent.render(scene,camera,false);
+ assert(!draws.at(-1)[0].children[0].material.uniforms.wetSky,'no unused sampler on alternate paths');
+ independent.dispose();
+}
+wetSky.dispose();
 const panelPass=createOptics(T,renderer,{native:true});
 renderer.getDrawingBufferSize=v=>v.set(3024,1964);
 panelPass.resize();assert(panelPass.active,'native still includes HDR depth, wet optics and resolve');

@@ -61,11 +61,11 @@ def beam(label, f, start, end, b, d=None, bevel=0):
     box(label, f, (Vector(end)+Vector(start))*.5, (b,v.length,d), bevel, rot)
 
 
-def window(u, y, width, height, point, inset=.34, shutters=False):
+def window(u, y, width, height, point, inset=.34, shutters=False, liner_offset=.037):
     def piece(name,f,a,b,dep,w,h,d,edge=0):
         pos, dims = point(a,b,dep,w,h,d)
         box(name,f,pos,dims,edge)
-    piece("Galvanized window liner",DARK_FRAME,u,y,inset+.037,width-.028,height-.035,.11,.020)
+    piece("Galvanized window liner",DARK_FRAME,u,y,inset+liner_offset,width-.028,height-.035,.11,.020)
     piece("Recessed glass",G,u,y,inset,width-.138,height-.124,.055,.006)
     for offs in (-1,1):
         piece("Industrial casement jamb",S,u+offs*(width/2-.049),y,inset-.039,.092,height-.03,.115,.009)
@@ -78,7 +78,7 @@ def window(u, y, width, height, point, inset=.34, shutters=False):
     piece("Dripped masonry sill",C,u,y-height*.5-.07,-.10,width+.24,.13,.34,.018)
 
 
-def facade(axis, direction, edge, half, top, openings, f, base=.33, *, bay_depth=3.12):
+def facade(axis, direction, edge, half, top, openings, f, base=.33, *, bay_depth=3.12, liner_offset=.037):
     depth=.51 if f[0]=="brick" else .32
     def point(u,y,d,w,h,t):
         return ((direction*(edge-d),y,u),(t,h,w)) if axis=="x" else ((u,y,direction*(edge-d)),(w,h,t))
@@ -101,7 +101,7 @@ def facade(axis, direction, edge, half, top, openings, f, base=.33, *, bay_depth
         h=hi-lo
         sy=(lo+hi)*.5
         if kind=="window":
-            window(u,sy,w,h,point,shutters=i%5==0)
+            window(u,sy,w,h,point,shutters=i%5==0,liner_offset=liner_offset)
         elif kind=="open":
             part("Limestone loading threshold",C,u,lo-.067,-.18,w+.04,.139,.68,.018)
             part("Arched top loading surround",C,u,hi+.065,-.048,w+.25,.13,.55,.016)

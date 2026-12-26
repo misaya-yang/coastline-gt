@@ -55,3 +55,8 @@ The [conversion](../../../tools/bake-storm-skies.py) excludes the ground, meters
 Greg Zaal's [Kloofendal 43d Clear (Pure Sky)](https://polyhaven.com/a/kloofendal_43d_clear_puresky), distributed by Poly Haven under [CC0](https://polyhaven.com/license), is the light source for clear daytime driving at Haruna. It supplies illumination and sky radiance only. The terrain is from the separate Haruna survey.
 
 Coastline GT metered and rotated the upper hemisphere, encoded log radiance as 4096 × 1024 and 2048 × 512 WebP, and derived the light vector from the brightest pixel. See [haruna.sky.json](haruna.sky.json) for the source and encoded checksums. Rebuild with `python3 tools/bake-regional-sky.py --haruna /path/to/hdr-originals` and the source named `kloofendal_43d_clear_puresky.hdr`. Rain uses the existing Cedar Bridge capture at separate day and night exposures.
+
+Coastline GT measured the existing five wet-weather hemispheres with
+`python3 tools/measure-overcast.py` (NumPy and Pillow). The cosine-weighted
+irradiance and angular moments drive diffuse fill, the broad opening in the
+clouds and light scattered by tyre spray. No new source images were used.

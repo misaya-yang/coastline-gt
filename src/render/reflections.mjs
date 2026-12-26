@@ -100,5 +100,7 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
    renderer.setRenderTarget(current);
   }
  }
- return {reset,update,size,dispose(){rt.dispose();materials.clear();}};
+ // The wet-road resolve borrows this texture after the cube update.
+ // Its ownership and render budget stay with the car.
+ return {reset,update,size,localSky:materials.size?rt.texture:null,dispose(){rt.dispose();materials.clear();}};
 }

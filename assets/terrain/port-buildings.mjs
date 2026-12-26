@@ -1,3 +1,4 @@
+import {exchangeTower,millRoof} from './port-industrial/exchange-roofs.mjs';
 import {installRoomDepth,harbourBlocks,installGlazedReflection} from './port-interior.mjs';
 import {emitRecessedOffice} from './port-facades.mjs';
 import {cargoExchangeWarehouse,dispatchUpperDetails,dressFreightEnd,exchangeBacklotBlock} from './port-industrial/backlot.mjs';
@@ -629,6 +630,10 @@ export function buildMeridianParcel({block,inst,local}, materials, lot) {
     transferTower(body,materials,{x,y:origin[1],z,w,d,height:h,floor,kind:sailor?'marine-insurance':'freight-authority'});
     return district;
   }
+  if(modern&&upperStories>=14){
+    exchangeTower(body,materials,lot,upperStories,floor,podium,wall);
+    return district;
+  }
   const customs=!modern&&Math.abs(x-194.39)<.14&&Math.abs(z-264.19)<.14;
   const crossing=!modern&&Math.abs(x-239.43)<.14&&Math.abs(z-267.40)<.14;
   if(customs||crossing){
@@ -738,6 +743,10 @@ export function buildMeridianParcel({block,inst,local}, materials, lot) {
       body('penthouse perimeter rail',iron,shifted,top+.92,coreD*.46*side,coreW*.93,.097,.073,0x494d49);
       for(let k=-3;k<=3;k++)body('penthouse perimeter rail',iron,shifted+coreW*k*.154,top+.5,coreD*.46*side,.088,1.01,.085,0x4c5250);
     }
+  }
+  if(!modern&&[0,3,6,7].includes(variant)){
+    millRoof({inst,local},materials,lot,top,variant);
+    return district;
   }
   if (variant%3!==0) body('lift overruns and service screens',sheet,shifted+plantX*.7,top+.85,coreD*.10,Math.min(plantWidth,coreW*.78),1.85,coreD*.50,0x777d7a);
   if (antenna>0 && modern) body('roof antennae',iron,shifted,top+antenna*.34,0,.15,antenna*.68,.15,0x9e9d96);

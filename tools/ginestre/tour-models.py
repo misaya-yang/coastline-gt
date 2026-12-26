@@ -18,7 +18,7 @@ import bpy
 from mathutils import Vector
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).parent))
-from vallone_houses import build_vallone_house
+from vallone_houses import build_vallone_house, build_belfry
 
 
 STYLE = ('Bedded flysch', 'Ashlar and slate', 'Lime render', 'Terracotta',
@@ -98,6 +98,7 @@ class Datum:
     def __init__(self, spec, road_width):
         self.x, self.z, self.spacing, self.width, self.depth = spec['grid']
         self.y, self.road = spec['y'], spec['d']
+        self.classic = spec.get('classicY')
         self.road_width = road_width
 
     def sample(self, values, x, z):
@@ -111,6 +112,10 @@ class Datum:
 
     def ground(self, x, z):
         return self.sample(self.y, x, z)
+
+    def footing(self, x, z):
+        y=self.ground(x,z)
+        return min(y,self.sample(self.classic,x,z)) if self.classic else y
 
     def clear(self, x, z, reserve):
         return self.sample(self.road, x, z) > self.road_width + reserve
@@ -368,6 +373,49 @@ def plots(fabric,datum,region,low):
                         fabric.instances[prototype].append((x,y,z,-az,1,shade,1,shade))
 
 
+def wine_benches(fabric,datum,region,low):
+    """Dry stone risers and the retained soil wedge. Run contiguous vines
+    along the bench, with gaps through the rows for the field stair."""
+    for index,(a,b,angle,span,step,tiers) in enumerate(region.get('vineyards',[])):
+        point=basis(a,b,angle)
+        for level in range(tiers):
+            width=span*(1-.088*level)
+            count=max(4,round(width/(3.05 if low else 2.46)))
+            gate=.11*width*cos(index*1.7+.31*level)
+            def bench(u,v=0):
+                w=level*step+.93*sin(.093*u+.61*level)+.43*cos(.18*u+index)
+                x,_,z=point(u,0,w+v)
+                return x,datum.ground(x,z),z
+            def section(u):
+                x,y,z=bench(u)
+                _,c,_=bench(u,2.84)
+                end=min(1,max(0,(width/2-abs(u))/4.8))
+                rise=min(1.73,max(.56,.42+(c-y)*.67))*(.3+.7*end)
+                bx,_,bz=bench(u,.58)
+                tx,ty,tz=bench(u,2.96)
+                return [(x,datum.footing(x,z)-.66,z),(x,y+rise,z),(bx,y+rise+.08,bz),(tx,datum.footing(tx,tz)-.10,tz)]
+            for j in range(count):
+                u=(j/count-.5)*width
+                m=u+.5*width/count
+                if abs(m-gate)<1.67:continue
+                left,right=section(u),section(u+width/count)
+                if not all(datum.clear(x,z,6.8) and not blocked_house(region,x,z,.44)
+                           for x,y,z in left+right):continue
+                for k,style,tone in ((0,1,0xAC9D86),(1,1,0xB6A894),(2,5,0x9D915C)):
+                    fabric.face(style,[left[k],left[k+1],right[k+1],right[k]],tone,.93+.06*sin(1.75*j))
+                for edge,reverse in ((left,False),(right,True)):
+                    # Close the exposed wedge by stair and access gaps.
+                    fabric.face(1,edge[::-1] if reverse else edge,0x968774)
+                for band in (3.21,4.98) if not low else (3.58,):
+                    x,y,z=bench(m+.21*sin(j*4.31),band)
+                    if not datum.clear(x,z,7.2) or blocked_house(region,x,z,1.4):continue
+                    shade=.90+.12*cos(m*.28+level)
+                    # Cordon length lies along the contour. The shader and
+                    # existing 3D shoot mesh are shared by both layouts.
+                    fabric.instances[('filtri-vine',0,False)].append(
+                        (x,y-.05,z,-angle,width/count*.86,shade*1.38,1.61,shade))
+
+
 def paths(fabric,datum,region,low):
     for p in region.get('trails',[]):
         for (ax,az),(bx,bz) in zip(p,p[1:]):
@@ -433,14 +481,18 @@ def valley_scarps(fabric,datum,region,low):
                 split=abs(sin(x*.64+z*.21+seed)*cos(.18*x-.42*z))
                 ledge=.39+.43*lip+.19*split+.16*sin(.23*along+v*7+seed)
                 taper=(sin(t*pi)*sin(v*pi))**.61
-                row.append((x,base+taper*relief*ledge-1.16,z))
+                # The upper edge crosses the backs of the measured cliff
+                # scans. Let them supply the abrupt breaks. The intervening
+                # sandstone rises in a lower and more continuous shoulder.
+                edge=1-.37*exp(-((x-311)**2+(z-138)**2)/711)
+                row.append((x,base+taper*relief*ledge*edge-1.40,z))
             if i:
                 for a,b,c,d in zip(prev,prev[1:],row[1:],row):
                     if not all(datum.clear(x,z,9.6) for x,_,z in (a,b,c,d)):
                         continue
                     x,y,z=b
                     colour=0xa09683 if sin(.63*y+.22*x+.37*z+seed)>.25 else 0x968f7f
-                    fabric.face(0,[a,b,c,d],colour,.88+.19*sin(.77*y-.22*x)**2)
+                    fabric.face(0,[a,b,c,d],colour,.82+.11*sin(.77*y-.22*x)**2,smooth=True)
             prev=row
 
 
@@ -562,6 +614,7 @@ def blocked_house(region,x,z,padding):
 def plant_belts(fabric,datum,region,low):
     rng=fabric.rng
     points=[]
+    compact='vineyards' in region
     for cx,cz,w,d,count,kind in region.get('woods',[]):
         shrub=kind.endswith('maquis')
         heading=rng.uniform(-pi,pi); co,si=cos(heading),sin(heading)
@@ -573,12 +626,18 @@ def plant_belts(fabric,datum,region,low):
             x,z=cx+co*u-si*v,cz+si*u+co*v
             age=rng.random()
             if low and i%3==2 or not datum.clear(x,z,12) or blocked_house(region,x,z,5.0):continue
-            if any(hypot(px-x,pz-z)<(3.55 if shrub else 5.0) for px,pz in points):continue
+            separation=(2.08 if shrub else 4.15) if compact else (3.55 if shrub else 5.0)
+            if any(hypot(px-x,pz-z)<separation for px,pz in points):continue
+            if compact and any(abs((x-a)*cos(az)+(z-b)*sin(az))<span*.51 and
+                -1.2<-(x-a)*sin(az)+(z-b)*cos(az)<step*n+1
+                for a,b,az,span,step,n in region['vineyards']):continue
             y=datum.ground(x,z)
-            if y<-8 or hypot(y-datum.ground(x+2,z),y-datum.ground(x,z+2))>1.75:continue
-            if abs(cos(a+row_phase(x,z)))<.34 and not shrub and kind!='cypress':continue
+            if y<-8 or hypot(y-datum.ground(x+2,z),y-datum.ground(x,z+2))>(2.65 if compact else 1.75):continue
+            if abs(cos(a+row_phase(x,z)))<(.16 if compact else .34) and not shrub and kind!='cypress':continue
             if any(abs(x-q)<span*.28 and abs(z-r)<step*1.45 for q,r,_,span,step,*_ in region.get('plots',[])):continue
             h=(.75+1.25*age if shrub else 3.9+2.7*age if kind=='villa-olive' else 4.7+5.3*age)
+            if compact:
+                h*=1.40 if shrub else 1.13
             place_tree(fabric,datum,x,z,h,kind);points.append((x,z))
 
 
@@ -605,8 +664,19 @@ def terraced_streets(fabric, datum, region, low):
                 crest = min(1.78, .67 + bank*.72)
                 if fabric.farm_cells in (filtri_cell,sorgenti_cell,cala_cell,pietra_cell,fonti_cell,sella_cell):
                     crest=min(1.02,.44+bank*.60)
-                base_a,base_b = min(ys[:2]),min(ys[2:])
+                # At Ponente the two road cuts meet under the same blocks.
+                # Follow the lower contact along each side, including the
+                # end of a wall where the approach opens onto the forecourt.
+                roots=[datum.footing(a,b) for a,_,b in sites]
+                base_a,base_b = min(roots[:2]),min(roots[2:])
                 top_a,top_b = max(ys[:2])+crest,max(ys[2:])+crest
+                if datum.classic:
+                    top_a=min(top_a,base_a+1.39)
+                    top_b=min(top_b,base_b+1.39)
+                    for side,base,top in ((-1,base_a,top_a),(1,base_b,top_b)):
+                        u=side*half
+                        end=[point(u,base-.55,-.39),point(u,top,-.39),point(u,top,.39),point(u,base-.55,.39)]
+                        fabric.face(1,end if side>0 else end[::-1],0x938A79)
                 tone = (0x9b907a,0x938a79,0xa39883,0x8b816e)[i%4]
                 fabric.face(1,[point(-half,top_a,-.46),point(-half,top_a,.50),
                                point(half,top_b,.50),point(half,top_b,-.46)],0xaea493)
@@ -844,6 +914,9 @@ def build_batches(spec,quality,materials):
             cut_slate_sections(fabric,datum,region,low)
         paths(fabric,datum,region,low)
         plots(fabric,datum,region,low)
+        wine_benches(fabric,datum,region,low)
+        if region.get('belfry'):
+            build_belfry(fabric,datum,region['belfry'],low)
         works(fabric,datum,region,spec['sea'],low)
         for run in region.get('stairs',[]):
             shore_access(fabric,datum,spec['sea'],run,low)
@@ -851,8 +924,8 @@ def build_batches(spec,quality,materials):
         for portico in region.get('porticos', []):
             hillside_portico(fabric,datum,*portico,low)
         for i,house in enumerate(region['houses']):
-            family=house[-1] in ('casale','intonaco','ballatoio','cantina','doppia')
-            house_builder=build_vallone_house if layout and family else paint_house
+            family=house[-1] in ('casale','intonaco','ballatoio','cantina','doppia','loggia')
+            house_builder=build_vallone_house if family else paint_house
             house_builder(fabric,datum,house,low,i)
         plant_belts(fabric,datum,region,low)
         for x,z,height,kind in region.get('plantedEdges',[]):
@@ -1012,7 +1085,7 @@ def reference_house_families(materials):
 
     for i,(name,width,depth,floors) in enumerate((
         ('casale',9.3,10.2,2),('intonaco',6.9,8.3,3),('ballatoio',7.3,9.7,3),
-        ('cantina',8.7,7.8,1),('doppia',9.1,10.5,2),
+        ('cantina',8.7,7.8,1),('doppia',9.1,10.5,2),('loggia',7.6,8.3,4),
     )):
         item=bpy.data.collections.new(name.title())
         library.children.link(item)

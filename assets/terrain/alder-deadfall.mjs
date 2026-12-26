@@ -3,6 +3,7 @@
 // its length, including both ends. The mill's working area remains open.
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {alderCreek,alderWater} from './alder-ridge.mjs';
+import {alderWithin} from './woodland-v98/alder-spacing.mjs';
 
 const reaches=[
  [24,210,1,10,41,24,0],[198,399,-1,11,42,36,1],
@@ -28,7 +29,7 @@ const rnd=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 const mix=(lo,hi,t)=>lo+(hi-lo)*t;
 
 export function alderDeadfallSites(track,surface,datum,landmarks,stems){
- const results=[];
+ const results=[],stemNear=alderWithin(stems);
  for(const [a,b,side,lo,hi,step,habitat] of track.layout==='grand'?[...reaches,...interiorReaches]:reaches){
   const random=rnd(a*15563+side*1123),stop=Math.min(b,track.length-2);
   for(let s=a+3;s<stop;s+=step*mix(.65,1.56,random())){
@@ -55,7 +56,7 @@ export function alderDeadfallSites(track,surface,datum,landmarks,stems){
      const pos=(i/6-.5)*length;
      const X=x+pos*ux,Z=z+pos*uz;
      if(datum.near(X,Z).d<track.width+2.95+diameter*.52||
-       stems.some(t=>(t.x-X)**2+(t.z-Z)**2<(.65+diameter*.55)**2)){valid=false;break;}
+       stemNear(X,Z,.65+diameter*.55)){valid=false;break;}
      const h=surface(X,Z);
      if(Math.abs(Z-alderCreek(X))<6.6&&h<alderWater(X)+.08){valid=false;break;}
      if(i===0)min=h;

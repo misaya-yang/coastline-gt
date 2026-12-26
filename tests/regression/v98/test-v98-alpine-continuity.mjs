@@ -8,7 +8,8 @@ import {alpineCuts,alpineHeadwall,decodeAlpineSurvey} from '../../../assets/terr
 import {decodeGalibierGrade} from '../../../assets/terrain/alpine-schist/loader.mjs';
 import {alpineCirqueSurface,cirqueMaterial,decodeAlpineCirques} from '../../../assets/terrain/alpine-cirques/loader.mjs';
 import {buildAlpineStrata,decodeAlpineStrata} from '../../../assets/terrain/alpine-strata/loader.mjs';
-import {planAlpineForestBelts} from '../../../assets/terrain/alpine-reach.mjs';
+import {planAlpineTreeline} from '../../../assets/terrain/alpine-treeline.mjs';
+import {crownFits,planAlpineForestBelts} from '../../../assets/terrain/alpine-reach.mjs';
 
 const bytes=file=>Uint8Array.from(gunzipSync(readFileSync(new URL('../../../assets/terrain/'+file,import.meta.url)))).buffer;
 const survey=decodeAlpineSurvey(bytes('alpine-galibier.elev.gz'));
@@ -44,21 +45,58 @@ for(const layout of ['grand','classic'])for(const low of [false,true]){
     assert.equal(surface(...q),base.rendered(...q),'Raised terrain must not reach either drivable shoulder');
   }
   if(layout==='grand'){
+    // Recomputed 1 m / 2 m escarpments share their 4 m / 8 m
+    // surroundings. Sample actual fine and coarser transition triangles
+    // away from the vertices. Sampling the old cell chord floats roots.
+    const pitch=low?2:1,regions=new Set();
+    let stitched=0;
+    for(const {attributes:{position:p,alpineMantleDepth:depth},index} of tiles){
+      const indices=index.array;
+      for(let k=0;k<indices.length;k+=3){
+        const a=indices[k],b=indices[k+1],c=indices[k+2];
+        const ax=p.getX(a),az=p.getZ(a),bx=p.getX(b),bz=p.getZ(b),cx=p.getX(c),cz=p.getZ(c);
+        const twiceArea=(bz-az)*(cx-ax)-(bx-ax)*(cz-az);
+        assert(twiceArea>0,'Every transition to a coarse cell must keep its winding');
+        if(twiceArea>=16*pitch*pitch||Math.min(depth.getX(a),depth.getX(b),depth.getX(c))<.5)continue;
+        const x=(ax+bx+cx)/3,z=(az+bz+cz)/3,y=(p.getY(a)+p.getY(b)+p.getY(c))/3;
+        if(y<=base.rendered(x,z))continue;
+        assert(Math.abs(y-surface(x,z))<.002,'Root heights use the refined visible triangle');
+        if(twiceArea>pitch*pitch)stitched++;
+        if(z>440&&z<595&&x< -100)regions.add('ascent');
+        if(z>650&&z<728&&x> -300&&x< -90)regions.add('snow');
+        if(z< -650&&x>0&&x<240)regions.add('return');
+      }
+    }
+    assert(stitched>0&&regions.size===3,'Resolved bedrock and stitched boundaries in all three traverses');
     if(!low){
-      // Chiron chase view at 1110.947 m. Three rays crossed the stretched
-      // end of one window, instead of the continuous surveyed wall.
+      // Chiron chase view at 1110.947 m. The last two rays hit a second
+      // window whose diagonal was overstretched after refining the wall.
       const pack=decodeAlpineStrata(bytes('alpine-strata/limestone-high.bin.gz'));
       const datum={near(x,z){const p=track.project(x,z);return {d:Math.hypot(p.x-x,p.z-z)};}};
       const beds=buildAlpineStrata(T,pack,track,surface,datum,{},false);
       const lenses=beds.filter(b=>b.lens&&b.s>980&&b.s<1335).map(b=>new T.Mesh(b.geometry));
       assert(lenses.length>=3,'Preserve the neighbouring scan windows');
       const origin=new T.Vector3(-247.23935,101.39187,475.91357);
-      for(const p of [[-189.97,130.89,559.25],[-194.84,124.04,559.61],[-199.97,118.69,557.97]]){
+      for(const p of [[-189.97,130.89,559.25],[-194.84,124.04,559.61],[-199.97,118.69,557.97],
+                      [-194.82,116.94,546.53],[-200.39,112.38,545.66]]){
         const delta=new T.Vector3(...p).sub(origin),far=delta.length()+.15;
         const ray=new T.Raycaster(origin,delta.normalize(),0,far);
         assert.equal(ray.intersectObjects(lenses,false).length,0,'Do not pull a narrow scan over the uphill fold');
       }
     }
+    // The original woodland used only the base DEM. Before the final
+    // deposit pass a spruce on the return was buried by about eight metres.
+    const datum={near(x,z){const p=track.project(x,z);return {d:Math.hypot(p.x-x,p.z-z)};}};
+    const trees=planAlpineTreeline(track,base.rendered,datum,{},{low,surface});
+    let replanted=0;
+    for(const [x,y,z,height,width] of trees){
+      const root=surface(x,z);
+      assert(root>=y&&root-y<.22,'A buried trunk must be reseated on the final rock or soil surface');
+      if(root-base.rendered(x,z)>1)replanted++;
+      assert(crownFits(surface,x,z,height,.5*width*height,height<4.5));
+    }
+    assert(replanted>10,'Keep viable trees growing on the new moraine');
+    assert(!crownFits((x,z)=>Math.max(0,x),0,0,2,.7,true),'An uphill wall reaches the low branches');
     // The mountain side used to fall 26m below the road between the rail
     // and a second, disconnected cliff. The opposite valley must stay open.
     for(const station of [7400,7490,7530,7570,7600,7640]){

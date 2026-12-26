@@ -177,9 +177,9 @@ export function installPOI(T,parent,{id,track,groundY,datum,landmarks,low=false,
   const foliageMat=new T.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:T.DoubleSide,alphaTest:.20,alphaToCoverage:true});
   const fallback=()=>{const w=128,h=32,buf=new Uint8Array(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const s=((x%32)+.5)/32-.5,t=(y+.5)/h,wid=(.06+.34*Math.sin(Math.PI*t)**.86)*(1-.39*t),rib=Math.abs(s)-.012,lines=Math.abs(((t-.18*Math.abs(s)+2)*14)%1-.5);const j=(x+y*w)*4;buf[j]=117;buf[j+1]=127;buf[j+2]=96;buf[j+3]=Math.abs(s)<wid&&(rib<.012||lines<.33)?255:0;}const tex=new T.DataTexture(buf,w,h);tex.name='Cut twig fallback / needle intervals';tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.colorSpace=T.SRGBColorSpace;tex.needsUpdate=true;return tex;};
   const first=fallback();const broadMat=foliageMat.clone();broadMat.map=first;
-  lateTextures.push(dressAlderNeedles(T,foliageMat,false,{sugi:true}));
+  lateTextures.push(dressAlderNeedles(T,foliageMat,false,{sugi:true,day:!!track.day}));
   lightFoliage(T,broadMat,{center:.58,spread:2.5,transmission:.42});
-  shadeHarunaCanopy(T,broadMat);
+  shadeHarunaCanopy(T,broadMat,false,!!track.day);
   if(canLoadCoastal()){
    lateTextures.push(coastalTexture(T,'regions/akina-broadleaf.webp').then(t=>{broadMat.map=t;broadMat.needsUpdate=true;}).catch(()=>{}));
   }

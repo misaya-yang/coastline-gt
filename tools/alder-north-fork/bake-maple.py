@@ -23,19 +23,26 @@ def vector(x, y, z):
     return Vector((x, y, z))
 
 
-def add_tube(points, radii, verts, faces, count):
+def add_tube(points, radii, verts, faces, count, bark_uv):
     base = len(verts)
+    length = sum((b-a).length for a,b in zip(points,points[1:]))
+    distance = 0.
+    # Keep one UV seam along each stem. Duplicating the last vertex on
+    # each ring lets the packed engine format keep a single UV per vertex.
+    stride = count+1
     for j, (center, radius) in enumerate(zip(points, radii)):
+        if j:
+            distance += (center-points[j-1]).length
         axis = (points[min(j + 1, len(points) - 1)] - points[max(j - 1, 0)]).normalized()
         normal = axis.cross(vector(.17, -.95, .22)).normalized()
         tangent = axis.cross(normal).normalized()
-        for i in range(count):
-            angle = math.tau * i / count
+        for i in range(stride):
+            angle = math.tau * (i%count) / count
             verts.append(center + radius * (normal * math.cos(angle) + tangent * math.sin(angle)))
-            if j:
-                a = base + (j - 1) * count + i
-                b = base + (j - 1) * count + (i + 1) % count
-                faces.append((a, b, b + count, a + count))
+            bark_uv.append((i/count, distance/max(1.,length)))
+            if j and i:
+                a = base + (j - 1) * stride + i - 1
+                faces.append((a,a+1,a+1+stride,a+stride))
 
 
 def shoot(base, direction, length, twist, tile, verts, faces, uv, detailed=False):
@@ -65,7 +72,7 @@ def make_mesh(name, verts, faces, tint, uv=None):
     mesh.update()
     mesh.polygons.foreach_set('use_smooth', [True] * len(mesh.polygons))
     if uv:
-        layer = mesh.uv_layers.new(name='Tree Small 02 leaf clusters')
+        layer = mesh.uv_layers.new(name='Tree Small 02 '+('bark' if 'wood' in name else 'leaf clusters'))
         for loop in mesh.loops:
             layer.data[loop.index].uv = uv[loop.vertex_index]
     obj = bpy.data.objects.new(name, mesh)
@@ -80,6 +87,7 @@ def maple(tier):
     low = tier == 'low'
     rng = random.Random(14613)
     wood, stems, leaves, leaf_faces, uv = [], [], [], [], []
+    bark_uv = []
     for k in range(4):
         angle = 2.399963 * k + .34
         spread = .38 + .20 * rng.random()
@@ -92,7 +100,7 @@ def maple(tier):
             return wave * tilt + broad * (.091 * math.sin(t * 4.3 + k) * t) + vector(0, 0, base * t)
         trunk = [vector(wave.x * .045, wave.y * .045, -.043)]
         trunk.extend(sweep(t) for t in (.04, .18, .36, .51, .69, .86, 1))
-        add_tube(trunk, [.025, .026, .021, .017, .014, .009, .004, .001], wood, stems, 5 if low else 7)
+        add_tube(trunk, [.025, .026, .021, .017, .014, .009, .004, .001], wood, stems, 5 if low else 7,bark_uv)
         for j, t in enumerate((.43, .57, .70, .83, .96)):
             turn = angle + (-1)**j * (.47 + j * .27)
             axis = vector(math.cos(turn), math.sin(turn), .33 + .28 * rng.random())
@@ -101,7 +109,7 @@ def maple(tier):
             elbow = origin + axis * length * .52
             fork = origin + axis * length * .82
             tip = origin + axis * length
-            add_tube([origin, elbow, fork, tip], [.010, .006, .003, .001], wood, stems, 4 if low else 6)
+            add_tube([origin, elbow, fork, tip], [.010, .006, .003, .001], wood, stems, 4 if low else 6,bark_uv)
             for n in range(4):
                 heading = turn + (-1)**n * (.68 + .31 * n)
                 side = vector(math.cos(heading), math.sin(heading), .27 + rng.random() * .47)
@@ -109,7 +117,7 @@ def maple(tier):
                 reach = (.081 + .16 * rng.random()) * (1 - .25 * t)
                 tail = spur + side * reach
                 if not low or n % 2 == 0:
-                    add_tube([spur, spur.lerp(tail, .56), tail], [.0033, .0023, .00085], wood, stems, 3 if low else 4)
+                    add_tube([spur, spur.lerp(tail, .56), tail], [.0033, .0023, .00085], wood, stems, 3 if low else 4,bark_uv)
                 shoot(spur,side,reach*(1.49 if low else 1.23),.42*(-1)**n,
                       (j+n)%4,leaves,leaf_faces,uv,not low)
                 for m in range(5):
@@ -121,7 +129,7 @@ def maple(tier):
                     if not low or m==2 and n%2==0:
                         shoot(root, direction, radius * (2.67 if low else 1.89), roll,
                               (j+m+n)%4,leaves,leaf_faces,uv)
-    return (make_mesh('vine maple wood / '+tier, wood, stems, (.24, .22, .14)),
+    return (make_mesh('vine maple wood / '+tier, wood, stems, (.24, .22, .14),bark_uv),
             make_mesh('vine maple leaves / '+tier, leaves, leaf_faces, (.22, .37, .10), uv))
 
 

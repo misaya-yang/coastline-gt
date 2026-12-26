@@ -14,6 +14,17 @@ const beds=[
  [83.4,8.2,5.82],[98.1,5.3,3.31],[120.2,8.7,4.78],[149.4,7.2,3.74]
 ];
 const bedDip=(x,z)=>.024*x-.017*z+1.55*Math.sin(.012*x+.008*z);
+// The exposed tops fracture into separate blocks. Sample in metres along
+// two oblique joint sets rather than repeating a sinusoidal notch at each bed.
+function jointField(u,v){
+ const i=Math.floor(u),j=Math.floor(v),a=smooth(0,1,u-i),b=smooth(0,1,v-j);
+ function noise(x,z){
+  let h=Math.imul(x,0x53a91cb5)^Math.imul(z,0x1b873593);
+  h=Math.imul(h^(h>>>16),0x7feb352d);
+  return (h^(h>>>15))/2147483648;
+ }
+ return (noise(i,j)*(1-a)+noise(i+1,j)*a)*(1-b)+(noise(i,j+1)*(1-a)+noise(i+1,j+1)*a)*b;
+}
 const sectionGLSL=`
 float redCanyonStrata(vec3 point){
  float h=point.y+.024*point.x-.017*point.z+1.55*sin(.012*point.x+.008*point.z);
@@ -74,8 +85,21 @@ export function surveyedRedCanyonHeight(x,z,hit,previous,profile){
   // and a gentler depositional apron along the next contact.
   cutting+=depth*(.91+.19*seam)*smooth(-1.56,-.58,t)*(1-smooth(-.28,.18,t));
  }
- return grade-profile.weight*rock*(cutting+1.85*gullies);
-
+ // Preserve the survey cuts and their foundations. Above the second fan
+ // the same bed splits into tilted remnants and broader drainage slots.
+ let fracture=0;
+ if(hit.d>88&&rock>0){
+  const strike=.936*x+.352*z,down=.936*z-.352*x;
+  const fold=jointField(.012*strike,.016*down);
+  const across=jointField(.059*strike+.52*fold,.023*down);
+  const cross=jointField(.018*x,.054*z+.34*across);
+  const slot=1-smooth(.02,.29,Math.min(Math.abs(across+.16*fold),Math.abs(cross)*1.4));
+  const buttress=smooth(.08,.41,across-.16*cross);
+  const broken=smooth(.08,.50,profile.grade+.15*fold);
+  const exposure=smooth(88,155,hit.d)*(.34+.66*broken);
+  fracture=exposure*(6.7*slot+2.1*cross-3.5*buttress+cutting*(.47-.69*buttress));
+ }
+ return grade-profile.weight*rock*(cutting+1.85*gullies+fracture);
 }
 
 // The close exposures sample the same photographed cliffs as the DEM.
@@ -127,7 +151,7 @@ export function regroundRedMesa(T,group,ground,rebuild){
 // face specimen instead of an orthophoto dragged up the cliff.
 export function applyRedCanyon(material,{map,photographs,scale,scree,low},wet){
  const compile=material.onBeforeCompile,cache=material.customProgramCacheKey();
- material.customProgramCacheKey=()=>cache+'-red-canyon-aprons-'+Number(wet)+'/'+Number(low)+(material.userData.beddedEscarpments?'/bedded':'')+(material.userData.juniper?'/juniper':'')+(material.userData.waterTower?'/tower':'');
+ material.customProgramCacheKey=()=>cache+'-red-canyon-aprons-'+Number(wet)+'/'+Number(low)+(material.userData.beddedEscarpments?'/bedded':'');
  material.onBeforeCompile=function(shader,renderer){
   compile.call(this,shader,renderer);
   Object.assign(shader.uniforms,{
@@ -238,44 +262,33 @@ export function applyRedCanyon(material,{map,photographs,scale,scree,low},wet){
     terrainBase=mix(terrainBase,faceStone,faultWeight*onFace*.48);
    }
    `:''}
-   ${material.userData.juniper||material.userData.waterTower?`
-   // Two differently oriented faces from the photographed Wingate stone.
-   // Vertical projection keeps the strata scale stable through steep cuts.
-   float ferryZone=0.;
-   ${material.userData.juniper?`
-   ferryZone=smoothstep(-510.,-407.,wp.x)*(1.-smoothstep(481.,557.,wp.x))*
-     smoothstep(508.,566.,wp.z)*(1.-smoothstep(925.,990.,wp.z));`:''}
-   ${material.userData.waterTower?`
-   float towerZone=smoothstep(-713.,-610.,wp.x)*(1.-smoothstep(-297.,-255.,wp.x))*
-     smoothstep(147.,204.,wp.z)*(1.-smoothstep(576.,617.,wp.z));
-   ferryZone=max(ferryZone,towerZone);`:''}
-   vec3 ferryNormal=normalize(cross(dFdx(wp),dFdy(wp)));
-   float ferrySlope=max(angleProxy,1.-abs(ferryNormal.y));
-   float ferryRock=ferryZone*smoothstep(.115,.455,ferrySlope)*placement;
-   if(ferryRock>.001){
-    float strikeA=dot(wp.xz,vec2(.86,-.51));
-    float strikeB=dot(wp.xz,vec2(.56,.83));
-    float bed=wp.y+.036*wp.x-.018*wp.z;
-    vec2 faceA=vec2(strikeA,bed)*vec2(.112,.171);
-    vec2 faceB=vec2(strikeB,bed+.61*sin(strikeA*.051))*vec2(.085,.139)+vec2(.31,.12);
-    float varnish=mesaLuma(textureGrad(mesaVarnish,faceA,dFdx(faceA),dFdy(faceA)).rgb);
-    float cavities=mesaLuma(textureGrad(mesaCavities,faceB,dFdx(faceB),dFdy(faceB)).rgb);
-    float chip=cliffNoise(vec2(strikeA*.13,bed*.17));
-    float capping=smoothstep(.19,.77,.63*plateRed+.27*heightRed+.34*chip);
-    float photographic=clamp(.70+1.13*varnish+.66*(cavities-.19),.61,1.23);
-    vec3 ferryStone=mix(vec3(.194,.087,.042),vec3(.378,.224,.121),capping)*photographic;
-    ferryStone*=mix(1.,.71,1.-smoothstep(.15,.60,cavities+.13*chip));
-    float exposure=ferryRock*(1.-.84*deposited)*.83;
-    ${material.userData.waterTower?`
-    // The steep cut carries the vertical stone specimen. The oblique
-    // specimen rotates with the face and gives recesses a separate grain.
-    float brokenFace=towerZone*smoothstep(.25,.62,ferrySlope);
-    float mineral=clamp(.77+1.36*varnish+.68*(cavities-.19),.61,1.29);
-    ferryStone=mix(ferryStone,vec3(.302,.156,.084)*mineral,brokenFace*.56);
-    exposure=min(.92,exposure+.35*brokenFace*(1.-.42*deposited));`:''}
-    terrainBase=mix(terrainBase,ferryStone,exposure);
-   }
-   `:''}
+   // Across the survey, walls and isolated fins use the same two
+   // physical photograph planes. A thin, dark residue follows fissures,
+   // crossing the inclined boundaries between sandstone and weaker beds.
+   // The mapped upper contacts lose their overburden gradually downslope.
+   vec3 claronBasis=pow(abs(terrainAxis),vec3(3.));
+   claronBasis/=max(.0001,dot(claronBasis,vec3(1.)));
+   vec2 strike=wp.xz+vec2(.086,-.125)*wp.zx;
+   float tilted=wp.y+.024*wp.x-.017*wp.z;
+   vec2 panel=vec2(strike.x,tilted),flank=vec2(strike.y,tilted);
+   float edgeLit=1.-claronBasis.y;
+   float splitFront=mesaLuma(texture2D(mesaVarnish,panel*vec2(.0091,.0201)+vec2(.367,.546)).rgb);
+   float splitSide=mesaLuma(texture2D(mesaVarnish,flank*vec2(.0077,.0171)+vec2(.538,.216)).rgb);
+   float slits=(splitFront-.205)*claronBasis.z+(splitSide-.205)*claronBasis.x;
+   float ironDepth=clamp(1.+4.70*slits,.37,1.39);
+   float ironFacies=smoothstep(.05,.64,angleProxy+.12*stratum-.11*deposited);
+   float casing=clamp(.32*face+.29*matrixRed+.23*fineN+.16*stratum,0.,1.);
+   float sandstone=smoothstep(.32,.75,casing+.13*heightRed);
+   vec3 fresh=mix(vec3(.146,.055,.027),vec3(.364,.179,.084),sandstone);
+   fresh*=mix(1.,ironDepth,.93)*clamp(.94+.42*heightRed+.12*grit,.54,1.31);
+   float oxidised=clamp(.76*ironFacies+.17*edgeLit+.13*stratum,0.,1.);
+   terrainBase=mix(terrainBase,fresh,placement*oxidised*(1.-.68*deposited));
+   // A front-on cliff photograph is unsuitable for the near-horizontal
+   // apron. Keep its independently photographed bed and soil response.
+   vec3 detritus=texture2D(mesaScree,wp.xz/17.+vec2(.64,.37)).rgb*2.-1.;
+   float looseStone=clamp(.46*deposited+.35*waterline+.39*gravelRed+.37*fallLine,0.,1.);
+   float fanGrain=clamp(1.+.67*detritus.r+.39*detritus.g+.41*chipped.g,.54,1.42);
+   terrainBase*=mix(1.,fanGrain,placement*(1.-edgeLit)*(.32+.61*looseStone));
    terrainBase*=mix(vec3(1.),vec3(.64,.57,.52),.67*waterline*(1.-.71*deposited));
    terrainBase*=vec3(1.065,.98,.95);
    ${wet?'terrainBase*=mix(vec3(.89,.88,.89),vec3(.66,.69,.71),.62*channel+.20*(1.-ledge));':''}

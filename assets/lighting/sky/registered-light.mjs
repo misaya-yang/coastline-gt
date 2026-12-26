@@ -6,6 +6,14 @@ import {regionalPlateFile,solarRegistration} from './regional-sky.mjs';
 // Only the selected clear route requests its own exposure.
 import {coastalTexture} from '../../terrain/coastal-scans.mjs';
 
+// The port capture was metered on the horizon. At 2.24 degrees the
+// direct sun barely illuminates a horizontal surface. Meter open shade
+// against a diffuse 18% card instead of using the noon sky/ground split.
+// Integral of min(decoded sky, 2.35) * cos(theta) dOmega in linear Y:
+// city.sky.webp .66639, city.sky-low.webp .66631. Lower 4.5 degrees of
+// that photograph before disc removal give the horizon chromaticity.
+const portLevel=1.30,portProbe=1.82;
+const portDiffuse=.151*Math.PI/.18-.6664*portLevel*portProbe;
 const skies={
  forest:{azimuth:116,altitude:48,sun:0xfff1dd,energy:3.27,plate:'forest',
   horizon:0xacc4d6,ground:[.063,.071,.048],level:1,ibl:1.27,fill:.55},
@@ -14,7 +22,7 @@ const skies={
  ginestre:{azimuth:167.0361328125, altitude:19.1162109375, sun:0xffe5c6, energy:4.82,
   horizon:0xacc5db,ground:[.104,.091,.061],level:1,ibl:.81,fill:.29},
  city:{azimuth:126.0791015625, altitude:2.2412109375, sun:0xffb672,energy:3.72,
-  horizon:0xdbbda3,ground:[.069,.056,.043],level:1.07,ibl:1.16,fill:.61},
+  horizon:0xdbbda3,ground:[.069,.056,.043],level:portLevel,ibl:portProbe,fill:portDiffuse},
  haruna:{azimuth:-114.9169921875,altitude:42.9345703125,sun:0xffecd5,energy:3.16,
   horizon:0xb4c9d8,ground:[.058,.071,.043],level:1.12,ibl:1.03,fill:.74},
  akina:{azimuth:-34.9365234375,altitude:17.0068359375, sun:0xc0d7ff,energy:.93,
@@ -90,7 +98,7 @@ export async function installCelestial(T,renderer,scene,terrain,id,low=false,lay
  const suffix=low&&!source?'.sky-low.webp':'.sky.webp';
  const texture=await coastalTexture(T,'../lighting/sky/'+(source?regionalPlateFile(source):id+suffix),false);
  texture.wrapS=T.RepeatWrapping;
- const graded=!low&&(id==='ginestre'||id==='haruna'||!!source);
+ const graded=!low&&(id==='city'||id==='ginestre'||id==='haruna'||!!source);
  texture.minFilter=graded?T.LinearMipmapLinearFilter:T.LinearFilter;
  texture.magFilter=T.LinearFilter;
  texture.generateMipmaps=graded;
@@ -137,7 +145,10 @@ export async function installCelestial(T,renderer,scene,terrain,id,low=false,lay
  const hemi=terrain.group.getObjectByProperty('isHemisphereLight',true);
  if(hemi){
   hemi.intensity=info.fill;
-  if(id!=='akina')hemi.color.setHex(0xb4cff3);
+  if(id==='city'){
+   hemi.color.setRGB(1.225,.937,.963);
+   hemi.groundColor.copy(uniforms.soil.value).multiplyScalar(Math.PI/info.fill);
+  }else if(id!=='akina')hemi.color.setHex(0xb4cff3);
   if(source)hemi.groundColor.setRGB(...info.ground).multiplyScalar(2.1);
  }
  if(terrain.sky?.isMesh)terrain.sky.visible=false;

@@ -2,7 +2,8 @@
 // Each full-quality crown grows in depth around a bole. The low tier uses
 // the smaller stand atlas baked from the roadside models.
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
-import {alderForestNeedles} from './alder-conifers.mjs';
+import {alderFirSprays,alderForestNeedles} from './alder-conifers.mjs';
+import {shapeAlderCrown} from './woodland-v98/alder-needle-light.mjs';
 import {alderDrainageAt} from './alder-relief.mjs';
 const mix=(a,b,t)=>a+(b-a)*t;
 const TAU=Math.PI*2;
@@ -243,7 +244,8 @@ export function alderRidgeCrown(T,kind,far=false,divide=false,form=0){
    const length=width*(.70+.54*hash(j+5,level+kind*19))*(1-windFace*(storm?.46:.28)*notch);
    const wide=length*(far?.58:.47)*(kind===1?.89:1);
    const crownY=y+(hash(j-11,level*5+kind)-.5)*.082*(.52+.48*(1-f));
-   const rise=mix(.018,.087,(.45+.55*hash(j*3,level-43))*(1-f))*(kind===2?-.95:1);
+   const rise=mix(.018,.087,(.45+.55*hash(j*3,level-43))*(1-f))*(kind===2?-.95:1)
+    +length*(hash(j+20,11*level+kind)-.56)*.29;
    const [rootX,rootZ]=bent(crownY);
    if(killed){
     const n=positions.length/3,len=length*(.31+.17*angleShade),r=.008*(1.02-.66*f),peak=.011*(1-f);
@@ -260,7 +262,9 @@ export function alderRidgeCrown(T,kind,far=false,divide=false,form=0){
    for(const [dist,span,v] of rows){
     for(const edge of [-1,0,1]){
      const s=length*dist,k=wide*span*edge,fold=edge*(.031+.054*hash(j+3,level+83))*(1-f);
-     const drape=divide?length*(-.23*Math.abs(edge)*dist+.41*edge*Math.sin(level*1.17+j*4.1))*.70:0;
+     // Each whorl contains offset pendant flanks rather than a flat row
+     // of triangles viewed against the opposite side of the valley.
+     const drape=length*(-.23*Math.abs(edge)*dist+.41*edge*Math.sin(level*1.17+j*4.1))*(divide?.70:.51);
      const cx=rootX,crest=dist*rise+(edge===0?.016:fold)+drape+(kind===2?-.036*Math.sin(dist*2.20)*(1-f):0);
      const lift=(.54+.33*f+.14*v)*angleShade*(edge?.88:1.04);
      vertex(cx+x*s-z*k,crownY+crest,rootZ+z*s+x*k,x*.61-z*edge*.16,.78,z*.61+x*edge*.16,
@@ -408,9 +412,17 @@ export function mountAlderRidge(T,group,sites,low){
   vertexColors:true,side:T.DoubleSide,forceSinglePass:true,envMapIntensity:.24});
  const colors=low?[0xd3d6b8,0xe1dfba,0xb8cbb8]:[0xb9c7a8,0xd1d6aa,0xa7baaa];
  let ready=false,disposed=false;
- const photo=canLoadCoastal()&&(low?coastalTexture(T,'woodland-v98/ridge-crowns.webp'):alderForestNeedles(T));
+ if(!low)shapeAlderCrown(T,material);
+ const photo=canLoadCoastal()&&(low?coastalTexture(T,'woodland-v98/ridge-crowns.webp'):
+  alderFirSprays(T).then(atlas=>atlas??alderForestNeedles(T)));
  const loaded=photo?photo.then(atlas=>{
   if(disposed||!atlas){if(low)atlas?.dispose();return;}
+  if(!low){
+   // Coarsest mip averages ~.29 coverage. A smaller cut threshold makes
+   // every distant triangle opaque, even outside the projected needles.
+   material.alphaTest=atlas.name==='woodland-v98/fir-sprays.webp'?.347:.244;
+   material.color.setRGB(.82,.73,.91);
+  }
   material.map=atlas;
   material.needsUpdate=true;
   ready=true;

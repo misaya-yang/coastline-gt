@@ -39,16 +39,28 @@ export function alderLitter(T){
 
 const shadeBank=new WeakMap();
 function shade(T,m){if(!shadeBank.has(m)){const black=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);black.needsUpdate=true;shadeBank.set(m,{tex:{value:black},rect:{value:new T.Vector4(0,0,1,1)},layers:new Map()});}return shadeBank.get(m);}
-export function stampAlder(T,m,stands,layer='verge',ground){
+export function stampAlder(T,m,stands,layer='verge',ground,sun){
  if(!m||!stands?.length)return 0;
  const s=shade(T,m);
  // Background woodland and verge details settle independently after first paint.
  // Rebuild the merged field so an earlier completed layer is never discarded.
  s.layers.set(layer,stands);
  if(ground)s.ground=ground;
+ if(sun?.isDirectionalLight)s.key=sun.position.clone().sub(sun.target.position).normalize();
+ // A late layer can arrive after the camera has moved. Use the fixed solar
+ // direction of this scene, not the light's camera-relative position.
+ const {x:lx,y:ly,z:lz}=s.key??{x:.58,y:.53,z:.69};
+ const sx=lx/Math.max(.15,ly),sz=lz/Math.max(.15,ly);
+ const span=Math.hypot(sx,sz),ux=span?sx/span:1,uz=span?sz/span:0;
  const all=[...s.layers.keys()].sort().flatMap(key=>s.layers.get(key));
- const minX=Math.min(...all.map(p=>p[0]-p[2]*1.4-(p[3]??0)*1.45))-2,minZ=Math.min(...all.map(p=>p[1]-p[2]*1.4-(p[3]??0)*1.55))-2,
-  maxX=Math.max(...all.map(p=>p[0]+p[2]*1.4))+2,maxZ=Math.max(...all.map(p=>p[1]+p[2]*1.4))+2;
+ let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+ for(const [x,z,r,h=0] of all){
+  const pad=2+r*1.4+h*.29;
+  minX=Math.min(minX,x-pad-h*Math.max(0,sx)*1.42);
+  minZ=Math.min(minZ,z-pad-h*Math.max(0,sz)*1.42);
+  maxX=Math.max(maxX,x+pad-h*Math.min(0,sx)*1.42);
+  maxZ=Math.max(maxZ,z+pad-h*Math.min(0,sz)*1.42);
+ }
  const n=Math.max(maxX-minX,maxZ-minZ)>1050?512:384;
  const kx=n/(maxX-minX),kz=n/(maxZ-minZ),data=new Uint8Array(n*n*4);
  {
@@ -82,18 +94,18 @@ export function stampAlder(T,m,stands,layer='verge',ground){
    // Intersect the lower crown with the surveyed ground along the actual
    // afternoon sun direction. Gaps remain tied to the same uphill terrain.
    const at=s.ground(x,z)+height*.61;
-   const sy=path=>at-path-s.ground(x-1.094*path,z-1.302*path);
+   const sy=path=>at-path-s.ground(x-sx*path,z-sz*path);
    let lo=0,hi=height*1.42;
    if(sy(hi)>0)continue;
    for(let p=0;p<5;p++){
     const t=(lo+hi)*.5;
     if(sy(t)>0)lo=t;else hi=t;
    }
-   const dx=(x-1.094*hi-minX)*kx,dz=(z-1.302*hi-minZ)*kz;
-   const reach=rad+height*.39;
+   const dx=(x-sx*hi-minX)*kx,dz=(z-sz*hi-minZ)*kz;
+   const reach=rad+height*.16*span;
    for(let j=Math.max(0,Math.floor(dz-reach*kz));j<=Math.min(n-1,Math.ceil(dz+reach*kz));j++)for(let i=Math.max(0,Math.floor(dx-reach*kx));i<=Math.min(n-1,Math.ceil(dx+reach*kx));i++){
     const a=(i+.5-dx)/kx,b=(j+.5-dz)/kz;
-    const u=(a*.643+b*.766)/(rad+height*.27),v=(-a*.766+b*.643)/(rad*.77);
+    const u=(a*ux+b*uz)/reach,v=(-a*uz+b*ux)/(rad*.77);
     const cover=Math.max(0,1-u*u-v*v);
     const value=4*(j*n+i)+1;
     data[value]+=Math.round((255-data[value])*.89*cover*cover);
@@ -180,7 +192,10 @@ export function alderGround(T,m){
  // the freely drained, gravelly upper face.
  float mossToe=wetBank*(1.-.73*alderSlope)*smoothstep(.26,.75,smallPatch*.46+.54*alderRunoff);
  woodland=mix(woodland,bankMoss*(.87+.30*alderGravel),mossToe*.66);
- float alderFacing=dot(terrainAxis,normalize(vec3(.58,.53,.69)));
+ float alderFacing=0.;
+ #if NUM_DIR_LIGHTS > 0
+  alderFacing=dot(mat3(viewMatrix)*terrainAxis,directionalLights[0].direction);
+ #endif
  float alderFaceLight=smoothstep(.18,.72,alderFacing);
  woodland*=mix(1.,mix(.75,1.10,alderFaceLight)*(.86+.24*habitat),alderWestFace*.61);
  ${shader.uniforms.terrainAerial?`
@@ -313,10 +328,10 @@ export function alderGround(T,m){
   ${southCut?'roughnessFactor=mix(roughnessFactor,.69,southCutWet*.53);':''}
   #include <lights_physical_fragment>`).replace('#include <aomap_fragment>',`
  #include <aomap_fragment>
- #if NUM_DIR_LIGHTS > 0
+ #if NUM_DIR_LIGHTS > 0 && !defined(STATIC_SITE_LIGHT)
   float clearKey=smoothstep(.91,2.35,max(directionalLights[0].color.r,directionalLights[0].color.g));
-  // Nearby crowns use the existing shadow map. The projected stand field
-  // carries direct sunlight attenuation where local shadow coverage ends.
+  // A site visibility atlas already contains the stand silhouettes. The
+  // projected field only substitutes for it on the compatibility path.
   float canopyShadow=clearKey*alderCover.g*smoothstep(29.,85.,alderRange);
   reflectedLight.directDiffuse*=1.-.87*canopyShadow;
   reflectedLight.directSpecular*=1.-.92*canopyShadow;

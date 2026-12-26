@@ -147,6 +147,7 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
    float regionalEdge=smoothstep(regionalRoadWidth-.95,regionalRoadWidth,abs(regionalLocal.x)+.45*(edgeNoise-.5))*
     (.31+.69*smoothstep(.19,.71,regionalWeathering));
    ${akina?'#define HARUNA_CHIP_SCAN':''}
+   ${detail?'#define REGIONAL_GRAIN_SAMPLE':''}
    vec4 regionalClose=vec4(0.,0.,.5,.78);
    float aggregateFoot=max(length(dFdx(regionalWorld)),length(dFdy(regionalWorld)));
    float regionalScanNear=(1.-smoothstep(.035,.225,aggregateFoot))${detail?'*regionalGrainReady':''};

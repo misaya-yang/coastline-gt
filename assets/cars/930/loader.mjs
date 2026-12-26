@@ -3,6 +3,7 @@
  * UVs & shading normals. Recessed optical parts replace the opaque lamp discs. */
 import meta from './meta.mjs';
 import {coachwork} from '../surface-finish.mjs';
+import {roadCabin930} from '../cabins/porsche-trim.mjs';
 import {refit930Headlamps,make930Headlamps} from './headlamps.mjs';
 import {cabinSurface,laminatedGlazing,layeredEnamel} from '../optical-materials.mjs';
 const BASE=new URL('./',import.meta.url);
@@ -45,6 +46,7 @@ function geometry(T,progressive) {
    }
    groups.headlamps=refit930Headlamps(T,groups.body);
    groups.body=groups.headlamps.shell;
+   groups.cabin=roadCabin930(T);
    return groups;
   });
  geometryCache.set(T,pending);
@@ -148,7 +150,14 @@ export async function load930(T,{progressive=false}={}) {
   for(const {g,m} of groups[group]||[]){
    const o=new T.Mesh(g,materials[m]);o.name='930 / '+names[m];o.castShadow=[3,4,6,7].includes(m);o.receiveShadow=m!==0&&m!==5;parent.add(o);
   }
-  if(group==='body')parent.add(make930Headlamps(T,groups.headlamps));
+  if(group==='body'){
+   const cabin=new T.Mesh(groups.cabin,new T.MeshStandardMaterial({
+    name:'930 | Upholstered cabin',vertexColors:true,roughness:.91,envMapIntensity:.46,side:T.DoubleSide
+   }));
+   cabin.name='930 cabin / passenger cell';
+   cabin.receiveShadow=true;
+   parent.add(make930Headlamps(T,groups.headlamps),cabin);
+  }
  }
  return {visualsReady,corners:meta.corners,brakes:[brake],reverse:[reverse],wheelBase:2.30,halfTrack:.776,footprint:{length:4.35,width:1.93,axles:[{z:1.1503,halfTrack:.767,r:.31835},{z:-1.1503,halfTrack:.786,r:.31835}],model:'930'},mount};
 }

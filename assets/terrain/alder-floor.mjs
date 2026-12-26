@@ -3,7 +3,9 @@
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {alderCreek,alderWater} from './alder-ridge.mjs';
 import {forestHabitat} from './forest-habitat.mjs';
-import {alderSkirtMesh} from './woodland-v98/forest-skirts.mjs';
+import {alderSkirtMesh,alderSedgeMesh} from './woodland-v98/forest-skirts.mjs';
+import {lightFoliage} from '../../src/render/foliage-light.mjs';
+import {alderWithin} from './woodland-v98/alder-spacing.mjs';
 
 const colors={
  fern:[0x9bb192,0x8d9c74,0xa5af8e,0x919e79,0xb3ba90],
@@ -46,6 +48,8 @@ const mix=(lo,hi,t)=>lo+(hi-lo)*t;
 
 export function alderFloorSites(track,ground,datum,landmarks,trees,dead,low=false){
  const root=rand(2550433),out={fern:[],stone:[],grass:[]},patches=[];
+ const patchNear=alderWithin(patches,16),logNear=alderWithin(dead,12);
+ const planted={fern:alderWithin(out.fern),stone:alderWithin(out.stone),grass:alderWithin(out.grass)};
  const stations=Array.from({length:62},(_,i)=>track.sample(track.length*i/62));
  const left=Math.min(...stations.map(p=>p.x))-73,right=Math.max(...stations.map(p=>p.x))+73;
  const front=Math.min(...stations.map(p=>p.z))-73,back=Math.max(...stations.map(p=>p.z))+73;
@@ -82,12 +86,12 @@ export function alderFloorSites(track,ground,datum,landmarks,trees,dead,low=fals
   const stand=forestHabitat(p.s,track.length,side,u,v);
   const channel=Math.min(Math.max(0,1-Math.abs(q.inlet-8.3)/16),Math.max(0,1-(y-q.level)/4.7));
   const drain=(ground(u-3,v)+ground(u+3,v)+ground(u,v-3)+ground(u,v+3))*.25-y;
-  const fallen=dead.some(d=>Math.hypot(d.x-u,d.z-v)<7.5);
+  const fallen=logNear(u,v,7.5);
   const wet=channel>.31||drain>.23&&q.shade>.1;
   const clear=stand.density<.45;
   const tissue=.55+.45*Math.cos(.095*u+.31*Math.sin(.07*v)) * Math.sin(.097*v-.03*u);
   const chance=.06+.31*(wet?1:0)+.40*q.shade+.19*(fallen?1:0)+.15*tissue;
-  if(root()>chance||patches.some(p=>(p.x-u)**2+(p.z-v)**2<(wet?7.8:9.8)**2))continue;
+  if(root()>chance||patchNear(u,v,wet?7.8:9.8))continue;
   patches.push(q);
   const axis=q.grade>.08?Math.atan2(q.dz,q.dx)+Math.PI*.5:root()*2*Math.PI;
   const along=Math.cos(axis),across=Math.sin(axis),length=mix(1.67,5.3,root()),width=mix(.86,2.5,root());
@@ -101,7 +105,7 @@ export function alderFloorSites(track,ground,datum,landmarks,trees,dead,low=fals
    const scale=stone?mix(.41,wet?1.42:1.23,root()**1.44):mix(.26,wet?.97:.82,root()**.93);
    const kind=stone?'stone':'fern';
    const list=out[kind];
-   if(list.some(p=>(p.x-g.x)**2+(p.z-g.z)**2<(stone?1.18:.48)**2))continue;
+   if(planted[kind](g.x,g.z,stone?1.18:.48))continue;
    const tint=colors[kind][(root()*colors[kind].length)|0],yaw=root()*Math.PI*2;
    list.push({...g,y:g.y-(stone?.13:.064)*scale,scale,yaw,tint,type:(root()*3)|0,low:j%2===0});
   }
@@ -139,7 +143,7 @@ export function alderFloorSites(track,ground,datum,landmarks,trees,dead,low=fals
    const pos=inspect(p.x+d*rx+n*sx,p.z+d*rz+n*sz,true);
    if(!pos||pos.grade>.81)continue;
    const size=mix(.18,1.05,seed()**2.9)*(.60+.43*v);
-   if(out.stone.some(q=>Math.hypot(q.x-pos.x,q.z-pos.z)<.29+.52*size))continue;
+   if(planted.stone(pos.x,pos.z,.29+.52*size))continue;
    out.stone.push({...pos,y:pos.y-.23*size,scale:size,yaw:p.yaw+(seed()-.5)*2.55,
     tint:colors.stone[Math.floor(seed()*colors.stone.length)],type:Math.floor(seed()*3),low:i%3===0});
   }
@@ -184,7 +188,7 @@ export function alderFloorSites(track,ground,datum,landmarks,trees,dead,low=fals
    const hollow=(ground(h.x+2.9,h.z)+ground(h.x-2.9,h.z)+ground(h.x,h.z+2.9)+ground(h.x,h.z-2.9))*.25-y;
    const kind=!low&&h.shade<.20&&hollow<.26&&i%3===0?'grass':'fern';
    const interval=kind==='fern'?.83:.59;
-   if(out[kind].some(p=>(p.x-h.x)**2+(p.z-h.z)**2<interval*interval))continue;
+   if(planted[kind](h.x,h.z,interval))continue;
    const scale=kind==='fern'?mix(.39,1.16,seed()**.80):mix(.30,.67,seed());
    const tint=colors[kind][Math.floor(seed()*colors[kind].length)];
    out[kind].push({...h,y:y-.063*scale,scale,tint,yaw:seed()*Math.PI*2,low:true});
@@ -198,7 +202,7 @@ export function alderFloorSites(track,ground,datum,landmarks,trees,dead,low=fals
    const h=inspect(x,z,false);
    if(!h||h.grade>.74||h.shade>.30||h.d<track.width+5.2)continue;
    const weave=Math.sin(x*.12+.46*Math.sin(z*.17))*Math.cos(z*.091+x*.043);
-   if(weave<-.38||out.grass.some(q=>(q.x-x)**2+(q.z-z)**2<.68))continue;
+   if(weave<-.38||planted.grass(x,z,Math.sqrt(.68)))continue;
    const scale=mix(.32,.83,seed()**1.28);
    out.grass.push({...h,y:h.y-.07*scale,scale,yaw:seed()*Math.PI*2,
     tint:colors.grass[Math.floor(seed()*colors.grass.length)]});
@@ -243,7 +247,7 @@ export function mountAlderFloor(T,group,sites,low,leafAtlas=null){
  });
  const ready=canLoadCoastal()?Promise.all([loadAlderFloorScans(T),grass,leafAtlas]).then(([[leaf,leafMap,...stones],swards,branches])=>{
   if(dead)return;
-  const edge=new T.MeshStandardMaterial({map:leafMap,roughness:.88,envMapIntensity:.33,
+  const edge=new T.MeshStandardMaterial({map:leafMap,roughness:.88,envMapIntensity:.50,
    alphaTest:.285,alphaToCoverage:!low,side:T.DoubleSide,forceSinglePass:true});
   const stone=new T.MeshStandardMaterial({map:stones[3],normalMap:stones[4],
    roughness:.94,envMapIntensity:.30,normalScale:new T.Vector2(.69,.69)});
@@ -253,6 +257,13 @@ export function mountAlderFloor(T,group,sites,low,leafAtlas=null){
    const meadow=new T.MeshStandardMaterial({map:swards[1],roughness:.95,envMapIntensity:.27,
     alphaTest:.30,alphaToCoverage:true,side:T.DoubleSide,forceSinglePass:true});
    plants.push(['grass',swards[0],meadow]);material.push(meadow);
+   if(sites.sedge){
+    const tuft=alderSedgeMesh(T);
+    const sedge=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.91,envMapIntensity:.49});
+    skirtMeshes.push(tuft);
+    material.push(sedge);
+    plants.push(['sedge',tuft,sedge]);
+   }
   }
   if(sites.sword&&sites.brush){
    const mat=edge.clone();
@@ -266,6 +277,11 @@ export function mountAlderFloor(T,group,sites,low,leafAtlas=null){
    plants.push(['sword',sword,mat]);
    if(branches)plants.push(['brush',brush,broadleaf]);
   }
+  // Ground-level rosettes receive sky on both sides. Bias towards a
+  // hemisphere about the root rather than the normal of a flat tip.
+  for(const m of material)if(m!==stone){
+   lightFoliage(T,m,{center:.019,spread:.78,transmission:.28});
+  }
   for(const [kind,geo,m] of plants){
    if(!geo.boundingBox)geo.computeBoundingBox();
    const bottom=geo.boundingBox.min.y;
@@ -276,13 +292,13 @@ export function mountAlderFloor(T,group,sites,low,leafAtlas=null){
    const mesh=new T.InstancedMesh(geo,m,source.length);
    mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(source.length*3),3).setUsage(T.DynamicDrawUsage);
    let cursor=0;
-   mesh.name='Alder understory / '+(kind==='sword'?'sword fern bank':kind==='brush'?'understory brush':kind==='grass'?'photographed clearing grasses':kind==='fern'?'scanned sword fern':'scanned mossy stone '+type);
+   mesh.name='Alder understory / '+(kind==='sword'?'sword fern bank':kind==='brush'?'understory brush':kind==='sedge'?'ditch sedge':kind==='grass'?'photographed clearing grasses':kind==='fern'?'scanned sword fern':'scanned mossy stone '+type);
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    mesh.frustumCulled=false;mesh.visible=false;mesh.receiveShadow=true;mesh.count=0;
    mesh.castShadow=!low&&(kind==='sword'||kind==='brush');
    for(const s of source){
     const factor=s.scale/Math.max(.12,desired);
-    const slope=kind==='stone'?.83:.45;
+    const slope=kind==='stone'?.83:kind==='sedge'?.78:.45;
     axis.set(-slope*s.dx,1,-slope*s.dz).normalize();
     p.quaternion.setFromUnitVectors(up,axis).multiply(rotation.setFromAxisAngle(up,s.yaw));
     p.position.set(s.x,s.y-bottom*factor,s.z);
@@ -308,7 +324,7 @@ export function mountAlderFloor(T,group,sites,low,leafAtlas=null){
   if(camera.isCamera){camera.updateMatrixWorld();frustum.setFromProjectionMatrix(cameraMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));}
   for(const {kind,mesh,tiles,poses,slots} of bins){
    let n=0,dirty=false;
-   const reach=kind==='grass'?79:kind==='stone'?low?53:98:kind==='brush'||kind==='sword'?low?49:76:low?52:87;
+   const reach=kind==='sedge'?57:kind==='grass'?79:kind==='stone'?low?53:98:kind==='brush'||kind==='sword'?low?49:76:low?52:87;
    const x0=Math.floor((last.x-reach)/tileSize),x1=Math.floor((last.x+reach)/tileSize);
    const z0=Math.floor((last.z-reach)/tileSize),z1=Math.floor((last.z+reach)/tileSize);
    for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){

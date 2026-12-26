@@ -13,7 +13,7 @@ export const banks={
  haruna:{wind:[-.96,.49],base:152,front:[-250,294,150,190],far:[282,-156,138,154],
   horizon:[.204,.263,.308],ribbon:.0036,scud:.0068,drop:0xb6c4cb},
  akina:{wind:[-.96,.49],base:152,front:[-250,294,150,190],far:[282,-156,138,154],
-  horizon:[.039,.064,.097],ribbon:.0036,scud:.0068,drop:0x899cad},
+  horizon:[.052,.081,.118],ribbon:.0036,scud:.0068,drop:0x899cad},
  forest:{wind:[.93,.42],drop:0x9ab6ba}
 };
 const number=value=>value.toFixed(6);

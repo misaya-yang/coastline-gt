@@ -29,7 +29,7 @@ class Model:
         self.normals.append(tuple(normal))
         self.uv.append(tuple(uv))
 
-    def tube(self, path, radii, sides, jitter):
+    def tube(self, path, radii, sides, jitter, pointed=False):
         start = len(self.points)
         length = 0
         frame = Vector((.16, 1, .22))
@@ -41,6 +41,15 @@ class Model:
             across = aim.cross(frame)
             if i:
                 length += (point - path[i - 1]).length
+            if pointed and i == len(path)-1:
+                # A tapered three-face twig reaches its last leaf socket.
+                # No floating tips and no redundant terminal ring on LOD1.
+                tip = len(self.points)
+                self.vertex(point,aim,(.5,.03+length*.89))
+                for j in range(sides):
+                    k=tip-sides-1+j
+                    self.tris.append((k,k+1,tip))
+                break
             for j in range(sides + 1):
                 a = TAU * j / sides
                 normal = frame * math.cos(a) + across * math.sin(a)
@@ -51,7 +60,11 @@ class Model:
                     self.tris.extend([(k - sides - 2, k - sides - 1, k),
                                       (k - sides - 2, k, k - 1)])
 
-    def spray(self, start, end, width, roll, tile, tiles, simple):
+    def shoot(self, start, end, width, roll, tile, tiles, simple):
+        """Keep a cupped, irregular spray attached to its branch at both tiers."""
+        self.spray(start, end, width, roll, tile, tiles, simple, tree=True)
+
+    def spray(self, start, end, width, roll, tile, tiles, simple, tree=False):
         aim = (end - start).normalized()
         across = aim.cross(Vector((0, 0, 1))).normalized()
         if across.length < .5:
@@ -61,11 +74,22 @@ class Model:
         if normal.z < 0:
             normal *= -1
         index = len(self.points)
-        for row, (along, broad) in enumerate([(0, .50), (1, .67)] if simple else [(0, .46), (.47, 1), (1, .55)]):
+        section = [(0, .50), (1, .67)] if simple else [(0, .46), (.47, 1), (1, .55)]
+        if tree:
+            section = [(0,.86),(1,.78)] if simple else [(0,.67),(.43,1.04),(1,.68)]
+        for row, (along, broad) in enumerate(section):
             for edge in (-1, 0, 1):
-                point = start.lerp(end, along) + across * (edge * broad * width)
-                point.z += .20 * width * math.sin(math.pi * along) - .21 * abs(edge) * width
-                self.vertex(point, normal, ((tile + .5 + .465 * edge) / tiles, .024 + .953 * along))
+                side = edge * broad * width
+                if tree:
+                    side *= 1 + .16 * math.sin(tile + roll * 1.75 + along) * edge
+                point = start.lerp(end, along) + across * side
+                if tree:
+                    point.z += width * .29 * math.sin(math.pi * along) - (.18 + .29 * along) * abs(side)
+                    face = (normal + across * (.58 * edge) + aim * (.68 * along - .25)).normalized()
+                else:
+                    point.z += .20 * width * math.sin(math.pi * along) - .21 * abs(edge) * width
+                    face = normal
+                self.vertex(point, face, ((tile + .5 + .465 * edge) / tiles, .024 + .953 * along))
             if row:
                 i = index + row * 3
                 self.tris.extend([(i - 3, i - 2, i), (i - 2, i + 1, i),
@@ -140,30 +164,34 @@ def broadleaf(kind, simpler):
         for twig in range(7):
             t = .14 + twig * .14
             wing = -1 if twig % 2 else 1
-            stem = fork.lerp(elbow, t * 2) if t < .5 else elbow.lerp(tip, (t - .5) * 2)
+            stem = (fork.lerp(elbow,t*2) if t < .5 else
+                    elbow.lerp(corner,(t-.5)/.31) if t < .81 else corner.lerp(tip,(t-.81)/.19))
             bearing = angle + wing * rng.uniform(.48, 1.38)
             extension = rng.uniform(.085, .156) * (1 - .39 * progress) * (1.0 if kind != 2 else .82)
             bud = stem + polar(bearing, extension, rng.uniform(.032, .104))
             bend = stem.lerp(bud, .61) + polar(bearing, .011, -.017)
-            if not simpler or (twig + branch) % 3 == 0:
-                wood.tube([stem, bend, bud], [taper * .32, taper * .16, .0016], 3 if simpler else 4, bearing)
+            if simpler:
+                bend = stem.lerp(bud, .61)
+                wood.tube([stem, bud], [taper * .32, 0.], 3, bearing, pointed=True)
+            else:
+                wood.tube([stem, bend, bud], [taper * .32, taper * .16, .0016], 4, bearing)
 
             for shoot in range(7):
                 turn = bearing + rng.uniform(-1.94, 1.94)
                 roll = rng.uniform(-1.20, 1.32)
                 length = rng.uniform(.073, .138)
                 rise = rng.uniform(-.44, .72) * length
-                foot = bend.lerp(bud, .16 + shoot * .134) + polar(turn - 1.7, rng.uniform(-.025, .027), .013)
+                foot = bend.lerp(bud, .12 + shoot * .134 + rng.uniform(-.046, .046))
                 tile = (kind + branch + twig + shoot) % 4
                 if simpler and (shoot + twig) % 3:
                     continue
-                length *= 1.21 if simpler else 1
-                leaves.spray(foot, foot + polar(turn, length, rise),
-                             length * (.73 if simpler else .57), roll, tile, 4, simpler)
+                length *= 1.35 if simpler else 1.13
+                leaves.shoot(foot, foot + polar(turn, length, rise),
+                             length * (.76 if simpler else .63), roll, tile, 4, simpler)
     for i in range(9):
         a = azimuth + i * 2.39996
-        b = spine(.84 + .12 * i / 9)
-        leaves.spray(b, b + polar(a, .12, .101), .069, .48 * math.sin(i), i % 4, 4, simpler)
+        b = spine(.822).lerp(spine(.95), .12 + .097*i)
+        leaves.shoot(b, b + polar(a, .12, .101), .077, .48 * math.sin(i), i % 4, 4, simpler)
     return wood, leaves
 
 
@@ -191,18 +219,17 @@ def conifer(kind, simpler=False):
             center = spine(height + rng.uniform(-.021, .032))
             elbow = center + polar(angle, span * .43, -.17 * span)
             tip = center + polar(angle, span, (.23 if kind == 0 else -.11) * span)
-            if not simpler or (level + branch) % 2 == 0:
-                wood.tube([center, elbow, tip], [.007 * (1 - .61*t), .003, .001], 3 if simpler else 4, angle)
+            wood.tube([center, elbow, tip], [.007 * (1 - .61*t), .003, .001], 3 if simpler else 4, angle, pointed=simpler)
             for leaf in range(6):
-                root = center.lerp(tip, .15 + leaf * .12) + polar(angle + .8, .01, -.014)
+                root = center.lerp(elbow, .46+.33*leaf) if leaf<2 else elbow.lerp(tip, .02+.21*(leaf-2))
                 a = angle + (-1 if leaf % 2 else 1) * rng.uniform(.30, 1.31)
-                length = span * rng.uniform(.49, .91) * (1.04 - leaf * .075)
-                rise = length * rng.uniform(-.48, .79)
+                length = span * rng.uniform(.51, .99) * (1.07 - leaf * .075)
+                rise = length * rng.uniform(-.74, .87)
                 roll = rng.uniform(-1.26, 1.27)
                 if simpler and (leaf + branch) % 2:
                     continue
-                leaves.spray(root, root + polar(a, length * (1.15 if simpler else 1), rise),
-                             length * (.77 if simpler else .61), roll, (level + leaf) % 2, 2, simpler)
+                leaves.shoot(root, root + polar(a, length * (1.15 if simpler else 1), rise),
+                             length * (.80 if simpler else .67), roll, (level + leaf) % 2, 2, simpler)
     return wood, leaves
 
 
@@ -254,8 +281,8 @@ def main():
     scene.view_settings.view_transform = 'Standard'
 
     assets = ROOT / 'assets' / 'terrain'
-    hardwood = make_material('CC0 foliage crops / oak and maple', assets / 'regions/akina-broadleaf.webp', True)
-    needle = make_material('CC0 pine photograph / Japanese cedar silhouette', assets / 'woodland-v98/alder-needles.webp', True)
+    hardwood = make_material('CC0 leaf shoots / oak and maple', assets / 'haruna-flora/hardwood-shoots.webp', True)
+    needle = make_material('CC0 fir twig photograph / Japanese cedar silhouette', assets / 'woodland-v98/fir-sprays.webp', True)
     bark = make_material('CC0 bark from Tree Small 02', assets / 'port-industrial/street-tree-bark.webp', False)
     bark_needle = make_material('CC0 bark from Pine Tree 01', assets / 'pine-bark.webp', False)
 

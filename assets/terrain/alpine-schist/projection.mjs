@@ -25,3 +25,25 @@ export const alpineBedProjection=`
    return vec3(swell,lamina,strike);
  }
 `;
+
+// The graded ground and the rising scree meet with no extra texture.
+// Both use the same damp swales and summer snow front in world space.
+export const alpineFootProjection=`
+ vec3 alpineFoot(vec3 p,float slope,vec3 bed,float grit){
+   vec2 drainage=mat2(.84,.54,-.54,.84)*p.xz;
+   float wash=alpineNoise(drainage*vec2(.088,.037)+bed.z*.38);
+   float sand=alpineNoise(drainage*.225+.48*wash+vec2(.063*p.y));
+   float pockets=smoothstep(.27,.68,.42*wash+.27*bed.z+.17*bed.x+.24*sand-.22*slope);
+   float toe=smoothstep(.18,.64,.53*wash+.23*bed.x+.31*bed.y+.28*grit+.67*slope);
+   float valley=1.-smoothstep(49.,126.,p.y);
+   float turf=(1.-smoothstep(.07,.32,slope))*(1.-(.68-.37*valley)*toe);
+   vec3 dried=mix(vec3(.223,.137,.056),vec3(.101,.128,.041),pockets);
+   vec3 meadow=mix(dried,vec3(.056,.084,.028),smoothstep(.49,.98,pockets)*.71);
+   vec3 stone=mix(vec3(.092,.092,.081),vec3(.263,.217,.158),.63*grit+.37*bed.z);
+   meadow*=mix(vec3(1.),vec3(.76,1.02,.91),valley);
+   vec3 apron=mix(stone,meadow,turf);
+   float frost=smoothstep(126.,146.,p.y+20.*(wash-.47)+9.*(sand-.5)+6.*(bed.y-.5)-39.*slope);
+   vec3 ice=mix(vec3(.253,.286,.291),vec3(.675,.685,.657),.43*grit+.26*bed.x+.31*sand);
+   return mix(apron,ice,frost)*(.71+.40*sand+.16*grit);
+ }
+`;

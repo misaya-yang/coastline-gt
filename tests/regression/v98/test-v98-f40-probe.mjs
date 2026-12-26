@@ -12,6 +12,7 @@ function compiledProbe(model,name,coat,transparent){
  const shader={fragmentShader:T.ShaderLib.physical.fragmentShader,uniforms:{}};
  material.onBeforeCompile(shader,renderer);
  const key=material.customProgramCacheKey();
+ assert.equal(probe.localSky,shader.uniforms.mesaProbe.value,'the road borrows the moving paint cube');
  probe.dispose();
  assert(shader.uniforms.mesaProbe,'the regional reflection is present');
  return {shader:shader.fragmentShader,key};

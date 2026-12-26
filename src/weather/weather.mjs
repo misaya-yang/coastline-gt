@@ -83,6 +83,19 @@ function overcastProbe(T,cfg,noise){
  }
  const tex=new T.DataTexture(buf,W,H,T.RGBAFormat);tex.name='Weather / overcast diffuse reflection fallback';tex.mapping=T.CubeUVReflectionMapping;tex.colorSpace=T.LinearSRGBColorSpace;tex.magFilter=tex.minFilter=T.LinearFilter;tex.generateMipmaps=false;tex.needsUpdate=true;return tex;
 }
+// At roughness 1 Three samples +Y of the last 16px CubeUV tile.
+ // The centre straddles four texels. Match the *linear* upper hemisphere
+ // of the calibrated rain probe even on devices without float targets.
+function diffuseZenith(probe){
+ const {width,height,data}=probe.image;
+ const cx=width-24,cy=height/2+8;
+ let y=0;
+ for(const x of [cx-1,cx])for(const row of [cy-1,cy]){
+  const i=(row*width+x)*4;
+  y+=.2126*data[i]+.7152*data[i+1]+.0722*data[i+2];
+ }
+ return y/(4*255);
+}
 function makeCloud(T,tex,cfg,mist){
  const uniforms={wxNoise:{value:tex},wxAir:{value:new T.Color(cfg.air)},wxTop:{value:new T.Color(cfg.top)},wxVapour:{value:new T.Color(cfg.cloud)},wxClock:{value:0},wxMist:{value:mist?1:0}};
  const o=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({name:'Weather / overcast atmospheric layer',uniforms,vertexShader:cloudVertex,fragmentShader:cloudFragment,side:T.BackSide,depthTest:false,depthWrite:false,blending:T.NoBlending,toneMapped:false,fog:false}));
@@ -286,7 +299,7 @@ function seaFog(mat,air,density){
  mat.fragmentShader=patch;mat.uniforms.wxSeaAir={value:air};mat.uniforms.wxSeaDensity={value:density};mat.needsUpdate=true;
  return ()=>{if(mat.fragmentShader===patch)mat.fragmentShader=original;delete mat.uniforms.wxSeaAir;delete mat.uniforms.wxSeaDensity;mat.needsUpdate=true;};
 }
-export function applyWeather(T,scene,terrain,track,{weather='clear',reducedEffects=false,physicalRain=false}={}){
+export function applyWeather(T,scene,terrain,track,{weather='clear',reducedEffects=false,physicalRain=false,stormLight=null,byteSky=false}={}){
  const region=track?.circuitId??terrain?.climate??'ginestre',isNight=(region==='akina'&&!track?.day)||terrain?.sky?.material?.uniforms?.night?.value===1;
  let current='clear',dead=false,active=null,t=0,poll=0,fp=null;const defaultRear={z:-1.37,halfTrack:.83};
  const disposeMesh=o=>{if(!o)return;o.removeFromParent();o.geometry.dispose();o.material.dispose();};
@@ -317,11 +330,31 @@ export function applyWeather(T,scene,terrain,track,{weather='clear',reducedEffec
   const wet=id==='rain',snow=id==='snow',sunCol=new T.Color(cfg.sun),fillCol=new T.Color(cfg.bounce),val=a.values.add;
   a.cloud=makeCloud(T,a.tex,cfg,id==='fog');ceilingColours(T,a.cloud,terrain,scene,id,isNight);a.particles=(wet&&!physicalRain||snow)?makePrecip(T,snow,cfg,track):null;a.spray=wet&&!physicalRain?makeSpray(T,cfg):null;a.beams=id==='fog'?makeBeams(T,isNight):null;
   val(scene,'background','ref',()=>a.skyBackdrop);
-  if(!scene.environment){a.probe=overcastProbe(T,cfg,a.tex);val(scene,'environment','ref',v=>v??a.probe);}
-  val(scene,'environmentIntensity','n',v=>v*cfg.env);
+  const lighting=physicalRain&&wet?stormLight:null;
+  const forceByteSky=byteSky&&!!lighting;
+  if(!scene.environment||forceByteSky){
+   a.probe=overcastProbe(T,cfg,a.tex);
+   val(scene,'environment','ref',v=>forceByteSky?a.probe:v??a.probe);
+   if(lighting)a.byteIntensity=lighting.probeY/Math.max(.01,diffuseZenith(a.probe));
+  }
+  // Only a dry probe needs attenuating. The registered rain sky has
+  // already been integrated from the cloud ceiling at storm radiance.
+  val(scene,'environmentIntensity','n',v=>{
+   if(scene.environment&&terrain?.rainProbe?.texture===scene.environment)return v;
+   if(a.byteIntensity&&scene.environment===a.probe)return a.byteIntensity;
+   return v*cfg.env;
+  });
   const key=terrain?.sun,fill=terrain?.group?.getObjectByProperty?.('isHemisphereLight',true)??scene.getObjectByProperty?.('isHemisphereLight',true);
-  val(key,'intensity','n',v=>v*cfg.dir*(physicalRain?(isNight?.52:.69):1));val(key,'color','c',v=>v.lerp(sunCol,isNight?.28:.59));
-  val(fill,'intensity','n',v=>physicalRain?v*(isNight?1.48:1.30):isNight?v*.99:v*(wet?1.13:1.09));val(fill,'color','c',v=>v.lerp(fillCol,.43));
+  if(lighting){
+   val(key,'intensity','n',()=>lighting.key);
+   val(key,'color','c',v=>v.setRGB(...lighting.tint));
+   val(fill,'intensity','n',()=>lighting.fill);
+   val(fill,'color','c',v=>v.setRGB(...lighting.sky));
+   val(fill,'groundColor','c',v=>v.setRGB(...lighting.soil));
+  }else{
+   val(key,'intensity','n',v=>v*cfg.dir*(physicalRain?(isNight?.52:.69):1));val(key,'color','c',v=>v.lerp(sunCol,isNight?.28:.59));
+   val(fill,'intensity','n',v=>physicalRain?v*(isNight?1.48:1.30):isNight?v*.99:v*(wet?1.13:1.09));val(fill,'color','c',v=>v.lerp(fillCol,.43));
+  }
   a.addSky=ev=>{const o=ev?.child;if(o?.isMesh&&(o===terrain?.sky||o.renderOrder<=-9900)&&o!==a.cloud){val(o,'visible','ref',()=>false);}};
   a.addSky({child:terrain?.sky});for(const child of scene.children)a.addSky({child});scene.addEventListener('childadded',a.addSky);
   function surface(o){const kind=coatKind(o?.name);if(!kind||!o?.isMesh||(!wet&&!snow))return;

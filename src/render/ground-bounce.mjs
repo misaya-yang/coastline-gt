@@ -1,3 +1,4 @@
+import {cloudProjection,cloudUniforms} from './cloud-cover.mjs';
 // First diffuse bounce from the key. A light-space texel represents known
 // projected area. Its albedo, normal and world position make it a small area
 // emitter. Gather once at loading time, not at the car's frame frequency.
@@ -19,6 +20,8 @@ const sources=`
   #endif
   #ifdef USE_INSTANCING_COLOR
    groundAlbedo*=instanceColor;
+  #elif defined(UNPAINTED)
+   groundAlbedo*=UNPAINTED;
   #endif
   groundUV=(chart*vec3(uv,1.)).xy;
   p=modelMatrix*p;
@@ -31,6 +34,9 @@ const surface=`
  varying vec2 groundUV;
  uniform sampler2D albedo;
  uniform float cut;
+ #ifdef CLOUD_FIELD
+  ${cloudProjection()}
+ #endif
  void main(){
   vec3 rho=groundAlbedo;
   #ifdef HAS_CHART
@@ -42,24 +48,27 @@ const surface=`
   n*=inversesqrt(max(1.e-8,dot(n,n)));
   // The target has a full 23-bit mantissa. Pack pigment in three bytes
   // and retain the geometric normal even on UV-split, slanted walls.
-  vec3 c=floor(clamp(rho,0.,.72)*255.+.5);
+  vec3 diffuse=clamp(rho,0.,.72);
+  #ifdef CLOUD_FIELD
+   diffuse*=cloudBeam(outward);
+  #endif
+  vec3 c=floor(diffuse*255.+.5);
   gl_FragColor=vec4(n,dot(c,vec3(1.,256.,65536.)));
  }`;
 
-function emitter(T,material,mesh){
+function emitter(T,material,mesh,cloud){
  const map=mesh.geometry.attributes.uv&&material.map?.isTexture?material.map:null;
  if(map?.matrixAutoUpdate)map.updateMatrix();
  const tint=material.color?.clone()??new T.Color(.26,.23,.21);
- // Roads commonly get their asphalt from a shader, walls from a map
- // and terrain from vertex colours. Suppress neutral fallback white.
- if(!map&&!material.vertexColors&&tint.r>.82&&tint.b>.82&&tint.g>.82){
-  tint.setScalar(mesh.userData.drivingSurface?.086:.30);
- }
+ // White is the multiplier for painted instances. Substitute an average
+ // only without an albedo map, vertex pigment or instance pigment.
+ const unpainted=!map&&!material.vertexColors&&Math.min(tint.r,tint.g,tint.b)>.82;
  tint.multiplyScalar(1.-Math.min(.96,material.metalness??0));
  return new T.ShaderMaterial({
   side:T.DoubleSide,toneMapped:false,vertexColors:!!(material.vertexColors&&mesh.geometry.attributes.color),
-  defines:map?{HAS_CHART:1}:{},
-  uniforms:{albedo:{value:map},cut:{value:material.alphaTest||0},
+  defines:{...(map?{HAS_CHART:1}:{}),...(cloud?{CLOUD_FIELD:1}:{}),
+   ...(unpainted?{UNPAINTED:mesh.userData.drivingSurface?.086:.30}:{})},
+  uniforms:{...(cloud?cloudUniforms(cloud):{}),albedo:{value:map},cut:{value:material.alphaTest||0},
    pigment:{value:tint},chart:{value:map?.matrix??new T.Matrix3()}},
   vertexShader:sources,fragmentShader:surface
  });
@@ -163,7 +172,7 @@ export function sampleIrradiance(grid,minimum,inv,points,normals){
  return data;
 }
 
-export function groundBounce(T,renderer,track,sun,light){
+export function groundBounce(T,renderer,track,sun,light,cloud=null){
  if(!renderer.isWebGLRenderer||!renderer.extensions.has('EXT_color_buffer_float'))return null;
  const range=new T.Box3(),p=new T.Vector3();
  for(let s=0;s<track.length;s+=8){
@@ -213,7 +222,7 @@ export function groundBounce(T,renderer,track,sun,light){
   try{
    for(const proxy of survey.scene.children){
     const source=survey.emitters.get(proxy);
-    if(!variants.has(source.material))variants.set(source.material,emitter(T,source.material,source));
+    if(!variants.has(source.material))variants.set(source.material,emitter(T,source.material,source,cloud));
     proxy.material=variants.get(source.material);
     if(source.instanceColor&&source.count===proxy.count)proxy.instanceColor=source.instanceColor;
    }

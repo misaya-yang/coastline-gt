@@ -35,17 +35,16 @@ def maple(light):
                 s = elbow.lerp(tip, twig / 7)
                 side = angle + (.95 if twig % 2 else -.95) + rng.uniform(-.29,.31)
                 end = s + polar(side,.072 + rng.random()*.055,.03 + rng.random()*.042)
-                if not light:
-                    wood.tube([s,end], [.0028,.0008], 3, side)
+                wood.tube([s,end], [.003, .0008], 3, side, pointed=light)
                 for n in range(5):
                     leaf_az = side + rng.uniform(-1.96,1.96)
                     length = rng.uniform(.069,.142)
                     foot = s.lerp(end, .31 + n*.16)
-                    pitch = rng.uniform(-.64,.78)
-                    tilt = rng.uniform(-.044,.049)
+                    pitch = rng.uniform(-1.24,1.19)
+                    tilt = rng.uniform(-.055,.077)
                     if not light or (n + twig) % 3 == 0:
-                        foliage.spray(foot, foot + polar(leaf_az,length*(1.24 if light else 1),tilt),
-                                      length*(.63 if light else .46),pitch,(n + twig + i) % 4,4,light)
+                        foliage.shoot(foot, foot + polar(leaf_az,length*(1.35 if light else 1.1),tilt),
+                                      length*(.77 if light else .60),pitch,(n + twig + i) % 4,4,light)
     for i in range(6):
         az = i * 2.39996
         wood.tube([polar(az,.028,.066),polar(az,.095,.005),polar(az,.17,-.069)], [.031,.018,.003],
@@ -69,6 +68,28 @@ def basal_blade(form, root, az, length, width, lift, light):
         if row:
             i=start+3*row
             form.tris.extend([(i-3,i-2,i),(i-2,i+1,i),(i-2,i-1,i+1),(i-1,i+2,i+1)])
+
+
+def sasa_leaf(form, root, az, length, roll, lift, light):
+    # Lanceolate bamboo blades splay from a narrow sheath. A rolled
+    # midrib carries the weight of the drooping points.
+    axis = polar(az, 1)
+    transverse = polar(az+math.pi*.5, math.cos(roll), math.sin(roll))
+    normal = axis.cross(transverse).normalized()
+    n = len(form.points)
+    form.vertex(root, normal, (.5,0))
+    for step,t in enumerate([.42] if light else [.31,.69]):
+        center=root+axis*(length*t)
+        center.z+=length*(lift*t+.15*math.sin(math.pi*t)-.22*t*t)
+        for edge in [-1,0,1]:
+            v=center+transverse*(length*edge*(.112 if step==0 else .088))
+            v.z-=abs(edge)*length*.048
+            form.vertex(v,(normal+transverse*(.52*edge)).normalized(),(.5+.5*edge,t))
+    b=len(form.points)-3
+    form.vertex(root+axis*length+Vector((0,0,length*(lift-.23))),normal,(.5,1))
+    form.tris.extend([(n,n+1,n+2),(n,n+2,n+3),(b,b+3,b+1),(b+1,b+3,b+2)])
+    if not light:
+        form.tris.extend([(n+1,b,n+2),(b,b+1,n+2),(n+2,b+1,n+3),(b+1,b+2,n+3)])
 
 
 def grass(kind, light):
@@ -97,8 +118,11 @@ def grass(kind, light):
             extent = rng.uniform(.16,.33) * (1 if kind == 0 else 1.39)
             roll = rng.uniform(-.81,.81)
             if not light or k % 2 == 0:
-                form.spray(base, base + polar(leaf_az,extent,.03 if kind == 0 else -.16*extent),
-                            extent*(.162 if kind == 0 else .052),roll,0,1,light)
+                if kind == 0:
+                    lift=.23+.35*math.sin(1.67*i+.93*k)
+                    sasa_leaf(form,base,leaf_az,extent*1.12,roll,lift,light)
+                else:
+                    form.spray(base,base+polar(leaf_az,extent,-.16*extent),extent*.052,roll,0,1,light)
         if kind == 1 and i % 4:
             # Branch the pale panicle from the silvergrass culm, in three dimensions.
             tail = head + polar(az,.18,.22)
@@ -137,20 +161,19 @@ def cedar(light):
             foot = trunk(height + rng.uniform(-.021,.019))
             elbow = foot + polar(az-.14,span*.56,span*-.16)
             tip = foot + polar(az+.20,span,span*rng.uniform(-.19,.16))
-            if not light or i%2==0:
-                wood.tube([foot,elbow,tip],[.008*(1-.62*t),.0041*(1-.62*t),.0012],3 if light else 5,az)
+            wood.tube([foot,elbow,tip],[.008*(1-.62*t),.0041*(1-.62*t),.0012],3 if light else 5,az,pointed=light)
             for twig in range(7):
-                base = elbow.lerp(tip, .13 + twig*.134)
+                base = foot.lerp(elbow, .50+.34*twig) if twig<2 else elbow.lerp(tip,.07+(twig-2)*.212)
                 wind = az+(-1 if twig%2 else 1)*rng.uniform(.37,1.22)
-                length = span*rng.uniform(.45,.86)
-                dip = length*rng.uniform(-.38,.26)
-                twist = rng.uniform(-.85,.85)
+                length = span*rng.uniform(.53,.97)
+                dip = length*rng.uniform(-.64,.59)
+                twist = rng.uniform(-1.25,1.25)
                 if not light or (twig+i)%3==0:
-                    foliage.spray(base,base + polar(wind,length*(1.23 if light else 1),dip),
-                                  length*(.58 if light else .48),twist,twig%2,2,light)
+                    foliage.shoot(base,base + polar(wind,length*(1.24 if light else 1),dip),
+                                  length*(.87 if light else .70),twist,twig%2,2,light)
     for i in range(4):
         foot=trunk(.935 + .017*i)
-        foliage.spray(foot,foot+polar(i*2.39996,.043,.064),.022,.39,i%2,2,light)
+        foliage.shoot(foot,foot+polar(i*2.39996,.054,.064),.034,.39,i%2,2,light)
     return wood,foliage
 
 
@@ -166,9 +189,9 @@ def main():
     assets.mkdir(parents=True,exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     root=Path(__file__).resolve().parents[2]/'assets'/'terrain'
-    leaves=make_material('Maple leaf clusters - CC0 dressing', root/'regions'/'akina-broadleaf.webp',True)
+    leaves=make_material('Maple leaf clusters - CC0 dressing', root/'haruna-flora'/'hardwood-shoots.webp',True)
     wood=make_material('Branch ridges - CC0 bark',root/'port-industrial'/'street-tree-bark.webp',False)
-    needle=make_material('Planted cedar needle clusters - CC0 pine photograph',root/'woodland-v98'/'alder-needles.webp',True)
+    needle=make_material('Planted cedar needle clusters - CC0 fir twig photograph',root/'woodland-v98'/'fir-sprays.webp',True)
     cedar_bark=make_material('Planted cedar ridged bark - CC0 proxy',root/'pine-bark.webp',False)
     sasa=bpy.data.materials.new('Sasa borealis leaf and culm');sasa.diffuse_color=(.21,.30,.092,1)
     plume=bpy.data.materials.new('Miscanthus sinensis silver panicles');plume.diffuse_color=(.45,.38,.18,1)

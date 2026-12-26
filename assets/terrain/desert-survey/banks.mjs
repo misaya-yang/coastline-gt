@@ -103,11 +103,11 @@ export async function installRedMesaBanks(T,group,{track,datum,ground,low=false,
   installGrandShoulders(T,group,{track,datum,ground,low,wet,rockMaterial,resources,materials:mats});
   const survey={track,datum,ground,low,wet,rockMaterial};
   const floodplain=installGrandFloodplains(T,group,{...survey,resources,scanMaterials:mats});
-  const beds=installRedMesaBeds(T,group,{...survey,floodplain,cliffs:resources,sediment});
+  const beds=installRedMesaBeds(T,group,{...survey,floodplain,cliffs:resources,sediment,chalk});
   const tower=group.userData.topographicalSurvey?.waterTower
    ?import('./water-tower/index.mjs').then(m=>m.installWaterTowerCliffs(T,group,survey))
    :null;
-  await Promise.all([installGrandArroyos(T,group,{...survey,returnBeds:beds}),
+  await Promise.all([installGrandArroyos(T,group,{...survey,returnBeds:beds,chalk}),
    installCanyonReaches(T,group,{...survey,floodplain,chalk}),beds,tower,
    chalk.then(section=>installGrandRedMesaCuts(T,group,
     {track,datum,ground,low,rockMaterial,resources,materials:mats,chalk:section}))]);

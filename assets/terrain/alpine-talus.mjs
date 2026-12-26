@@ -150,6 +150,14 @@ const cirqueRunouts=[
   [5752,-1,70,19,30],[5827,-1,68,24,36],[5891,-1,68,24,33],[5959,-1,74,27,29],
   [6031,-1,65,18,30],[6097,1,66,18,27],[6175,1,75,18,25],[6253,1,64,19,31],
   [6416,1,66,29,28],[6524,-1,62,21,23],[6584,-1,71,20,35],[6653,-1,70,22,29],[6712,-1,65,23,25],
+  // The upper stream undercuts the banks on the *inside* of these bends.
+  // The 4 m terrain used to bury the entire fan under its raised deposit.
+  [963,-1,47,14,37],[1022,-1,43,15,26],[1073,-1,43,12,22],[1108,-1,48,14,35],
+  [1135,-1,43,13,24],[1154,-1,31,14,24],[1198,-1,46,13,31],[1250,-1,31,15,26],
+  [1646,1,51,16,30],[1681,-1,47,15,35],[1727,-1,34,13,26],[1754,-1,39,14,28],
+  [1797,-1,55,13,35],[1849,-1,47,14,27],[1922,-1,43,13,38],
+  [7351,-1,72,17,29],[7432,-1,69,17,33],[7510,-1,64,18,47],[7541,-1,59,17,31],
+  [7586,-1,59,16,28],[7609,1,43,14,27],[7638,-1,64,15,38],[7669,1,46,12,35],[7697,-1,34,16,33],
 ];
 
 const refugePockets=[
@@ -162,6 +170,8 @@ const refugePockets=[
   [3954,1,29,28],[4023,1,33,23],[4117,-1,34,25],[4198,-1,40,35],[4277,-1,39,27],[4362,-1,37,29],
   [6036,1,34,29],[6124,1,37,31],[6212,1,40,30],[6275,1,39,23],[6326,1,30,27],
   [6394,1,36,23],[6462,-1,33,28],[6519,-1,32,36],[6581,-1,34,29],[6647,-1,32,31],[6731,-1,35,27],
+  [1024,-1,35,16],[1083,-1,39,19],[1127,-1,31,16],[1166,-1,35,21],[1209,-1,29,23],
+  [7463,-1,42,25],[7534,-1,39,19],[7589,-1,44,18],[7631,-1,44,21],[7666,1,31,22],
 ];
 
 function mountBatches(T, parent, geometry, material, plants, name, range, shadowRange=0) {
@@ -252,20 +262,23 @@ export function installAlpineTalus(T, parent, {track, groundY, datum, low, landm
     const surface=field.surface,random=seeded95(21097);
     const debris=Array.from({length:3},()=>[]);
     for(const [axis,side,head,toe,width] of cirqueRunouts){
+      const plucked=axis<1350||(axis>1600&&axis<1950&&side<0)||axis>7300;
       const heading=track.sample(axis).yaw+side*.51;
-      for(let i=0;i<42;i++){
-        const travel=random()**1.22,span=width*(.27+travel*.73);
+      for(let i=0;i<(plucked?68:42);i++){
+        const travel=random()**(plucked?.69:1.22),span=width*(.27+travel*.73);
         const u=axis+(random()+random()-1)*span+(travel-.48)*width*.37;
         const [x,z]=at(u,side*(head+(toe-head)*travel+5*(random()-.5)));
-        const scale=.12+random()**2.2*(3.15-1.54*travel);
+        // A few large detached ribs break the face. Angular fragments
+        // taper below them and disappear into the fine stream deposits.
+        const scale=.12+random()**2.2*(plucked?2.87-1.69*travel:3.15-1.54*travel);
         const sx=scale*(.85+.41*random()),sy=scale*(.39+.34*random()),sz=scale*(.65+.47*random());
         const angle=heading+(random()-.5)*1.56,luma=.80+random()*.35;
         if(low&&scale<1.05||!allowed(x,z,scale*.92,7.5))continue;
         const dx=surface(x+.65,z)-surface(x-.65,z),dz=surface(x,z+.65)-surface(x,z-.65);
-        if(Math.hypot(dx,dz)>1.67)continue;
+        if(Math.hypot(dx,dz)>(plucked?.85:1.67))continue;
         const shape=i%debris.length;
         debris[shape].push({...seatAlpineClast(T,surface,stoneShapes[shape].userData.footing,
-          x,z,[sx,sy,sz],angle,dx/1.3,dz/1.3),reseated:true,tint:exposedSchist[(axis+i)%5],luma});
+          x,z,[sx,sy,sz],angle,dx/1.3,dz/1.3),reseated:true,tint:exposedSchist[(axis+i)%5],luma:plucked?luma*1.37:luma});
       }
     }
     for(const [i,items] of debris.entries())updaters.push(mountBatches(T,group,stoneShapes[i],schist,
@@ -352,6 +365,18 @@ export function installAlpineTalus(T, parent, {track, groundY, datum, low, landm
   }
 
   if(extend){
+    // The settled lower aprons retain short fescue across both margins.
+    // Keep roots in the original verge, inside the first displaced bed.
+    const stable=seeded95(671143);
+    for(const [start,end,side] of [[917,1226,-1],[1011,1308,1],[7390,7705,-1],[7556,7748,1]]){
+      for(let s=start;s<end;s+=4+13*stable()){
+        const crest=11+2.2*stable(),run=3+9*stable();
+        for(let i=0;i<(low?6:17);i++){
+          const [x,z]=at(s+(stable()+stable()-1)*run,side*(crest+3.4*(stable()+stable()-1)));
+          meadow(x,z,.49+.69*stable(),start>7000);
+        }
+      }
+    }
     const colony=seeded95(81392);
     const dry=[0x7e865d,0x857c55,0x8a8e60,0x939166],damp=[0x506850,0x648253,0x7e8a58,0x748363];
     for(const [station,side,span,setback,wet] of cushionColonies){

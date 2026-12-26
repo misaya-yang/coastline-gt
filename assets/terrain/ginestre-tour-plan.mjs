@@ -1,4 +1,5 @@
-import {ginestreValleyRise,inValleyWoods,valleyReach} from './ginestre-fondovalle.mjs';
+import {ponente} from './ginestre-ponente-plan.mjs';
+import {ginestreValleyRise,inValleyWoods,seatValloneLanes,valleyReach} from './ginestre-fondovalle.mjs';
 import {inSellaWood,sellaReach,sellaSoilCover,shapeSellaShoulders} from './ginestre-sella-plan.mjs';
 import {fontiRebuild,inFontiWood,shapeFontiFlanks} from './ginestre-fonti-plan.mjs';
 import {inPietraGrove,pietraSettlement,shapePietraBanks} from './ginestre-pietra-plan.mjs';
@@ -11,22 +12,7 @@ import {filtriFieldWeight,filtriSettlement,seatFiltriBenches} from './ginestre-f
 // All coordinates are metres in the existing survey frame. The coast districts
 // are shared by the two layouts. The inner districts follow the Grand road.
 export const ginestreTour=[
- {id:'ponente',name:'Marina di Ponente',shared:true,reach:[390,730],bounds:[-341,-150,242,552],
-  houses:[[-250,317,7,9,-.31,2,'harbour'],[-260,331,6,7,-.7,2,'harbour'],[-246,342,7,8,-.28,3,'harbour'],
-   [-259,352,5.7,8,-.28,2,'harbour'],[-247,360,7.2,8,-.13,2,'harbour'],[-263,367,6.5,9,.18,2,'harbour'],
-   [-247,376,5.8,8,.21,3,'harbour'],[-252,388,6.4,9,.20,2,'harbour'],[-239,400,5.7,8,.42,2,'harbour'],
-   [-258,403,6.6,10,.42,1,'store'],[-232,416,6,7.5,.39,2,'harbour'],[-236,431,7.3,9,.48,2,'harbour'],
-   [-222,445,6.6,8.4,.67,3,'harbour'],[-224,460,7.0,8.8,.58,2,'harbour'],[-215,474,6.4,7.9,.81,2,'harbour'],
-   [-214,492,7.0,8.5,.54,1,'store']],
-  plots:[[-239,330,1.54,60,7,3,17,.92,'orchard'],[-239,378,1.50,44,6,2,18,.8,'orchard'],
-   [-224,468,1.47,61,7.8,3,25,.89,'orchard']],
-  trails:[[[-254,307],[-255,329],[-247,353],[-255,373],[-248,391],[-246,406]],
-   [[-259,373],[-271,378],[-276,389],[-279,401]],
-   [[-246,406],[-239,421],[-229,434],[-231,448],[-225,465],[-216,482],[-214,503]]],
-  coast:[[-281,381,-284,407,-316,410,-330,394]],
-  boats:[[-298,-17.05,400,1.15,5.4],[-304,-17.05,393,1.54,7.6],[-312,-17.05,401,-.93,4.1]],
-  stone:[[-274,337,1.4,42,15,3],[-267,389,1.15,32,14,4],[-254,420,1.35,35,14,4]],
-  woods:[[-229,414,22,25,19,'pine'],[-251,293,22,26,17,'maquis'],[-195,442,25,23,13,'oak']]},
+ ponente,
  {id:'capo',name:'Capo delle Fasce',shared:false,reach:[870,1440],bounds:[-248,154,701,1025],
   houses:[[-123,884,6.5,8.4,.48,2,'farm'],[-110,893,5.8,7.7,.28,1,'store'],[-100,886,5.4,8,.56,2,'farm'],
    [-159,928,6.0,8,-.29,1,'stone'],[-145,933,7.4,8.4,-.12,2,'farm'],[-130,939,5.1,6,.15,1,'stone']],
@@ -166,7 +152,7 @@ export function gradeGinestreTour(x,z,y,roadDistance,width,common){
   if(region.id==='pietra')y=shapePietraBanks(x,z,y,roadDistance,width);
   if(region.id==='fonti')y=shapeFontiFlanks(x,z,y,roadDistance,width);
   if(region.id==='sella')y+=(shapeSellaShoulders(x,z,y,roadDistance,width)-y)*weight;
-  if(region===valleyReach)y+=ginestreValleyRise(x,z,roadDistance,width);
+  if(region===valleyReach)y=seatValloneLanes(x,z,y+ginestreValleyRise(x,z,roadDistance,width),roadDistance,width);
   for(const [a,b,az,length,channel,depth] of region.channels??[]){
    const co=Math.cos(az),si=Math.sin(az),u=(x-a)*co+(z-b)*si,v=-(x-a)*si+(z-b)*co;
    const along=1-tourEase(length*.28,length*.50,Math.abs(u));

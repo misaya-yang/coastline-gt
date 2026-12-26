@@ -114,7 +114,8 @@ const divideTask=actualGPU&&layout==='grand'&&selectedCircuit==='forest'
 const carTask=providers.createCar(T,scene,visualOptions);
 const registeredSky=actualGPU&&!mesa&&weather==='clear'&&renderer.extensions.has('EXT_color_buffer_float')&&['ginestre','akina','city','forest','desert'].includes(selectedCircuit)
  ?await import('../../assets/lighting/sky/registered-light.mjs'):null;
-const sunDirection=registeredSky?.celestialDirection(skyId);
+const stormLight=regionalStorm?(await rainLight).rainLighting(skyId):null;
+const sunDirection=stormLight?.direction??registeredSky?.celestialDirection(skyId);
 const captureTask=!registeredSky&&selectedCircuit==='ginestre'&&weather==='clear'?loadEquirectCapture(T,renderer,{deadlineMs:18000}):Promise.resolve(null);
 if(phase) phase.textContent='正在搭建赛道…';
 // Let the loading poster paint before synchronous world assembly. Node's
@@ -170,7 +171,8 @@ if(localProbe){
  terrain.reflections=(renderer,vehicle)=>localReflections(T,renderer,scene,vehicle,{regional:true,woodland:selectedCircuit==='akina',ultra});
 }
 let reflections=null,siteLighting=null,practicals=null;
-const wx=applyWeather(T,scene,terrain,track,{weather:storm&&mesa?'clear':weather,physicalRain:regionalStorm,reducedEffects:matchMedia('(prefers-reduced-motion: reduce)').matches});
+const wx=applyWeather(T,scene,terrain,track,{weather:storm&&mesa?'clear':weather,physicalRain:regionalStorm,stormLight,
+ byteSky:regionalStorm&&!renderer.extensions.has('EXT_color_buffer_float'),reducedEffects:matchMedia('(prefers-reduced-motion: reduce)').matches});
 // Weather owns the sky and diffuse response. The surface controller
 // owns the per-station drainage and the local reflection strength.
 let regionalArt=null;
@@ -219,7 +221,7 @@ if(!car.fallback&&hasBook(store,car.model)){
 // Only the installed transmission and parts determine the timing class.
 const tuned=setup?.stock===false;
 const beads=regionalStorm?(await import('../weather/rain-on-paint.mjs')).wetBodywork(car,weather):null;
-const rainSystem=storm?(await import('../weather/storm.mjs')).startStorm(T,scene,track,car,{low,resolve:!!optics,regional:regionalStorm,bankClock:terrain.air?.uniforms?.mesaWeatherClock}):null;
+const rainSystem=storm?(await import('../weather/storm.mjs')).startStorm(T,scene,track,car,{low,resolve:!!optics,regional:regionalStorm,stormLight,bankClock:terrain.air?.uniforms?.mesaWeatherClock}):null;
 if(optics)markBrakeHardware(car.root);
 if(sunlight)closeCoachwork(T,car);
 const carEntry=catalog.car(car.model);wx.setFootprint?.(car.footprint);
@@ -750,7 +752,10 @@ if(actualGPU){
  const gate=createLaunchFrame({assets,nextPaint,
   prepare(){setLaunchLoading(true,'正在预热光照…');wx.refresh();heightAir.refresh();night.refresh();
    terrain.illuminate?.();
-   if(terrain.reflections&&!compact&&!low){reflections??=terrain.reflections(renderer,car);reflections.reset();}
+   if(terrain.reflections&&!compact&&!low){
+    reflections??=terrain.reflections(renderer,car);reflections.reset();
+    if(regionalStorm)optics?.setWetSky(reflections.localSky);
+   }
    worldPaintAllowed=false;last=0;step(performance.now(),true);},
   async compile(){
    if(optics&&night.rainProjectors&&!low){

@@ -190,3 +190,26 @@ mkdir -p "$MERIDIAN_BLEND_DIR"
 blender --background --factory-startup --python-exit-code 1 --python tools/port-works/shipyard.py
 blender --background --factory-startup --python-exit-code 1 --python tools/port-works/shore_trees.py
 ```
+
+## Bonded district and repair slips
+
+Coastline GT contributors created the wool store, sack hoist, covered connecting bridge, barrel-roof exchange, weighted tank tower, rolling mill, stepped office blocks, cargo courts, slipway traveller and cable-repair tender. These are original metre-scale designs under the repository's PolyForm Strict terms. The [Stanley Dock aerial photograph](https://images.historicenglandservices.org.uk/towns-cities/liverpool/stanley-dock-28765-006-23749084.html) informed the bonded street and roofs. [Belfast shipyard coverage](https://www.maritimejournal.com/industry-news/reports-hint-at-harland-and-wolff-rescue/1497353.article) informed the arrangement of the gantry and work bays. No reference photographs, logos, CAD or external geometry are distributed with these models.
+
+Blender 5.3.1 evaluates bevels, bakes short-range contact shading and exports indexed near and far meshes. From the repository root, set `MERIDIAN_BLEND_DIR` to an external directory to retain all editable components. The building shaders project the previously credited CC0 Brick Wall 006, Concrete Floor, Rusty Corrugated Iron and Rusty Metal 04 scans in local metres. No new photographic files are needed. The [original families and attribution](../estuary-CREDITS.md) and [brick scan hashes](works-brick.source.json) apply.
+
+| Blender script under `tools/port-works/` | Updated runtime stems under `works-*` |
+| --- | --- |
+| `woolstore.py` | `inner-wool-bond` |
+| `return_exchange.py` | `west-city-exchange` |
+| `shipyard.py` | `slip-traveller` |
+| `cable_ship.py` | `slip-tender` |
+| `transit_belt.py` | `belt-scale-recovery` |
+
+```sh
+for model in woolstore return_exchange shipyard cable_ship transit_belt
+do
+  blender --background --factory-startup --python-exit-code 1 --python "tools/port-works/$model.py"
+done
+```
+
+The game places the tender at the harbour's tide datum and the crane wheels on their rail heads. `exchange-roofs.mjs` builds the office and mill roofs on the existing classic and grand parcels. The estuary modules assemble the station, overhead goods gallery, berth cladding, hull section, rail and flue works. Wind perturbations and approximate reflection sections share the same local tide across the outer basins.

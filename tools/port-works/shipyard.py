@@ -36,7 +36,47 @@ def tapered(label, material, base, head, foot, cap):
     mesh(label,material,p,faces,.032)
 
 
+def service_stair(detail):
+    """A bridge-access stair carried by the rigid leg, on the landward face."""
+    for i in range(7):
+        y=5.64+i*2.88
+        x=-24.99+i*.104
+        sign=1 if i%2 else -1
+        box("Channel-frame landing",DARK,(x,y,2.84),(4.59,.19,1.93),.017)
+        for dx in (-1.84,1.84):
+            beam("Landing corbel",RUST,(x+dx*.55,y-1.26,1.42),(x+dx,y,3.55),.164,.18)
+            beam("Service stair post",RAIL,(x+dx,y,3.72),(x+dx,y+1.03,3.72),.073)
+        beam("Safety rail",RAIL,(x-2.22,y+1.03,3.72),(x+2.22,y+1.03,3.72),.069)
+        if i==6: continue
+        a,b=x-1.76*sign,x+1.76*sign+.104
+        for z in (2.47,3.58):
+            beam("Access stringer",DARK,(a,y,z),(b,y+2.88,z),.162,.168)
+            beam("Stair handrail",FADED,(a,y+1.05,z),(b,y+3.93,z),.082)
+        if detail:
+            for j in range(1,14):
+                t=j/14
+                box("Grip tread",RAIL,(a+(b-a)*t,y+2.88*t,3.04),(.31,.073,1.19))
+
+
+def festoon(detail):
+    """Cable-carrier trolleys and the gravity returns feeding the two winches."""
+    box("Carrier channel",DARK,(-5.3,23.53,2.58),(36.2,.17,.16))
+    for i in range(11):
+        a=-23.27+3.25*i
+        box("Festoon carriage",RUST,(a,23.44,2.58),(.33,.29,.34))
+        steps=8 if detail else 4
+        def point(j):
+            t=j/steps
+            return (a+3.25*t,23.47-(1.94+.42*math.cos(.81*i))*4*t*(1-t),2.59)
+        for j in range(steps):
+            beam("Motor cable loop",RUBBER,point(j),point(j+1),.076,.092)
+    for x in (-20,-14,-8,-2,4,10):
+        beam("Cable tray support",DARK,(x,24.07,2.18),(x,23.54,2.6),.14)
+
+
 def crane(detail):
+    service_stair(detail)
+    festoon(detail)
     for side in (-1,1):
         x = 25 * side
         for direction in (-1,1):
@@ -45,9 +85,13 @@ def crane(detail):
             box("Travelling chassis",RED,(x,1.18,a),(1.53,.42,5.52),.058)
             for j in (-1.7,-.59,.59,1.7) if detail else (-1.47,1.47):
                 tube("Flanged wheel",RUBBER,(x-.68,.47,a+j),(x+.68,.47,a+j),.47,12 if detail else 8)
-            if detail:
-                for j in (-2.3,2.3):
-                    box("End buffer",FADED,(x,.95,a+j),(1.34,.51,.18),.045)
+            for j in (-2.3,2.3):
+                box("End buffer",FADED,(x,.95,a+j),(1.34,.51,.18),.045)
+            for dx in (-.72,.72):
+                box("Travelling gearbox",RUST,(x+dx,.73,a),(.54,.73,1.55),.074)
+                tube("Drive motor",DARK,(x+dx,.84,a-.58),(x+dx,.84,a+1.06),.282,14 if detail else 8)
+            box("Bogie yoke stiffener",RUST,(x,1.42,a),(2.05,.21,3.42),.033)
+            tube("Levelling pin",DARK,(x-1.12,1.55,a),(x+1.12,1.55,a),.32,12)
             if side == 1:
                 tapered("Pin jointed shear leg",YELLOW,(x,1.29,a),(x,22.15,direction*.54),
                         (1.42,1.41),(.83,.76))
@@ -82,9 +126,13 @@ def crane(detail):
         beam("Upper safety rail",DARK,(-26.81,27.49,sign*2.67),(26.81,27.49,sign*2.67),.077)
         for j in range(-9,10):
             beam("Access barrier",DARK,(j*2.96,26.5,sign*2.67),(j*2.96,27.5,sign*2.67),.069)
+        for i in range(-6,7):
+            x=i*4.36
+            box("Web transverse stiffener",YELLOW,(x,24.79,z+sign*.92),(.154,3.43,.23),.016)
+            box("Stiffener face plate",FADED,(x,24.79,z+sign*1.06),(.30,3.43,.064),.012)
+            if i<6:
+                beam("Under-walkway haunch",RUST,(x,25.88,z+sign*.89),(x,26.45,z+sign*1.29),.114)
         if detail:
-            for i in range(-6,7):
-                box("Girth weld cover",FADED,(i*4.36,24.79,z+sign*.85),(.10,3.43,.057),.012)
             for i in range(-11,12):
                 beam("Walkway stanchion",DARK,(i*2.38,26.56,sign*2.30),(i*2.38,27.51,sign*2.30),.048)
             for h in (27.1,27.52):
@@ -109,7 +157,14 @@ def crane(detail):
             for d in (-.38,.38) if detail else (0,):
                 beam("Hoist line",RUBBER,(x+1.51*s,26.9,d),(x+1.13*s,drop,d),.054 if detail else .097)
         box("Hook block",DARK,(x,drop-.16,0),(2.78,.62,1.07),.069)
-        box("Painted eye",RED,(x,drop-.68,0),(.54,.87,.47),.073)
+        for dx in (-.95,.95):
+            tube("Lower reeving sheave",FADED,(x+dx,drop-.12,-.63),(x+dx,drop-.12,.63),.36,12)
+        box("Lower swivel",RED,(x,drop-.72,0),(.61,.64,.51),.068)
+        for j in range(8):
+            def edge(n):
+                t=n*math.pi*.195
+                return (x-.57*math.sin(t),drop-1.49+.57*math.cos(t),0)
+            beam("Forged lifting hook",DARK,edge(j),edge(j+1),.228,.255)
     box("Enclosed driver cradle",YELLOW,(-7.67,22.57,2.41),(2.62,.90,2.29),.06)
     box("Angled view cab",GLASS,(-7.67,21.88,2.48),(2.27,1.25,2.15),.054)
     box("Cab floor",DARK,(-7.67,21.12,2.48),(2.48,.33,2.47),.039)

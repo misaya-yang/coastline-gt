@@ -26,9 +26,9 @@ export const innerHarbourBuildings=Object.freeze([
  {id:'carrier-break-room',kind:'market-hall',title:'Carrier offices and canteen',point:[801,740],yaw:-quarter},
  {id:'consolidation-dispatch',kind:'open-workshop',title:'Transfer rail and trailer inspection hall',point:[734,723],yaw:-.57},
  {id:'port-authority-release',kind:'quay-store',title:'Old goods release house at the east gate',point:[836,582],yaw:2.64},
- {id:'town-side-goods',kind:'quay-store',title:'Town-side bonded staging house',point:[575,675],yaw:1.25},
+ {id:'town-side-goods',kind:'wool-bond',title:'Town-side wool bond and sack lift',point:[575,675],yaw:1.25,range:740},
  {id:'transfer-terraces',kind:'worker-street',title:'Former railway staff cottages',point:[531,653],yaw:.17},
- {id:'inner-bonded-berth',kind:'quay-store',title:'Old bonded quay shed',point:[967,-154],yaw:-quarter},
+ {id:'inner-bonded-berth',kind:'wool-bond',title:'Inner berth wool sorting floors',point:[967,-154],yaw:-quarter},
  {id:'viaduct-fitter',kind:'open-workshop',title:'Viaduct workshop with open repair bays',point:[936,-197],yaw:-.63},
  {id:'dock-engine-house',kind:'pump-exchange',title:'Dock engine house and compressor room',point:[879,-183],yaw:.31},
  {id:'tank-metering-house',kind:'dispatch',pack:'east-basin',title:'Tank metering and wagon instrumentation hall',
@@ -53,7 +53,7 @@ export const innerHarbourBuildings=Object.freeze([
 
 export const innerHarbourPack=plan=>`${plan.pack??'inner'}-${plan.kind}`;
 
-export async function installInnerHarbour(T,parent,{track,ground,wet=false,low=false,scan=true}){
+export async function installInnerHarbour(T,parent,{track,ground,wet=false,low=false,scan=true,place}){
  const art=meridianRoadsideArt(T,wet,{low,scan});
  const district=new T.Group(),stats={sites:[],skipped:[]};
  district.name='Meridian / working wards and dock streets';
@@ -100,10 +100,47 @@ export async function installInnerHarbour(T,parent,{track,ground,wet=false,low=f
   }
  }));
  stats.slipway=await slipway;
+ if(place)linkSortingFloors(place,stats.sites);
  await art.ready;
  if(stats.skipped.length)console.warn('Port district placements unavailable',stats.skipped);
  parent.add(district);
  return district;
+}
+
+// Only bridge real bearing walls. If a remote mesh was unavailable, the
+// covered span must disappear with it, without leaving an unsupported end.
+function linkSortingFloors(place,sites){
+ const end=(id,x,z)=>{
+  const site=sites.find(p=>p.id===id);
+  if(!site)return;
+  const {yaw}=innerHarbourBuildings.find(p=>p.id===id);
+  const [u,y,v]=site.position,c=Math.cos(yaw),s=Math.sin(yaw);
+  return [u+x*c+z*s,y+5.49,v-x*s+z*c];
+ };
+ const a=end('town-side-goods',-16.34,-6.84);
+ const b=end('north-quay-warehouse',16.22,-4.30);
+ if(!a||!b)return;
+ const origin=[(a[0]+b[0])*.5,(a[2]+b[2])*.5];
+ const dx=b[0]-a[0],dz=b[2]-a[2],yaw=Math.atan2(dx,dz);
+ const half=Math.hypot(dx,dz)*.5+.37;
+ place('Bonded goods / overhead parcel gallery across the cart road',origin,yaw,(k,detail,y)=>{
+  const level=(a[1]+b[1])*.5-y,span=2*half;
+  k.slab('concrete',0x797c71,[0,level-.16,0],[3.55,.39,span]);
+  for(const sign of [-1,1]){
+   const x=sign*1.68;
+   k.slab('sheet',0x72827b,[x,level+.56,0],[.21,1.17,span]);
+   k.slab('glass',0x627677,[x,level+1.99,0],[.13,1.74,span]);
+   k.slab('sheet',0x617471,[sign*.91,level+3.28,0],[2.13,.26,span],[0,0,-sign*.34]);
+   for(const h of [.16,2.96])k.slab('iron',steel,[x,level+h,0],[.41,.39,span]);
+   for(let j=0;j<9;j++){
+    const u=-half+span*j/9,v=u+span/9;
+    k.beam('iron',oxide,[x*1.12,level+.09,u],[x*1.12,level+3.08,u],.21,.18);
+    k.beam('iron',steel,[x*1.13,level+(j%2?.21:2.91),u],
+     [x*1.13,level+(j%2?2.91:.21),v],.16,.18);
+    if(detail)k.beam('iron',steel,[x,level+1.09,(u+v)*.5],[x,level+2.88,(u+v)*.5],.09);
+   }
+  }
+ },{near:117,range:483});
 }
 
 function serviceStreet({place,ground},name,points,{width=8.3,pedestrian=false}={}){
@@ -336,12 +373,71 @@ function northTransferBelt(context){
    k.beam('iron',steel,[-5.28,eave-.34,z],[7.08,eave-.05,z],.312,.44);
    if(detail)k.beam('iron',concrete,[5.72,eave-1.74,z],[-3.25,eave-.29,z],.105);
   }
-  k.slab('sheet',0x748579,[1.02,eave+.063,1.8],[12.89,.225,38.64],[0,0,.031]);
+  for(const [a,b,u,v] of [[-5.425,-.61,-17.52,21.12],[2.09,7.465,-17.52,21.12],
+    [-.61,2.09,-17.52,-2.95],[-.61,2.09,6.58,21.12]]){
+   const x=(a+b)*.5;
+   k.slab('sheet',0x748579,[x,eave+.063+.031*(x-1.02),(u+v)*.5],[b-a,.225,v-u],[0,0,.031]);
+  }
   k.beam('iron',oxide,[-5.43,eave-.36,-17.9],[-5.43,eave-.36,20.7],.33,.41);
+  // Above the scale lanes, the inspection walk and instrument room bear
+  // on the two central transverse frames. Keep both carriage lanes clear.
+  const zinc=0x859085,iron=0x455957,sandstone=0xb09373;
+  for(const z of [-5.43,7.53]){
+   for(const x of [-4.85,5.72]){
+    k.slab('iron',iron,[x,eave+2.86,z],[.41,6.32,.43]);
+    k.beam('iron',oxide,[x,eave+.45,z],[x*.53,eave+2.32,z],.28);
+   }
+   k.slab('iron',iron,[.44,eave+2.27,z],[11.27,.68,.48]);
+  }
+  k.slab('concrete',sandstone,[.42,eave+2.77,1.05],[11.64,.57,14.02]);
+  k.slab('sheet',zinc,[.42,eave+3.59,1.05],[10.98,1.11,13.41]);
+  k.slab('glass',0x537174,[.40,eave+5.12,1.05],[10.72,2.04,13.22]);
+  for(const side of [-1,1]){
+   for(let j=-3;j<=3;j++){
+    k.slab('iron',iron,[.42+side*5.41,eave+5.1,1.05+j*2.21],[.29,2.22,.17]);
+    k.slab('iron',iron,[.42+j*1.79,eave+5.1,1.05+side*6.66],[.17,2.22,.28]);
+   }
+   k.slab('iron',oxide,[.42+side*5.94,eave+6.14,1.05],[.29,.43,14.61]);
+   k.beam('iron',iron,[.42+side*5.17,eave+2.24,-5.28],[.42+side*5.17,eave+.29,7.41],.21);
+  }
+  k.slab('sheet',0x637978,[.42,eave+6.28,1.05],[12.13,.41,14.73]);
+  k.slab('sheet',0x70847c,[2.89,eave+7.05,1.18],[3.92,1.18,6.55]);
+  k.slab('iron',iron,[2.89,eave+7.69,1.18],[4.13,.18,6.91]);
+  k.round('iron',zinc,[3.78,eave+7.67,3.66],[3.78,eave+11.36,3.66],.079);
+  k.slab('iron',iron,[3.78,eave+10.68,3.66],[.11,.11,2.73]);
   const office=footing(k,at,3.62,-4.82,5.08,10.77,.31);
   k.slab('concrete',0x968774,[3.62,office+2.08,-4.82],[4.91,4.16,10.15]);
   k.slab('sheet',0x848477,[3.62,office+4.23,-4.82],[5.38,.23,10.81]);
   k.slab('glass',0x608076,[1.14,office+2.97,-4.92],[.095,.99,8.42]);
+  // The access core rises from the staffed weigh office, to the side of
+  // the scales. Its return stairs serve the upper instrument gallery.
+  const coreHeight=eave+6.58-office;
+  k.slab('concrete',0x877464,[3.97,office+.5*coreHeight,-5.81],[4.61,coreHeight,4.74]);
+  k.slab('iron',iron,[3.97,eave+6.67,-5.81],[5.16,.27,5.4]);
+  for(const side of [-1,1]){
+   const x=3.97+2.31*side;
+   for(const dy of [5.66,8.73,11.82]){
+    k.slab('glass',0x57726e,[x,office+dy,-5.76],[.12,1.71,2.57]);
+    k.slab('concrete',sandstone,[x,office+dy-.94,-5.76],[.36,.16,2.82]);
+   }
+  }
+  const landing=eave+2.97;
+  for(const x of [-.37,1.78]){
+   const pad=footing(k,at,x,5.82,.67,.76,.28);
+   k.beam('iron',iron,[x,pad,5.82],[x,landing-.22,5.82],.21,.24);
+  }
+  for(let j=0;j<2;j++){
+   const a=j===0?-1.83:5.18,b=j===0?5.18:-1.83,x=1.14-.88*j;
+   const h=office+4.34+(landing-office-4.34)*j*.5,rise=(landing-office-4.34)*.5;
+   k.slab('iron',iron,[x,h,a],[1.91,.24,2.59]);
+   k.beam('iron',iron,[x,h,a],[x,h+rise,b],1.18,.19);
+   k.beam('iron',zinc,[x-.54,h+1.13,a],[x-.54,h+rise+1.13,b],.092);
+   for(let i=0;i<=12;i++){
+    const f=i/12,q=a+(b-a)*f;
+    if(i%3===0)k.beam('iron',iron,[x-.54,h+f*rise,q],[x-.54,h+1.13+f*rise,q],.082);
+    if(detail)k.slab('iron',zinc,[x,h+f*rise+.07,q],[1.21,.13,.54]);
+   }
+  }
   for(const z of [-17.47,10.65]){
    const f=footing(k,at,-3.04,z,3.29,9.17,.17);
    k.slab('iron',0x787d70,[-3.04,f+.11,z],[3.22,.18,8.97]);
@@ -349,7 +445,7 @@ function northTransferBelt(context){
     k.slab('concrete',concrete,[-3.04,f-.03,z+q],[3.45,.36,.66]);
    }
   }
- },{near:140,range:489,shadows:false});
+ },{near:140,range:489,shadows:true});
 
  const release=[694,542],releaseYaw=2.21;
  place('North transfer / outbound wagon inspection and covered bulk lead',release,releaseYaw,(k,detail,y)=>{
@@ -369,7 +465,9 @@ function northTransferBelt(context){
  for(const [point,yaw,width,length,cargoYard] of [
   [[744,642],.57,29,67,true],[[797,633],1.06,34,62,true],
   [[865,552],2.24,29,52,false],[[910,530],1.63,32,66,true],
-  [[586,708],-.36,37,48,false],[[552,689],1.32,34,44,true]
+  // The older yards ran through both loading buildings. Align the
+  // release lane in the gap and move the containers west of the bond.
+  [[587,712],-.31,24,28,false],[[533,701],1.32,28,36,true]
  ]){
   holdingCourt(context,{
    name:cargoYard?'North transfer belt / outbound freight and short dwell':'North transfer belt / gate release and equipment reserve',

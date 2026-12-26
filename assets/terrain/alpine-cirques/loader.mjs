@@ -1,6 +1,8 @@
-import {alpineBedProjection} from '../alpine-schist/projection.mjs';
+import {alpineBedProjection,alpineFootProjection} from '../alpine-schist/projection.mjs';
 import {canLoadCoastal} from '../coastal-scans.mjs';
 
+// A 128 m tile can have at most 128 x 128 one-metre cells and a shared rim.
+const tileSide=128;
 const vertexStride=new Map([[0x41435233,14],[0x41435234,15],[0x41435235,16],[0x41435236,17]]);
 
 export function decodeAlpineCirques(T, buffer, ground){
@@ -15,7 +17,7 @@ export function decodeAlpineCirques(T, buffer, ground){
     if(offset+6>view.byteLength)throw new Error('Incomplete Alpine cirque tile');
     const count=view.getUint16(offset,true),indexCount=view.getUint32(offset+2,true);
     offset+=6;
-    if(count<3||count>1089||!indexCount||indexCount%3||offset+count*stride+indexCount*2>view.byteLength){
+    if(count<3||count>(tileSide+1)**2||!indexCount||indexCount>tileSide*tileSide*6||indexCount%3||offset+count*stride+indexCount*2>view.byteLength){
       throw new Error('Invalid Alpine cirque tile dimensions');
     }
     const positions=new Float32Array(count*3),depth=new Float32Array(count);
@@ -61,14 +63,46 @@ export function decodeAlpineCirques(T, buffer, ground){
 }
 
 export function alpineCirqueSurface(tiles,ground,step){
-  const vertices=new Map();
+  const vertices=new Map(),refined=new Map();
   const key=(x,z)=>(x+2048)*2048+z;
   for(const tile of tiles){
-    const p=tile.attributes.position;
-    for(let i=0;i<p.count;i++)vertices.set(key(p.getX(i)/step,p.getZ(i)/step),p.getY(i));
+    const p=tile.attributes.position,idx=tile.index.array;
+    let detailed=false;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i)/step,z=p.getZ(i)/step;
+      if(Number.isInteger(x)&&Number.isInteger(z))vertices.set(key(x,z),p.getY(i));
+      else detailed=true;
+    }
+    if(!detailed)continue;
+    // Blender emits the fine triangles of one coarse cell together. Save
+    // the range only for those cells. Keep the fast path on open ground.
+    for(let k=0;k<idx.length;k+=3){
+      const a=idx[k],b=idx[k+1],c=idx[k+2];
+      const x=p.getX(a),z=p.getZ(a),u=p.getX(b),v=p.getZ(b),r=p.getX(c),t=p.getZ(c);
+      if(!(x%step||z%step||u%step||v%step||r%step||t%step))continue;
+      const id=key(Math.floor((x+u+r)/(3*step)),Math.floor((z+v+t)/(3*step)));
+      const patch=refined.get(id);
+      if(patch)patch.end=k+3;
+      else refined.set(id,{p,idx,begin:k,end:k+3});
+    }
   }
   return (x,z)=>{
     const base=ground(x,z),i=Math.floor(x/step),j=Math.floor(z/step),u=x/step-i,v=z/step-j;
+    const refinedCell=refined.get(key(i,j));
+    if(refinedCell){
+      // The stitched edge is irregular. Place roots, clasts and rock
+      // windows on the actual visible triangle, not its old 4 m chord.
+      const {p,idx,begin,end}=refinedCell;
+      for(let k=begin;k<end;k+=3){
+        const a=idx[k],b=idx[k+1],c=idx[k+2];
+        const ax=p.getX(a),az=p.getZ(a);
+        const bx=p.getX(b)-ax,bz=p.getZ(b)-az,cx=p.getX(c)-ax,cz=p.getZ(c)-az;
+        const det=bx*cz-bz*cx;
+        const m=((x-ax)*cz-(z-az)*cx)/det,n=((z-az)*bx-(x-ax)*bz)/det;
+        if(m>=-1e-7&&n>=-1e-7&&m+n<=1.0000001)
+          return Math.max(base,p.getY(a)*(1-m-n)+p.getY(b)*m+p.getY(c)*n);
+      }
+    }
     const b=vertices.get(key(i+1,j)),c=vertices.get(key(i,j+1));
     if(b===undefined||c===undefined)return base;
     if(u+v<=1){
@@ -81,7 +115,7 @@ export function alpineCirqueSurface(tiles,ground,step){
 }
 
 export function cirqueMaterial(T, low, photos, schist){
-  const material=new T.MeshStandardMaterial({roughness:.91,envMapIntensity:.41,
+  const material=new T.MeshStandardMaterial({roughness:.91,envMapIntensity:.72,
     map:schist?.map??photos?.map??null,normalMap:low?null:(schist?.relief??photos?.normalMap??null)});
   material.name='Alpine / bedrock, colluvium and residual firn';
   // The base terrain owns the Rock Face 03 textures. Reusing its linear
@@ -100,6 +134,7 @@ export function cirqueMaterial(T, low, photos, schist){
       varying vec4 sediment; varying vec3 cirquePosition,cirqueNormal; varying float cirqueDepth,cirqueSkyAccess; varying vec3 bedwork;
       ${grainMap?'uniform sampler2D cirqueGrain;':''}
       ${alpineBedProjection}
+      ${alpineFootProjection}
       vec3 cirqueBump(vec4 sampleNR) {
         // Rock Face 03 packs normal XY, roughness and AO. Its blue
         // channel cannot be used as Z in a tangent-space normal.
@@ -146,7 +181,7 @@ export function cirqueMaterial(T, low, photos, schist){
       #endif
       float slope=smoothstep(.053,.46,1.-abs(n.y));
       float snowLip=sediment.g*(1.-.71*smoothstep(.30,.63,1.-abs(n.y)));
-      float snow=smoothstep(.118,.43,snowLip+(grain-.51)*.114+(measured-.51)*.105+(coarse-.5)*.151);
+      float snow=smoothstep(.19,.34,snowLip+(grain-.51)*.147+(measured-.51)*.163+(coarse-.5)*.179);
       float exposures=clamp(sediment.r+.27*(stratum-.5)+slope*.58,0.,1.);
       float rockBlend=clamp(.43*measured+.19*coarse+.22*stratum+.14*grain,0.,1.);
       float seam=alpineNoise(vec2(wp.x*.13+wp.z*.061,wp.y*.31+wp.x*.093));
@@ -266,7 +301,34 @@ export function cirqueMaterial(T, low, photos, schist){
       deposit=mix(deposit,sod,turfCover*.85);
       float plane=smoothstep(.28,.77,.51*seam+.26*thickness+.41*beddingEnds-.18*sediment.a);
       vec3 mineralTone=mix(vec3(.119,.143,.158),vec3(.243,.219,.184),plane);
-      deposit=mix(deposit,mineralTone,cliff*.66);
+      deposit=mix(deposit,mineralTone,cliff*.40);
+      // Schist strata and lighter fractured limestone have a shared dip.
+      // Weathering stains discontinuous lenses, drainage washes out fines,
+      // and a stony fan replaces the parent rock at the angle of repose.
+      float fault=alpineNoise(wp.xz*.036+wp.y*.006);
+      float dip=wp.y+.19*wp.x-.13*wp.z+1.42*strike+.26*stratum+
+        4.6*fault+.89*alpineNoise(wp.xz*.095)+.42*seam;
+      float lateral=wp.x*.62+wp.z*.78+7.*beddingEnds;
+      float vein=alpineNoise(vec2(lateral*.117,dip*.39)+.41*seam);
+      float ripple=alpineNoise(vec2(lateral*.243-dip*.11,dip*1.21)+.71*measured);
+      float weathered=smoothstep(.36,.67,.49*thickness+.32*coarse+.19*strike);
+      float fracture=smoothstep(.23,.74,.52*measured+.18*vein+.17*ripple+.13*grain);
+      float cleft=smoothstep(.48,.88,1.04-abs(.49-ripple)*3.9)*smoothstep(.39,.74,vein);
+      vec3 carbon=mix(vec3(.079,.097,.114),vec3(.334,.342,.334),fracture);
+      vec3 oxidised=mix(vec3(.114,.079,.053),vec3(.362,.272,.168),fracture);
+      vec3 bedrock=mix(carbon,oxidised,weathered*.76);
+      bedrock*=mix(.79,1.19,vein)*(1.-.31*cleft);
+      float talus=smoothstep(.28,.66,.84*sediment.b+.52*grain-.29*measured);
+      float unstable=smoothstep(.07,.27,1.-n.y+.068*(ripple-.4));
+      float intact=smoothstep(.22,.71,.34*cliff+.56*unstable+.29*vein-.22*talus);
+      float turf=smoothstep(.19,.52,.62*sediment.a+.28*coarse+.30*strike-.47*sediment.b);
+      turf*=1.-smoothstep(.09,.37,1.-n.y);
+      intact*=1.-turf*.82;
+      vec3 alpineSod=mix(vec3(.196,.128,.043),vec3(.052,.105,.043),.71*turf+.29*seam);
+      vec3 apron=mix(vec3(.144,.108,.077),vec3(.376,.337,.270),fracture*.76+.24*coarse);
+      vec3 broken=mix(apron,alpineSod,clamp(turf+.12*(1.-talus),0.,1.));
+      deposit=mix(deposit,mix(broken,bedrock,intact),.79*smoothstep(.12,1.5,cirqueDepth));
+      snow*=1.-smoothstep(.44,.87,unstable)*smoothstep(.36,.74,.64*measured+.36*vein)*.91;
       float reliefValue=dot(triplane,vec3(.2126,.7152,.0722))/${mineral?'.164':'.313'};
       vec3 chroma=clamp(triplane/max(.036,dot(triplane,vec3(.2126,.7152,.0722))),.61,1.48);
       float bedValue=clamp(.14+.89*reliefValue,.36,1.91);
@@ -274,8 +336,16 @@ export function cirqueMaterial(T, low, photos, schist){
       deposit*=mix(.90,1.10,smoothstep(.19,.76,coarse+.20*strike-.24*wet));
       vec3 firn=mix(vec3(.354,.414,.466),vec3(.811,.829,.816),.59*coarse+.16*grain+.25*measured);
       firn=mix(firn,vec3(.35,.403,.42),smoothstep(.52,.89,sediment.a)*.29);
-      firn*=.88+.12*micro;
-      diffuseColor.rgb*=mix(deposit,firn,snow);
+      firn*=.83+.17*micro;
+      float seamDark=smoothstep(.56,1.04,1.-cirqueSkyAccess+.19*grain+.22*cleft);
+      deposit*=1.-.38*seamDark;
+      vec3 earth=mix(deposit,firn,snow);
+      // At the back of a snowbank the buried triangles are steep, but
+      // the snow itself rests on the gentler surveyed floor underneath.
+      float meltLip=smoothstep(128.,146.,wp.y)*(1.-smoothstep(.14,1.42,cirqueDepth+.52*(grain-.5)));
+      float boundary=max(meltLip,(1.-smoothstep(.02,1.28,cirqueDepth))*(1.-smoothstep(.10,.26,1.-n.y)));
+      vec3 seamEarth=alpineFoot(wp,(1.-n.y)*(1.-meltLip),folded,measured);
+      diffuseColor.rgb*=mix(earth,seamEarth,boundary*.89);
       #ifdef USE_NORMALMAP
         vec4 ax=texture2D(normalMap,tx);
         vec4 ay=texture2D(normalMap,ty);
@@ -293,7 +363,7 @@ export function cirqueMaterial(T, low, photos, schist){
                    cirqueFrame(normal,-vViewPosition,ty)*cirqueBump(ay)*weights.y+
                    cirqueFrame(normal,-vViewPosition,tz)*cirqueBump(az)*weights.z;
         // GGX sees the same local frame as the color and occlusion channels.
-        float sharpness=(.32+.55*cliff)*(1.-.44*weathering)*(1.-.81*snow)*(1.-smoothstep(156.,480.,length(vViewPosition)));
+        float sharpness=(.46+.53*cliff)*(1.-.21*weathering)*(1.-.81*snow)*(1.-smoothstep(156.,480.,length(vViewPosition)));
         normal=normalize(mix(normal,normalize(rocky),sharpness));
       #endif`)
     .replace('#include <aomap_fragment>',`#include <aomap_fragment>
@@ -307,18 +377,32 @@ export function cirqueMaterial(T, low, photos, schist){
   return material;
 }
 
-export async function installAlpineCirques(T,parent,{track,ground,low,rockPhotos,schist}){
-  if(track.circuitId!=='alpine'||!canLoadCoastal()||!ground)return null;
+// The legacy pine belt and the terrain draw pass start independently.
+// Share the decode for this particular ground instance, including fallback.
+const fields=new WeakMap();
+export function alpineCirqueField(T,track,ground,low){
+  if(!ground||track.circuitId!=='alpine'||!canLoadCoastal())return null;
+  if(!fields.has(ground))fields.set(ground,readField(T,track,ground,low));
+  return fields.get(ground);
+}
+
+async function readField(T,track,ground,low){
   const name=track.layout==='grand'?(low?'cirques-low.geo.gz':'cirques-high.geo.gz'):
     (low?'classic-low.geo.gz':'classic-high.geo.gz');
   const source=fetch(new URL(name,import.meta.url),{signal:AbortSignal.timeout(14000)}).then(response=>{
     if(!response.ok||!response.body)throw new Error(`Alpine cirques ${response.status}`);
     return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   });
-  const [buffer,photos]=await Promise.all([source,Promise.resolve(rockPhotos).catch(()=>null)]);
+  const geometries=decodeAlpineCirques(T,await source,ground);
+  return {geometries,surface:alpineCirqueSurface(geometries,ground,low?8:4)};
+}
+
+export async function installAlpineCirques(T,parent,{track,ground,low,rockPhotos,schist}){
+  const [field,photos]=await Promise.all([alpineCirqueField(T,track,ground,low),Promise.resolve(rockPhotos).catch(()=>null)]);
+  if(!field)return null;
   const group=new T.Group();group.name='Alpine / linked valley, moraine and firn terrain';
   const material=cirqueMaterial(T,low,photos,schist);
-  const tiles=decodeAlpineCirques(T,buffer,ground).map(geometry=>{
+  const tiles=field.geometries.map(geometry=>{
     const mesh=new T.Mesh(geometry,material);
     mesh.name='Alpine cirques / surveyed tile';mesh.receiveShadow=true;
     mesh.visible=false;group.add(mesh);return mesh;
@@ -326,7 +410,7 @@ export async function installAlpineCirques(T,parent,{track,ground,low,rockPhotos
   group.userData.cirqueQuality=low?'8m':'4m';
   parent.add(group);
   let x=Infinity,z=Infinity;
-  return {group,surface:alpineCirqueSurface(tiles.map(tile=>tile.geometry),ground,low?8:4),update(camera){
+  return {group,surface:field.surface,update(camera){
     const p=camera.position;
     if(Math.hypot(p.x-x,p.z-z)<9)return;
     x=p.x;z=p.z;

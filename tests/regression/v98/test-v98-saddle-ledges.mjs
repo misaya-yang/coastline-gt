@@ -7,7 +7,8 @@ import {createTerrain} from '../../../src/world/terrain.mjs';
 import {decodeOutcrop} from '../../../assets/terrain/mesa-outcrops/loader.mjs';
 import {decodeHarunaElevation} from '../../../assets/terrain/haruna-geology/elevation.mjs';
 import {harunaFramePlan} from '../../../assets/terrain/haruna-slope-frame.mjs';
-import {saddleSites,shapeLedge} from '../../../assets/terrain/haruna-geology/saddle-ledges.mjs';
+import {saddleSites,shapeLedge,harunaToeSites} from '../../../assets/terrain/haruna-geology/saddle-ledges.mjs';
+import {harunaDrainageClear} from '../../../assets/terrain/haruna-drainage.mjs';
 
 function field(path){
  const data=gunzipSync(readFileSync(new URL('../../../assets/terrain/'+path,import.meta.url)));
@@ -51,6 +52,27 @@ for(const low of [false,true]){
   maxCoverage=Math.max(maxCoverage,exposed/p.count);
  }
  assert(nearest>track.width+5,'no rock enters the guardrail envelope');
+ const lowerScan=low?scan:decodeOutcrop(T,field('alpine-outcrops/mountainside-far.geo.gz'));
+ const toes=harunaToeSites(T,track,surface,datum);
+ for(const [from,to] of [[226,490],[914,1118],[1262,1524],[1590,1770],[3457,3676]]){
+  assert(toes.some(t=>t.s>=from&&t.s<=to),'Foot of the lava flows reaches the forest at '+from);
+ }
+ for(const site of toes){
+  const rock=shapeLedge(T,lowerScan,surface,site);
+  const {position,normal,seam}=rock.attributes;
+  assert.ok(rock.index.count<lowerScan.index.count,'Buried rock is trimmed from smaller ledges');
+  let exposed=0,outward=0;
+  for(let i=0;i<position.count;i+=11){
+   const x=position.getX(i),z=position.getZ(i);
+   assert.ok(datum.near(x,z).d>track.width+4.7,'Fitted scan clears the road');
+   if(seam.getX(i)<.08)continue;
+   exposed++;
+   const p=track.project(x,z);
+   assert.ok(harunaDrainageClear(p.s,p.lateral,0),'No exposed geology in a concrete drain');
+   if(new T.Vector3().fromBufferAttribute(normal,i).dot(site.normal)>0)outward++;
+  }
+  assert.ok(exposed>0&&outward>.7*exposed,'Visible scan faces downhill at '+site.s);
+ }
  const works=harunaFramePlan(track,surface,datum);
  const anchors=works.anchors.filter(([x,,z])=>{const {s}=track.project(x,z);return s>=1930&&s<=2080;});
  assert(anchors.length>=15,'the saddle cut must carry structural plates');

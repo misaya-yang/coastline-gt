@@ -11,6 +11,10 @@ export const liftingSlips=[
  {id:'East ship lift',point:[613,-902],yaw:.46,gauge:76,scale:1.56,run:42},
  {id:'West fitting basin',point:[289.5,-1013],yaw:0,gauge:61,scale:1.19,run:61}
 ];
+// The floating tender uses chart datum, not the travelled crane's rail height.
+export const eastTender=Object.freeze({
+ id:'East cable repair berth',point:[616,-905],yaw:.54,y:OUTER_HARBOUR.tide,scale:1
+});
 
 export function repairCradle(track){
  const p=track.sample(4110);
@@ -51,7 +55,7 @@ export async function installSlipway(T,district,art,{track,ground,low}){
   {id:'Inner transfer hall',...cradle,y:deck,offset:1.3,scale:.77},
   {id:'Outer hull shop',...launchShop,y:ground(...launchShop.point)+shopPlinth,offset:0,scale:1.08}
  ];
- const tasks=[['traveller',liftingSlips],['launch',vessels]];
+ const tasks=[['traveller',liftingSlips],['launch',vessels],['tender',[eastTender]]];
  const records=[];
  await Promise.all(tasks.map(async ([kind,sites])=>{
   try{
@@ -69,7 +73,9 @@ export async function installSlipway(T,district,art,{track,ground,low}){
     lod.scale.set(gauge?gauge/50:scale,scale,scale);
     for(const [i,part] of parts.entries()){
      if(low)for(const mesh of part.children)mesh.castShadow=false;
-     lod.addLevel(part,i?166:0,.13);
+     // The nearest visible head of a 76 m gantry can still fill the
+     // screen well beyond the centre of the pocket.
+     lod.addLevel(part,i?(traveller?221:166):0,.13);
     }
     lod.addLevel(new T.Group(),traveller?1170:525,.13);
     const bounds=new T.Box3().setFromObject(lod);

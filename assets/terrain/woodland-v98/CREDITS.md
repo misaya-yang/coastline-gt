@@ -279,3 +279,36 @@ blender -b --python tools/alder-north-fork/bake-maple.py -- --source tools/alder
 blender -b --python tools/alder-north-fork/bake-cedar-creek-maple.py -- --source tools/alder-cedar-creek/rebuild/closed-maple.blend
 blender -b --python tools/bake-alder-classic-shelves.py -- --source tools/alder-interior/rebuild/classic-shelves.blend
 ~~~
+
+### Forest edges and understory
+
+Coastline GT rebuilt the hemlock and Douglas-fir boughs in Blender. The first
+and second tiers have separately oriented inner and terminal shoots. Younger
+trees keep their lower living branches, while mature trees have a clear bole
+and heavier hanging secondaries. The two maple models now unwrap the bark
+along each stem. Rebuild the editable geometry and runtime meshes with the
+commands above. The mixed-age groves, fern colonies, root spacing and
+bank-side grass placement in both layouts are original to Coastline GT.
+
+- [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) by Rob Tuytel
+  (photography) and Rico Cilliers (model), [CC0](https://polyhaven.com/license).
+  The high setting uses the 1K twig colour, opacity and OpenGL normal
+  photographs. The new two-column `fir-sprays.webp` places young forks
+  along distinct woody axes. `fir-sprays-normal.webp` rotates the sampled
+  tangent vectors with those forks. Roughness is estimated from coverage
+  and colour. These are conifer foliage proxies, not a species survey.
+  The low forest profile keeps the smaller Pine Tree 01 maps above.
+- [Tree Small 02](https://polyhaven.com/a/tree_small_02) by Rico Cilliers,
+  [CC0](https://polyhaven.com/license). `alder-boughs.webp` groups the four
+  existing [photographed leaf clusters](../regions/CANOPY-SOURCES.json)
+  into branched shoots. Smaller shrubs retain the first derivative. The
+  larger hardwoods use the branch half of the [existing bark atlas](../port-industrial/street-tree.source.json).
+- Coastline GT authored the ditch sedges as bent individual blades with
+  tapered tips, shaded roots and lighter exposed ends. The existing
+  meadow tufts retain [Grass Medium 01](https://polyhaven.com/a/grass_medium_01)
+  by Rob Tuytel and Rico Cilliers, [CC0](https://polyhaven.com/license).
+
+Run `python3 tools/alder-interior/bake-sprays.py /path/to/fir-cache` with
+Pillow and NumPy to rebuild the three WebP maps. It uses the same verified
+Fir Tree 01 source files as the [Alpine texture packer](../../../tools/alpine-biome/pack-textures.py)
+and the existing local Tree Small 02 derivative.

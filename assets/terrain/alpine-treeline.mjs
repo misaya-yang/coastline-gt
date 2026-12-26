@@ -1,4 +1,5 @@
 import {seeded95} from './natural-cuts.mjs';
+import {crownFits} from './alpine-reach.mjs';
 import {alpineOpenings} from './alpine-valley-stand.mjs';
 
 const TAU = Math.PI * 2;
@@ -43,7 +44,7 @@ const traversePockets=[
   [123,-517,.19,91,42,44],[53,-424,.58,64,25,29],[-33,-345,.44,65,29,32],
 ];
 
-export function planAlpineTreeline(track,ground,datum,landmarks,{low=false}={}) {
+export function planAlpineTreeline(track,ground,datum,landmarks,{low=false,surface}={}) {
   const random = seeded95(69194);
   const bins = new Map(), trees = [];
   const blocked = Object.values(landmarks);
@@ -145,5 +146,15 @@ export function planAlpineTreeline(track,ground,datum,landmarks,{low=false}={}) 
       }
     }
   }
-  return trees;
+  // Preserve deterministic candidate sites before applying the raised
+  // landforms, so a rejected ledge does not reshuffle unrelated valleys.
+  if(!surface)return trees;
+  return trees.filter(tree=>{
+    const [x,,z,height,width]=tree,root=surface(x,z);
+    const slope=.5*Math.hypot(surface(x+1,z)-surface(x-1,z),surface(x,z+1)-surface(x,z-1));
+    const young=height<4.5;
+    if(root>98||slope>(young?.48:.78)||!crownFits(surface,x,z,height,.5*width*height,young))return false;
+    tree[1]=root-.08-.14*slope;
+    return true;
+  });
 }
