@@ -23,6 +23,7 @@ import {planSouthWindthrow,mountSouthWindthrow} from './alder-south-windthrow.mj
 import {alderTimberClearings,mountAlderTimber} from './alder-timber.mjs';
 import {planAlderUnderstory,mountAlderUnderstory} from './woodland-v98/alder-understory.mjs';
 import {alderPines,alderTrees,loadAlderPines} from './woodland-v98/alder-pines.mjs';
+import {loadCanopy,stageStand} from './woodland-v98/stand-canopy.mjs';
 import {alderVineMaple} from './woodland-v98/vine-maple.mjs';
 import {eastForkNames,hemlockNames,loadAlderHemlocks,loadRedAlders} from './woodland-v98/alder-hemlocks.mjs';
 import {mountAlderDuffBanks} from './woodland-v98/alder-duff-banks.mjs';
@@ -41,10 +42,11 @@ import {mountAlderEscarpment} from './woodland-v98/alder-escarpment.mjs';
 import {alderLandingIsClear,alderOnLandingSpur,mountAlderWorkingLanding} from './alder-working-landing.mjs';
 
 const stems=['redcedar','young Douglas-fir','mature Douglas-fir'];
-const species=[...stems,...alderTrees,'vine maple',...hemlockNames,'creek maple',...eastForkNames];
+const species=[...stems,...alderTrees,'vine maple',...hemlockNames,'creek maple',...eastForkNames,'wet hemlock','open alder'];
 const broadleafIndex=stems.length+alderPines.length;
 const mapleIndex=broadleafIndex+2,hemlockIndex=mapleIndex+1,creekMapleIndex=hemlockIndex+hemlockNames.length;
 const eastForkIndex=creekMapleIndex+1;
+const wetIndex=eastForkIndex+eastForkNames.length,openIndex=wetIndex+1;
 const variants=[0,3,2];
 const groundTypes=[
  {density:.33,height:[9,19],spacing:.84,cedar:.31}, // mill glade and slash
@@ -172,6 +174,11 @@ function dressRootHollows(track,ground,datum,stems,floor,low){
 }
 
 function pineType(track,site){
+ // Group the competing trees by moisture and exposure, retaining the
+ // original scanned seedling forms and scattered emergent open pines.
+ if(site.height>5.2&&site.moistStand&&site.release>.26&&site.seedling!==0)return wetIndex;
+ if(site.dominant&&site.release<.79)return site.type===0?0:2;
+ if(site.height>=6&&site.height<16&&site.release<.47)return site.type===0?0:1;
  if(site.seedling!==undefined)return stems.length+site.seedling;
  if(site.eastFork!==undefined)return eastForkIndex+site.eastFork;
  if(site.interiorHemlock!==undefined)return hemlockIndex+site.interiorHemlock;
@@ -423,7 +430,8 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
  }
  // Native branch generations and the branch-aligned photograph share UVs.
  // That keeps the foliage attached even when an entire stand uses the far LOD.
- const models=variants.map(v=>low?[alderStandConifer(T,v,true)]:[alderStandConifer(T,v),alderStandConifer(T,v,true)]);
+ const overstorey=loadCanopy(T,low);
+ const fallback=()=>variants.map(v=>low?[alderStandConifer(T,v,true)]:[alderStandConifer(T,v),alderStandConifer(T,v,true)]);
  const wood=canLoadCoastal()?coastalTexture(T,'pine-bark.webp',true,true).catch(()=>null):null;
  const barkRelief=!low&&canLoadCoastal()?coastalTexture(T,'pine-bark-height.webp',false,true).catch(()=>null):null;
  const alder=canLoadCoastal()?coastalTexture(T,'regions/akina-broadleaf.webp').catch(()=>null):null;
@@ -441,8 +449,8 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
  const maple=withMaple?alderVineMaple(T,low):null,hemlock=withHemlock?loadAlderHemlocks(T,low):null;
  const creekMaple=withCreekMaple?alderVineMaple(T,low,true):null;
  const eastFork=withEastFork?loadAlderHemlocks(T,low,true):null;
- const ready=Promise.all([photograph,wood,barkRelief,loadAlderPines(T,low),alder,leaves.photo,maple,hemlock,creekMaple,eastFork,scans,loadRedAlders(T,low)]).then(
-  ([leaf,trunk,relief,pines,leafAtlas,pineAtlas,mapleModels,hemlocks,creekMaples,eastModels,[spray,normal,boughs,alderBark],forks])=>{
+ const ready=Promise.all([photograph,wood,barkRelief,loadAlderPines(T,low),alder,leaves.photo,maple,hemlock,creekMaple,eastFork,scans,loadRedAlders(T,low),overstorey]).then(
+  ([leaf,trunk,relief,pines,leafAtlas,pineAtlas,mapleModels,hemlocks,creekMaples,eastModels,[spray,normal,boughs,alderBark],forks,stock])=>{
   if(leaf)for(const mat of [needle,far]){mat.map=leaf;mat.needsUpdate=true;}
   if(trunk){
    bark.map=trunk;
@@ -478,6 +486,7 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
    mat.needsUpdate=true;
   }
   for(const mat of [bark,needle,far,pineNeedle])shapeAlderCrown(T,mat);
+  const models=stock?.slice(0,3)??fallback();
   const trees=pines??[models[1],models[1],models[2],models[0]];
   const all=[...models,...trees];
   // All three distances share the trunk and primary forks. Retain the
@@ -495,6 +504,8 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
    all[eastForkIndex]=eastModels?.[0]??hemlocks?.[1]??pines?.[2]??models[1];
    all[eastForkIndex+1]=eastModels?.[1]??pines?.[0]??models[0];
   }
+  all[wetIndex]=stock?.[3]??hemlocks?.[1]??models[0];
+  all[openIndex]=stock?.[4]??all[broadleafIndex];
   return {models:all,bark,needle,far,broadleaf,smoothBark,pineNeedle,mapleLeaf,leafAtlas,
    hasCreekMaple:!!(pines&&broadleaf.map&&creekMaples),
    hasMaple:!!(pines&&broadleaf.map&&mapleModels),
@@ -536,6 +547,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   sites[kind].push(...rows);
   rainStems.push(...rows);
  }
+ stageStand(track,sites,surface,patch);
  rainfallCanopy.set(parent,rainStems);
  group.name='Alder Mill / riparian, retention and regeneration forest';
  parent.add(group);
@@ -604,7 +616,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   understorySites.shrubs=understorySites.shrubs.filter(keep);
   deadwood=deadwood.filter(keep);
  }
- const logs=mountAlderDeadfall(T,group,deadwood,surface,low);
+ const logs=mountAlderDeadfall(T,group,deadwood,surface,low,track);
  const understory=mountAlderUnderstory(T,group,understorySites.shrubs,low);
  const pack=alderPack(T,low,sites.riparian.some(p=>p.vineMaple),sites.conifers.some(p=>p.interiorHemlock!==undefined),
   sites.riparian.some(p=>p.cedarCreek&&p.vineMaple),sites.conifers.some(p=>p.eastFork!==undefined));
@@ -662,7 +674,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   color.setHex(site.color).multiplyScalar(leafTone);
   // Damp, shaded lows keep the blue-green older needles. Exposed margins
   // show a brighter yellow flush. Variation is coherent across a grove.
-  const broad=type===mapleIndex||type===creekMapleIndex||type===broadleafIndex||type===broadleafIndex+1;
+  const broad=type===openIndex||type===mapleIndex||type===creekMapleIndex||type===broadleafIndex||type===broadleafIndex+1;
   if(!low){
    const opening=patch(.017*site.x+11,.019*site.z+47);
    const tree=patch(.162*site.x-1.8,.158*site.z+5.3);
@@ -703,7 +715,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   if(hasAlder)for(const site of alderTreesHere){
    const maple=hasMaple&&site.vineMaple,creek=hasCreekMaple&&site.cedarCreek&&site.vineMaple;
    gather({...site,young:site.height<6.3,width:site.height*site.aspect*(maple?.91:1)},
-    creek?creekMapleIndex:maple?mapleIndex:broadleafIndex+Number(site.height<6.3));
+    creek?creekMapleIndex:maple?mapleIndex:site.openAlder?openIndex:broadleafIndex+Number(site.height<6.3));
   }
   const occluders=species.map(()=>[]);
   for(const rows of tiles.values())for(const row of rows)occluders[row.type].push(row.matrix);
@@ -711,7 +723,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
    if(!counts[type])continue;
    sets[type]=tiers.map(([body,crown],tier)=>{
     const maple=type===mapleIndex||type===creekMapleIndex;
-    const hardwood=maple||type>=broadleafIndex&&type<mapleIndex;
+    const hardwood=maple||type===openIndex||type>=broadleafIndex&&type<mapleIndex;
     const shade=maple?mapleLeaf:hardwood?broadleaf:(hasPines&&type>=stems.length)||type>=hemlockIndex?pineNeedle:low||tier?far:needle;
     const trunk=hardwood?smoothBark:bark;
     if(!low)bakeBranchSky(T,crown);
@@ -793,12 +805,15 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
    // Keep a small all-azimuth ring for the high-quality vehicle probe.
    const inProbe=!low&&d2<44*44;
    if(d2>visibleRange**2||!inProbe&&camera.isCamera&&!frustum.intersectsSphere(bounds.set(row.position,row.radius)))continue;
-   const swept=row.type===hemlockIndex||row.type===hemlockIndex+1||row.type>=eastForkIndex;
+   const swept=row.type<stems.length||row.type===hemlockIndex||row.type===hemlockIndex+1||row.type>=eastForkIndex;
    const scale=row.height*focal;
-   const alder=row.type===broadleafIndex||row.type===broadleafIndex+1;
-   const near=(alder?clamp(scale/.24,19,46):swept?clamp(scale/.40,27,63):clamp(row.height*1.3+24,36,60))+
+   const alder=row.type===openIndex||row.type===broadleafIndex||row.type===broadleafIndex+1;
+   // Short coppice and nursery stock disappear under the same camera
+   // angle as the overstorey at a much smaller ground distance.
+   const sapling=row.young&&row.height<10&&sets[row.type].length===3;
+   const near=(sapling?clamp(scale/.32,14,34):alder?clamp(scale/.24,19,46):swept?clamp(scale/.40,27,63):clamp(row.height*1.3+24,36,60))+
     (row.tier===0?3:-2);
-   const middle=(swept?clamp(scale/.17,56,118):clamp(row.height*2.25+46,72,136))+
+   const middle=(sapling?clamp(scale/.14,34,76):swept?clamp(scale/.17,56,118):clamp(row.height*2.25+46,72,136))+
     (row.tier===2?-3:4);
    row.tier=low||d2<near*near?0:sets[row.type].length===3&&d2>middle*middle?2:1;
    row.rank=d2/(.65+clamp(row.height/22,.30,1.65));

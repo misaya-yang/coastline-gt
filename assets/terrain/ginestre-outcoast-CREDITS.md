@@ -79,6 +79,18 @@ blender --background -t 4 --python tools/ginestre/tour-models.py -- \
   /tmp/ginestre-tour-site.json assets/terrain /tmp/ginestre-districts.blend
 ```
 
+The Foce slopes have different elevations in the two layouts. Each detail
+tier has a shared shore mesh, Grand-only Inland and Cala meshes, plus
+separate `foce-classic` and `foce-grand` meshes. The browser requests only
+the active shore and layout. The offline sampler preserves the terrain’s
+uneven grid spacing and triangle diagonals. The district baker groups all
+parts of a building with its footing before splitting the scene into cells.
+Foce’s folded ledges and cross joints are original Coastline GT geometry
+under CC0 1.0. The vineyard escarpment reuses the existing
+[Coastal Cliff 01](scanned-outcrops/CREDITS.md) sections photographed and
+processed by Rob Tuytel, with cleanup by Rico Cilliers, CC0. Their buried margins follow
+the active terrain and the exposed faces use the local rock material.
+
 Slope finishes use two rotated scales of the existing [Coast Land Rocks 01](https://polyhaven.com/a/coast_land_rocks_01) and grass-path capture to break visible texture recurrence. The rotations, selective outcrops and suppression of colour in mineral seams are original local derivatives. No additional scan is downloaded. [Bundled sources and CC0 photographers](SOURCES.md) · [Parco Nazionale delle Cinque Terre natural habitats](https://www.parconazionale5terre.it/page.php?id=99)
 
 ## Fondovalle and coastal orchard renewal
@@ -101,6 +113,6 @@ The [cliff installation](ginestre-cuttings.mjs) aligns the existing Rob Tuytel a
 
 ### Molo street, roof terraces and exposed foothills
 
-Coastline GT contributors authored the Molo street, covered loggias, open roof terraces, stair towers, stone entry staircases and two district mesh detail levels under CC0 1.0. The eight Molo dwellings reuse the old plots on both routes. Their stepped public passage remains on each layout's own triangulated ground. The [Blender models](../../tools/ginestre/vallone_houses.py) and [terrain sampler](../../tools/ginestre/tour-site.mjs) use the six-buffer district rebuild above. The terrace profiles and massing take visual cues from [Corniglia](https://www.highlaender-reisen.de/italien-wanderreisen/cinque-terre) and [the wooded slopes above Levanto](https://www.hikr.org/dir/Pastine_Superiore_128131/). No reference imagery is distributed.
+Coastline GT contributors authored the Molo street, covered loggias, open roof terraces, stair towers, stone entry staircases and two district mesh detail levels under CC0 1.0. The eight Molo dwellings reuse the old plots on both routes. Their stepped public passage remains on each layout's own triangulated ground. The [Blender models](../../tools/ginestre/vallone_houses.py) and [terrain sampler](../../tools/ginestre/tour-site.mjs) use the district rebuild above. The terrace profiles and massing take visual cues from [Corniglia](https://www.highlaender-reisen.de/italien-wanderreisen/cinque-terre) and [the wooded slopes above Levanto](https://www.hikr.org/dir/Pastine_Superiore_128131/). No reference imagery is distributed.
 
 The new profiles at Tornanti, hillside fields, coastal vegetation belts and surveyed ridge extensions are original placements and deformations by Coastline GT contributors under CC0 1.0. The rock contacts reuse Rob Tuytel and Rico Cilliers's [Coastal Cliff 01](scanned-outcrops/CREDITS.md) and [Coast Land Rocks 02](SOURCES.md) under CC0. Both scans are conformed to the rendered hillside with the existing shore rock projections and skyline lighting. The near and distant stone fragments preserve the 1,700 and 159 triangle source levels. The new plant groups reuse the existing [Grass Bermuda 01 by Rico Cilliers and Searsia Lucida by James Ray Cock and Jenelle van Heerden](coast-understory/CREDITS.md), the [pine and olive sources](ginestre-biome-CREDITS.md) and the stone, plaster and roof captures credited above. Their CC0 source licences are unchanged.

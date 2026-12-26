@@ -163,6 +163,8 @@ export function installVehicleReturn(T,renderer,material,uniforms,{port=false,ul
   update(scene,camera,pose,car,track){
    enabled.value=0;
    if(!car?.root||!track||!Number.isFinite(pose?.s))return;
+   // Warm the reflection on the grid. Skip the second view on dry laps.
+   if(pose.weather==='dynamic'&&pose.weatherTime>0&&pose.roadFilm<.02)return;
    if(!mounted){
     // Nearby opaque walls, tree crowns, docks, lamps and road furniture
     // may reflect even when they lie just outside the normal camera.
@@ -182,7 +184,8 @@ export function installVehicleReturn(T,renderer,material,uniforms,{port=false,ul
     waterfront=scene.getObjectByName('Port Meridian / working waterfront');
     waterfront?.traverse(o=>addReflector(o,true));
    }
-   deckPlane(T,track,pose.s,plane);
+   const edge=pose.branchId&&track.branchById?.get(pose.branchId);
+   deckPlane(T,edge||track,edge?pose.branchS:pose.s,plane);
    if(plane.distanceToPoint(camera.position)<.13)return;
    mirrorCamera(T,camera,plane,reflected,look);
    coeff.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);

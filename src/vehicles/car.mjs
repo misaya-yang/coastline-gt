@@ -1,3 +1,4 @@
+import {roadSupport} from '../world/road-network.mjs';
 // Eight locally bundled vehicle designs. Only the selected model is loaded.
 // Each feeds metric axle, tyre, lamp and paint data into a shared road rig.
 import {AXLES} from '../driving/vehicle-specs.mjs';
@@ -241,7 +242,7 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
    if(!p||!track?.surfaceY)return fallback;
    // Share the road crown, shoulder and verge blend with the four wheel queries.
    const d=Math.abs(p.lateral),edge=(p.width??p.halfWidth??track.width??6.2)+1.95;
-   const roadY=val(track.surfaceY(p.s,p.lateral),fallback);
+   const roadY=val(roadSupport(track,p),fallback);
    if(d<=edge||!track.groundY)return roadY;
    const ground=val(track.groundY(x,z),roadY);
    return roadY+(ground-roadY)*smooth(edge,edge+.62,d);

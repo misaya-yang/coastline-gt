@@ -25,3 +25,9 @@ Coastline GT 新建进山口、北发夹弯、上部冰斗、东壁长线和回�
 针峰长线的回程谷地与背风坡近树林使用原创树干、枝杈和群落布局。新增碎岩坡脚、融雪边缘和草甸仍以既有游戏地形落地。重组的针叶和树皮照片见[山口近景林线署名](alpine-biome/CREDITS.md)。
 
 山口长线的冰碛台阶、冲蚀沟、庇护所台地与碎石步道为 Coastline GT 原创。前山褶皱以既有渲染地形及已署名的 Rock Face 扫描衔接。庇护所重用针峰的板岩屋顶、落叶松板墙和干砌石基座，冻融石坡的林带重用已署名的云杉和落叶松几何及两档针叶材质。低档按林带减少实例，台阶使用较疏的采样网格。
+
+## 山口清雪断面
+
+Coastline GT 在 Blender 中制作了五种冰雪断面，包含掏蚀、沉积层和融化缺口。沿上部两处鞍部用道路样条和地形高度重新放样，避开防雪廊和可驾驶路肩。经典线海拔较低，不放置这些雪堆。材质复用已有针峰山口的 `alpine2-albedo.webp` 与 `alpine2-relief.webp`。参考了 [La Grave 的 Galibier 公路实景](https://www.hautesvallees.com/la-grave/decouvrir/le-pays-de-la-meije/cols-du-lautaret-et-du-galibier/) 的通道尺度和积雪分布。没有使用照片像素。
+
+执行 `blender -b --factory-startup --python tools/alpine-cirques/firn-cut.py -- /tmp/firn` 可再生原生 Blender 场景、GLB 和网页使用的厘米精度剖面系数。追加 `--reuse /tmp/firn/firn.blend` 可重烘保持横断面拓扑的编辑稿。

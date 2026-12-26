@@ -49,7 +49,7 @@ CAPTURE = """([count,marker,stepMs]) => {
 def record(browser, args, route):
     case = dict(circuit=route, car=CARS[route], quality="high",
                 weather=args.weather, scene="regional")
-    if not args.classic and route != "akina":
+    if not args.classic:
         case["layout"] = "grand"
     url = case_url(args.url, case) + "&resolution=native"
     if route == "akina":

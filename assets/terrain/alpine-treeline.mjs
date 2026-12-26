@@ -151,10 +151,20 @@ export function planAlpineTreeline(track,ground,datum,landmarks,{low=false,surfa
   if(!surface)return trees;
   return trees.filter(tree=>{
     const [x,,z,height,width]=tree,root=surface(x,z);
+    // The lower valley used to inherit two long, nearly level rows of
+    // generic conifers from the classic pass. Allow native groups through
+    // only between the new larch and fir stands, with open avalanche runs.
+    if(track.layout==='grand'&&x>182&&x<415&&z> -518&&z< -88){
+      const gap=Math.cos(x*.056+Math.sin(.045*z))+.69*Math.sin(.079*z+.031*x);
+      if(gap<.47)return false;
+    }
     const slope=.5*Math.hypot(surface(x+1,z)-surface(x-1,z),surface(x,z+1)-surface(x,z-1));
     const young=height<4.5;
     if(root>98||slope>(young?.48:.78)||!crownFits(surface,x,z,height,.5*width*height,young))return false;
     tree[1]=root-.08-.14*slope;
+    // These legacy models have a darker photographic atlas, compounded by
+    // per-instance tint. Late-summer larch is warmer than the spruce below.
+    tree[7]=height<4.5?0xd6dda8:tree[8]?0xdee1c2:0xcad9b8;
     return true;
   });
 }

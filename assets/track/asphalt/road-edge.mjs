@@ -1,7 +1,10 @@
+import {alderBridge} from '../grand-crossings.mjs';
+
 // Linear reflectance of the remaining seal and the dominant loose material.
 // These are mixed with each road's photographed aggregate. The coordinates
 // belong to the world, including across the split between two meshes.
 const beds={
+ yunling:[[.062,.059,.053],[.153,.131,.097]],
  ginestre:[[.067,.064,.060],[.166,.147,.109]],
  alpine:[[.059,.059,.060],[.134,.128,.113]],
  desert:[[.069,.053,.045],[.233,.125,.070]],
@@ -53,7 +56,7 @@ export function roadEdgeGLSL(shader,track){
 // Negative margin is on the pavement. The metalled width remains fixed
 // while gravel washed across a broken edge may reach the outside stripe.
 vec3 gradedRoadEdge(vec3 base,vec2 metres,float margin,float loose,vec2 dx,vec2 dy){
- if(margin<-.57||margin>2.92)return base;
+ if(margin<${id==='forest'?'-2.38':'-.57'}||margin>2.92)return base;
  const mat2 bearing=mat2(.83,-.558,.558,.83);
  vec2 basin=bearing*metres;
  float sheet=asphaltNoise(basin*vec2(.27,.14)+vec2(19.83,4.98));
@@ -87,11 +90,22 @@ vec3 gradedRoadEdge(vec3 base,vec2 metres,float margin,float loose,vec2 dx,vec2 
  float spread=max(loose,mix(fine,bed,.64));
  vec3 material=mix(vec3(${seal})*1.13,vec3(${stone}),spread);
  float value=clamp(.97+(.14+.19*spread)*(sheet-.5)+.27*(rake-.5)+.56*(chips-.5)+1.22*(grain-.5),.43,1.62);
+ ${id==='forest'?`// Crushed rock extends over the last consolidated lift. Do not
+ // put loose material on the elevated truss. The wash density is continuous
+ // on the two separate meshes at the nominal 6.2 m edge.
+ float millShelf=smoothstep(-2.32,-1.48,margin+.55*(sheet-.5)+.26*(rake-.5))*
+                  (1.-smoothstep(-.58,-.14,margin));
+ ${track.layout==='grand'?`millShelf*=smoothstep(${alderBridge.halfSpan}.,${alderBridge.halfSpan+7}.,abs(regionalRoadPoint.w-${alderBridge.centre}.));`:''}
+ float scour=abs(fract(dot(metres,vec2(.19,.32))+.41*sheet+.2*rake)-.5);
+ float streak=(1.-smoothstep(.03,.36,scour))*.24*(.4+.6*resolved);
+ value*=1.+.15*(sheet-.5)-streak+.62*(chips-.5);
+ base*=1.+millShelf*clamp(.16*(rake-.5)+2.*(grain-.5)+1.25*(chips-.5),-.58,.86);`:''}
  // At the common lip both surfaces use the same mixture. The actual
  // course, local soil survey and rail-foot shading take over away from it.
  float coverage=smoothstep(-.55,-.015,margin)*
   (1.-smoothstep(.08,2.92,margin+.81*(sheet-.5)));
  ${data?'edgeRelief.a*=coverage*(.47+.5*spread);':''}
+ ${data&&id==='forest'?'edgeRelief.a=max(edgeRelief.a,.88*millShelf*nearBed);':''}
  return mix(base,material*value,coverage*.96);
 }`;
 }

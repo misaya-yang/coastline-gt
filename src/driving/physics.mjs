@@ -1,3 +1,4 @@
+import {roadAhead,roadSupport} from '../world/road-network.mjs';
 import {createBarrierContact} from './barrier-contact.mjs';
 import {createPostContact} from './post-contact.mjs';
 import {createTyreContact} from './tyre-contact.mjs';
@@ -6,6 +7,7 @@ import {performanceFor} from '../workshop/performance.mjs';
 import {advanceBoost,availableThrust,brakeForceWithBias,configureWorkshop,engineRpm,powerCut,wheelAcceleration} from './workshop-drive.mjs';
 import {createGripAssists,resolveAssists} from './grip-assists.mjs';
 import {createWheelDynamics} from './wheel-dynamics.mjs';
+import {createFront} from '../weather/dynamic-weather.mjs';
 import {ENGINES} from '../workshop/performance-data.mjs';
 
 export {VEHICLE_DYNAMICS} from './vehicle-specs.mjs';
@@ -54,12 +56,18 @@ const smoothCatchSpeed=(speed,gesture)=>
 // Contact patches cross the painted shoulder before the centre of the car does.
 // A wheel footprint, rather than one centre-point switch, also makes diagonal
 // entries progressive. No decorative noise or artificial camera movement.
-function roadMaterials(state,width,trackHalf=.83,axleHalf=1.34) {
+function roadMaterials(state,width,trackHalf=.83,axleHalf=1.34,junction) {
   const a=state.yaw-state.roadYaw, c=trackHalf*Math.cos(a), s=axleHalf*Math.sin(a);
   const lat=state.lateral;
+  const sn=junction?Math.sin(state.yaw):0,cs=junction?Math.cos(state.yaw):0;
   let shoulder=0, grass=0;
   for(let i=0;i<4;i++) {
-    const d=Math.abs(lat+(i&1?c:-c)+(i&2?s:-s))-width;
+    let d=Math.abs(lat+(i&1?c:-c)+(i&2?s:-s))-width;
+    if(junction){
+      const x=i&1?trackHalf:-trackHalf,z=i&2?axleHalf:-axleHalf;
+      const q=junction.project(state.x+x*cs+z*sn,state.z-x*sn+z*cs);
+      d=Math.abs(q.lateral)-q.width;
+    }
     shoulder+=ramp(-.10,.66,d);grass+=ramp(1.6,2.55,d);
   }
   state.shoulderRatio=shoulder*.25;
@@ -67,11 +75,12 @@ function roadMaterials(state,width,trackHalf=.83,axleHalf=1.34) {
 }
 
 export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover=true,inputTelemetry=false,
-  weather='clear',tyreModel=null,build,performance,roadsidePosts=false,assists,wheelDynamics=false,wheelSubsteps=1}={}) {
+  weather='clear',weatherSeed,tyreModel=null,build,performance,roadsidePosts=false,assists,wheelDynamics=false,wheelSubsteps=1}={}) {
   if (!track || !(track.length>0) || !track.sample || !track.project) throw new TypeError('createVehicle needs a sampled circuit');
   const modelId=Object.hasOwn(VEHICLE_DYNAMICS,model)?model:'svj';
   const classic=modelId==='930', originalV12=modelId==='svj', fleet=!classic&&!originalV12;
-  const sky=weather==='rain'||weather==='fog'?weather:'clear', wet=sky==='rain';
+  const forecast=weather==='dynamic'?createFront(track,weatherSeed):null;
+  const sky=(forecast||weather==='rain'||weather==='fog')?weather:'clear';
   const stockSpec=VEHICLE_DYNAMICS[modelId],stockAxle=AXLES[modelId];
   const applied=performance?.carId===modelId?performance:build?performanceFor(modelId,build):null;
   const workshop=applied?.stock===false?applied:null;
@@ -130,12 +139,13 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   const stripBlend=response(14),treadHalf=half*.82;
   let longPatch=1,latPatch=1,roadLoss=0,patchFreq=1.62,susp=0,suspV=0,airV=0,airY=0,airYaw=0,afterLanding=0;
   let grooveForce=0,grooveBank=0,wheelDrop=0,curveAge=0,verticalK=0,deckSlope=0;
-  function readStrip(station,h){
+  function readStrip(station,h,edge){
     // A front axle enters a new surface before its rear axle. The finite
     // contact-patch blend prevents an instantaneous patch-index impulse.
     const halfAxle=wheelbase*.5*Math.cos(state.yaw-state.roadYaw);
-    const seg=track.segmentAt?.(station),id=seg?.type??track.surfaceType(loop(station)),fr=roadPatch(track.surfaceType(loop(station+halfAxle))),
-      rr=roadPatch(track.surfaceType(loop(station-halfAxle))),f=ax.frontMass,g=1-f,t=h?stripBlend:1;
+    const seg=(edge||track).segmentAt?.(station),id=seg?.type??track.surfaceType(loop(station));
+    const fr=roadPatch(edge?edge.surface:track.surfaceType(loop(station+halfAxle))),
+      rr=edge?fr:roadPatch(track.surfaceType(loop(station-halfAxle))),f=ax.frontMass,g=1-f,t=h?stripBlend:1;
     longPatch=mix(longPatch,fr.longitudinal*f+rr.longitudinal*g,t);
     latPatch=mix(latPatch,fr.lateral*f+rr.lateral*g,t);
     roadLoss=mix(roadLoss,fr.rolling*f+rr.rolling*g,t);
@@ -151,7 +161,8 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   // channel on the driver's behalf. There is no force in its flat bottom.
   function readGutter(station,d,yaw,vx,vz){
     grooveForce=grooveBank=wheelDrop=0;state.gutterContact=false;state.gutterSupport=0;state.gutterDepth=0;state.gutterSide=0;state.gutterWheels=0;
-    if(state.airborne||Math.abs(d)<(track.width||6.2)-3.25)return;
+    // Equivalent race progress on a branch is not a physical main-road gutter.
+    if(state.branchId||state.airborne||Math.abs(d)<(track.width||6.2)-3.25)return;
     if(!track.gutterAt(station))return;
     const rel=yaw-state.roadYaw,cs=Math.cos(rel),sn=Math.sin(rel);
     const vlat=vx*Math.cos(state.roadYaw)-vz*Math.sin(state.roadYaw);
@@ -179,7 +190,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   // own ride height). Crest unloading follows *actual wheelbase-smoothed
   // vertical curvature*: N/m = g cos(theta) + v_along²*k. Normal ground
   // cannot pull a car down; only then do we integrate a ballistic arc.
-  function verticalStep(gy,station,along,h){
+  function verticalStep(gy,station,along,h,edge){
     const rough=mixedRoad?state.roadRoughness:0;
     // Two spatial wavelengths plus a spring/damper. Passing twice through
     // the same station gives the same input; parked cars don't jiggle.
@@ -196,7 +207,9 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const span=Math.max(3.5,wheelbase*1.6);
     curveAge-=h;
     if(Math.abs(along)>6){if(curveAge<=0){
-      const yh=track.sample(station).y,a=track.sample(station+span).y,b=track.sample(station-span).y;
+      const yh=edge?edge.surfaceY(station,0):track.sample(station).y,
+       a=edge?edge.surfaceY(station+span,0):track.sample(station+span).y,
+       b=edge?edge.surfaceY(station-span,0):track.sample(station-span).y;
       deckSlope=(a-b)/(span*2);verticalK=(a-2*yh+b)/(span*span*Math.pow(1+deckSlope*deckSlope,1.5));
       curveAge=3*H;
     }}else{deckSlope=verticalK=curveAge=0;}
@@ -228,10 +241,12 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     if(posts){state.postHits=0;state.lastPostHit=null;}
     if(options?.refillBoost!==false) {
       boostFuel=1;boostDelay=0;boostLocked=false;
+      forecast?.reset(state);
     } else if(boostFuel<1) {
       // Checkpoint / terrain recovery is not a full restart.
       boostDelay=Math.max(boostDelay,BOOST_COOLDOWN);
     }
+    if(!forecast)state.precipitation=state.wetness=sky==='rain'?1:0;
     const p=track.sample(loop(Number.isFinite(s)?s:8));
     const rs=Number.isFinite(s)?s:8, front=track.sample(loop(rs+1.5)),rear=track.sample(loop(rs-1.5));
     const resetGrade=clamp((front.y-rear.y)/3,-.4,.4);
@@ -248,6 +263,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     Object.assign(state,{onCourse:true,roadSurface:'asphalt',roadSegment:'asphalt',roadSection:null,roadSectionName:null,roadLongGrip:1,roadLatGrip:1,roadRollingResistance:0,roadGravelRatio:0,roadRoughness:0,
       airborne:false,airTime:0,lastAirTime:0,groundClearance:0,verticalSpeed:0,normalLoad:1,suspensionTravel:0,landingImpact:0,
       gutterSupport:0,gutterDepth:0,gutterContact:false,gutterSide:0,gutterWheels:0});
+    if(track.branches){state.branchId=null;state.branchS=0;state.roadWidth=track.width;}
     if(mixedRoad){readStrip(rs,0);state.surface=state.roadSurface;}
     frontDrive=ax.frontIdle;frontLoad=ax.frontMass;shaftLoad=rearUse=frontUse=wheelspin=0;
     tyreContact?.reset();
@@ -274,6 +290,8 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   }
   function advance(gas,b,steerInput,hand,digital,gain,boostInput,shiftRequest) {
     const h=H;
+    forecast?.step(state,h);
+    const wet=state.wetness;
     const oldV=v, abs=Math.abs(v),preStepYaw=state.yaw;
     const splitControl=foundation&&digital&&(classic||fleet);
     const refined=polished&&digital&&(classic||fleet);
@@ -287,12 +305,13 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     // force and slightly softer driven traction, never a random hydroplane.
     // Gravel/grass is affected less than the wet asphalt. Fog is visibility
     // only and intentionally uses the identical dry player simulation.
-    const wetGrip=wet?(.83-.055*ramp(19,48,abs)+.045*grass):1;
+    const soakedGrip=.83-.055*ramp(19,48,abs)+.045*grass;
+    const wetGrip=forecast?mix(1,soakedGrip,wet):wet?soakedGrip:1;
     const baseGrip=wet?dryGrip*wetGrip:dryGrip;
     const baseDriveGrip=wet?dryLong*mix(1,wetGrip,spec.layout==='AWD'?.39:.66):dryLong;
     const baseLongGrip=wet?dryLong*wetGrip:dryLong;
     const loose=workshop?clamp((state.roadGravelRatio??0)*onPavement+gravel+grass*.66,0,1):0;
-    const compound=tire?mix(wet?tire.wet:tire.dry,tire.loose,loose):1;
+    const compound=tire?mix(wet===1?tire.wet:mix(tire.dry,tire.wet,wet),tire.loose,loose):1;
     const grip=workshop?baseGrip*compound:baseGrip;
     const longitudinal=workshop?mix(1,compound,.72)*tire.longitudinal:1;
     const driveGrip=workshop?baseDriveGrip*longitudinal:baseDriveGrip;
@@ -516,7 +535,8 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     gradeAge-=h;
     if(gradeAge<=0) {
       gradeAge=.13;
-      const ahead=track.sample(loop(state.s+2)), before=track.sample(loop(state.s-2));
+      const ahead=state.branchId?roadAhead(track,state,2):track.sample(loop(state.s+2)),
+        before=state.branchId?roadAhead(track,state,-2):track.sample(loop(state.s-2));
       grade=clamp((ahead.y-before.y)/4,-.40,.40);
     }
     const roadYaw=state.roadYaw ?? state.yaw;
@@ -615,7 +635,8 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     // than two keys. A genuine tyre softens only near saturation. A half-turn
     // in a slow hairpin, or a purposeful handbrake flick, retains its existing bite.
     const roadTyre=newPatch&&!aloft&&drive>0?ramp(20,32,u)*(1-ramp(.02,.25,lock))*(1-ramp(.055,.21,Math.abs(beta)))*(1-ramp(.40,.84,drift)):0;
-    const forceEdge=wet?.68:Math.max(.69,.78-.27*(1-latPatch));
+    const dryEdge=Math.max(.69,.78-.27*(1-latPatch));
+    const forceEdge=forecast?mix(dryEdge,.68,wet):wet?.68:dryEdge;
     const patchRequest=roadTyre>0?mix(clamp(request,-yawLimit,yawLimit),patchForce(request/yawLimit,forceEdge)*yawLimit,roadTyre*(digital?.36:.87)):clamp(request,-yawLimit,yawLimit);
     // Entry, balance and exit are distinct: a brief tug unsettles the rear;
     // afterwards throttle and modest opposite lock sustain sideslip. Letting off,
@@ -644,7 +665,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const release=previousHand>.4 && hand<=.4;
     if(enter)releasedRear=1;
     if(release&&newPatch&&digital&&drive>0){
-      const loose=1-latPatch,begin=.12-(wet?.03:0)-.10*loose,end=.73-(wet?.05:0)-.15*loose;
+      const loose=1-latPatch,begin=.12-wet*.03-.10*loose,end=.73-wet*.05-.15*loose;
       releasedRear=Math.max(ramp(begin,end,lock),ramp(.045,.17,Math.abs(beta)));
       if(releasedRear<1)driftWindow=Math.min(driftWindow,.11+1.64*releasedRear);
     }
@@ -753,7 +774,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     // remains bounded, so countersteering still works on wet switchbacks.
     if(wet&&drive>0){
       const wetSlip=ramp(.018,.19,Math.abs(beta))*ramp(5,20,u)*Math.max(drift,lock);
-      velFollow*=1-.34*wetSlip;
+      velFollow*=1-.34*wetSlip*wet;
     }
     const oldHeading=velocityYaw;
     const alignmentSlip=wrap(state.yaw-velocityYaw);
@@ -840,7 +861,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     if(railRecovery>0){
       railRecovery=Math.max(0,railRecovery-h);
       const road=track.project(state.x,state.z),alignment=Math.cos(state.yaw-road.yaw);
-      if(steerInput*alignment*railOutward>.16&&Math.abs(road.lateral)>track.width-1.55){
+      if(steerInput*alignment*railOutward>.16&&Math.abs(road.lateral)>(road.width??track.width)-1.55){
         const sign=alignment>=0?1:-1,travel=v<0?-1:1;
         const tangent=road.yaw+(sign<0?Math.PI:0);
         const away=-railOutward*sign*travel;
@@ -877,8 +898,15 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     }
     const fit=footprint(p),oldP={s:state.s,lateral:state.lateral,yaw:state.roadYaw},oldYaw=preStepYaw,prior=footprint(oldP,true);
     let hit=0,hitMaterial=null,collision=null;
-    const nearRail=Math.max(Math.abs(lat)+fit.out,Math.abs(oldP.lateral)+prior.out)>Math.min(7.6,w+.60);
-    if(terminal&&nearRail&&(!track.nearBarrierEnd||track.nearBarrierEnd(p.s,7))){
+    // At a Y or a transverse terminal the nearest road axis need not
+    // belong to the obstacle. Query the swept world hull, never a scalar
+    // main-road barrier at the shortcut's *equivalent* race station.
+    const active=p.branchId&&track.branchById.get(p.branchId);
+    const inFork=active?active.atMouth(p.branchS):track.inJunction?.(p.s,Math.sign(lat));
+    const endApron=active?.deadEnd&&p.branchS>active.length-45;
+    const networkContact=!!(active||state.branchId||inFork);
+    const nearRail=endApron||inFork||Math.max(Math.abs(lat)+fit.out,Math.abs(oldP.lateral)+prior.out)>Math.min(7.6,w+.60);
+    if(terminal&&nearRail&&(networkContact||!track.nearBarrierEnd||track.nearBarrierEnd(p.s,7))){
       barrierSide.clear();
       const result=terminal.slide({x:state.x,z:state.z,yaw:oldYaw},{x,z,yaw:state.yaw});
       if(result){
@@ -1057,18 +1085,23 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     }
     const offset=Math.abs(lat);
     state.onCourse=offset<w-.20;
-    if(mixedRoad)readStrip(p.s,h);
+    const edge=p.branchId?track.branchById.get(p.branchId):null;
+    if(track.branches){
+      if(state.branchId!==p.branchId){gradeAge=0;curveAge=0;}
+      state.branchId=p.branchId;state.branchS=p.branchS;state.roadWidth=p.width;
+    }
+    if(mixedRoad)readStrip(edge?p.branchS:p.s,h,edge);
     const surface=state.onCourse?(state.roadSurface==='gravel'||state.roadSurface==='packedGravel'?'gravel':'asphalt'):offset<w+2.05?'gravel':'grass';
     if(offset>w+26) offTime+=h; else offTime=0;
-    if(autoRecover&&(offset>w+65 || offTime>1.9)) {reset(p.s,{refillBoost:false});return;}
+    if(autoRecover&&(offset>w+65 || offTime>1.9)) {reset(edge?edge.start-8:p.s,{refillBoost:false});return;}
     const groundBlend=sat((offset-(w+1.2))/4.6);
-    const deck=roadHeight?.(p.s,lat)??p.y;
+    const deck=edge?edge.surfaceY(p.branchS,lat):roadHeight?.(p.s,lat)??p.y;
     const gy=groundBlend>0 && typeof track.groundY==='function' ? mix(deck,track.groundY(x,z,p.s,lat),groundBlend*groundBlend*(3-2*groundBlend)) : deck;
     const gbase=Number.isFinite(gy)?gy:track.sample(loop(p.s)).y;
     // surfaceY includes the depression. It is the wheels, not a point directly
     // under the middle of the chassis, that support its ride height.
-    const gsafe=liveGutter&&state.onCourse&&Math.abs(lat)>w-3.25?gbase+track.gutterDepth(p.s,lat)-wheelDrop:gbase;
-    const finalY=verticalCourse?verticalStep(gsafe,p.s,vx*Math.sin(p.yaw)+vz*Math.cos(p.yaw),h):gsafe;
+    const gsafe=liveGutter&&!edge&&state.onCourse&&Math.abs(lat)>w-3.25?gbase+track.gutterDepth(p.s,lat)-wheelDrop:gbase;
+    const finalY=verticalCourse?verticalStep(gsafe,edge?p.branchS:p.s,vx*Math.sin(p.yaw)+vz*Math.cos(p.yaw),h,edge):gsafe;
     if(wheelStep&&!aloft&&state.airborne)wheelContact.unload();
     if(posts){
       const tap=posts.apply({x:state.x,y:state.y,z:state.z,yaw:preStepYaw},
@@ -1096,7 +1129,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     state.lateralAccel=mix(state.lateralAccel,state.airborne?0:lateralBody,bodyAccelBlend);
     state.longitudinalAccel=mix(state.longitudinalAccel,state.airborne?0:longBody,bodyAccelBlend);
     const relYaw=state.yaw-p.yaw,roadCos=Math.cos(relYaw),roadSin=Math.sin(relYaw);
-    const crossGrade=roadHeight?clamp((roadHeight(p.s,lat+.63)-roadHeight(p.s,lat-.63))/1.26,-.22,.22)*(1-groundBlend):0;
+    const crossGrade=roadHeight?clamp((roadSupport(track,p,lat+.63)-roadSupport(track,p,lat-.63))/1.26,-.22,.22)*(1-groundBlend):0;
     state.roadPitch=Math.atan(grade*roadCos+crossGrade*roadSin);
     state.roadBank=Math.atan(crossGrade*roadCos-grade*roadSin);
     if(suspension){
@@ -1147,7 +1180,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     }
     state.x=x;state.z=z;state.y=finalY;state.s=loop(p.s);state.roadYaw=p.yaw;
     state.lateral=lat;state.surface=surface;state.speed=v;state.throttle=power;
-    roadMaterials(state,w,fleet?half*.82:.83,fleet?wheelbase*.5:1.34);
+    roadMaterials(state,w,fleet?half*.82:.83,fleet?wheelbase*.5:1.34,inFork?track:null);
     state.brake=braking;state.handbrake=lock;state.vx=vx;state.vz=vz;
     state.sideSpeed=v*Math.sin(wrap(velocityYaw-state.yaw));
     state.yawRate=yawRate;state.shifting=shiftTime>0;
@@ -1184,13 +1217,14 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const shift=clamp(depth,0,.23);
     if(shift>0){
       const x=state.x+nx*shift,z=state.z+nz*shift,p=track.project(x,z);
-      if(Math.abs(p.lateral)<=track.width-.12&&Math.abs(wrap((p.s-state.s)/track.length*2*Math.PI))<.018){
+      if(Math.abs(p.lateral)<=(p.width??track.width)-.12&&Math.abs(wrap((p.s-state.s)/track.length*2*Math.PI))<.018){
         // The center may be in the lane while the nose of a sideways car
         // is already against steel. A rival must not separate it *through*
         // the barrier just because the scalar road offset still fits.
-        const nearBody=Math.abs(p.lateral)+Math.hypot(half,span)>track.width;
+        const nearBody=Math.abs(p.lateral)+Math.hypot(half,span)>(p.width??track.width)||!!p.branchId;
         if(!terminal||!nearBody||!terminal.intersectsBody(x,z,state.yaw)){
           state.x=x;state.z=z;state.s=p.s;state.lateral=p.lateral;
+          if(track.branches){state.branchId=p.branchId;state.branchS=p.branchS;state.roadWidth=p.width;}
         }
       }
     }

@@ -97,7 +97,7 @@ export const ginestreTour=[
    [-59,-503,7.8,10.2,-.53,2,'farm'],[-47,-514,5.9,8.5,-.52,1,'store'],
    [46,-464,7.5,9.8,.57,2,'mill'],[59,-477,5.9,8,.72,1,'store'],
    [91,-295,7.5,9.7,2.09,2,'farm'],[78,-289,6.6,9.0,2.36,2,'stone'],[66,-297,6.0,8.1,1.79,1,'store'],
-   [-242,-292,8.6,10.1,1.67,1,'stone'],[-230,-281,6.6,9.1,1.49,1,'farm'],...foceApproach.houses],
+   [-242,-292,8.6,10.1,1.67,3,'marina'],[-230,-281,6.6,9.1,1.49,2,'ballatoio'],...foceApproach.houses],
   plots:[[31,-431,.23,72,8.8,3,15,1.6,'vine'],[105,-348,.20,94,6.1,3,17,2.3,'vine'],
    [58,-363,-.10,58,6.0,3,12,1.9,'orchard'],[-101,-516,.24,85,8.3,4,8.9,2.65,'orchard'],
    [-263,-509,-.30,74,6.2,3,12,1.7,'orchard'],[-219,-534,-.20,59,8.5,3,11,1.3,'vine'],
@@ -121,7 +121,7 @@ export const ginestreTour=[
    [-296,-514,29,17,33,'maquis'],[-234,-541,42,21,45,'pine'],[-187,-557,39,22,34,'olive'],
    [-48,-553,49,33,42,'pine'],[-49,-534,42,27,35,'cypress'],[78,-500,48,40,33,'oak'],
    [123,-303,52,40,47,'oak'],[62,-318,50,26,34,'olive'],[-252,-328,31,40,36,'maquis'],[-241,-257,30,33,26,'pine'],
-   ...foceApproach.woods],walls:foceApproach.walls,courts:foceApproach.courts,porticos:foceApproach.porticos},
+   ...foceApproach.woods],plantedEdges:foceApproach.plantedEdges,walls:foceApproach.walls,courts:foceApproach.courts,porticos:foceApproach.porticos},
  calaSettlement,pietraSettlement,fontiRebuild,sellaReach,valleyReach,
  // A common party-wall street on the opening bend. Preserve the two
  // ends of the stepped public alley at z=42.7 and the old planted yards.

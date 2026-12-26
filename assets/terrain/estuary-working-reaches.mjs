@@ -1,3 +1,4 @@
+import {containerHoist} from './port-industrial/north-hoists.mjs';
 import {hullShopExtraction} from './port-industrial/shipyard-roofs.mjs';
 import {shippingBox} from './estuary-yard.mjs';
 import {OUTER_HARBOUR} from './estuary-landform.mjs';
@@ -253,6 +254,7 @@ function northTerminal({place,ground}){
    k.beam('iron',oxide,[x,10.38,-23],[x,10.81,30],.43,.54);
    k.beam('rail',0x808781,[x,10.66,-23],[x,11.10,30],.085,.11);
   }
+  containerHoist(k,detail,shippingBox);
   edgeLine(k,at,9.65,-36,38,0x9b8f61);
  },{near:120,range:495,shadows:false});
 

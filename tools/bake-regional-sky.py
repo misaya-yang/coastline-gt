@@ -26,12 +26,14 @@ PROFILES = {
 # High-grade clear lighting. Columns rotate only in whole source pixels.
 # Keep the sky, specular probe, solar vector and water in the same azimuth.
 CELESTIAL = {
-    "ginestre": ("qwantani_late_afternoon_puresky", 4096, .365, 167),
+    "ginestre": ("qwantani_afternoon_puresky", 4096, .255, 131),
     "city": ("industrial_sunset_02_puresky", 4096, .225, 126),
     "akina": ("kloppenheim_02_puresky", 4096, .26, -35),
 }
 HARUNA = {"haruna": ("kloofendal_43d_clear_puresky", 4096, .389, -115)}
 FRUITA = {"canyon": ("rustig_koppie_puresky", 4096, .358, 62)}
+SQUALL = {"squall": ("kloofendal_38d_partly_cloudy_puresky", 4096, .267, -141)}
+GALIBIER = {"galibier": ("pizzo_pernice_puresky", 4096, .266, -97)}
 ALDER = {"alder": ("kloofendal_28d_misty_puresky", 4096, .325, 61)}
 LUMA = np.array([.2126, .7152, .0722], dtype=np.float32)
 
@@ -88,11 +90,17 @@ def main():
     mode.add_argument("--celestial", action="store_true", help="Rebuild the registered clear-sky lighting set")
     mode.add_argument("--haruna", action="store_true", help="Rebuild the Haruna clear daylight exposure")
     mode.add_argument("--fruita", action="store_true", help="Rebuild Fruita daylight only")
+    mode.add_argument("--squall", action="store_true", help="Rebuild the Red Mesa cloud donor only")
+    mode.add_argument("--galibier", action="store_true", help="Rebuild the high sun above the Galibier saddle")
     mode.add_argument("--alder", action="store_true", help="Rebuild the low-angle Alder Valley daylight")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     sources = {}
-    if args.alder:
+    if args.squall:
+        profiles, manifest = SQUALL, "squall.sky.json"
+    elif args.galibier:
+        profiles, manifest = GALIBIER, "galibier.sky.json"
+    elif args.alder:
         profiles, manifest = ALDER, "alder.sky.json"
     elif args.haruna:
         profiles, manifest = HARUNA, "haruna.sky.json"
@@ -104,8 +112,8 @@ def main():
         profiles, manifest = PROFILES, "SOURCES.json"
     for region, (identifier, source_width, luma, *angle) in profiles.items():
         hdr = args.originals / (identifier + ".hdr")
-        preserve_rgb = region in ("city", "alder")
-        payload, calibration = bake(hdr, source_width, luma, *angle, preserve_rgb=preserve_rgb)
+        preserve_rgb = region in ("city", "alder", "ginestre", "galibier", "squall")
+        payload, calibration = bake(hdr, source_width, luma, *angle, compact=args.squall, preserve_rgb=preserve_rgb)
         if angle:
             w = source_width
             calibration["worldAzimuthDeg"] = ((round((angle[0] / 360 + .5) * w) + .5) / w - .5) * 360
@@ -118,7 +126,7 @@ def main():
             "license": "CC0-1.0", "originalSHA256": digest(hdr.read_bytes()),
             "sha256": digest(payload), "bytes": len(payload), **calibration,
         }
-        if angle:
+        if angle and not args.squall:
             small, settings = bake(hdr, source_width, luma, *angle, compact=True, preserve_rgb=preserve_rgb)
             lower = region + ".sky-low.webp"
             (args.out / lower).write_bytes(small)

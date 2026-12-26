@@ -16,6 +16,17 @@ scene.traverse(o=>{if(o.geometry?.userData.exposure98)original.push(o);});
 assert.equal(original.length,4,'the north cirque keeps its four exposure meshes');
 
 const cases=[];
+function checkHairpinRib(g){
+ const p=g.attributes.position,idx=g.index.array;
+ const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+ assert(idx.length>0);
+ for(let i=0;i<idx.length;i+=3){
+  a.fromBufferAttribute(p,idx[i]);
+  b.fromBufferAttribute(p,idx[i+1]).sub(a);
+  c.fromBufferAttribute(p,idx[i+2]).sub(a);
+  assert(b.cross(c).y>1e-4,'inner hairpin limestone must not fold over or expose its underside');
+ }
+}
 for(const low of [false,true]){
  const parent=new T.Group();
  const {group}=installAlpineSnowmelt(T,parent,{track,groundY:terrain.groundY,rockMaterial:original[0].material,low});
@@ -28,6 +39,7 @@ for(const low of [false,true]){
   const active=g.index?[...new Set(g.index.array)]:Array.from({length:position.count},(_,i)=>i);
   assert.equal(data.exposure98,undefined,'snowmelt geometry has its own semantic marks');
   if(data.alpineErodedBank)banks.push(data.alpineErodedBank);
+  if(data.alpineErodedBank?.start===450)checkHairpinRib(g);
   if(data.alpineMeltwaterExposure)outcrops.push(mesh);
   if(data.alpineRetaining)walls.push(data.alpineRetaining);
   if(mesh.name.startsWith('South pasture runoff /'))runoffs.push(mesh);
@@ -93,6 +105,7 @@ for(const {geometry} of grandBeds){
 }
 assert.deepEqual([...strata].sort(),['flysch','limestone']);
 const routeBanks=installation.banks.map(mesh=>mesh.geometry.userData.alpineErodedBank);
+checkHairpinRib(installation.banks.find(mesh=>mesh.geometry.userData.alpineErodedBank.start===450).geometry);
 for(const mesh of installation.group.children){
  const vertices=mesh.geometry.attributes.position.array;
  assert(vertices.every(Number.isFinite),'Grand terrain meshes, including short terminal stone courses, stay finite');

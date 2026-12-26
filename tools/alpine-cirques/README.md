@@ -51,3 +51,5 @@ node tests/regression/v98/test-v98-alpine-continuity.mjs
 `troughs` 以米为单位保存主脊、背坡和谷底。每个 `rim` 点依次给出沿走向的坐标、垂直走向的坐标、脊顶高度及相对于谷底的落差。朝南北的剖面使用 X、Z，朝东西的剖面使用 Z、X。每条 `chutes` 指定支沟起点、半宽、横向偏移率和切深。`rockfall` 的里程和侧别使用导出器的路基符号，`scan_traces` 沿坡面接入已有 CC0 扫描。
 
 先运行上方两条测区导出命令，再分别用 Blender 重建长线和经典线。沿八个邻接方向迭代松散沉积物，限制扫描在残雪下的高差，最后生成带共同边界的两档三角网格。运行 `node tests/regression/v98/test-v98-alpine-troughs.mjs` 检查东侧连续分水岭、雪沟以及两种布局的碎块底面与路边净空。署名见[冰川槽谷与崩积坡](../../../assets/terrain/alpine-cirques/CREDITS.md#冰川槽谷与崩积坡)。
+
+`avalanche_tracks` 根据八邻域落差计算上盘剥蚀与沟底积雪。两条路线的雕刻底面沿用内层 22 公里测区，导出器排除[外侧分水岭](../../assets/terrain/alpine-survey-CREDITS.md#外侧分水岭)的二次叠加。运行时先在地形网格中拼接外山，再把 ACR6 的相对高差施加到实际三角面上。用 `node tests/regression/v98/test-v98-alpine-skyline.mjs` 检查两档雪廊上方及远侧山谷的视线和地形边界。

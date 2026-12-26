@@ -84,6 +84,33 @@ export function regionalAir(id,low,options){
  };
 }
 
+export async function loadRainPlate(T,id,{fallback=false}={}){
+ const [plate,azimuth,density,scale,intensity,soil]=profile[id];
+ let map;
+ try{
+  map=await coastalTexture(T,'../lighting/sky/'+plate+'.sky.webp',false);
+ }catch(error){
+  if(!fallback)throw error;
+  // A missing optional photo must not leave a bright blue sky while the
+  // road and tyres become wet. Keep the overcast energy and its rotation.
+  console.warn('Using diffuse cloud cover without the regional plate',error);
+  const rgb=measurements[plate].slice(5),pixels=new Uint8Array(8);
+  for(let y=0;y<2;y++){
+   const level=measurements[plate][0]*(y?.76:1.18);
+   for(let i=0;i<3;i++)pixels[4*y+i]=Math.round(255*Math.log2(1+level*rgb[i]/.2)/7.6);
+   pixels[4*y+3]=255;
+  }
+  map=new T.DataTexture(pixels,1,2,T.RGBAFormat);
+ }
+ map.colorSpace=T.NoColorSpace;
+ map.wrapS=T.RepeatWrapping;
+ map.magFilter=map.minFilter=T.LinearFilter;
+ map.generateMipmaps=false;
+ map.needsUpdate=true;
+ const horizon=banks[id]?.horizon??(id==='forest'?alderHorizon:[.22,.26,.31]);
+ return {map,azimuth,density,scale,intensity,soil,horizon,wind:banks[id]?.wind??[2.24,.61]};
+}
+
 export async function lightRain(T,renderer,scene,terrain,id,low,track){
  if(id==='akina'&&track?.day)id='haruna';
  const cloud=scene.getObjectByName('Weather / cloud ceiling');
@@ -94,13 +121,7 @@ export async function lightRain(T,renderer,scene,terrain,id,low,track){
   const surface=terrain.renderedGroundY??terrain.groundY.rendered??terrain.groundY;
   terrain.air.configure(T,buildAlderAirField(track,surface,alderRainCanopy(terrain.group),{low}));
  }
- const [plate,azimuth,,,intensity,soil]=profile[id];
- const map=await coastalTexture(T,'../lighting/sky/'+plate+'.sky.webp',false);
- map.colorSpace=T.NoColorSpace;
- map.wrapS=T.RepeatWrapping;
- map.magFilter=map.minFilter=T.LinearFilter;
- map.generateMipmaps=false;
- map.needsUpdate=true;
+ const {map,azimuth,intensity,soil}=await loadRainPlate(T,id);
  const m=cloud.material;
  m.uniforms.wxCapture={value:map};
  m.uniforms.wxSun={value:new T.Vector3(azimuth,intensity,id==='akina'?.49:.76)};

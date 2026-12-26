@@ -53,8 +53,9 @@ class Mesh:
         for t in ribs:
             mid=a.lerp(b,t)+normal*(.12*w*sin(pi*t))
             for index,side in enumerate((-1,0,1)):
-                offset=.69+.31*sin(pi*t+.49)
-                self.vertex(mid+transverse*side*w*offset, (frame+.04+.46*index)/4, .035+.93*t,shade*(.91+.09*t))
+                offset=.83+.17*sin(pi*t+.49)
+                sag=normal*(abs(side)*w*(.32-.13*t))
+                self.vertex(mid+transverse*side*w*offset-sag, (frame+.07+.43*index)/4, .015+.969*t,shade*(.86+.14*t))
         for j in range(len(ribs)-1):
             for i in range(2):
                 a0=root+j*3+i;b0=a0+3
@@ -83,7 +84,7 @@ def crown(seed, variant, far):
         if not far:
             for q in range(3):
                 angle=az+2.13*q
-                p=Vector((cos(angle)*.53,sin(angle)*.53,-.22))
+                p=Vector((cos(angle)*.39,sin(angle)*.39,-.40))
                 wood.tube(bases[1],p,girth*.47,girth*.062,5,.65)
         phase=rng.random()*2*pi
         for j in range(5):
@@ -104,8 +105,12 @@ def crown(seed, variant, far):
                     end=start+shoot*reach*(.42+.38*rng.random())
                     if not far or twig%2==0:
                         wood.tube(start,end,girth*.054,girth*.01,3 if far else 4,.72)
-                    thickness=reach*(.27+.10*rng.random())*(.86+.22*(variant!=1))
+                    thickness=reach*(.34+.11*rng.random())*(.92+.20*(variant!=1))
                     leaves.leaves(start,end,thickness,rng.uniform(-1.28,1.28),rng.randrange(4),rng.uniform(.72,1),far)
+                    if twig%2==0:
+                        fork=start+shoot*.27*reach+Vector((-.29*shoot.y,.29*shoot.x,.18))*reach
+                        wood.tube(start,fork,girth*.041,girth*.012,3,.62)
+                        leaves.leaves(start,fork,thickness*.75,.73*sin(theta+twig),(k+j+twig)%4,.72,far)
                 leaves.leaves(elbow,tip+Vector((0,0,.35)),reach*.32,.83*cos(theta),(branch+j)%4,.87,far)
     return wood,leaves
 
@@ -160,7 +165,8 @@ def packed(source, mesh):
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 wood=material('Bark / Tree Small 02 / Cilliers CC0','port-industrial/street-tree-bark.webp',False)
-leaves=material('Foliage / Tree Small 02 / Cilliers CC0','regions/akina-broadleaf.webp',True)
+leaves=material('Foliage / Tree Small 02 / Cilliers CC0','woodland-v98/alder-boughs.webp',True)
+compact=material('Small leaves / Tree Small 02 / Cilliers CC0','regions/akina-broadleaf.webp',True)
 for far in (False,True):
     tier='far' if far else 'near'
     group=bpy.data.collections.new('Alpine understorey / '+tier)
@@ -168,7 +174,7 @@ for far in (False,True):
     group.hide_viewport=group.hide_render=far
     pieces=[]
     for variant,seed in enumerate((37,223,597)):
-        for data,mat,label in zip(crown(seed,variant,far),(wood,leaves),('alluvial stems','open crowns')):
+        for data,mat,label in zip(crown(seed,variant,far),(wood,compact if far else leaves),('alluvial stems','open crowns')):
             mesh=editable(data,f'{tier} {variant} / {label}',group,mat,variant)
             pieces.append(packed(data,mesh))
     payload=struct.pack('<4sI',b'AFB1',len(pieces))+b''.join(struct.pack('<I',len(p))+p for p in pieces)

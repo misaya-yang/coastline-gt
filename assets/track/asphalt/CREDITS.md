@@ -41,3 +41,15 @@ Coastline GT also projects the same 2 m Gravel Floor 02 survey across the joint 
 ## Bayanbulak summer road
 
 Coastline GT contributors authored the sealed lanes, load-bearing outer apron, worn construction joint, crossing wheel paths and shallow water retention on the unsealed courses. The surface reuses the CC0 scans above and the [Bayanbulak gravel material](../../terrain/regions/README.md). [Duku Highway field photography](https://bbs.zol.com.cn/dcbbs/d33992_23041_6.html) informed the edge and shoulder proportions. The dimensions are adapted to the playable route. No new photograph or road survey is distributed.
+
+### Ligurian paved refuge
+
+The Coastline GT team reworked both Ginestre layouts around a 3.78 m lane, with a separate sealed refuge, fractured longitudinal join and swept limestone fines. The material separates coarse staining from the fine grains of the existing weathered-course scan credited above. Dry wear and the rainfall solver use the same 1.10 and 2.66 m wheel paths per side. The road, guard and collision envelopes retain their original coordinates. This is an authored game cross-section.
+
+### Rim Rock highway
+
+The Coastline GT team authored the wider sealed shoulder, iron-bearing sand deposits, weathered transverse joints and independent runoff paths in `rim-rock.mjs` and the regional road renderer. They sample the existing CC0 road survey and weathered aggregate credited above. The separate Fruita sample retains its survey. The high-pass road in `regional.mjs` uses the same sources with a crushed limestone shoulder, a freeze-thaw profile and locally interrupted edge paint.
+
+### Alder forest road and freight apron
+
+The [Alder swale plants](swale.mjs) and [metric Blender generator](../../../tools/bake-alder-swale.py) are original Coastline GT models. The folded sedges, foxtail stems and low rosettes share one local sod origin. To reproduce `alder-swale.bin` and the editable metric scene, run Blender from the repository root with `--background --factory-startup --python tools/bake-alder-swale.py -- /path/to/outputs`. The loader plants each colony against a triangle of the finished shoulder. The distant level uses the existing stone scan and ground cover. The [forest asphalt](cedar.mjs) and [quay pavement](freight.mjs) reuse the road surveys listed above. Port structures and their source files are described in the [industrial model catalogue](../../terrain/port-industrial/SOURCES.md).

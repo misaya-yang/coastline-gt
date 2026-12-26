@@ -185,3 +185,48 @@ Rebuild both editable scenes and their runtime tiers from the checkout root. Use
 Blender -b -t 3 --factory-startup --python-exit-code 1 -P tools/redmesa/strike-belts.py -- --blend /tmp/strike.blend
 Blender -b -t 3 --factory-startup --python-exit-code 1 -P tools/redmesa/river-terraces.py -- --blend /tmp/river-terraces.blend
 ```
+
+### Plateau watershed and exposed footwalls
+
+Both Red Mesa alignments use a common series of oblique sections reconstructed in Blender from the [USGS 3DEP and Utah Geospatial Resource Center Fruita bare-earth survey](../mesa-survey/README.md) (UT_StatewideSouth_2020_A20, US public domain). Coastline GT extracted the 4 m overview of the existing height archive, rotated and rescaled individual sections, carved dry tributaries, fractured the cap, and re-seated the perimeter against the local Red Canyon terrain. These are adapted landforms on a fictional road. The distant silhouettes are real depth geometry. The terrain grid beneath the running surface is unchanged.
+
+The long alignment also uses four close cuts in the Juniper, mine and Salt Head reaches. The [Namaqualand Cliff 02](../mesa-outcrops/CREDITS.md) scan by Dario Barresi and Rico Cilliers (Poly Haven, CC0 1.0) supplies the fitted cliff relief. The existing [Rock Face albedo, normal and roughness](../regions/README.md) by Greg Zaal and Dario Barresi (Poly Haven, CC0 1.0) and [NPS Grand Wash photography](../mesa-beds/README.md) by E. Van Ness (US public domain) follow the inclined strata. The [Fruita Canyon photograph by NPS / Lynne Mager](https://www.nps.gov/colm/planyourvisit/scenic-rim-rock-drive.htm) was used as a reference for the relationship between the cliff edge and scree slopes. Its pixels were not distributed.
+
+Coastline GT authored the modified relief, contact and erosion masks and exposed profiles. Blender coordinates are X east along game X, Y opposite game Z and Z up. The footwall Z values are offsets above the supporting terrain. Distances are in game metres. The CGD2 archives contain the horizontal transform per grid, signed elevation deltas in eighths of a metre, a contact mask and fissure occlusion. Low detail retains the same boundaries and samples every second vertex along each axis. Only the selected tier loads in game.
+
+Rebuild the editable scene and both archives from repository inputs with Blender 5.3.1. Pass `--output` after the blend path for an isolated reproduction.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/redmesa/canyon-divides.py -- --blend /tmp/Canyon-Divides.blend
+node tests/regression/v98/test-v98-desert-divides.mjs
+```
+
+## Depositional fans and rooted washes on both routes
+
+Coastline GT authored the branching fan meshes, weathering and plant placement in
+`alluvial-fans.mjs`. Graded pockets, broken beds and dry-channel edges reference
+[Grand Wash in Capitol Reef](https://runwildmychild.com/exploring-capitol-reef-with-kids/)
+and the [National Park Service upland shrub catalogue](https://www.nps.gov/care/learn/nature/shrubs.htm).
+These are visual references only. The fans use the same USGS-derived game surface and
+sediment material as the surrounding terrain. The root solver follows the visible
+Blender sections wherever they rise above the measured soil.
+
+The `scree.bin.gz` and `scree-low.bin.gz` meshes are Blender reductions of the four
+[Poly Haven Namaqualand Rocks 01](https://polyhaven.com/a/namaqualand_rocks_01)
+scans by Greg Zaal and Jenelle van Heerden, [CC0 1.0](https://polyhaven.com/license).
+Welded positions retain split UV islands, surface normals and the existing colour,
+normal and ARM maps. The game regrades the rock varnish for local sediment. The
+[original asset manifest](../mesa-outcrops/sources.json) records the upstream sources.
+The two layouts also reuse [the CC0 scrub, dried grass, fallen wood and Utah juniper
+photography](../mesa-flora/CREDITS.md) credited there to James Ray Cock, Jenelle van
+Heerden, Rico Cilliers, Greg Zaal and Z3lvs / zx3lvta7us. The new short-range
+juniper crowns fan out around individual woody forks. The existing distant cutouts
+start beyond the close and middle slope communities.
+
+Rebuild both stone tiers and an editable Blender file offline from the retained
+source meshes and PBR maps. The editable file retains the decimation modifiers.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/redmesa/scree-lod.py -- /tmp/red-mesa-scree.blend
+node tests/regression/v98/test-v98-desert-piedmont.mjs
+```

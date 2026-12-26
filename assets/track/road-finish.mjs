@@ -2,6 +2,7 @@ import {wearSample} from './asphalt/aggregate.mjs';
 // Surface dressing only: all position, yaw, camber and collision truth belongs to track.mjs.
 // Palettes are original art direction; road widths, rail position and contact are never modified.
 const regions={
+ yunling:['Yunling watershed road','gorge',0xe8b345,0xe0ded1,3.84,10.34,.079,.074,0x958674,0x88824e],
  ginestre:['Ligurian salt-bleached SP24','coast',0xded6c7,0xdfd8c9,3.28,8.50,.064,.072,0x888373,0x73805e],
  alpine:['French mountain pass','alpine',0xddded3,0xdce0d7,3.0,9.5,.063,.074,0x879087,0x888b76],
  desert:['US red-mesa passing zones','mesa',0xc69f58,0xddcfba,4.45,15.8,.059,.072,0xb28466,0xa76f4c],
@@ -136,6 +137,15 @@ export function installMarkingFinish(material,id){
    vec3 pigment=mix(vec3(.87,.84,.75),vec3(1.),newPaint);
    float residue=wornPigment*(.085+.26*(1.-smoothstep(.003,.020,edgeDistance)))*(.35+.65*lineWear);
    diffuseColor.rgb*=pigment*(1.-residue-.24*chipMask);
+   ${id==='ginestre'?`
+   // Salt splits the porous chalk at the wheel-side edge first.
+   float pitField=mix(lineWear,markingNoise(markingGround*14.3),.36);
+   float pinholes=smoothstep(.39,.78,pitField+.34*(flakes-.5))*(1.-smoothstep(.009,.073,upper));
+   float chalkWear=(1.-.64*newPaint)*(.28*pinholes+(.28+.52*pinholes)*(1.-smoothstep(.006,.061,edgeDistance)));
+   diffuseColor.rgb*=1.-min(.72,1.19*chalkWear)*closeInk;
+   // Keep sub-pixel losses in colour. A second coverage cut after
+   // the filtered base edge punches square holes into the line.
+   diffuseColor.a*=1.-.12*chalkWear*closeInk;`:''}
    ${id==='akina'?`vec2 splitUV=vec2(.87*markingGround.x+.49*markingGround.y,-.49*markingGround.x+.87*markingGround.y);
    float coarseAge=markingNoise(splitUV*.49+vec2(19.2,3.92));
    float exposed=smoothstep(.37,.74,.55*coarseAge+.45*lineWear)*wornPigment;
@@ -168,6 +178,7 @@ export function installMarkingFinish(material,id){
 // from the base map, and the 30 m scan controls the mix of aged binder, mineral
 // exposure and roughness. The two orientations run across the lap join in XZ.
 const pavementProfiles={
+ yunling:[.71,.53,.58,1.06],
  ginestre:[.92,.48,.72,1.04],
  alpine:[.69,.20,.50,1.00],
  desert:[.84,1.0,.79,1.13],

@@ -1,6 +1,6 @@
 import {exchangeTower,millRoof} from './port-industrial/exchange-roofs.mjs';
 import {installRoomDepth,harbourBlocks,installGlazedReflection} from './port-interior.mjs';
-import {emitRecessedOffice} from './port-facades.mjs';
+import {emitRecessedOffice,emitBondStreet} from './port-facades.mjs';
 import {cargoExchangeWarehouse,dispatchUpperDetails,dressFreightEnd,exchangeBacklotBlock} from './port-industrial/backlot.mjs';
 
 // Original Port Meridian building forms. Inputs and facade modules are in metres.
@@ -436,7 +436,38 @@ export function buildMeridianParcel({block,inst,local}, materials, lot) {
     const rise=gable ? .095*w : .050*w;
     const angle=Math.atan2(rise,w*.5);
     body('concrete loading plinths',stone,0,(.71+baseGround)/2,0,w,.71-baseGround,d,0x827c70);
+    const gatehouse=x< -128&&z> -215&&z< -84;
     if(backlot)dressFreightEnd(body,materials,{w,d,h,lantern:freightLantern,low:materials.low});
+    else if(gatehouse){
+      // The old quay turns past the end wall. Carry the roof on the side
+      // girders, leaving deep freight openings facing the quay approach.
+      const head=h-1.56;
+      for(const side of [-1,1]){
+        body('quay repair side girder',masonryReturn,side*(w/2-.28),(h+.71)/2,0,
+          .54,h-.71,d,0x936646);
+        const z0=side*(d/2-.26),bay=(w-.85)/3;
+        body('quay repair lintel',masonryReturn,0,head+.15,z0,w,.35,.72,0x9d7356);
+        body('quay repair clerestory',glass,0,head+.78,z0-side*.35,w-.83,.98,.14,0x4a6060);
+        body('quay repair soffit',iron,0,h-.16,z0,w,.35,.81,0x696858);
+        body('quay repair bays',iron,0,head*.5+.34,z0-side*3.32,w-.77,head-.62,.21,0x302f2b);
+        for(let i=0;i<=3;i++){
+          const u=bay*(i-1.5);
+          body('quay repair brick piers',masonryReturn,u,(h+.71)/2,z0,.78,h-.71,.87,0x9f6f57);
+          body('quay repair pier boots',stone,u,1.06,z0,.98,.89,1.08,0xa89980);
+          if(i===3)continue;
+          const door=u+bay*.5;
+          if(i!==1||side===1)body('quay repair recessed shutters',sheet,door,.29+head*.5,z0-side*.62,
+            bay-.67,head-.74,.16,i===2?0x687876:0x8e978e);
+          for(const k of [-1,1])body('quay repair jamb',iron,door+k*(bay/2-.52),.33+head*.5,
+            z0-side*1.73,.14,head-.74,3.32,0x41403d);
+        }
+        body('quay repair canopy',sheet,0,head+.05,z0+side*.77,w+.16,.2,2.18,roof);
+        body('quay repair fascia',iron,0,head-.1,z0+side*1.82,w+.20,.32,.13,0x733f32);
+        if(!materials.low)for(let i=-8;i<=8;i++){
+          body('quay repair steel sash',iron,w*.053*i,head+.79,z0-side*.22,.085,1.01,.11,0x575c59);
+        }
+      }
+    }
     else body('sheet-clad warehouses',sheet,0,(h+.71)/2,0,w-.13,h-.71,d-.12,wall);
     if (gable) {
       for (const side of [-1,1]) {
@@ -660,6 +691,10 @@ export function buildMeridianParcel({block,inst,local}, materials, lot) {
     body('Customs roof overrun cap',stone,w*.18,roof+2.44,-d*.205,w*.34,.21,d*.37,sill);
     body('Customs under-roof screen',iron,w*.184,roof+1.71,-d*.205-d*.181,w*.226,1.22,.117,0x646d65);
     for(let j=0;j<6;j++)body('Customs under-roof screen',iron,w*.184,roof+1.13+.193*j,-d*.205-d*.19,w*.220,.053,.18,0x72796e);
+    return district;
+  }
+  if(!modern&&x<192&&z< -51&&z> -218){
+    emitBondStreet({inst,local},body,materials,lot,variant);
     return district;
   }
   // Retain the original lot and floor levels. At the street, the plinth is

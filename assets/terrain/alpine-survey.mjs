@@ -3,6 +3,7 @@ import {coastalTexture} from './coastal-scans.mjs';
 import {alpineSouthernRidges} from './landform-surface.mjs';
 import {alpineReturnCut} from './alpine-return-cut.mjs';
 import {galibierGradeFragment,galibierSchistFragment,galibierSchistNormal} from './alpine-schist/loader.mjs';
+import {outerGalibier} from './alpine-range-data.mjs';
 
 const limit = 1824;
 const stride = 8;
@@ -11,6 +12,29 @@ const cubic = (a,b,x) => {
   const t=Math.min(1,Math.max(0,(x-a)/(b-a)));
   return t*t*(3-2*t);
 };
+
+// The outer watershed lives in the same vertex buffer as the road-facing
+// survey. Only the Galibier entry loads the additional IGN survey window.
+const outerHeights=new Uint8Array(337*337);
+for(let j=0,k=0;j<337;j++)for(let i=0;i<337;i++){
+  const x=(i-168)*16,z=(j-168)*16;
+  if(Math.max(Math.abs(x),Math.abs(z))>=1168&&x*x+z*z<3220**2)
+    outerHeights[i+j*337]=outerGalibier.charCodeAt(k++);
+}
+
+function outerWatershed(x,z,y,clearance){
+  const edge=Math.max(Math.abs(x),Math.abs(z));
+  if(edge<1200||edge>2680||clearance<=85)return 0;
+  const radius=Math.hypot(x,z);
+  if(radius>=3160)return 0;
+  const u=x/16+168,v=z/16+168,i=Math.floor(u),j=Math.floor(v),k=i+j*337;
+  const a=u-i,b=v-j;
+  const summit=2*((1-b)*((1-a)*outerHeights[k]+a*outerHeights[k+1])+
+   b*((1-a)*outerHeights[k+337]+a*outerHeights[k+338]));
+  const support=cubic(1200,1790,edge)*cubic(85,136,clearance);
+  const rim=(1-cubic(2360,2660,edge))*(1-cubic(2780,3160,radius));
+  return support*(summit*rim-y);
+}
 
 export function decodeAlpineSurvey(buffer) {
   const data = new DataView(buffer);
@@ -108,9 +132,10 @@ function alpineWatershedCut(x,z,clearance){
 // survey's local ridges and cuts after grading so it does not create a bare,
 // perfectly smooth apron. Symmetric offsets keep a linearly inclined face
 // unchanged. Only the cut slope outside the road envelope may receive relief.
-export function alpineCuts(sample,x,z,elevation,clearance) {
+export function alpineCuts(sample,x,z,elevation,clearance,includeOuter=true) {
   const weight=cubic(23,48,clearance)*(1-cubic(111,167,clearance))*cubic(17,38,elevation);
-  const groundCut=alpineAscentCut(x,z,elevation,clearance)+alpineWatershedCut(x,z,clearance)+alpineReturnCut(x,z,elevation,clearance);
+  const groundCut=alpineAscentCut(x,z,elevation,clearance)+alpineWatershedCut(x,z,clearance)+alpineReturnCut(x,z,elevation,clearance)+
+    (includeOuter?outerWatershed(x,z,elevation,clearance):0);
   if(weight<.0001)return groundCut;
   const a=sample(x-17,z-6),b=sample(x+17,z+6);
   const c=sample(x+9,z-19),d=sample(x-9,z+19);
@@ -431,9 +456,17 @@ ${grade?'uniform sampler2D galibierGrade;':''}${schist?'uniform sampler2D alpine
         ${schist ? galibierSchistFragment : ''}
         ${schist?`float meltZone=(1.-smoothstep(.055,.255,angleProxy))*
           (1.-smoothstep(41.,192.,length(vViewPosition)))*(1.-alpineHead);
+        float outerRange=smoothstep(1300.,1730.,max(abs(wp.x),abs(wp.z)));
+        // The extended divide is outside the original orthophoto. Let
+        // the new bed normal and channel curvature control firn retention.
+        float aspect=clamp(.5-.48*terrainAxis.x+.26*terrainAxis.z,0.,1.);
+        float trough=smoothstep(.18,.65,hollow96+.19*fractures+.34*foldRelief.z);
+        float hold=smoothstep(305.,414.,wp.y+37.*aspect+32.*trough+15.*foldRelief.z)*
+          (1.-smoothstep(.12,.46,angleProxy))*(.38+.62*trough);
         vec4 massif=alpineMassif(wp,terrainAxis,foldRelief,.55*fractures+.45*sharpTalus,
-          max(snowTaper*alpineHead,snowRemnant),upperCover.r,max(couloir,hollow96));
-        float massBlend=galibierWeight*(.50+.31*alpineHead+.12*bedSlope);
+          mix(max(snowTaper*alpineHead,snowRemnant),hold,outerRange),
+          mix(upperCover.r,aspect,outerRange),mix(max(couloir,hollow96),trough,outerRange));
+        float massBlend=mix(galibierWeight*(.50+.31*alpineHead+.12*bedSlope),.96,outerRange);
         terrainBase=mix(terrainBase,massif.rgb*mix(.78,1.19,sharpTalus),massBlend);
         snowTaper=max(snowTaper,massif.a);
         vec3 contactGround=alpineFoot(wp,angleProxy,foldRelief,fractures);

@@ -17,22 +17,26 @@ export function registerEntryMaterials(track,materials){
  for(const material of materials)if(material?.isMaterial)remember(entryMaterials,track,material);
 }
 
-// In the bundled Three renderer compileAsync waits for linking. Uniform and
-// attribute introspection still waits until the first visible draw. Resolve
-// only the off-axis programs reported on the starting straight. Double-sided
-// transparent paint uses two programs. An unsupported renderer can draw lazily.
+// compileAsync waits for link completion. Three defers uniform and attribute
+// discovery until the first draw, at which point the driver's synchronous
+// status query can drain an entire frame. Resolve already linked programs
+// in one pass before any draws, including the next bend's currently hidden
+// materials. No programs are created here, no shader diagnostics suppressed.
 export function prepareEntryPrograms(renderer,track){
+ const seen=new Set();
+ function inspect(program){
+  if(!program||seen.has(program)||program.isReady?.()===false)return;
+  seen.add(program);
+  program.getUniforms?.();
+ }
+ for(const program of renderer.info?.programs??[])inspect(program);
+ // A renderer may expose per-material variants only. Preserve the explicit
+ // entry registry for transparent paint and for restored WebGL contexts.
  const materials=entryMaterials.get(track);
  if(!materials||!renderer.properties?.get)return;
- const seen=new Set();
  for(const material of materials){
   const programs=renderer.properties.get(material)?.programs;
-  if(!(programs instanceof Map))continue;
-  for(const program of programs.values()){
-   if(seen.has(program)||program?.isReady?.()===false)continue;
-   seen.add(program);
-   program?.getUniforms?.();
-  }
+  if(programs instanceof Map)for(const program of programs.values())inspect(program);
  }
 }
 export function uploadEntryTextures(renderer,track){

@@ -2,6 +2,7 @@ import {assembly} from './geometry.mjs';
 import {portConcreteFinish} from '../port-quay.mjs';
 import {portSheetTextures} from '../region-light.mjs';
 import {registerEntryMaterials} from '../../lighting/launch-frame.mjs';
+import {installBulkTerminals} from './bulk-terminal.mjs';
 
 const plans=[
  {id:'North Transfer breakbulk shed',x:-133.1,z:135.3,yaw:0,w:19.60,d:14.90,range:245},
@@ -290,7 +291,9 @@ export function installMeridianWorkingCourts(T,parent,track,ground,{wet=false,lo
  const courts=plans.map((site,i)=>measuredSite(T,track,ground,site,shapes[i],materials,low)).filter(Boolean);
  parent.add(...courts.map(c=>c.group));
  const ready=loadTextures?Promise.allSettled([materials.concrete.userData.loadScan(),
-  portSheetTextures(T).then(maps=>scanSteel(materials.sheet,maps))]):Promise.resolve();
+  portSheetTextures(T).then(maps=>scanSteel(materials.sheet,maps)),
+  installBulkTerminals(T,parent,track,ground,{low,wet,loadTextures}).catch(error=>
+   console.warn('Optional Meridian bulk terminal unavailable',error))]):Promise.resolve();
  const update=camera=>{
   for(const {group,site} of courts)group.visible=(camera.x-site.x)**2+(camera.z-site.z)**2<site.range**2;
  };

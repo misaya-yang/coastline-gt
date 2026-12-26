@@ -1,3 +1,4 @@
+import {meridianRoadsideArt} from './port-industrial/works.mjs';
 import {readSurvey95} from './survey-relief.mjs';
 import {installOuterHeadlands} from './port-industrial/outer-headlands.mjs';
 import {lightWorkingQuays} from './port-industrial/quay-light.mjs';
@@ -58,6 +59,28 @@ function fittingBounds(T,node){
   return bounds;
 }
 
+// PWR1 encodes positions within 32 m of the origin. One local frame per
+// half keeps both match planes within 1 mm, including the skew at midspan.
+async function installEastLink(T,parent,wet,low,scan){
+  const art=meridianRoadsideArt(T,wet,{low,scan});
+  const bank=new T.Group();
+  bank.name='East Cut / steel bowstring crossing';
+  const halves=await Promise.all([-1,1].map(async sign=>{
+    const id='east-link-'+(sign===1?'north':'south');
+    const [far,near]=await Promise.all([art.load(id+'-far'),low?null:art.load(id+'-near')]);
+    const lod=new T.LOD();
+    lod.name='East Cut / '+id;
+    lod.position.set(843+4.4*sign,16,158+20*sign);
+    if(near)lod.addLevel(near,0);
+    lod.addLevel(far,near?145:0,.12);
+    lod.addLevel(new T.Group(),926,.09);
+    return lod;
+  }));
+  await art.ready;
+  bank.add(...halves);
+  parent.add(bank);
+}
+
 export async function installEstuary(T,parent,{track,groundY,low=false,weather='clear',wind,scan=canLoadCoastal()}){
   if(track.circuitId!=='city'||track.layout!=='grand')return null;
   const group=new T.Group();
@@ -115,14 +138,19 @@ export async function installEstuary(T,parent,{track,groundY,low=false,weather='
   buildPortRailAndMaterialsDistricts(context);
   buildInnerHarbourGround(context);
   parent.add(group);
+  const arch=canLoadCoastal()?installEastLink(T,group,weather==='rain',low,scan)
+    .catch(e=>console.warn('East Cut / using the lower viaduct',e)):null;
   const planting=growBank(T,group,track,ground,low).catch(e=>console.warn('Inner dyke trees unavailable',e));
   const renewal=canLoadCoastal()?installMeridianRenewal(T,group,{track,groundY:ground,low,wet:weather==='rain',scan}):null;
   const districts=canLoadCoastal()?installInnerHarbour(T,group,{track,ground,low,wet:weather==='rain',scan,place:attach}):null;
+  const manufacturing=canLoadCoastal()?import('./port-campus/index.mjs')
+    .then(m=>m.installWorkingDistrict(T,group,{track,groundY:ground,low,wet:weather==='rain',scan}))
+    .catch(e=>console.warn('Landward port buildings unavailable',e)):null;
   if(scan&&!low){
     const ranges=await loadEstuarySurfaces(T,materials);
     stats.scans=ranges.filter(v=>v.status==='fulfilled').length;
   }
-  await Promise.all([renewal,planting,districts]);
+  await Promise.all([renewal,planting,districts,arch,manufacturing]);
   if(scan&&!low)group.bindQuayGround=lightWorkingQuays(T,group,materials);
   installOuterHeadlands(T,group,low,await finishSurvey?.());
   return group;

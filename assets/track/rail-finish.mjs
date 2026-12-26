@@ -2,6 +2,7 @@
 // microstructure and use its chroma to locate small areas of transferred oxide.
 // Dust and salt are a separate dielectric layer concentrated in the lower fold.
 const districts={
+ yunling:{zinc:0xa5a9a4,deposit:0x968369,metal:.69,rough:.68,film:[.43,.18,.20,.17],seed:24.63},
  ginestre:{zinc:0xb9b8ae,deposit:0x9c9581,metal:.70,rough:.63,film:[.44,.15,.25,.68],seed:1.23},
  alpine:{zinc:0xbcc2c3,deposit:0xa4a69c,metal:.76,rough:.60,film:[.25,.09,.34,.37],seed:3.64},
  desert:{zinc:0xb6b0a3,deposit:0x9a7856,metal:.69,rough:.65,film:[.69,.14,.16,.08],seed:8.56},

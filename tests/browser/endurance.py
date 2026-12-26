@@ -34,7 +34,7 @@ FINISH = "if(event==='finish'){skills.bank();rankRacers();"
 INIT = """options => {
     performance.setResourceTimingBufferSize(10000);
     localStorage.setItem('coast-gt-mute','1');
-    const rows=[], laps=[], heap=[], tasks=[], queryQueue=[];
+    const rows=[], laps=[], heap=[], tasks=[], queryQueue=[], conditions=[];
     const supported = PerformanceObserver.supportedEntryTypes;
     for (const type of ['longtask', 'long-animation-frame']) {
       if (!supported.includes(type)) continue;
@@ -65,7 +65,7 @@ INIT = """options => {
 
     function save(now, reason) {
       if (result) return;
-      result={firstNow,endNow:now,reason,laps,rows,heap,tasks,disjoint,
+      result={firstNow,endNow:now,reason,laps,rows,heap,tasks,conditions,disjoint,
               timerSupported:!!timer,timerPeriod,performanceObserverTypes:supported,
               timeOrigin:performance.timeOrigin};
       resolve(result);
@@ -73,6 +73,12 @@ INIT = """options => {
 
     window.__endurance={
       finished,
+      // Lap timing returns to zero at each finish. Keep camera inputs tied
+      // to elapsed driving frames so the next cue survives a lap boundary.
+      viewCue(target) {
+        if (result) return 'done';
+        return firstNow!==null && lastNow-firstNow>=target*1000 ? 'ready' : false;
+      },
       arm(){setTimeout(()=>save(performance.now(),'deadline'),options.timeoutMs);},
       begin(renderer){
         if (result) return;
@@ -95,6 +101,10 @@ INIT = """options => {
              info.calls,info.triangles,memory.textures,memory.geometries,
              gl.drawingBufferWidth,gl.drawingBufferHeight,scale,null,null];
         rows.push(row);
+        if (pose.weatherSeed && rows.length%15===1) {
+          const {weatherTime,precipitation,roadFilm,puddles,wetness}=pose;
+          conditions.push({now,weatherTime,precipitation,roadFilm,puddles,wetness});
+        }
         lastNow=now;
         if (rows.length%30===1 && performance.memory) {
           const {usedJSHeapSize,totalJSHeapSize}=performance.memory;
@@ -178,9 +188,19 @@ def counters(values):
             "p95":ordered[round((len(ordered)-1)*.95)],"max":ordered[-1]}
 
 
+def display(args):
+    if args.mobile:
+        return {"width": 844, "height": 390}, 2
+    if args.width:
+        return {"width": args.width, "height": round(args.width*9/16)}, 1
+    return VIEWPORT, 1
+
+
 def capture(browser, args, url, case):
     browser_cdp = browser.new_browser_cdp_session()
-    with browser.new_context(viewport=VIEWPORT, screen=VIEWPORT, device_scale_factor=1,
+    viewport, dpr = display(args)
+    with browser.new_context(viewport=viewport, screen=viewport, device_scale_factor=dpr,
+                             is_mobile=args.mobile, has_touch=args.mobile,
                              locale="zh-CN", service_workers="block") as context:
         options = dict(laps=args.laps, seconds=args.seconds, timeoutMs=args.deadline * 1000)
         context.add_init_script(f"({INIT})({json.dumps(options)})")
@@ -237,6 +257,8 @@ def capture(browser, args, url, case):
         launch_ms = page.evaluate("performance.now()")
         initial = page.evaluate("__coastState()")
         verify_case(initial, case)
+        if args.forecast and initial.get("weatherSeed") != args.forecast:
+            raise RuntimeError("Wrong forecast number")
         if "originalMainSha256" not in instrumentation:
             raise RuntimeError("Did not intercept the intended game entry")
         if args.isolate_clock and "clockIsolation" not in instrumentation:
@@ -250,11 +272,32 @@ def capture(browser, args, url, case):
         if args.preflight or issues:
             return report
 
-        page.evaluate((HERE / "line-driver.js").read_text(),args.speed)
+        page.evaluate((HERE / "line-driver.js").read_text(),dict(goalKmh=args.speed,feedback=args.feedback))
         initial_processes = browser_cdp.send("SystemInfo.getProcessInfo")["processInfo"]
         initial_cpu = page_cdp.send("Performance.getMetrics")["metrics"]
         page.evaluate("window.__endurance.arm()")
-        page.locator("#startBtn").click()
+        start = page.locator("#startBtn")
+        if args.mobile:
+            start.tap()
+        else:
+            start.click()
+        if args.sound or args.views:
+            page.wait_for_function("__coastState().mode==='drive' && __coastState().countdown===0")
+        if args.sound and page.evaluate("__coastState().muted"):
+            page.keyboard.press("m")
+        report["viewChanges"] = []
+        for i, key in enumerate(args.views):
+            cue = page.wait_for_function("target=>window.__endurance.viewCue(target)",
+                                         arg=(i+1)*args.interval, timeout=(args.deadline+2)*1000)
+            if cue.json_value() == "done":
+                break
+            at = page.evaluate("performance.now()")
+            page.keyboard.press(key)
+            page.wait_for_timeout(380)
+            state = page.evaluate("__coastState()")
+            report["viewChanges"].append(dict(atMs=at,key=key,camera=state["camera"],
+                car=state["carModel"],speed=state["speed"],buffer=state["drawingBuffer"],
+                sound=state["engineAudioStatus"],muted=state["muted"],memory=state["gpuMemory"]))
         drive = page.evaluate("window.__endurance.finished")
         end = page.evaluate("__coastState()")
         verify_case(end,case)
@@ -294,8 +337,11 @@ def statistics(report, args, mesa, rss_rows, rss_errors):
     active_tasks = [task for task in drive["tasks"] if first_now <= task[1] <= end_now]
     long_task_counts = Counter(task[0] for task in active_tasks)
     reports = report["resources"]
+    viewport, dpr = display(args)
     report.update(
-        method={"frameColumns":FRAME_COLUMNS,"viewport":VIEWPORT,"dpr":1,"targetKmh":args.speed,
+        method={"frameColumns":FRAME_COLUMNS,"viewport":viewport,
+                "dpr":dpr,"targetKmh":args.speed,
+                "emulatedTouch":args.mobile,"feedback":args.feedback,"audioEnabled":args.sound,
                 "laps":args.laps,"seconds":args.seconds,"hardwareOnly":True,"coldBrowserProfile":True,
                 "clock":"Real rAF timestamps between submitted driving frames, excluding countdown.",
                 "cpu":"Elapsed performance.now within the game frame, including the measurement hooks.",
@@ -379,9 +425,18 @@ def main():
     parser.add_argument("--output",required=True,type=Path)
     parser.add_argument("--chrome",default=os.environ.get(
         "CHROME_BIN","/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
-    parser.add_argument("--circuit",default="city",choices=REGIONAL_CARS)
+    cars={**REGIONAL_CARS,"desert":"f40","yunling":"r8"}  # exclude the optional presentation scene
+    parser.add_argument("--circuit",default="city",choices=cars)
     parser.add_argument("--car")
-    parser.add_argument("--weather",default="clear",choices=("clear","rain","fog"))
+    parser.add_argument("--weather",default="clear",choices=("clear","rain","fog","dynamic"))
+    parser.add_argument("--width",type=int,choices=(1280,1440,1920,2560,3840))
+    parser.add_argument("--forecast",type=int,choices=range(1,10),help="repeatable dynamic weather number")
+    parser.add_argument("--mobile", action="store_true",help="844 x 390 CSS, DPR 2, emulated touch on the host GPU")
+    parser.add_argument("--native", action="store_true",help="request the selected internal size on high quality")
+    parser.add_argument("--sound",action="store_true",help="exercise the production WebAudio graph")
+    parser.add_argument("--feedback",choices=("yaw","off"), default="off")
+    parser.add_argument("--views",default="",help="ordered sequence of in-game view shortcuts, e.g. bcccb")
+    parser.add_argument("--interval",type=float,default=2.3,help="driving seconds between view shortcuts")
     parser.add_argument("--quality",default="eco",choices=("eco","low","high"))
     parser.add_argument("--layout",default="classic",choices=("classic","grand"))
     window=parser.add_mutually_exclusive_group()
@@ -401,8 +456,22 @@ def main():
     if not all(math.isfinite(n) and n>0 for n in (duration,args.speed,args.deadline)):
         parser.error("Duration, speed and deadline must be positive")
     case={"scene":"regional","circuit":args.circuit,"layout":args.layout,
-          "car":args.car or REGIONAL_CARS[args.circuit],"weather":args.weather,"quality":args.quality}
+          "car":args.car or cars[args.circuit],"weather":args.weather,"quality":args.quality}
     url=case_url(args.url,case)
+    if args.forecast:
+        if args.weather != "dynamic":
+            parser.error("A forecast requires dynamic weather")
+        url+=f"&forecast={args.forecast}"
+    if args.mobile and args.width:
+        parser.error("--mobile has its own viewport")
+    if args.native:
+        if args.mobile or args.quality != "high":
+            parser.error("Use native internal resolution on desktop high")
+        url+="&resolution=native"
+    if not math.isfinite(args.interval) or args.interval<=0 or not args.views.isalpha() and args.views:
+        parser.error("Invalid view sequence")
+    if args.seconds and args.interval*len(args.views)+.6>=args.seconds and args.views:
+        parser.error("Leave enough time to observe the last view switch")
     args.output.parent.mkdir(parents=True,exist_ok=True)
     report=run(args,url,case)
     write_json(args.output,report)

@@ -130,7 +130,12 @@ export function installLensRain(T,surface,uniforms){
   if(!drive)return;
   for(let i=0;i<state.length;i++){
    const slot=state[i],out=drops[i];
-   if(clock>=slot.next)spawn(i,slot,view);
+   const rain=pose?.precipitation??1;
+   if(clock>=slot.next&&rain>.025){
+    spawn(i,slot,view);
+    slot.opacity*=Math.sqrt(rain);
+    slot.next+=1.8*(1-rain);
+   }
    const age=clock-slot.born;
    if(!(age<slot.life)){out.w=0;continue;}
    const spread=slot.x<.5?-1:1;

@@ -64,3 +64,18 @@ export function quarterPose(want,target,pose,forward,side,floor){
  want.y=Math.max(want.y,floor(want.x,want.z)+.43);
  target.set(x+forward.x*.68,y+.78+grade*.68,z+forward.z*.68);
 }
+
+// The boom and its point of aim share the same road frame. Moving only the
+// aim (29% of one sample ahead) used to lose most of the grade and sometimes
+// hide the descent behind the tail. Project both offsets onto the tyre plane,
+// including any yaw lag on corner entry. Leave a little horizon stabilization
+// and keep the parked grid's higher, level view while the car pulls away.
+export function alignPursuit(want,target,state,speed){
+ const pitch=Math.tan(Math.max(-.32,Math.min(.32,state.roadPitch||0)));
+ const bank=Math.tan(Math.max(-.20,Math.min(.20,state.roadBank||0)));
+ const x=Math.sin(state.yaw),z=Math.cos(state.yaw);
+ const sx=pitch*x+bank*z,sz=pitch*z-bank*x;
+ const t=Math.min(1,Math.max(0,speed/10)),running=t*t*(3-2*t);
+ want.y+=((want.x-state.x)*sx+(want.z-state.z)*sz)*.82*running;
+ target.y+=((target.x-state.x)*sx+(target.z-state.z)*sz)*.82*running;
+}

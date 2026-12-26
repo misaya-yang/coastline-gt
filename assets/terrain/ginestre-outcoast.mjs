@@ -69,6 +69,8 @@ export function buildGinestreReturnGroves(T,group,bed,distance,options){
 }
 
 export {weatherGinestreCapes,composeGinestreCoast} from './ginestre-cape-weathering.mjs';
+export {cornicheRunoff} from './ginestre-runoff.mjs';
+export {extendGinestreRange,serraValley} from './ginestre-topography.mjs';
 export {makeGinestreReefs} from './ginestre-reef.mjs';
 export {makeGinestreHamlet,makeGinestreFieldHomes,isGinestreHamletFootprint} from './ginestre-hamlet.mjs';
 export {dressGinestreCrowns} from './ginestre-crowns.mjs';

@@ -1,3 +1,4 @@
+import {roadSupport} from '../world/road-network.mjs';
 // Original track-contact effects. At most two indexed world-space draws; no webcam,
 // frame grab, global blur, texture download, or influence on vehicle physics.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -50,10 +51,10 @@ function rubberStrips(T,scene,track,roadWidth) {
   if(old&&dist<.47)return;
   if(old&&dist>Math.max(2.2,speed*(h+.05)+.45))old=null;
   const p=track?.project?.(x,z);
-  if(p&&Math.abs(p.lateral)>=roadWidth-.015){ends[k]=null;return;}
+  if(p&&Math.abs(p.lateral)>=(p.width??roadWidth)-.015){ends[k]=null;return;}
   const half=.073+.048*smooth(.15,.92,power),dx=cy*half,dz=-sy*half;
   const cs=p?Math.cos(p.yaw):1,sn=p?Math.sin(p.yaw):0,cross=cs*dx-sn*dz,along=sn*dx+cs*dz;
-  const height=(side)=>p?finite(track?.surfaceY?.(p.s+side*along,p.lateral+side*cross),p.y)+.025:y+.025;
+  const height=(side)=>p?finite(track.surfaceY&&roadSupport(track,p,p.lateral+side*cross,side*along),p.y)+.025:y+.025;
   const next={x,z,left:[x-dx,height(-1),z-dz],right:[x+dx,height(1),z+dz],
    s:old?Math.abs(old.s)+dist:0,loose,born:clock.value,alpha:old ? .48*smooth(.07,.84,power) : 0};
   ends[k]=next;if(!old)return;
@@ -216,7 +217,7 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
  function surfaceAt(x,z,y){
   if(!track?.project)return y;
   const p=track.project(x,z);if(!p)return y;
-  const road=track.surfaceY?.(p.s,p.lateral)??p.y;
+  const road=track.surfaceY?roadSupport(track,p):p.y;
   const side=smooth(width+1.1,width+5.8,Math.abs(p.lateral));
   const ground=side>0?(track.groundY?.(x,z)??road):road;
   const h=road+(ground-road)*side;
@@ -257,7 +258,9 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
   const cy=Math.cos(s.yaw),sy=Math.sin(s.yaw),angle=s.yaw-finite(s.roadYaw,s.yaw),lat=finite(s.lateral);
   const vx=finite(s.vx,s.speed*sy),vz=finite(s.vz,s.speed*cy);
   const slide=clamp(Math.max(finite(s.rearScrub),.67*finite(s.drift),smooth(.085,.345,Math.abs(finite(s.driftAngle)))),0,1)*smooth(7,16,spd);
-  const wetGravel=track?.circuitId==='bayin'&&s.weather==='rain'&&finite(s.roadGravelRatio)>.25;
+  const water=s.wetness??(s.weather==='rain'?1:0);
+  const wetGravel=(track?.circuitId==='bayin'||track?.circuitId==='yunling'||track?.branches?.length)&&finite(s.roadGravelRatio)>.25
+    ?smooth(.12,.67,water):0;
   for(const p of pool){
    if(!(p.life>0))continue;
    p.age+=h;if(p.age>=p.life){p.life=0;continue;}
@@ -277,17 +280,17 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
    const side=k*2-1,lx=side*halfTrack,offset=lat+lx*Math.cos(angle)+rearZ*Math.sin(angle),
     edge=Math.max(smooth(width-.03,width+.54,Math.abs(offset)),s.surface==='grass'?.89:0,finite(s.roadGravelRatio)),
     naturalDust=finite(s.roadGravelRatio)>.25?1:0,
-    dust=edge*smooth(3.8,18,spd)*(s.weather==='rain'?.35:1),
-    smoke=slide*(1-edge)*(s.weather==='rain'?0:1);
+    dust=edge*smooth(3.8,18,spd)*(1-.65*water),
+    smoke=slide*(1-edge)*(1-smooth(.05,.58,water));
    // Side-specific contact stops the outside strip when one wheel finds gravel.
    marks.feed(k,s.x+lx*cy+rearZ*sy,s.z-lx*sy+rearZ*cy,s.y,cy,sy,forward&&!s.airborne&&s.surface!=='grass'?Math.max(smoke,finite(s.roadGravelRatio)*slide*.60):0,Math.abs(offset),spd,h,finite(s.roadGravelRatio)>.25);
    const exhaustOfTyres=forward&&!s.airborne?Math.max(dust,smoke):0;
-   dragCarry[k]=Math.min(4,dragCarry[k]+(exhaustOfTyres<.12?0:h*(smoke*15+dust*(wetGravel?43:naturalDust?29:17))));
+   dragCarry[k]=Math.min(4,dragCarry[k]+(exhaustOfTyres<.12?0:h*(smoke*15+dust*(naturalDust?29+14*wetGravel:17))));
    const count=dragCarry[k]|0;dragCarry[k]-=count;
    for(let i=0;i<count;i++){
     const u=(i+.65)/Math.max(1,count),x0=previous?previous.x+(s.x-previous.x)*u:s.x,z0=previous?previous.z+(s.z-previous.z)*u:s.z;
     const x=x0+lx*cy+(rearZ-.13)*sy,z=z0-lx*sy+(rearZ-.13)*cy;
-    if(wetGravel){
+    if(wetGravel===1||wetGravel>0&&r()<wetGravel){
      // Gravel binds much of the fine sediment when wet. The remaining wake
      // travels along the contact patches, close to the ground and short-lived.
      const across=side*(.51+r()*1.29),carry=.56+r()*.22;
@@ -317,7 +320,7 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
    for(let i=0;i<rocks;i++){
     const x=s.x+lx*cy+(rearZ-.2)*sy,z=s.z-lx*sy+(rearZ-.2)*cy,scatter=side*(.38+r()*2.22);
     const ground=surfaceAt(x,z,s.y);
-    if(wetGravel){
+    if(wetGravel===1||wetGravel>0&&r()<wetGravel){
      const carry=.38+r()*.20;
      spawn(WET_GRIT,x,ground+.029,z,vx*carry+cy*scatter,.30+r()*.76,vz*carry-sy*scatter,
       .16+r()*.21,.005+r()*.009,.013+r()*.025,.44+r()*.19,.76+r()*.46);

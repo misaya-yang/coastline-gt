@@ -67,6 +67,18 @@ function rimFrame(track,station,side,offset,strike){
  return (u,v)=>[x+ux*u+side*uz*v,z+uz*u-side*ux*v];
 }
 
+// Planar joint offsets persist through successive beds. The former
+// row-index wave displaced alternate sections in opposite directions
+// and made a regular row of teeth below the playa.
+function blockOffset(u,seed){
+ const i=Math.floor(u),t=smooth(.16,.85,u-i);
+ function hash(k){
+  const v=Math.imul(k+seed,0x2d51f58d);
+  return (Math.imul(v^(v>>>16),0x476ba34d)>>>0)/2147483648-1;
+ }
+ return mix(hash(i),hash(i+1),t);
+}
+
 function buildRim(T,{site,track,ground,datum,low,material,index}){
  const [name,station,side,offset,width,depth,rise,strike,lithology]=site;
  const style=beds[lithology],world=rimFrame(track,station,side,offset,strike);
@@ -76,7 +88,8 @@ function buildRim(T,{site,track,ground,datum,low,material,index}){
   return b?[a,[mix(a[0],b[0],.57),mix(a[1],b[1],.57)]]:[a];
  });
  const scoured=station>=7400&&station<=7660||station>1900&&station<2200;
- const columns=low?16:scoured?67:39,rows=section.length,isolated=offset>94;
+ const isolated=offset>94;
+ const columns=low?(isolated?27:16):isolated?86:scoured?67:39,rows=section.length;
  const summit=ground(...world(0,depth*.18));
  const p=[],col=[],curve=[],runoff=[],indices=[];
  for(let i=0;i<=columns;i++){
@@ -93,8 +106,12 @@ function buildRim(T,{site,track,ground,datum,low,material,index}){
   for(let j=0;j<rows;j++){
    const [cross,altitude]=section[j],crest=smooth(.60,.99,altitude);
    const cleft=split*(.29+.71*smooth(.11,.5,altitude))*(1-.62*crest);
-   const detail=scoured?edge*altitude*(1-altitude)*(.43*Math.sin(86*t+2.1*j)+.27*Math.sin(43*t-1.9*j)):0;
-   const recession=.19*style.joint*cleft+.10*toe*(1-altitude)+.022*Math.sin(1.6*j+19.6*t)+.042*detail;
+   const slab=blockOffset((reach+6*altitude)/16,index*27);
+   const crack=blockOffset((reach-4*altitude)*.183,index*7);
+   const step=blockOffset(altitude*5.2,index*9);
+   const detail=(scoured||isolated)?edge*altitude*(1-altitude)*(.44*slab+.29*crack+.16*step):0;
+   const recession=.19*style.joint*cleft+.10*toe*(1-altitude)+
+     (isolated?.052*slab+.021*crack+.029*step:.022*Math.sin(1.6*j+19.6*t))+.042*detail;
    const [x,z]=world(reach+edge*1.1*Math.sin(j*.67+7.1*t),depth*(cross+edge*recession));
    if(datum.near(x,z).d<track.width+9)return null;
    const h=ground(x,z),burial=.86+(1-edge)*.84;
@@ -105,7 +122,8 @@ function buildRim(T,{site,track,ground,datum,low,material,index}){
    const dip=style.dip*reach;
    const lift=rise*altitude*edge*block+edge*smooth(.21,.64,altitude)*dip;
    const incision=lift*cleft*(.12+.60*style.joint);
-   const y=floor+lift-incision-burial+detail*rise*.46;
+   const pluck=isolated?edge*crest*rise*(.077*slab-.12*smooth(.35,.81,crack)):0;
+   const y=floor+lift-incision-burial+detail*rise*.46+pluck;
    p.push(x,y,z);
    const bedTint=.87+.14*Math.sin(15.6*altitude+.064*reach)+.10*toe;
    const br=bedTint*(1-.30*cleft);

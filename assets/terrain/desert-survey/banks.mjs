@@ -1,3 +1,4 @@
+import {installDivides} from './divides.mjs';
 import {installStrikeBelts} from './strike-belts.mjs';
 import {installSandstoneFins} from './fins.mjs';
 import {loadOutcrops} from '../mesa-outcrops/loader.mjs';
@@ -18,8 +19,19 @@ const smooth=(a,b,x)=>{
  return t*t*(3-2*t);
 };
 
-export async function installRedMesaBanks(T,group,{track,datum,ground,low=false,wet=false,rockMaterial,profile}){
+const loadingBanks=new WeakMap();
+export function installRedMesaBanks(T,group,settings){
+ const pending=buildBanks(T,group,settings);
+ loadingBanks.set(group,pending);
+ return pending;
+}
+export function redMesaSurfaceReady(group){return loadingBanks.get(group);}
+
+async function buildBanks(T,group,{track,datum,ground,low=false,wet=false,rockMaterial,profile}){
  if(rockMaterial&&profile)installSandstoneFins(T,group,rockMaterial,{ground,track,datum,low});
+ const outer=rockMaterial&&profile&&installDivides(T,group,{rockMaterial,ground,datum,low,track}).catch(error=>{
+  console.warn('Optional Red Canyon divides unavailable',error);
+ });
  const resources=await loadOutcrops(T,{ids:['cliff-02','cliff-01'],low:true,far:false});
  const mats=resources.map(r=>{
   const m=r.material.clone();
@@ -117,4 +129,5 @@ export async function installRedMesaBanks(T,group,{track,datum,ground,low=false,
    chalk.then(section=>installGrandRedMesaCuts(T,group,
     {track,datum,ground,low,rockMaterial,resources,materials:mats,chalk:section}))]);
  }else if(rockMaterial&&profile)await belts();
+ await outer;
 }

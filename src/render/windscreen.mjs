@@ -41,6 +41,7 @@ uniform float pivot;
 uniform bool dual;
 uniform vec2 passenger;
 uniform float wiping;
+uniform float rain;
 vec3 random3(vec2 p){
  vec3 s=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
  s+=dot(s,s.yzx+19.19);
@@ -92,7 +93,7 @@ void main(){
  float age=track.x,trail=track.y;
  float catchLight=smoothstep(.05,.20,sheet.y)*.6+.4;
  vec2 water=beads(sheet,44.,age,.48+.15*flow)+beads(sheet+vec2(.021,.027),102.,age,.61);
- float opacity=clamp(catchLight*(water.x+water.y*.31)+trail,.0,.67);
+ float opacity=clamp(catchLight*(water.x+water.y*.31)+trail,.0,.67)*rain;
  if(opacity<.005)discard;
  vec3 colour=mix(vec3(.018,.026,.032),vec3(.76,.84,.88),clamp(3.1*water.y+trail/max(opacity,.01)*.46,.0,1.));
  gl_FragColor=vec4(colour,opacity);
@@ -127,7 +128,14 @@ function film(T,p,uniforms){
 
 // One dynamic indexed mesh with a flexible moulding, end caps, a tapered
 // linkage and a short offset from its spindle. No allocations during a wipe.
-function linkage(T,p){
+// Forward offset and drop from the bottom of the measured windscreen to
+// the fixed cowl. The R35 passenger shaft sits on a separate transverse rib.
+// In the forward seat the 30–70 mm gap below a moving arm is in plain view.
+const spindleSeats={
+ '930':[.038,.019],gt3:[.082,.046],f40:[.052,.024],chiron:[.038,.021],
+ svj:[.024,.014],amggt:[.038,.024],r8:[.024,.016],gtr:[.038,.019]
+};
+function linkage(T,p,model){
  const rows=[],index=[];
  function strip(n,from,to,width0,width1,height,lift0,lift1,offset){
   const start=4*rows.length;
@@ -149,7 +157,22 @@ function linkage(T,p){
  strip(10,.008,.38,.009,.005,.009,.028,.017,-.021);
  if(p.pair)strip(12,.007,.362,.006,.0035,.006,.029,.024,.009);
  strip(1,.347,.39,.011,.011,.020,.014,.014,0);
- const g=new T.BufferGeometry(),buf=new T.BufferAttribute(new Float32Array(rows.length*12),3);
+ // A fixed shoulder, shaft and pivot cap share the linkage's one draw.
+ // Only the articulated prefix of the buffer changes as the motor turns.
+ const [seat,drop]=model==='gtr'&&p.x<0?[.052,.019]:spindleSeats[model];
+ const collar=[[seat,-drop,.018],[seat,.006-drop,.018],[seat,.009-drop,.011],
+  [.011,.023,.010],[.011,.025,.014],[.011,.038,.014],[.011,.041,.010]];
+ const n=10,base=rows.length*4,z=panePoint(p,p.x,0);
+ const g=new T.BufferGeometry(),buf=new T.BufferAttribute(new Float32Array((base+n*collar.length)*3),3);
+ for(let i=0;i<collar.length;i++){
+  const [forward,lift,r]=collar[i];
+  for(let j=0;j<n;j++){
+   const a=base+i*n+j,b=base+i*n+(j+1)%n;
+   buf.setXYZ(a,p.x+r*Math.cos(tau*j/n),p.base+lift,z+forward+r*Math.sin(tau*j/n));
+   if(i)index.push(a-n,b-n,a,b-n,b,a);
+   if(i===collar.length-1&&j>0&&j<n-1)index.push(base+i*n,a,b);
+  }
+ }
  g.setAttribute('position',buf.setUsage(T.DynamicDrawUsage));g.setIndex(index);
  const material=new T.MeshStandardMaterial({color:0x252930,roughness:.52,metalness:.35,flatShading:true,side:T.DoubleSide});
  const mesh=new T.Mesh(g,material);
@@ -209,30 +232,47 @@ export function fitWindscreen(T,skin,model,measured,parkedPart){
  if(!p)return null;
  const start=p.park??sweep(0,p.pair),end=p.sweepEnd??sweep(.5,p.pair);
  const stroke=new T.Vector4(0,0,start,end-start);
- const flow={value:0},wiping={value:.81};
+ const flow={value:0},wiping={value:.81},rain={value:1};
  const second=p.parallel?{...p,x:p.parallelX,outer:p.parallelOuter}:p;
- const pane=film(T,p,{stroke:{value:stroke},flow,wiping,pivot:{value:p.x},dual:{value:!!p.pair&&!p.parallel},
+ const pane=film(T,p,{stroke:{value:stroke},flow,wiping,rain,pivot:{value:p.x},dual:{value:!!p.pair&&!p.parallel},
   passenger:{value:new T.Vector2(second.x,p.parallel?second.outer:0)},span:{value:new T.Vector2(p.inner,p.outer)}});
- const arm=linkage(T,p),pair=p.pair?linkage(T,second):null,parked=stowedBlade(T,skin,model,parkedPart);
+ const arm=linkage(T,p,model),pair=p.pair?linkage(T,second,model):null,parked=stowedBlade(T,skin,model,parkedPart);
  const group=new T.Group();
  group.name='Front glass | weather';group.visible=false;
  group.add(arm.mesh,pane);skin.add(group);
  if(pair){if(!p.parallel)pair.mesh.scale.x=-1;group.add(pair.mesh);}
  let angle=lo;
  return {
-  update(dt,speed,reduced){
-   if(reduced){group.visible=false;parked?.set(false);return;}
+  update(dt,speed,reduced,precipitation=1){
+   const rate=Math.min(1,Math.max(0,precipitation));
+   // Windshield deposition follows falling rain, not lingering water on the
+   // road. Let a stroke finish before restoring the original parked blades.
+   const drying=rate<.025;
+   if(reduced||drying&&(!group.visible||stroke.x>=wiping.value)){
+    group.visible=false;parked?.set(false);
+    if(drying){stroke.x=0;rain.value=0;}
+    return;
+   }
    const elapsed=Math.min(.08,Math.max(0,dt));
    flow.value=Math.min(1,Math.abs(speed)/45);
-   stroke.x=(stroke.x+elapsed*(.59+.47*flow.value))%1;
+   rain.value=Math.sqrt(rate);
+   const advance=elapsed*(.59+.47*flow.value);
+   // One complete wipe takes a similar time in drizzle and a downpour.
+   // Vary the parked interval instead of dragging the blade slowly on glass.
+   const step=stroke.x<wiping.value?advance:advance*(.065+.935*rate);
+   stroke.x+=step;
+   if(drying&&stroke.x>=wiping.value){
+    group.visible=false;parked?.set(false);stroke.x=0;return;
+   }
+   if(stroke.x>=1)stroke.x-=1;
    stroke.y+=elapsed;
    // Change cadence only at the bottom of a wipe, with a short park
    // between strokes. The two half-strokes and rain film share one clock.
-   if(stroke.x<elapsed*1.07)wiping.value=.81+.14*flow.value;
+   if(stroke.x<=step&&step>0)wiping.value=.81+.14*flow.value;
    angle=start+(end-start)*travel(Math.min(1,stroke.x/wiping.value));
    parked?.set(true);arm.setAngle(angle);pair?.setAngle(angle);group.visible=true;
   },
-  snapshot:()=>group.visible?{angle,phase:Math.min(1,stroke.x/wiping.value),flow:flow.value,blades:pair?2:1}:null,
+  snapshot:()=>group.visible?{angle,phase:Math.min(1,stroke.x/wiping.value),flow:flow.value,rain:rain.value,blades:pair?2:1}:null,
   hide(){parked?.set(false);group.visible=false;},
   dispose(){parked?.dispose();group.removeFromParent();for(const m of group.children){m.geometry.dispose();m.material.dispose();}}
  };

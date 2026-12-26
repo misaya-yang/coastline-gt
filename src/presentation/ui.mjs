@@ -1,13 +1,15 @@
-import {weatherProfile} from '../weather/weather-profile.mjs';
+import {weatherLabel} from '../weather/weather-profile.mjs';
 import {ROUTE_CHARACTER} from '../catalog/tour-profile.mjs';
 import {grandRoute} from '../../assets/track/grand-routes.mjs';
 import {formatTime} from '../race/race.mjs';
 import {PRACTICE_SECTIONS} from '../race/practice.mjs';
 import {readSelection,selectionHref} from '../app/selection.mjs';
 import {connectSetup} from './setup-panel.mjs';
-import {routeArt,formatDistance} from './tour-graphics.mjs';
+import {routeArt,formatDistance,branchLegend} from './tour-graphics.mjs';
+import {connectJunctionCue,toGate} from './junction-cue.mjs';
+import {junctions} from '../../assets/track/junction-guide.mjs';
 import {makeMap} from './route-map.mjs';
-import {createRoadBook} from './road-profile.mjs';
+import {createRoadBook,mountainReadout} from './road-profile.mjs';
 import {createRevCounter} from './rev-counter.mjs';
 import {connectTouchDriving} from './touch-driving.mjs';
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
@@ -33,14 +35,14 @@ const steeringOptions={
 
 // Use unwrapped race progress, not distance between world positions. Adjacent
 // switchbacks can be metres apart spatially while the drivers are far apart.
-export function gridInterval(standings){
+export function gridInterval(standings,network=false){
   const rows=Array.isArray(standings)?standings:[],i=rows.findIndex(e=>e.id==='player');
   if(i<0||rows.length<2)return ['前车距离','—'];
   const lead=i===0,me=rows[i],other=rows[lead?1:i-1],label=lead?'领先后车':'距前车';
   if(other.done&&!me.done)return [label,'已完赛'];
   if(me.done||!Number.isFinite(me.progress)||!Number.isFinite(other.progress))return [label,'—'];
   const diff=lead?me.progress-other.progress:other.progress-me.progress;
-  return [label,Math.round(Math.max(0,diff))+' m'];
+  return [network?(lead?'折算领先':'折算落后'):label,Math.round(Math.max(0,diff))+' m'];
 }
 function labelFromCourse(track,s){const f=Number.isFinite(s)?Math.max(0,s/track.length):0;return track.segmentAt?.(s)?.label??['草原高速','河谷起伏','砂石拉力','峡谷连续弯','九曲十八弯'][Math.min(4,Math.floor(f*5))];}
 export function vehicleFallbackCopy(requested,actual,base=false){
@@ -85,7 +87,8 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     hub.dataset.weather=initialWeather;
     hub.dataset.time=circuit.id==='city'||circuit.id==='akina'&&selection.time!=='day'?'night':'day';
     put('seriesLabel',selection.scene==='mesa'?'FRUITA · UTAH':grand?'GRAND ROUTE':'TOURING SERIES');
-    put('eventWeather',weatherProfile(initialWeather).label);
+    const conditions=weatherLabel(initialWeather,selection.weatherSeed);
+    put('eventWeather',circuit.id==='akina'?(selection.time==='day'?'白天':'夜间')+' · '+conditions.split(' / ')[0]:conditions);
     circuitTitle=grand?alternate.localName:circuit.id==='akina'&&selection.time==='day'?'秋名山':circuit.localName;
     document.title='Coastline GT · '+circuitTitle;
     put('eventCircuit',circuitTitle);put('eventCar',car.shortLabel+(tuned?' · 改装':'')+(selection.grip==='wheel'?' · 四轮':''));
@@ -94,7 +97,7 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     if(fallbackText&&el('setupWarning')){
       put('setupWarning',fallbackText);el('setupWarning').hidden=false;
     }
-    const name=circuit.id==='akina'&&selection.time==='day'?'Akina Touge':circuit.name;
+    const name=grand&&track?.branches?.length?alternate.name:circuit.name;
     const words=name.split(/\s+/),last=words.pop()||name;
     put('routeTitleLead',words.join(' '));put('routeTitleTail',last);
     if(el('routeTitleLead'))el('routeTitleLead').hidden=!words.length;
@@ -109,7 +112,7 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     if(alternate&&variantLink){
       const target=grand?undefined:'grand',targetArt=routeArt(circuit.id,target);
       variantLink.setAttribute('href',selectionHref(catalog,{...selection,layout:target}));
-      put('routeLayoutAction',grand?'切回经典线':'驾驶长线');
+      put('routeLayoutAction',grand?'切回经典线':circuit.id==='akina'?'双岭长线':'驾驶长线');
       put('routeLayoutDistance',formatDistance(targetArt.length));
       put('eventLayoutName',grand?'长线':'经典线');
       put('eventMobileLength',formatDistance(track.length));
@@ -251,6 +254,15 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
   const gateNumber=track.checkpoints?.length||0;
   put('eventLength',tracks);put('eventGates',pad(gateNumber));put('startText','开始计时赛');el('startBtn').disabled=false;
   const map=makeMap(track,el);
+  const slope=track.circuitId==='akina'?mountainReadout(track):null;
+  const branches=junctions(track),cue=connectJunctionCue(track,el,put,say);
+  if(branches.length){
+    put('eventLengthLabel','主路');
+    if(el('eventLayout'))el('eventLayout').hidden=false;
+    put('eventLayoutName',(track.layout==='grand'?'长线 · ':'')+branches.filter(e=>!e.deadEnd).length+' 条捷径');
+    put('eventMobileLength','主路 '+formatDistance(track.length));
+  }
+  branchLegend(doc,el('surveyJunctions'),branches,!!slope);
   const revCounter=createRevCounter(el);
   const roadBook=createRoadBook(track,el,map,circuitTitle);
   el('openRoadBook')?.addEventListener('click',()=>{
@@ -293,7 +305,7 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     if(el('finishDiagnostics'))el('finishDiagnostics').hidden=!practice;
     if(practice){put('finishApex',Number.isFinite(practice.apexKmh)?Math.round(practice.apexKmh)+' km/h':'—');put('finishDrift',Number.isFinite(practice.peakAngle)?Math.round(practice.peakAngle)+'°':'—');put('finishContact',practice.contact?'有碰撞':'无碰撞');}
     const tour=el('finishTelemetry');if(tour){tour.hidden=mode!=='finished'||!d.telemetry;if(d.telemetry){put('finishPeakSpeed',Math.round(d.telemetry.peak)+' km/h');put('finishRailHits',Math.round(d.telemetry.contacts??d.telemetry.rail));put('finishDriftTime',d.telemetry.drift.toFixed(1)+' s');put('finishOffroadTime',d.telemetry.offroad.toFixed(1)+' s');}}
-    put('finishWeather',weatherProfile(d.weather).label);const sf=el('finishSkill');if(sf){sf.hidden=!d.skill||practice;sf.textContent=d.skill?'技术分 '+Math.round(d.skill.total)+' · 最佳连击 '+Math.round(d.skill.best):'';}
+    put('finishWeather',weatherLabel(d.weather,d.weatherSeed));const sf=el('finishSkill');if(sf){sf.hidden=!d.skill||practice;sf.textContent=d.skill?'技术分 '+Math.round(d.skill.total)+' · 最佳连击 '+Math.round(d.skill.best):'';}
     let practiceCopy=practice?practice.name+' · 成绩不计入单圈纪录':'';
     const run=practice?.result;
     if(run){
@@ -380,7 +392,7 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     }
     if(mode==='paused'||mode==='finished')detail(d);
     if(mode!=='drive')return;
-    sequence(d);updateNitro(d);controls(d);
+    sequence(d);updateNitro(d);controls(d);cue?.(d);
     const event=d.raceMode??'solo';
     if(hub.dataset.event!==event)hub.dataset.event=event;
     if(launchIds[event])lastLaunch=launchIds[event];
@@ -399,7 +411,7 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     const redline=Number.isFinite(d.redline)&&d.redline>=1000?d.redline:8650;
     if(displayMode==='full')revCounter(rpm,redline);
     put('liveMode',activityName[d.raceMode]??activityName.solo);
-    const pace=withRivals?gridInterval(d.standings):d.practice?['完成进度',Math.round(100*pct(d.lapProgress))+'%']:['个人最佳',seconds(d.best)];
+    const pace=withRivals?gridInterval(d.standings,branches.length>0):d.practice?['完成进度',Math.round(100*pct(d.lapProgress))+'%']:['个人最佳',seconds(d.best)];
     put('paceLabel',pace[0]);put('lapTime',seconds(d.time||0));put('lapBest',pace[1]);
     const cp=clamp(Math.floor(d.checkpoint||0),0,d.checkpointTotal??gateNumber),total=Math.max(0,d.checkpointTotal??gateNumber);
     const ts=now();
@@ -414,7 +426,11 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
       }
     }
     const st=el('stageTelemetry');if(st){const route=track.circuitId;show(st,(route==='akina'||route==='bayin')&&displayMode==='full');
-      if(!st.hidden&&route==='akina'){put('stageLabel',d.gutter>.02?'内侧排水渠':'峠道 · 下坡');put('stageDetail',Math.round(d.altitude||0)+' m 海拔 · '+Math.round(Math.abs(d.driftAngle||0)*180/Math.PI)+'° 侧滑');}
+      if(!st.hidden&&slope){
+        const reading=slope(d);
+        put('stageLabel',d.gutter>.02?'内侧排水渠':reading.label);
+        put('stageDetail',reading.height+' m 高程 · '+Math.round(Math.abs(d.driftAngle||0)*180/Math.PI)+'° 侧滑');
+      }
       if(!st.hidden&&route==='bayin'){const info=typeof d.roadSegment==='object'?d.roadSegment:null,label=d.roadSectionName??info?.label??bayinSection[d.roadSegment]??labelFromCourse(track,d.s);if(lastStage!==label){lastStage=label;stageStart=d.time||0;if(d.countdown===0)toastFor('路段 · '+label,1200);}
         put('stageLabel',label);put('stageDetail',(bayinSurface[d.roadSurface]??'硬化路')+' · '+seconds((d.time||0)-stageStart));}
     }
@@ -428,7 +444,7 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     const cname=String(d.camera||'追车'),lapPct=pct(d.lapProgress),part=mapWindow(d);
     if(lastView&&lastView!==cname)toastFor(cname+'视角',690);
     lastView=cname;lastGate=cp;map.mark(cp,part);
-    if(displayMode==='full')map.draw(d.s,d.yaw,withRivals?d.standings:null);
+    if(displayMode==='full'||branches.length)map.draw(d.s,d.yaw,withRivals?d.standings:null,d);
     const label=(track.checkpointNames||[])[cp];
     put('timeLabel',d.practice?'路段用时':'本圈用时');
     put('liveSegment',d.practice?d.practice.name:cp>=total?'终点':label??'检查点 '+pad(cp+1));
@@ -437,6 +453,8 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     const fallback=(1-lapPct)*(track.length||0);
     let remaining=d.practice?.remaining??(Number.isFinite(gate)&&Number.isFinite(d.s)?wrapDistance(gate,d.s):fallback);
     if(!d.practice&&Number.isFinite(gate)&&remaining>(track.length||0)*.65&&d.s>gate+2)remaining=fallback;
+    const sideRoad=d.branchId&&branches.find(e=>e.id===d.branchId);
+    if(sideRoad&&!d.practice&&Number.isFinite(d.branchS))remaining=toGate(sideRoad,d.branchS,gate??track.length);
     put('distanceCaption',d.practice||cp>=total?'距终点':'距检查点');
     put('gateLabel',d.practice?'练习路段':cp>=total?'终点':'检查点');
     put('gateCount',d.practice?'FINISH':cp>=total?'FINISH':pad(cp+1)+' / '+pad(total));
@@ -456,6 +474,12 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     }
     const surface=trackSurface[d.onCourse&&d.roadSurface]??namedSurface[d.surface]??'柏油',impact=pct(d.impact);
     put('surface',surface);put('cameraView',cname);
+    if(d.weather==='dynamic'&&el('liveWeather')){
+      show(el('liveWeather'),true);
+      const sky=d.precipitation>.64?'大雨':d.precipitation>.035?'阵雨':d.fogBank>.32?'薄雾':d.cloudCover>.48?'阴':d.cloudCover>.09?'多云':'晴';
+      put('liveSky',sky);
+      put('liveWater',d.puddles>.58?'积水':d.wetness>.53?'湿滑':d.wetness>.08?'潮湿':'干地');
+    }
     if(impact>.20&&(hadImpact<.15||impact-hadImpact>.23)){
       const notice=impactCopy[d.impactType]??'发生擦碰';
       toastFor(notice,820);
@@ -463,13 +487,13 @@ export function createHUD({tuned=false,installed,catalog,carId:actualCarId,carFa
     const onCourse=d.onCourse??(surface==='柏油');
     if(lastOnCourse&&!onCourse&&Number(d.countdown||0)<=0)toastFor('离开路面 · '+surface,900);
     lastOnCourse=onCourse;
-    if(d.wrongWay){if(underWrong===0)underWrong=ts;if(ts-underWrong>380)wrongUntil=ts+250}
-    else if(!d.wrongWay)underWrong=0;
-    const message=ts<wrongUntil?'逆向行驶 · 请调头':ts<toastEnd?toast:'';
+    if(d.wrongWay&&!sideRoad?.deadEnd){if(underWrong===0)underWrong=ts;if(ts-underWrong>380)wrongUntil=ts+250}
+    else underWrong=0;
+    const message=d.routeBlocked?'路线中断 · 请用复位键返回检查点':ts<wrongUntil?'逆向行驶 · 请调头':ts<toastEnd?toast:'';
     // The start signal and safety/recovery notices take precedence over a corner suggestion.
-    paintCorner(message||el('startSequence')?.hidden===false?null:d.cornerHint);
+    paintCorner(message||sideRoad||el('startSequence')?.hidden===false?null:d.cornerHint);
     put('caution',message);const warning=el('caution');
-    const severity=ts<wrongUntil?'critical':'info',opacity=String(settingEffects?0:Math.round(Math.min(.45,impact)*100)/100);
+    const severity=d.routeBlocked||ts<wrongUntil?'critical':'info',opacity=String(settingEffects?0:Math.round(Math.min(.45,impact)*100)/100);
     if(warning.dataset.severity!==severity)warning.dataset.severity=severity;
     if(edge.style.opacity!==opacity)edge.style.opacity=opacity;
     updateSlide(d,ts,spd);

@@ -18,6 +18,7 @@ const wetBeam = `
  }
 
  vec3 harunaRainLight(vec3 eyePoint){
+   if(harunaLampFlux<.001)return vec3(0.);
    vec3 ray=mat3(wetWorld)*eyePoint;
    float depth=max(length(ray),.01);
    ray/=depth;

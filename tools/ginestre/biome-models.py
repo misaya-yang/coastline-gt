@@ -48,27 +48,41 @@ class Form:
                   for t, across, height in shape]
         self.write(points, colour, ((0,1,2),(0,2,3),(1,4,2),(2,4,6),(2,6,5),(2,5,3)))
 
-    def crown_pad(self, root, tip, width, arch, roll, colour):
+    def crown_pad(self, root, tip, width, arch, roll, colour, sector):
+        """Two curving side forks around a central twig. The bark junction
+        ends in the UV stem, with room for the photographed feathered edge."""
         axis=(tip-root).normalized()
         lateral=Vector((-axis.z,0,axis.x)).normalized()
         above=lateral.cross(axis)
         side=lateral*cos(roll)+above*sin(roll)
         points,uv,faces=[],[],[]
-        for j,(run,girth,bend) in enumerate(((0,.16,0),(.34,.96,.86),
-                                            (.68,1,1),(1,.54,.21))):
+        # Keep the photo proportions over the whole projected bough. Each
+        # sector picks a different twig rather than repeating it at every tip.
+        for j,(run,girth,bend) in enumerate(((0,.56,0),(.46,.99,1),(1,.81,-.09))):
             anchor=root.lerp(tip,run)
             for k in (-1,0,1):
-                curl=arch*(bend-.84*abs(k)*girth)
-                points.append(anchor+side*(width*k*girth)+above*curl)
-                uv.append((.5+.48*k,.016+.968*run,1))
+                curl=arch*(bend-.72*abs(k)*girth)
+                # The outer leaflets finish short of the leader. Stagger
+                # left and right ends and curl them across the rachis so
+                # looking along a spray cannot reveal a square edge.
+                span = width * k * girth
+                if j == 2 and k:
+                    span *= .72 if (sector + k) % 3 else .54
+                    setback = .19 + .039 * ((sector + 3*k) % 5)
+                    curl -= arch * (.27 if k > 0 else .46)
+                    socket = anchor.lerp(root, setback)
+                else:
+                    socket = anchor
+                points.append(socket+side*span+above*curl)
+                uv.append((.5+.48*k,.016+.968*run,sector+1))
             if j:
                 for i in range(2):
                     a=3*j+i
                     faces.extend(((a-3,a,a+1),(a+1,a-2,a-3)))
         self.write(points,colour,faces,uv)
-        for j in range(12):
-            exposure=.66+.25*(j//3)/3+.13*(j%3==1)
-            self.tones[-12+j]=tuple(c*exposure for c in colour)
+        for j in range(9):
+            exposure=.66+.38*(j//3)/2+.085*(j%3==1)
+            self.tones[-9+j]=tuple(c*exposure for c in colour)
 
     def wedge(self, base, end, width, rise, colour):
         axis = (end - base).normalized()
@@ -98,38 +112,45 @@ class Form:
         self.tones[-len(points):] = [colour for colour in colours for _ in range(sides)]
 
 
-def branch_packet(low, pine):
-    """A fan of recurved needle sprays or pendent olive twigs.
+def branch_packet(low, kind):
+    """Windward and sheltered branch fans from a single woody attachment.
 
-    Each folded shoot faces a different part of the sky, with root and
-    growing tip on the axis and the two shoulders rolled off the side.
-    Preserve the four largest forks in both models.
+    Pine needles lift at the tip, olive shoots hang beneath the terminal
+    fork and evergreen oak forks are broader and roll into the light. Keep
+    all four main shoots aligned between full and reduced meshes.
     """
+    pine=kind=='pine'
+    oak=kind=='evergreen'
     form=Form()
-    rng=Random(941 if pine else 139)
-    for i,(az,reach,lift) in enumerate(((.17,1.04,.58),(2.44,.90,-.06),
-            (4.57,.91,1.03),(5.72,.69,-.57),(3.32,1.08,.41),(1.47,.79,.89),
-            (4.28,.85,-.49),(.72,.91,-.12),(2.17,.64,1.18),(5.39,.93,.42),
-            (3.92,.77,.24),(1.40,.98,-.48))):
-        if low and i>=4:
-            break
-        angle=az+(0 if pine else .35)+rng.uniform(-.17,.17)
-        scale=1.14 if low else 1.
-        up=lift*.84+.04 if pine else lift*.89-.03
-        tip=Vector((reach*scale*cos(angle),up,reach*scale*sin(angle)))
-        start=Vector((-.16*tip.x,-.19-.08*(i%2),-.14*tip.z))
-        gain=rng.uniform(.79,1.12)*(.94+.26*up)
-        tone=(.071,.109,.047) if pine else (.099,.126,.064)
-        colour=tuple(v*gain for v in tone)
-        width=(.74 if low else .53)*rng.uniform(.85,1.06)
-        roll=(-1 if i%2 else 1)*rng.uniform(.19,.99)
-        form.crown_pad(start,tip,width,.30 if pine else .23,roll,colour)
-        if not low:
-            mid=start.lerp(tip,.71)
-            side=angle+rng.uniform(-.84,.78)
-            rise=rng.uniform(.14,.86) if pine else rng.uniform(-.51,.57)
-            form.blade(mid,(cos(side),rise,sin(side)),.28,.045,.023,
-                       tuple(v*1.23 for v in colour))
+    rng=Random({'pine':941,'olive':139,'evergreen':7581}[kind])
+    # The four radial forks provide a non-planar silhouette in the second LOD.
+    stem=[(.34,.92,.36),(2.28,.84,-.38),(4.13,.65,.89),(5.19,.85,-.22)]
+    for i in range(4 if low else (19 if pine else 17)):
+        if i<4:
+            angle,reach,lift=stem[i]
+        else:
+            angle=i*2.39996323+rng.uniform(-.46,.46)
+            slope=rng.uniform(-.94,.96)
+            reach=(1-slope*slope)**.5*rng.uniform(.63,1.12)
+            lift=slope
+        if not pine:angle+=.40
+        gain=rng.uniform(.87,1.17)
+        start=Vector((.0,-.17,.0))
+        up=lift*(1.08 if oak else 1.)+(.13 if pine else .07 if oak else -.065)
+        if i>=4:
+            shoulder=angle+rng.uniform(-.58,.58)
+            base=.23+rng.uniform(0,.24)
+            start=Vector((base*cos(shoulder),-.10+up*.34,base*sin(shoulder)))
+            reach+=base*.41
+        tip=Vector((cos(angle)*reach,up,sin(angle)*reach))
+        # Each tuft contributes its own partial self-shade, independent of
+        # the sun. Weather lighting and cast shadow stay in the runtime.
+        tone=(.071,.109,.048) if pine else (.091,.127,.060) if oak else (.118,.143,.083)
+        colour=tuple(v*gain*(.89+.23*up) for v in tone)
+        girth=(.65 if oak else .56 if pine else .53)*rng.uniform(.87,1.09)
+        width=girth*(1.28 if low else 1.03 if i<4 else .80)
+        roll=(-1 if i%2 else 1)*rng.uniform(.16,1.36)
+        form.crown_pad(start,tip,width,.16 if pine else .19,roll,colour,i%4)
     return form
 
 
@@ -245,7 +266,8 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene
     runtime={}
-    authored={'pine':lambda low:branch_packet(low,True),'olive':lambda low:branch_packet(low,False),'mastic':lambda low:mastic(low,False),
+    authored={'pine':lambda low:branch_packet(low,'pine'),'olive':lambda low:branch_packet(low,'olive'),
+              'evergreen':lambda low:branch_packet(low,'evergreen'),'mastic':lambda low:mastic(low,False),
               'saltScrub':lambda low:mastic(low,True),'flysch':lambda low:sandstone(low,False),
               'talus':lambda low:sandstone(low,True),'roofPan':roof_tile}
     for row,(name,build) in enumerate(authored.items()):

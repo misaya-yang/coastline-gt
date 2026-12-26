@@ -132,3 +132,9 @@ The [wheel housings, suspension and arch fit](assets/cars/axles/CREDITS.md) and 
 - [Haruna hillside](assets/terrain/haruna-geology/CREDITS.md), [slope protection](assets/terrain/haruna-slope-frame-CREDITS.md) and [regional flora](assets/terrain/haruna-flora/CREDITS.md) cover the fitted scan, road drainage and Blender vegetation. The [coastal habitat](assets/terrain/ginestre-biome-CREDITS.md) covers the Mediterranean forms.
 - [Bayanbulak terrain](assets/terrain/bayin/README.md), [meadow plants](assets/terrain/bayin/vegetation/CREDITS.md), [Red Mesa channels](assets/terrain/desert-survey/CREDITS.md), [estuary](assets/terrain/estuary-CREDITS.md) and [working port](assets/terrain/port-industrial/SOURCES.md) document the drainage, agricultural and industrial meshes.
 - [Showroom architecture](assets/lighting/studio/SOURCES.md) documents the fabricated shell, fixtures and tools. Blender inputs and rebuild scripts are kept outside the browser package.
+
+## Route surveys, branch roads and driving sounds
+
+- [Yunling Gorge](assets/terrain/yunling/CREDITS.md) and [Akina Twin Ridges](assets/terrain/haruna-traverse/CREDITS.md) include the elevation references, authored roads and model build steps.
+- [Alder valley](assets/terrain/alder-skagit/CREDITS.md), [forest crowns](assets/terrain/woodland-v98/CREDITS.md), [quay and forest roads](assets/track/asphalt/CREDITS.md), [Meridian factories](assets/terrain/port-campus/CREDITS.md), [bridge](assets/terrain/port-industrial/SOURCES.md) and [cargo equipment](assets/terrain/port-industrial/MACHINERY-SOURCES.md) have separate source ledgers.
+- [Tyre, road and nitrous effects](assets/audio/traction/CREDITS.md) cover the original Sound recordings, local edits and game mix.

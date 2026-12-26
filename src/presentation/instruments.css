@@ -325,3 +325,42 @@
 @media (max-width:680px) {
  .manual-shifts { bottom:calc(100% + 7px);left:43%; }
 }
+
+/* Road-book cues live above the existing map, outside the apex sightline. */
+.junction-cue {
+  --cue-colour:#75e6c8;
+  display:flex;align-items:center;gap:.55em;width:max-content;min-width:100%;
+  padding:.52em .75em .56em .42em;
+  font:600 clamp(13px,.89vw,17px)/1.25 var(--ui);
+  color:var(--paper);text-shadow:none;background:#10191cf0;
+  border-bottom:2px solid var(--cue-colour)
+}
+.junction-cue[data-route=closed] {--cue-colour:#ff997f}
+.junction-cue svg {width:2.2em;stroke:var(--cue-colour);flex:none}
+.junction-cue[data-side=right]:not([data-phase=dead]) svg {transform:scaleX(-1)}
+.junction-cue .junction-main {stroke:var(--paper)}
+.junction-cue:is([data-phase=dead],[data-phase=return],[data-phase=active]) .junction-main {display:none}
+.junction-cue strong,.junction-cue small {display:block}
+.junction-cue small {margin-top:.2em;color:#d1dedb;font-size:.88em;font-weight:500}
+.junction-cue b {margin-left:auto;font:650 1.54em/1 var(--type);color:var(--cue-colour)}
+@media (orientation:landscape) and (max-height:500px) {
+  .junction-cue {font-size:11px;gap:.4em;padding:.4em .6em .4em .3em}
+  .junction-cue small {font-size:10px}
+}
+@media (orientation:landscape) and (max-height:370px) {
+  #hud[data-mode=drive] .map-rail:has(.junction-cue:not([hidden])) {width:109px}
+  #hud[data-route=akina] .map-rail:has(.junction-cue:not([hidden])) .stage-telemetry {
+    flex-direction:row;width:max-content;gap:7px;padding-bottom:3px
+  }
+}
+#liveWeather {
+  display:inline-flex;
+  flex-direction:column;
+  margin-left:.9em;
+  gap:.35em;
+  font:600 .87em/1 var(--ui);
+  vertical-align:.25em;
+  text-shadow:0 1px 3px #09131b;
+}
+#liveWater {color:#bde1fa}
+#hud[data-event=rivals] #liveWeather {font-size:1.26em;flex-direction:row}

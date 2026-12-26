@@ -1,6 +1,7 @@
 import {ridgeSettlements,ridgePlots,ridgeBuildingFootprint} from './ginestre-ridge-plan.mjs';
 import {makeGinestreFieldHomes} from './ginestre-hamlet.mjs';
 import {rubbleFace,stoneBuffer,stoneMaterial,sealMasonry} from '../track/ginestre-masonry.mjs';
+import {ginestreTreeSet} from './ginestre-crowns.mjs';
 import {ginestreVines} from './ginestre-vines.mjs';
 import {canLoadCoastal} from './coastal-scans.mjs';
 
@@ -144,70 +145,6 @@ function dressTower(T,parent,bed,site,material){
  if(m)m.castShadow=true;
 }
 
-// Stone-pine crowns seen on the opposing ridge. A trunk and several
-// changing, interleaved domes give the belt a solid silhouette and shadow
-// sides. Grounded near trees still use Ginestre's high-detail branch fittings.
-function pineBeltGeometry(T,low){
- const points=[],colours=[],indices=[];
- const shade=new T.Color(),loam=new T.Color(0x655748);
- const sides=low?7:10;
- function stem(ax,ay,az,bx,by,bz,r0,r1){
-  const a=new T.Vector3(ax,ay,az),b=new T.Vector3(bx,by,bz),dir=b.clone().sub(a).normalize();
-  const right=new T.Vector3(0,0,1).cross(dir).normalize(),forward=dir.clone().cross(right);
-  const first=points.length/3;
-  for(let j=0;j<2;j++){
-   const p=j?b:a,r=j?r1:r0;
-   for(let k=0;k<5;k++){
-    const angle=k*2*Math.PI/5;
-    const q=p.clone().addScaledVector(right,r*Math.cos(angle)).addScaledVector(forward,r*Math.sin(angle));
-    points.push(q.x,q.y,q.z);
-    const tone=.73+.24*(.5+.5*Math.cos(angle+1));
-    colours.push(loam.r*tone,loam.g*tone,loam.b*tone);
-    if(j===0){
-     const next=first+(k+1)%5;
-     indices.push(first+k,next,first+k+5,next,next+5,first+k+5);
-    }
-   }
-  }
- }
- function bough(cx,cy,cz,rx,ry,rz,seed){
-  const first=points.length/3,rootish=seed%2===0;
-  const rings=[[-.42,.27],[-.20,.76],[.16,1.0],[.52,.66],[.73,.22]];
-  const nearRings=low?[rings[0],rings[2],rings[4]]:rings;
-  for(const [j,[level,r]] of nearRings.entries())for(let k=0;k<sides;k++){
-   const q=(k+seed*.32)*2*Math.PI/sides;
-   const lobe=.91+.13*Math.sin(k*3.21+seed*.61)+.08*Math.sin(k*1.71+j*.81);
-   points.push(cx+rx*r*lobe*Math.cos(q)+j*.011,cy+ry*(level+.14*Math.sin(k*1.77+seed*.44)),
-               cz+rz*r*lobe*Math.sin(q)-j*.006);
-   const tone=(.73+.41*j/(nearRings.length-1))*(.85+.21*Math.sin(k*1.14+seed)**2);
-   shade.setHex(rootish?0x405338:0x526442).multiplyScalar(tone);
-   colours.push(shade.r,shade.g,shade.b);
-   if(j+1<nearRings.length){
-    const a=first+j*sides+k,b=first+j*sides+(k+1)%sides;
-    indices.push(a,a+sides,b,b,a+sides,b+sides);
-   }
-  }
-  for(let k=1;k<sides-1;k++){
-   const top=first+(nearRings.length-1)*sides;
-   indices.push(first,first+k,first+k+1,top,top+k+1,top+k);
-  }
- }
- stem(0,-.055,0,.036,.88,-.033,.046,.012);
- for(let j=0;j<(low?5:7);j++){
-  const a=j*2.39996,height=.76+.116*Math.sin(j*1.92+.33),reach=.23+.14*Math.sin(j*2.18+.75)**2;
-  const x=Math.cos(a)*reach+.043,z=Math.sin(a)*reach-.026;
-  stem(.017,.44+j*.021,-.019,x,height-.065,z,.021,.006);
-  bough(x,height,z,.218+.065*Math.sin(j*1.74)**2,.206+.092*Math.sin(j*2.3)**2,
-        .173+.062*Math.cos(j*.84)**2,j+27);
- }
- bough(.05,.94,-.061,.29,.226,.27,841);
- const g=new T.BufferGeometry();
- g.setAttribute('position',new T.Float32BufferAttribute(points,3));
- g.setAttribute('color',new T.Float32BufferAttribute(colours,3));
- g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
- return g;
-}
-
 export function buildGinestreRidgeReach(T,root,track,bed,plant,accept,low){
  const group=new T.Group();group.name='Ginestre / Colli tra le Baie';root.add(group);
  const stones=stoneMaterial(T);
@@ -312,8 +249,7 @@ export function buildGinestreRidgeReach(T,root,track,bed,plant,accept,low){
   mesh.computeBoundingSphere();mesh.receiveShadow=true;group.add(mesh);
  }
  const random=seeded(480399),planted=[],batches=[];
- const trees=pineBeltGeometry(T,low);
- const treeMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.94,envMapIntensity:.31,side:T.DoubleSide});
+ const pines=ginestreTreeSet(T,root,low);
  const transform=new T.Object3D(),tint=new T.Color();
  for(const [x,z,w,h,az,count] of woods){
   const ct=Math.cos(az),st=Math.sin(az),stand=[];
@@ -336,18 +272,24 @@ export function buildGinestreRidgeReach(T,root,track,bed,plant,accept,low){
    forest++;planted.push([X,Z]);
   }
   if(!stand.length)continue;
-  const batch=new T.InstancedMesh(trees,treeMaterial,stand.length);
-  batch.name='Ginestre / rooted stone pine forest belt';
-  batch.receiveShadow=true;
-  for(const [i,[x,y,z,h,a,f]] of stand.entries()){
-   transform.position.set(x,y,z);transform.rotation.y=a;
-   transform.scale.set(h*(.96+.23*f),h,h*(1.12-.18*f));transform.updateMatrix();
-   batch.setMatrixAt(i,transform.matrix);
-   batch.setColorAt(i,tint.setRGB(.83+.33*f,.89+.26*f,.88+.21*f));
+  // Preserve the parent belt and root transforms but use a branch
+  // skeleton and porous, sunlit needle fans instead of sealed spheres.
+  const variant=Math.abs(Math.round(x+z*2))%3;
+  for(const part of pines.crown('pine',variant,true,true,low)){
+   const batch=new T.InstancedMesh(part.geometry,part.material,stand.length);
+   batch.name='Ginestre / rooted stone pine forest belt';
+   if(part.depth)batch.customDepthMaterial=part.depth;
+   batch.receiveShadow=true;
+   for(const [i,[x,y,z,h,a,f]] of stand.entries()){
+    transform.position.set(x,y,z);transform.rotation.y=a;
+    transform.scale.set(h*(.96+.23*f),h,h*(1.12-.18*f));transform.updateMatrix();
+    batch.setMatrixAt(i,transform.matrix);
+    batch.setColorAt(i,tint.setRGB(.83+.33*f,.89+.26*f,.88+.21*f));
+   }
+   batch.computeBoundingSphere();batches.push(batch);
   }
-  batch.computeBoundingSphere();batches.push(batch);
  }
  for(const batch of batches)group.add(batch);
  group.userData.reach={houses,forest,wallMetres:Math.round(wallMetres),rows,vines:vines.length};
- return crop.ready;
+ return Promise.all([crop.ready,pines.ready]);
 }

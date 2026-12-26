@@ -11,7 +11,14 @@ const [T,{createCatalog,createProviders,GAME_CATALOG:c,GAME_PROVIDERS:p},{create
  import(archiveURL('vendor/three/build/three.module.js',root)),import(archiveURL('src/catalog/game-catalog.mjs',root)),
  import(archiveURL('src/driving/physics.mjs',root)),import(archiveURL('src/race/race.mjs',root))
 ]);
-assert.equal(c.cars.length,8);assert.equal(c.circuits.length,7);assert.equal(c.events.length,21);
+assert.equal(c.cars.length,8);assert.equal(c.circuits.length,8);assert.equal(c.events.length,24);
+assert.deepEqual(c.circuits.map(({id})=>id),['ginestre','alpine','desert','city','forest','akina','bayin','yunling']);
+for(const {id} of c.circuits.slice(1)){
+ for(const {id:carId} of c.cars){
+  const version=id!=='yunling'&&['930','svj'].includes(carId)?1:2;
+  assert.equal(c.recordKey({eventId:id+'-solo',carId}),'coast-gt-record-'+id+'-solo:'+carId+':v'+version);
+ }
+}
 assert.equal(c.defaultCar.id,'930');assert.equal(c.fallbackCar.id,'svj');
 assert.equal(c.defaultCircuit.id,'ginestre');assert.equal(c.defaultEvent.id,'solo');
 assert.ok(Object.isFrozen(c.cars)&&Object.isFrozen(c.car('930').preview)&&Object.isFrozen(c.event('solo').legacyRecords));
@@ -118,7 +125,7 @@ assert.deepEqual(reads,c.cars.map(e=>c.recordKey({carId:e.id})));
 const brokenPack=await mkdtemp(resolve(tmpdir(),'coast-catalog-fallback-'));
 let warned=false;
 try{
- for(const f of ['assets/terrain/coastal-scans.mjs','src/vehicles/car.mjs','src/vehicles/tyre-flex.mjs','src/driving/vehicle-specs.mjs','src/race/race.mjs','src/race/practice.mjs','src/world/track.mjs','src/world/roadside-posts.mjs','src/catalog/game-catalog.mjs','src/weather/weather-profile.mjs','src/world/road-scans.mjs','src/driving/barrier-contact.mjs'])
+ for(const f of ['assets/terrain/coastal-scans.mjs','src/vehicles/car.mjs','src/vehicles/tyre-flex.mjs','src/driving/vehicle-specs.mjs','src/race/race.mjs','src/race/route-traversal.mjs','src/race/practice.mjs','src/world/track.mjs','src/world/branch-roads.mjs','src/world/road-network.mjs','src/world/roadside-posts.mjs','src/catalog/game-catalog.mjs','src/weather/weather-profile.mjs','src/world/road-scans.mjs','src/driving/barrier-contact.mjs'])
   await cp(archiveURL(f,root),resolve(brokenPack,archivePath(f,root)));
  await symlink(fileURLToPath(archiveURL('vendor',root)),resolve(brokenPack,'vendor'),'dir');
  await cp(archiveURL('assets/track',root),resolve(brokenPack,archivePath('assets/track',root)),{recursive:true});
@@ -151,4 +158,4 @@ assert.equal(reads.length,8,'comparison and alternate modes cannot read the acti
 assert.deepEqual(writes,[],'comparison and alternate modes cannot write the active record');
 crossGates(p.createEvent(track,{storage}),.03);
 assert.deepEqual(writes,['coast-gt-lap-930-v1']);
-console.log('Game catalogue: eight packaged cars + seven routes; strict IDs, references, local providers, fixture extension, bad fallback, and isolated records PASS.');
+console.log('Game catalogue: eight packaged cars + eight routes; strict IDs, references, local providers, fixture extension, bad fallback, and isolated records PASS.');

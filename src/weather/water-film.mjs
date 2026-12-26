@@ -4,6 +4,7 @@
 // Runoff and rut profile reference: FHWA-SA-09-024, section II.
 import {mesaRepairs} from '../../assets/track/mesa-pavement/repairs.mjs';
 import {pavementRepairSettlement,surveyPavementRepairs} from '../../assets/track/asphalt/repairs.mjs';
+import {rimRock} from '../../assets/track/asphalt/rim-rock.mjs';
 import {roadCourses} from '../../assets/track/asphalt/regional-course.mjs';
 
 const controllers=new WeakMap();
@@ -77,6 +78,10 @@ export function buildWaterField(track,{low=false,regional=track.circuitId!=='des
  // Do not copy the same age / rut depth to all four paths across a chainage.
  const independent=regional;
  const port=track.circuitId==='city';
+ // Use the same lateral survey as the dry binder on resurfaced lanes.
+ const wheelPaths=regional&&track.circuitId==='desert'?rimRock.wheelPaths:roadCourses[track.circuitId]?.wheelPaths;
+ const [innerWheel,outerWheel]=wheelPaths??[1.66,4.03];
+ const split=wheelPaths?(innerWheel+outerWheel)*.5:2.91;
  const pass=track.circuitId==='akina'&&Array.isArray(track.gutterRanges);
  const stationCount=low?1024:1536,lanes=low?57:73;
  const length=track.length,width=track.width,reach=width+1.84,ds=length/stationCount;
@@ -125,7 +130,7 @@ export function buildWaterField(track,{low=false,regional=track.circuitId!=='des
    const d=-reach+j*cross,abs=Math.abs(d),index=row+j,paved=onCourse(d);
    const side=Math.sign(d),drift=noise(s/31,side*.74,7),wornSide=noise(s/10.7,d*.44,27);
    const wheelShift=.50*(drift-.5)+.25*(noise(s/15,side*1.13,4)-.5);
-   const rel=abs+wheelShift,nearLine=Math.min(Math.abs(rel-1.66),Math.abs(rel-4.03-.33*(drift-.5)));
+   const rel=abs+wheelShift,nearLine=Math.min(Math.abs(rel-innerWheel),Math.abs(rel-outerWheel-.33*(drift-.5)));
    const rut=(1-smooth(.095,.45+wornSide*.30,nearLine))*paved*(.67+.33*wornSide);
    const gutterCenter=width-.28-.33*noise(s/21,side,16);
    const drain=pass?0:1-smooth(.05,.44,Math.abs(abs-gutterCenter));
@@ -150,7 +155,7 @@ export function buildWaterField(track,{low=false,regional=track.circuitId!=='des
    const wearing=(macro-.5)*.010+(grain-.5)*.004;
    let localRut=rutDepth;
    if(independent){
-    const strip=side*(rel<2.91?1:2);
+    const strip=side*(rel<split?1:2);
     const traffic=noise(s/13.4,strip*1.82,27);
     const consolidation=noise(s/5.3,strip*4.81,31);
     localRut*=.16+.82*smooth(.31,.72,.64*traffic+.36*consolidation);
@@ -216,6 +221,7 @@ varying vec4 mesaWaterPoint;
 uniform sampler2D mesaDrainage;
 uniform vec4 mesaDrainageDimensions;
 uniform float mesaRainClock;
+uniform vec3 roadSupply; // pore moisture, pooled volume, falling rain
 uniform vec3 mesaWaterSky;
 float mesaWaterHash(vec2 p){
  vec3 q=fract(vec3(p.xyx)*.1031);
@@ -251,7 +257,7 @@ function attach(T,material,field,uniforms,{low,shoulder,channel,grandDesert}){
  material.onBeforeCompile=function(shader,renderer){
   compile.call(this,shader,renderer);
   Object.assign(shader.uniforms,{
-   mesaDrainage:{value:uniforms.texture},mesaRainClock:uniforms.clock,mesaWaterSky:air,
+   mesaDrainage:{value:uniforms.texture},mesaRainClock:uniforms.clock,mesaWaterSky:air,roadSupply:uniforms.supply,
    ...(!low?{mesaWetCar:uniforms.car}:{}),
    ...(waterCourse?{wetPoreProfile:waterCourse.rain,wetLobeProfile:waterCourse.lobes}:{}),
    mesaDrainageDimensions:{value:new T.Vector4(field.reach,field.length,field.lanes,field.stationCount)},
@@ -271,6 +277,9 @@ vec2 mesaXY=mesaWaterPoint.xy;
 float mesaU=(mesaWaterPoint.z/(2.*mesaDrainageDimensions.x)+.5)*(1.-1./mesaDrainageDimensions.z)+.5/mesaDrainageDimensions.z;
 float mesaV=mesaWaterPoint.w/mesaDrainageDimensions.y+.5/mesaDrainageDimensions.w;
 vec4 mesaWater=texture2D(mesaDrainage,vec2(mesaU,mesaV));
+// Scaling the measured depth before the threshold shrinks a receding
+// puddle along its perimeter. A single opacity would fade a fixed shape.
+mesaWater.r*=roadSupply.y;
 float mesaFine=mesaWaterNoise(mesaXY*12.4+vec2(.89,12.44));
 float mesaWidth=max(length(dFdx(mesaXY)),length(dFdy(mesaXY)));
 float mesaWaterDetail=1.-smoothstep(.045,.22,mesaWidth);
@@ -326,8 +335,8 @@ float mesaPool=smoothstep(.00176,.0136,mesaDepth)*mix(.48,.96,
 // pool. Retain a broken, diffuse reflection across the unresolved water.
 float mesaSubpixel=smoothstep(.22,2.25,mesaPitch.y);
 mesaPool*=1.-.33*mesaSubpixel;`}
-float mesaFlow=smoothstep(.16,.78,mesaWater.a);
-float mesaPore=smoothstep(.21,.82,mesaWater.g);
+float mesaFlow=smoothstep(.16,.78,mesaWater.a)*roadSupply.x;
+float mesaPore=smoothstep(.21,.82,mesaWater.g)*roadSupply.x;
 // Road direction guides the water supply, while the binder retains a patchy
 // film through its pores, aggregate and the edges of old repairs.
 vec2 mesaVeins=mat2(.86,.51,-.51,.86)*mesaXY;
@@ -335,7 +344,7 @@ float mesaPatch=mesaWaterNoise(mesaVeins*vec2(.71,.48)+vec2(23.7,-5.8));
 mesaPatch=mix(mesaPatch,mesaWaterNoise(mesaVeins*vec2(3.1,2.3)),.37*mesaWaterDetail);
 float mesaPebble=mix(.5,mesaFine,mesaWaterDetail);
 float mesaPoreFilm=smoothstep(.35,.71,.57*mesaWater.g+.34*mesaPatch+.09*mesaWater.b);
-float mesaBrokenFilm=mesaPoreFilm*mix(.61,1.,smoothstep(.19,.81,mesaPatch*.72+mesaPebble*.28));
+float mesaBrokenFilm=mesaPoreFilm*roadSupply.x*mix(.61,1.,smoothstep(.19,.81,mesaPatch*.72+mesaPebble*.28));
 ${waterCourse?`mesaBrokenFilm*=mix(.63,1.,regionalWaterLip)*wetPoreProfile.y;`:''}
 float mesaSheet=max(${field.independent?'.27':'.39'}*mesaBrokenFilm+.065*mesaFlow*mesaBrokenFilm,mesaPool*.85);
 float mesaWet=max(mesaPore*.72,mesaSheet);
@@ -353,7 +362,7 @@ mesaSheet=max(mesaSheet,.56*meniscus);
 mesaWet=max(mesaWet,.83*meniscus);`:''}
 ${field.pass&&waterCourse?`// Water above the road binder remains below the aggregate crests
 // on a grade. It catches lamps even when there is no deep pool.
-float harunaFilm=smoothstep(.32,.78,.59*mesaWater.g+.24*regionalWaterLip+
+float harunaFilm=roadSupply.x*smoothstep(.32,.78,.59*mesaWater.g+.24*regionalWaterLip+
  .25*mesaPatch+.12*mesaFlow)*(.42+.58*regionalWaterLip)*(.76+.24*mesaPebble);
 // Blend unresolved patches to their average. The high-contrast
 // return uses reflected foliage, not a white copy of the sky dome.
@@ -371,16 +380,29 @@ harunaFilm=mix(harunaFilm,.32*mesaPore,binderFootprint);
 harunaFilm=min(harunaFilm,1.);
 mesaSheet=max(mesaSheet,.28*harunaFilm);
 mesaWet=max(mesaWet,.86*harunaFilm);`:''}
+#ifdef FREIGHT_PAVEMENT
+// Dark capillary fill between the brushed ridges of the loading aprons.
+// A joint retains water after the swept concrete has lost its coherent film.
+float quayWater=roadSupply.x*setConcrete*smoothstep(.18,.77,.49*mesaWater.g+.28*regionalWaterLip+
+ .29*mesaPatch+.32*binderSeam+.095*mesaBrokenFilm);
+float apronSheet=quayWater*(.44+.41*mesaPebble);
+mesaWet=max(mesaWet,quayWater);
+mesaSheet=max(mesaSheet,apronSheet*.74);
+diffuseColor.rgb*=1.-.38*quayWater;
+#endif
 float mesaDryRgh=roughnessFactor;
 float mesaDampRgh=clamp(${waterCourse?'wetPoreProfile.w':field.independent?'.64':'.57'}+.15*(1.-mesaWater.b)-.13*mesaBrokenFilm-.030*mesaFlow,.44,.82);
 roughnessFactor=mix(mesaDryRgh,mesaDampRgh,mesaWet);
+#ifdef FREIGHT_PAVEMENT
+roughnessFactor=mix(roughnessFactor,.347+.115*(1.-mesaFine),apronSheet);
+#endif
 ${onSeal?`roughnessFactor=mix(roughnessFactor,.47+.11*(1.-poreFloor),meniscus*.78);`:''}
 ${field.pass&&waterCourse?`roughnessFactor=mix(roughnessFactor,.457-.139*harunaCrevices,harunaFilm);`:''}
 roughnessFactor=mix(roughnessFactor,${waterCourse?'.205+.04*wetPoreProfile.z':'.131'}+.19*(1.-mesaPool)+.027*(1.-mesaWater.b),mesaPool*.95);
 diffuseColor.rgb*=mix(1.,${waterCourse?'.63+.13*wetPoreProfile.z':'.61'},mesaPore)*
  mix(1.,${waterCourse?'.77':'.72'},max(.25*mesaBrokenFilm,mesaPool));
 ${channel?`// A flowing, nonuniform film remains in the moulded bed.
-float drainWater=(1.-smoothstep(.055,.138,abs(abs(mesaWaterPoint.z)-5.91)))*
+float drainWater=roadSupply.x*(1.-smoothstep(.055,.138,abs(abs(mesaWaterPoint.z)-5.91)))*
                   smoothstep(.08,.84,.76*mesaFlow+.24*mesaFine);
 roughnessFactor=mix(roughnessFactor,.27+.09*(1.-mesaFine),.64*drainWater);
 diffuseColor.rgb*=1.-.28*drainWater;
@@ -399,6 +421,7 @@ if(mesaRippleSurface>.24 && mesaRippleRange>0.){
                 cos(dot(mesaXY,vec2(-3.2,6.1))-mesaRainClock*.58))*.007;
  mesaWaterRings=mesaRainRing(mesaXY,mesaRainClock,.69,1.21,vec2(.31,.71),mesaWidth);
  ${low?'':'mesaWaterRings+=mesaRainRing(mesaXY,mesaRainClock,.93,.83,vec2(8.17,4.83),mesaWidth)*.58;'}
+ mesaWaterRings*=roadSupply.z;
  vec2 mesaDisturbance=(wind+mesaWaterRings)*mesaRippleSurface*mesaRippleRange;
  normal=normalize(normal+mat3(viewMatrix)*vec3(mesaDisturbance.x,0.,mesaDisturbance.y));
  mesaWaterRings*=mesaRippleRange;
@@ -549,6 +572,9 @@ float portCrests=smoothstep(.32,.79,.66*regionalWaterLip+.23*mesaPore+.11*portGr
 float portSeep=portCrests*smoothstep(.42,.78,mesaPore)*(.048+.16*mesaNearCar);
 float portInterior=smoothstep(.0027,.0091,portStanding);
 mesaTraceConfidence=clamp(.66*mesaPool+.26*portInterior*portCrests+portSeep,0.,.82);
+#ifdef FREIGHT_PAVEMENT
+mesaTraceConfidence=max(mesaTraceConfidence,apronSheet*(.13+.34*portCrests));
+#endif
 `:field.port?`mesaTraceConfidence*=.83+.16*mesaPool;`:''}
 ${onSeal?`// A broken film transmits a blurred silhouette at grazing incidence.
 float glancingSheet=meniscus*(.18+.14*mesaWaterFresnel)*(.79+.21*poreFloor);
@@ -556,6 +582,7 @@ float joinedPool=mesaPool*mix(.48,.81,mesaWater.g);
 float groundReturn=(glancingSheet+joinedPool)*mesaSsrTexture;
 ${grandDesert?'groundReturn*=1.-smoothstep(14.,37.,length(vViewPosition));':''}
 mesaTraceConfidence=max(mesaTraceConfidence,groundReturn);`:''}
+mesaTraceConfidence*=roadSupply.x;
 gl_FragColor.a=1.-mesaTraceConfidence;`}`);
  };
  material.customProgramCacheKey=function(){return key.call(this)+'|mesa-drainage-12/'+Number(field.port)+'/'+Number(field.independent)+'/'+Number(low)+'/'+Number(shoulder)+(waterCourse?'/regional-course':'')+(portFilm?'/quay-pools':'')+(field.pass?'/haruna':'')+(channel?'/U-channel':'')+(grandDesert?'/joined-mesa-film':'');};
@@ -585,7 +612,8 @@ export function installWaterFilm(T,track,{low=false,regional=track?.circuitId!==
  const scene=track.root.parent;
  const ceiling=scene?.getObjectByName('Weather / cloud ceiling');
  const skyColor=()=>ceiling?.material?.uniforms?.alderSkyHorizon?.value??ceiling?.material?.uniforms?.wxAir?.value??scene?.fog?.color;
- const uniforms={texture,clock:{value:0},sky:{value:skyColor()?.clone()??new T.Color(0x85919b)},car:{value:new T.Vector3()}};
+ const supply=new T.Vector3(1,1,1);
+ const uniforms={texture,supply:{value:supply},clock:{value:0},sky:{value:skyColor()?.clone()??new T.Color(0x85919b)},car:{value:new T.Vector3()}};
  const course=regional?roadCourses[track.circuitId]:null;
  if(course)uniforms.wearingCourse={rain:{value:new T.Vector4(...course.rain)},lobes:{value:new T.Vector3(...course.wetLobes)}};
  const grandDesert=!low&&regional&&track.circuitId==='desert'&&track.layout==='grand';
@@ -594,16 +622,18 @@ export function installWaterFilm(T,track,{low=false,regional=track?.circuitId!==
  if(innerShoulder)targets.set(innerShoulder.material,'shoulder');
  for(const [material,kind] of targets)restores.push(attach(T,material,field,uniforms,{low,shoulder:kind==='shoulder',channel:kind==='channel',grandDesert}));
  const prior=track.roadWetness,tmp=new Float32Array(4);
- function wetness(s,d,x,z){
+ function wetness(s,d,x,z,hit){
   if(!Number.isFinite(s)||!Number.isFinite(d)){
    if(!Number.isFinite(x)||!Number.isFinite(z))return 0;
-   const hit=track.project(x,z);s=hit.s;d=hit.lateral;
+   hit=track.project(x,z);s=hit.s;d=hit.lateral;
   }
   if(!Number.isFinite(s)||!Number.isFinite(d)||Math.abs(d)>field.reach)return 0;
-  const substrate=track.surfaceType?.(s);
-  if(substrate==='gravel'||substrate==='packedGravel')return .13;
+  const edge=hit?.branchId&&track.branchById.get(hit.branchId);
+  const substrate=edge?edge.surface:track.surfaceType?.(s);
+  if(edge)s=hit.branchS;
+  if(substrate==='gravel'||substrate==='packedGravel')return .13*supply.x;
   field.sample(s,d,tmp);
-  const mm=tmp[0]*MAX_DEPTH,wet=.09+.25*smooth(.21,.87,tmp[1]);
+  const mm=tmp[0]*MAX_DEPTH*supply.y,wet=(.09+.25*smooth(.21,.87,tmp[1]))*supply.x;
   return mix(wet,1,smooth(.0015,.011,mm))*
    (1-smooth(track.width+.71,field.reach,Math.abs(d)));
  }
@@ -611,6 +641,7 @@ export function installWaterFilm(T,track,{low=false,regional=track?.circuitId!==
  const controller={
   update(clock,state){
    innerShoulder?.update(state);
+   if(state?.weather==='dynamic')supply.set(state.roadFilm,state.puddles,state.precipitation);
    if(Number.isFinite(clock))uniforms.clock.value=clock;
    const validCar=Number.isFinite(state?.x)&&Number.isFinite(state?.z);
    if(validCar)uniforms.car.value.set(state.x,state.z,1);else uniforms.car.value.z=0;

@@ -156,12 +156,16 @@ function panelGeometry(T,source,config,transform){
 
 export function fitMirror(T,skin,model,restingEye){
  const rig=Object.hasOwn(optics,model)?optics[model]:null;
- if(!rig||!skin)return {update(){},hide(){},snapshot:()=>({drawn:0,visible:[]}),dispose(){}};
+ if(!rig||!skin)return {update(){},hide(){},align(){},snapshot:()=>({drawn:0,visible:[]}),dispose(){}};
  const stockGlass=skin.getObjectByName(rig.mesh);
  const cabinGlass=skin.getObjectByName('driver-rear-mirror-glass')??skin.getObjectByName('driver-mirror-glass');
  const eye=new T.Vector3().fromArray(restingEye?.length===3&&restingEye.every(Number.isFinite)?restingEye:rig.eye);
  skin.updateWorldMatrix(true,true);
  const inverse=skin.matrixWorld.clone().invert();
+ // Select the textured program before first use. The uninitialised
+ // sampler is never drawn, because a panel stays hidden until it has a
+ // completed projection. Actual render targets remain strictly on demand.
+ const lookup=new T.Texture();
  const panels=[];
  for(const config of rig.panes){
   const dedicated=config.name==='cabin'&&cabinGlass?.geometry?cabinGlass:null;
@@ -170,9 +174,8 @@ export function fitMirror(T,skin,model,restingEye){
   const transform=inverse.clone().multiply(source.matrixWorld);
   const face=panelGeometry(T,source.geometry,dedicated?null:config,transform);
   if(!face)continue;
-  const outgoing=new T.Vector3().fromArray(config.aim).normalize();
-  const adjustedNormal=outgoing.sub(face.centre.clone().sub(eye).normalize()).normalize();
-  const material=new T.MeshBasicMaterial({color:0xc7d0d7});
+  const adjustedNormal=new T.Vector3();
+  const material=new T.MeshBasicMaterial({color:0xc7d0d7,map:lookup});
   const mesh=new T.Mesh(face.geometry,material);
   mesh.name='Driver mirror / '+config.name;
   mesh.visible=false;
@@ -182,6 +185,16 @@ export function fitMirror(T,skin,model,restingEye){
  const rearView=new T.PerspectiveCamera(24,2,.21,72);
  rearView.layers.set(probeLayer);
  const aim=new T.Vector3(),viewEye=new T.Vector3(),localEye=new T.Vector3();
+ // Re-aim the actual glass only when the driver changes seats. Head motion
+ // during a turn still changes the reflected ray relative to that resting eye.
+ function align(rest){
+  if(rest)eye.fromArray(rest);
+  for(const panel of panels){
+   aim.subVectors(panel.centre,eye).normalize();
+   panel.adjustedNormal.fromArray(panel.config.aim).normalize().sub(aim).normalize();
+  }
+  hide();
+ }
  const visible=new T.Frustum(),viewProjection=new T.Matrix4();
  let root=skin;
  while(root.parent&&!root.parent.isScene)root=root.parent;
@@ -191,6 +204,7 @@ export function fitMirror(T,skin,model,restingEye){
   for(const panel of panels)panel.mesh.visible=false;
   elapsed=interval;
  }
+ align();
  function update(renderer,scene,dt,driverCamera){
   if(retired||unavailable||drawing||!panels.length||!root.visible)return;
   elapsed+=Math.min(.15,Math.max(0,Number.isFinite(dt)?dt:0));
@@ -279,13 +293,14 @@ export function fitMirror(T,skin,model,restingEye){
   panel.mesh.visible=true;drawn++;
  }
  return {
-  update,hide,
+  update,hide,align,
   snapshot:()=>({drawn,visible:panels.filter(p=>p.mesh.visible).map(p=>p.config.name)}),
   dispose(){
    if(retired)return;
    retired=true;
    hide();
    for(const panel of panels){panel.mesh.removeFromParent();panel.geometry.dispose();panel.mesh.material.dispose();panel.target?.dispose();}
+   lookup.dispose();
    canopy?.dispose();
   }
  };

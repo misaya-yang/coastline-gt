@@ -32,6 +32,9 @@ export function ginestreSeaMaterial(T,{coastT,shores,seaLevel,sunlight,weather,s
    varying vec3 wp;
    uniform float clock,stormWind,coastPlateOn,seabedOn,coastFrontClock;
    uniform vec4 coastShower;
+   #ifdef COAST_FRONT
+    uniform sampler2D coastStormPlate;
+   #endif
    uniform vec3 coastRainHorizon;
    uniform vec3 sunDir;
    uniform sampler2D coastT,coastPlate,capeShelf,seabedMap;
@@ -74,7 +77,14 @@ export function ginestreSeaMaterial(T,{coastT,shores,seaLevel,sunlight,weather,s
     }
     if(coastPlateOn>1.5){
      vec2 uv=vec2(atan(d.z,d.x)*.159154943+.5,asin(clamp(d.y,0.,1.))*.636619772);
-     return (exp2(reflectedSkyPlate(uv)*7.6)-1.)*.2;
+     vec3 bright=(exp2(reflectedSkyPlate(uv)*7.6)-1.)*.2;
+     #ifdef COAST_FRONT
+      vec3 ray=normalize(d-vec3(coastShower.z,0.,coastShower.w)*coastFrontClock*.00013);
+      vec2 wetUV=vec2(atan(ray.z,ray.x)*.159154943+.5+coastShower.x,asin(clamp(ray.y,0.,1.))*.636619772);
+      vec3 grey=(exp2(texture2D(coastStormPlate,wetUV).rgb*7.6)-1.)*(.2*coastShower.y);
+      bright=mix(bright,mix(coastRainHorizon,grey,smoothstep(.0,.144,d.y)),stormWind);
+     #endif
+     return bright;
     }
     if(coastPlateOn>.5) return reflectedSkyPlate(vec2(atan(d.z,d.x)*.159154943+.5,asin(d.y)*.318309886+.5));
     vec3 overcast=vec3(.35,.41,.45)*mix(.97,1.04,smoothstep(.01,.8,d.y));
@@ -107,7 +117,9 @@ export function ginestreSeaMaterial(T,{coastT,shores,seaLevel,sunlight,weather,s
     float shelter=smoothstep(-222.,-174.,q.x)*smoothstep(-509.,-486.,q.y)
       *(1.-smoothstep(-441.,-413.,q.y));
 
-    float gust=noise(q*.012+clock*vec2(.037,.016));
+    vec2 footprint=fwidth(q);
+    float footprintM=max(footprint.x,footprint.y);
+    float gust=mix(noise(q*.012+clock*vec2(.037,.016)),.5,smoothstep(8.,75.,footprintM));
     float phase=gust*1.87+noise(q*.035+vec2(-13.,37.));
     vec2 offshore=wave(q,vec2(.759,.651),.41,.24,phase);
     offshore+=wave(q,vec2(-.156,.988),.63,.17,phase*1.4+2.27);
@@ -140,12 +152,31 @@ export function ginestreSeaMaterial(T,{coastT,shores,seaLevel,sunlight,weather,s
     vec3 ambientReflection=mix(vec3(.12,.225,.341),vec3(.23,.28,.30),stormWind);
     reflected=mix(ambientReflection,reflected,horizonVisibility*.83);
     fresnel*=mix(.63,.89,stormWind);
+    // Windward slopes obscure grazing reflections from the lee. Carry
+    // unresolved slope variance into the limit where wave() has faded.
+    if(coastPlateOn>1.5&&coastPlateOn<2.5){
+     float sigma=.083+.044*gust;
+     float spread=clamp(length(slope)*.6+sigma,.08,.31);
+     float clearance=clamp(eye.y,.0,1.);
+     float masking=clearance/(clearance+spread);
+     fresnel*=.38+.49*masking;
+     vec3 trough=vec3(.008,.071,.178)*(.81+.39*gust);
+     reflected=mix(trough,reflected,smoothstep(-spread,.40,mirror.y));
+    }
     vec3 skyHorizon=skyDir(vec3(-eye.x,.026,-eye.z));
     // Broad forward scatter between waves is much darker than the sky.
     // Beer-Lambert attenuation leaves more green light on the rocky shelf.
     vec3 transmission=exp(-vec3(.69,.30,.22)*depth/max(.29,incidence));
     float crestFace=clamp(dot(normal.xz,vec2(.69,-.72)),-.23,.23);
     vec3 water=vec3(.008,.061,.118)*mix(1.,.69,stormWind)*(1.+.51*crestFace);
+    if(coastPlateOn>1.5&&coastPlateOn<2.5){
+     vec2 axis=vec2(.861,.508);
+     vec2 fetch=vec2(dot(q,axis),dot(q,vec2(-axis.y,axis.x)));
+     float shear=mix(noise(fetch*vec2(.005,.026)+vec2(.014*clock,0.)),.5,smoothstep(16.,66.,footprintM));
+     float bed=smoothstep(.06,.52,shallows);
+     water=mix(vec3(.004,.052,.143),vec3(.013,.212,.218),bed)
+        *(.67+.47*shear+.23*gust+.81*crestFace);
+    }
     vec3 stone=vec3(.158,.193,.133);
     if(seabedOn>.5&&shallows>.01){
      vec3 scan=texture2D(seabedMap,q*.173+normal.xz*.78).rgb;
@@ -158,6 +189,16 @@ export function ginestreSeaMaterial(T,{coastT,shores,seaLevel,sunlight,weather,s
     float receive=smoothstep(0.,.27,dot(normal,sunDir));
     sea+=vec3(.66,.49,.31)*(1.-stormWind)*pow(facet,gloss)*receive*(.40+.60*gust);
 
+    // A wave field below pixel resolution still reflects a varying
+    // fraction of the solar disc. Integrate a rough wind-driven lobe
+    // across that footprint in place of individual distant facets.
+    if(coastPlateOn>1.5&&coastPlateOn<2.5){
+      float froth=smoothstep(.11,.19,length(slope))*smoothstep(.65,.9,gust);
+      float ms=.028+.015*gust;
+      float angle2=dot(halfLight.xz,halfLight.xz);
+      float shimmer=exp(-angle2/ms)*smoothstep(1.5,17.,footprintM);
+      sea+=vec3(.81,.83,.84)*.32*froth+vec3(1.,.896,.73)*shimmer*(.27+1.04*gust)*(1.-stormWind);
+    }
     // Breaking waves arrive in sets. Foam follows the receding crest and
     // becomes patchy on their advancing and turbulent edges.
     float pulse=noise(vec2(q.y*.043,clock*.079))+gust*.24;

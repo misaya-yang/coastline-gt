@@ -6,6 +6,7 @@ const HALF=Math.PI*.5,PI=Math.PI,TAU=2*PI,clamp=(v,a,b)=>Math.min(b,Math.max(a,v
 const assets=new URL('../road/furniture-v95/',import.meta.url),loadCache=new WeakMap();
 const live=()=>typeof document!=='undefined'&&typeof Image!=='undefined';
 const regions={
+ yunling:{drains:[[.161,-1],[.46,1],[.823,-1]],blocks:[[.034,1],[.295,-1],[.81,1]],mark:[0xdcbc6c,0x444B42]},
  ginestre:{drains:[[.476,-1],[.81,1]],blocks:[[.039,-1],[.866,-1]],mark:[0xd6d3b8,0x983b33]},
  alpine:{drains:[[.085,-1],[.393,1],[.78,-1]],blocks:[[.043,-1],[.651,1]],mark:[0xf3f0df,0xb62c23]},
  city:{drains:[[.14,1],[.83,-1]],blocks:[[.018,-1],[.23,1],[.39,1],[.85,-1]],mark:[0xf1b750,0x3e3935]},

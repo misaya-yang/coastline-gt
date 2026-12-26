@@ -14,7 +14,7 @@ for(const circuit of catalog.circuits)for(const car of catalog.cars)for(const w 
  if(w.id==='clear')assert.equal(key,catalog.recordKey({eventId,carId:car.id}));
  else assert.ok(key.endsWith(':'+w.id));
 }
-assert.equal(keys.size,168);
+assert.equal(keys.size,192);
 assert.equal(weatherId('__proto__'),'clear');
 assert.deepEqual(readSelection(catalog,'?weather=javascript:test'),readSelection(catalog,''));
 for(const quality of ['low','high']){
@@ -33,13 +33,36 @@ assert.deepEqual(readSelection(catalog,'?quality=ultra&resolution=javascript:tes
 const t={length:3000,sample(s){return {yaw:s*.02}}};const c=createCornerCoach(t),r=createCornerCoach(t,{weather:'rain'});
 const input={s:280,speed:30};const dry=c.update(input),wet=r.update(input);
 assert.ok(wet.recommended<dry.recommended);
-console.log('168 isolated weather/course/car records, both URL directions, clear defaults, lower wet coaching speed PASS');
+console.log('192 isolated weather/course/car records, both URL directions, clear defaults, lower wet coaching speed PASS');
 for (const time of ['day','night']) {
  const race = {carId:'gtr',circuitId:'akina',weather:'rain',time};
  const garage = new URL(selectionHref(catalog,race,'garage'),'https://race.example/');
  assert.deepEqual(readSelection(catalog,garage.search),race);
  assert(!selectionHref(catalog,{...race,circuitId:'forest'}).includes('time='));
 }
+const akinaSlots=new Set();
+for(const {id:carId} of catalog.cars)for(const {id:weather} of WEATHER){
+ const version=['930','svj'].includes(carId)?1:2;
+ const prior='coast-gt-record-akina-solo:'+carId+':v'+version+':grip-v96';
+ const suffix=weather==='clear'?'':':'+weather;
+ for(const layout of ['classic','grand']){
+  const expected=prior+(layout==='grand'?':grand-v1':'')+suffix;
+  for(const time of ['day','night']){
+   const race={carId,circuitId:'akina',weather,time,layout};
+   for(const destination of ['race','garage']){
+    const link=selectionHref(catalog,race,destination);
+    const restored=readSelection(catalog,new URL(link,'https://race.example/').search);
+    assert.equal(restored.time,time);
+    assert.equal(restored.layout??'classic',layout);
+    assert.equal(restored.weather??'clear',weather);
+    assert.equal(catalog.recordKey({...restored,eventId:'akina-solo',handling:'grip-v96'}),expected);
+   }
+  }
+  assert.ok(!akinaSlots.has(expected));
+  akinaSlots.add(expected);
+ }
+}
+assert.equal(akinaSlots.size,48,'two Akina alignments, eight vehicles and three weather groups');
 assert(!readSelection(catalog,'?circuit=akina&time=unknown').time);
 assert(!readSelection(catalog,'?circuit=city&time=day').time);
 for(const circuit of catalog.circuits){

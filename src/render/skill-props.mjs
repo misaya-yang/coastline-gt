@@ -27,6 +27,7 @@ function arranged(track,options){
   const s=a.s,side=a.side<0?-1:1,kind=a.kind==='bollard'?'bollard':'cone';
   if(!Number.isFinite(s)||s<10||s>track.length-10)continue;
   if(!options.placements&&track.checkpoints?.some(v=>Math.abs(v-s)<9))continue;
+  if(track.inJunction?.(s,side))continue;
   const limit=edgeLimit(track,s,side);
   if(limit<track.width+.24)continue;
   const lateral=side*Math.min(limit,track.width+(kind==='cone'?.40:.64)+.05*(i%3));

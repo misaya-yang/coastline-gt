@@ -68,7 +68,7 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
    o.layers.enable(probeLayer);
   });
  }else scene.traverse(o=>{if(o.userData.mesaDetail)detail.push(o);});
- let face=0;
+ let face=0,lastCover=0,refreshFaces=0;
  const order=[0,1,4,5,0,1,2,4,5,3];
  const last=new T.Vector3(Infinity,Infinity,Infinity);
  function reset(){last.set(Infinity,Infinity,Infinity);}
@@ -77,7 +77,13 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
   if(!root.visible||!materials.size)return;
   const delta=(last.x-pose.x)**2+(last.z-pose.z)**2;
   const step=ultra?.74:regional?(scale<.88?3.8:1.58):(scale<.8?2.2:.94);
-  if(delta<step*step)return;
+  // Passing cloud can change the reflection even at a standstill.
+  // Cycle single faces instead of recapturing the whole cube at once.
+  if(Math.abs((pose.cloudCover??0)-lastCover)>.058||lastCover&&pose.cloudCover===0){
+   lastCover=pose.cloudCover??0;refreshFaces=order.length;
+  }
+  if(delta<step*step&&!refreshFaces)return;
+  if(refreshFaces)refreshFaces--;
   last.set(pose.x,pose.y+1.12,pose.z);
   cube.position.copy(last);cube.updateMatrixWorld(true);
   const current=renderer.getRenderTarget(),shadow=renderer.shadowMap;

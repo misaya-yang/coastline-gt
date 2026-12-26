@@ -4,11 +4,11 @@ import {selectionHref,fillOptions,routeLayout,selectedGrip} from '../app/selecti
 import {CAR_CHARACTER,ROUTE_CHARACTER,ROUTE_DETAIL} from '../catalog/tour-profile.mjs';
 import {grandRoute} from '../../assets/track/grand-routes.mjs';
 import {VEHICLE_DYNAMICS} from '../driving/physics.mjs';
-import {WEATHER,weatherProfile} from '../weather/weather-profile.mjs';
-import {routeArt,routeGlyph,elevationGlyph,formatDistance} from './tour-graphics.mjs';
+import {WEATHER_CHOICES,weatherProfile} from '../weather/weather-profile.mjs';
+import {routeArt,routeGlyph,elevationGlyph,formatDistance,branchLegend} from './tour-graphics.mjs';
 
 const SVG='http://www.w3.org/2000/svg';
-const weatherOptions=[{id:'clear',label:'晴'},{id:'rain',label:'雨'},{id:'fog',label:'雾'}];
+const weatherOptions=[{id:'clear',label:'晴'},{id:'rain',label:'雨'},{id:'fog',label:'雾'},{id:'dynamic',label:'动态'}];
 const timeOptions=[{id:'day',label:'白天',icon:'clear'},{id:'night',label:'夜间',icon:'night'}];
 const layouts=[{id:'classic',label:'经典线'},{id:'grand',label:'长线'}];
 const qualityOptions=[{id:'auto',label:'自动'},{id:'high',label:'高画质'},{id:'low',label:'低画质'},{id:'eco',label:'续航 · 30 FPS'}];
@@ -71,7 +71,7 @@ function picker(doc,control,container,entries,draw,onChange){
 export function connectSetup(doc,el,put,catalog,selection,installed){
   const dialog=el('setupDialog'),open=el('setupBtn'),apply=el('applySetup');
   const route=el('setupCircuit'),vehicle=el('setupCar'),weather=el('setupWeather'),time=el('setupTime');
-  const layout=el('setupLayout');
+  const layout=el('setupLayout'),forecast=el('setupForecast');
   const panel=el('setupAdvanced'),advancedToggle=el('setupAdvancedToggle');
   const lighting=el('setupLighting');
   const quality=el('setupQuality'),resolution=el('setupResolution'),grip=el('setupGrip');
@@ -84,7 +84,9 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
   fillOptions(doc,route,catalog.circuits,e=>e.localName,initial.route);
   fillOptions(doc,layout,layouts,e=>e.label,initial.layout);
   fillOptions(doc,vehicle,catalog.cars,e=>e.label,initial.vehicle);
-  fillOptions(doc,weather,WEATHER,e=>e.label,initial.weather);
+  fillOptions(doc,weather,WEATHER_CHOICES,e=>e.label,initial.weather);
+  const forecasts=Array.from({length:9},(_,i)=>({id:String(i+1)}));
+  fillOptions(doc,forecast,forecasts,e=>e.id+' 号',String(selection.weatherSeed??1));
   fillOptions(doc,time,timeOptions,e=>e.label,initial.time);
   fillOptions(doc,lighting,[{id:'auto',label:'标准'},{id:'ultra',label:'增强 · Ultra'}],e=>e.label,selection.lighting??'auto');
   fillOptions(doc,quality,qualityOptions,e=>e.label,selection.quality??'auto');
@@ -102,7 +104,7 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
   function updateRouteCard(id,variant){
     const {button,figure,distance,marker}=routeCards.get(id);
     const art=routeArt(id,variant),grand=variant==='grand',supportsGrand=routeLayout(id,'grand',selection.scene);
-    const label=grand?'长线':supportsGrand?'有长线':'';
+    const label=grand?(art.branches.length?'长线岔路':'长线'):supportsGrand?'有长线':art.branches.length?'岔路':'';
     distance.textContent=formatDistance(art.length);
     marker.textContent=label||ROUTE_DETAIL[id]?.difficulty||'';
     marker.setAttribute('class',label?'setup-grand-available':'');
@@ -113,7 +115,7 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
     const accent=ROUTE_CHARACTER[entry.id]?.accent;
     if(accent)button.setAttribute('style','--route-ink:'+accent);
     const figure=add(doc,button,'span',undefined,'setup-route-figure');
-    add(doc,button,'strong',routeName(entry.id));
+    add(doc,button,'strong',entry.id==='yunling'?'云岭峡谷':routeName(entry.id));
     const stats=add(doc,button,'div',undefined,'setup-route-stats');
     const distance=add(doc,stats,'small'),marker=add(doc,stats,'span');
     routeCards.set(entry.id,{button,figure,distance,marker});
@@ -156,12 +158,16 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
     if(accent)el('setupRouteDetail').setAttribute('style','--route-ink:'+accent);
     map.textContent='';map.appendChild(routeGlyph(doc,art,{detail:true}));
     elevation.textContent='';elevation.appendChild(elevationGlyph(doc,art));
-    map.setAttribute('aria-label',label+'的赛道路线，圆点为起终点和检查点');
+    const forks=art.branches.filter(b=>!b.deadEnd).length,spurs=art.branches.length-forks;
+    map.setAttribute('aria-label',label+'的赛道路线，圆点为起终点和检查点'+
+      (forks?'，青色为 '+forks+' 条捷径':'')+(spurs?'，红叉为尽头':''));
+    put('setupLengthLabel',art.branches.length?'主路':'全程');
+    branchLegend(doc,el('setupJunctions'),art.branches,entry.id==='akina');
     put('setupRouteDistance',formatDistance(art.length));
     put('setupRouteRise',Math.round(art.rise)+' m');
     put('setupRouteLabel',label);
     put('setupRouteName',grand?.name??(sample?'FRUITA GORGE':entry.id==='akina'?'AKINA TOUGE':entry.name));
-    put('setupRouteTerritory',detail?[detail.terrain,detail.surface,detail.difficulty].join('  ·  '):'');
+    put('setupRouteTerritory',detail?[detail.terrain,art.gravelFork?'柏油 / 砂石':detail.surface,detail.difficulty].join('  ·  '):'');
     put('setupRouteCharacter',grand?.note??character?.note??'');
   }
   function updateCar(){
@@ -216,7 +222,10 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
     el('setupLayoutGroup').hidden=!supportsGrand;
     if(!supportsGrand)layout.value='classic';
     el('setupTimeGroup').hidden=!akina;
-    const preferencesChanged=Object.entries(advancedOptions()).some(([key,value])=>selection[key]!==value);
+    const dynamic=weather.value==='dynamic';
+    if(forecast)forecast.hidden=!dynamic;
+    const changedForecast=dynamic&&Number(forecast?.value)!==(selection.weatherSeed??1);
+    const preferencesChanged=changedForecast||Object.entries(advancedOptions()).some(([key,value])=>selection[key]!==value);
     apply.disabled=!preferencesChanged&&vehicle.value===initial.vehicle&&route.value===initial.route&&layout.value===initial.layout&&weather.value===initial.weather&&(!akina||time.value===initial.time);
     put('weatherNote',weather.value==='clear'?'干燥路面':weatherProfile(weather.value).note);
     if(activeRoute!==route.value||activeLayout!==layout.value){
@@ -231,11 +240,14 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
     for(const item of pickers)item.sync();
   }
 
-  for(const control of [route,layout,vehicle,weather,time,quality,resolution,lighting,grip,manual,...assists.map(([,item])=>item)])control?.addEventListener('change',refresh);
+  for(const control of [route,layout,vehicle,weather,forecast,time,quality,resolution,lighting,grip,manual,...assists.map(([,item])=>item)])control?.addEventListener('change',refresh);
   advancedToggle.addEventListener('click',()=>revealAdvanced(panel.hidden));
   open.disabled=false;
   open.addEventListener('click',()=>{
     if(dialog.open)return;
+    // Draw once on entry, never during driving. The number is selectable
+    // before launch and remains in the URL for repeat attempts.
+    if(forecast)forecast.value=String(selection.weatherSeed??(1+Math.floor(Math.random()*9)));
     route.value=initial.route;layout.value=initial.layout;vehicle.value=initial.vehicle;weather.value=initial.weather;time.value=initial.time;
     if(lighting)lighting.value=selection.lighting??'auto';
     quality.value=selection.quality??'auto';resolution.value=selection.resolution??'auto';grip.value=selection.grip??'classic';
@@ -254,6 +266,6 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
   apply.addEventListener('click',()=>{
     if(apply.disabled)return;
     window.location.assign(selectionHref(catalog,{...selection,...advancedOptions(),carId:vehicle.value,circuitId:route.value,layout:layout.value,
-      weather:weather.value,time:route.value==='akina'&&time.value==='day'?'day':undefined}));
+      weather:weather.value,weatherSeed:forecast?.value,time:route.value==='akina'&&(time.value==='day'||selection.time)?time.value:undefined}));
   });
 }

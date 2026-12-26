@@ -501,7 +501,7 @@
   .setup-conditions h3 { margin-bottom:0 }
   #setupWeatherTitle { grid-area:1/1 }
   #setupTimeTitle { grid-area:1/2 }
-  #setupWeatherCards { grid-area:2/1 }
+  .weather-picker { grid-area:2/1 }
   #setupTimeCards { grid-area:2/2 }
   #weatherNote { grid-area:3/1/auto/-1 }
   .setup-options button { min-width:44px;justify-content:center;padding-inline:8px }
@@ -598,4 +598,97 @@
   .setup-route-cards button { flex-basis:30% }
   .paddock-links:has(.route-layout-link:not([hidden])) > :is(a,button) { padding-inline:6px;font-size:12px }
   .paddock-links:has(.route-layout-link:not([hidden])) :is(#setupBtn,.garage-link) svg { display:none }
+}
+
+/* Branches are listed in travel order and identified by direction and text
+   as well as ink. Both selectors remain readable on a narrow phone. */
+.junction-list {display:grid;grid-column:1 / -1;gap:4px 18px;text-align:left}
+.junction-list > div {display:grid;grid-template-columns:minmax(6.8em,1fr) auto minmax(6.1em,auto);align-items:baseline;gap:7px;padding:5px 0 2px;border-top:1px solid var(--rule);line-height:1.3;font-size:clamp(11px,.82vw,13px)}
+.junction-list strong {font-weight:620}
+.junction-list b {text-align:right;font-weight:650;color:var(--branch-ink)}
+.junction-list span {color:var(--soft)}
+.junction-list :is(b,span) {font-variant-numeric:tabular-nums}
+#surveyJunctions {margin:0 0 12px}
+.setup-route-detail:has(.junction-list:not([hidden])) {row-gap:8px}
+@media (orientation:landscape) and (max-height:490px) {
+  .setup-route-detail:has(.junction-list:not([hidden])) .setup-route-map svg {max-height:108px}
+}
+@media (max-height:490px) and (orientation:landscape),(max-width:360px) {
+  .junction-list > div {gap:3px;padding:3px 0 2px;font-size:10px}
+}
+#surveyJunctions [aria-current=true] {color:var(--branch-ink);background:#142727}
+/* Keep the surveyed line, its key and the active road profile together.
+   The pause page scrolls vertically on short phones. */
+@media (orientation:landscape) and (max-width:939px) and (max-height:540px) {
+  #roadBook:has(#surveyJunctions:not([hidden])) {
+    display:grid;
+    grid-template-columns:minmax(0,2fr) minmax(258px,3fr);
+    column-gap:12px;row-gap:3px;align-items:center;
+  }
+  #roadBook:has(#surveyJunctions:not([hidden])) .survey-heading {
+    grid-column:1/-1;gap:8px;padding-bottom:6px
+  }
+  #roadBook:has(#surveyJunctions:not([hidden])) .survey-heading h3 {font-size:15px}
+  #roadBook:has(#surveyJunctions:not([hidden])) #surveyMount {
+    grid-column:1;grid-row:2/6;width:100%;max-width:none
+  }
+  #surveyJunctions:not([hidden]),#surveyJunctions:not([hidden]) ~ * {grid-column:2}
+  #surveyJunctions:not([hidden]) {margin:0 0 3px}
+  #surveyJunctions:not([hidden]) ~ .profile-strip {margin:2px 0 0}
+  #surveyJunctions:not([hidden]) ~ .profile-caption {gap:5px}
+  #surveyJunctions:not([hidden]) ~ .profile-caption span {font-size:11px}
+  #surveyJunctions:not([hidden]) ~ .profile-caption b {font-size:16px}
+  #surveyJunctions:not([hidden]) ~ .profile-foot label {font-size:11px}
+}
+.weather-picker {display:flex;gap:5px}
+#setupForecast {
+  min-width:59px;
+  appearance:auto;
+  border:1px solid var(--setup-line);
+  border-radius:4px;
+  color:var(--paper);
+  background:#202931;
+  font:600 12px var(--ui);
+  padding:0 4px;
+}
+@media(max-width:940px) {
+  .weather-picker .setup-options button {padding-inline:8px}
+  .setup-conditions:has(#setupTimeGroup:not([hidden])) .setup-options svg {display:none}
+  .setup-conditions:has(#setupTimeGroup:not([hidden])) .setup-options button {justify-content:center;min-width:44px}
+}
+@media(max-width:410px) and (orientation:portrait) {
+  .setup-conditions:has(#setupTimeGroup:not([hidden])) {gap:3px 6px;align-items:center}
+  .setup-conditions:has(#setupTimeGroup:not([hidden])) .weather-picker {display:contents}
+  .setup-conditions:has(#setupTimeGroup:not([hidden])) #setupForecast {grid-area:1/1;justify-self:end;min-height:44px}
+  #setupWeatherCards {grid-area:2/1}
+  .setup-options {gap:1px}
+  .setup-options button {padding-inline:6px}
+  .weather-picker .setup-options svg {display:none}
+
+/* Six-character training names need room for the native disclosure arrow.
+   Leave the touch font at 16px so Safari does not zoom the controls. */
+@media (pointer:coarse) and (max-height:540px) and (orientation:landscape){
+  #hud[data-route=akina][data-layout=grand] .practice-pick {grid-template-columns:22px 1fr minmax(134px,32%) minmax(82px,26%)}
+  #hud[data-route=akina][data-layout=grand] #bendPreset {padding-inline:5px 24px}
+}
+@media (pointer:coarse) and (max-height:540px) and (orientation:landscape) and (max-width:630px){
+  #hud[data-route=akina][data-layout=grand] .practice-pick {grid-template-columns:1fr 131px 25%}
+  #hud[data-route=akina] .event-detail {flex-wrap:wrap;gap:4px}
+  #hud[data-route=akina] #eventCircuit {font-size:14px;letter-spacing:0}
+  #hud[data-route=akina] .event-layout {font-size:10px}
+  #hud[data-route=akina] #eventMobileLength {margin-left:3px;font-size:11px}
+  #hud[data-route=akina] .weather-badge {font-size:11px;gap:3px}
+  #hud[data-route=akina] .weather-badge::before,#hud[data-route=akina] .paddock-links svg {display:none}
+  #hud[data-route=akina] .paddock-links > :is(a,button) {padding-inline:4px;white-space:nowrap}
+  #hud[data-route=akina] .paddock-links > a {font-size:12px}
+}
+@media (max-width:540px) and (orientation:portrait){
+  #hud[data-route=akina][data-layout=grand] .practice-pick {grid-template-columns:21px 1fr minmax(104px,28%) 25%}
+  .junction-list span {text-wrap:balance;word-break:keep-all}
+}
+@media (max-width:360px) and (orientation:portrait){
+  #hud[data-route=akina][data-layout=grand] .practice-pick {grid-template-columns:1fr 104px 27%}
+  .setup-conditions:has(#setupTimeGroup:not([hidden])) .setup-options button {padding-inline:4px;gap:3px}
+  #setupTimeCards svg {display:none}
+  .setup-route-detail[data-layout=grand] #setupRouteLabel {font-size:14px}
 }

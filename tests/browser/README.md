@@ -35,7 +35,11 @@ python3 "$capture" --output "$out/grid" --live rivals --only 4
 
 ### 选图、选车与天气时间
 
-运行 `python3 tests/browser/paddock-check.py --output /tmp/coast-paddock`。桌面、仿真手机横屏和竖屏分别从现有发车设置切换到秋名山、F40、雨天和白昼，再用键盘或触摸踏板实际发车。核对七图八车选项、赛道轮廓、取消与焦点、实时状态、界面溢出和 WebGL 2 硬件渲染。输出原始 PNG 与 JSON。竖屏设定完成后旋转至横屏驾驶。
+运行 `python3 tests/browser/paddock-check.py --output /tmp/coast-paddock`。桌面、仿真手机横屏和竖屏分别从现有发车设置切换到秋名山、F40、雨天和白昼，再用键盘或触摸踏板实际发车。核对八图八车选项、赛道轮廓、取消与焦点、实时状态、界面溢出和 WebGL 2 硬件渲染。输出原始 PNG 与 JSON。竖屏设定完成后旋转至横屏驾驶。
+
+### 动态天气
+
+运行 `python3 tests/browser/dynamic-weather.py --output /tmp/coast-shower`，用真实浏览器时钟与游戏手柄接口跑金雀花海岸 1 号天气。加 `--stationary` 并另选输出目录可在发车线获取固定机位对照。四个时点分别记录干地、降雨、停雨后仍有积水、路面重新干燥的画面和物理读数。使用 `node tests/regression/v98/test-v98-dynamic-weather.mjs` 单独校验不同种子、AI 同步、八车制动和存档分组。
 
 ### 手机横屏与安全暂停
 
@@ -244,6 +248,18 @@ python3 tests/browser/workshop-recovery.py --url "$base" --output "$out/recovery
 
 `workshop-recovery.py` 在隔离浏览器中模拟 F40 改件下载失败并取消，另测 930 从 GT3 供体切回原机之后的齿比、计时和原厂成绩。输出里的截图用于确认装车或发车状态，旧纪录由脚本在测试上下文中准备。触控结果来自桌面浏览器的设备模拟。
 
+## 山路分岔和座舱
+
+下列输入策略沿实测曲率控制虚拟手柄。云岭支持三条贯通捷径和望雪台折返，双岭有两条支路。默认按受控时钟采集路线、计时、检查点、重载和幽灵，`--live` 改用浏览器时钟。保持同车、同路线、同天气编号对照。
+
+```sh
+base=http://127.0.0.1:8090
+out=/tmp/coast-branches
+python3 tests/browser/junction-drive.py --url "$base" --output "$out/gorge" --runs main shortcuts recovery return guard
+python3 tests/browser/junction-drive.py --url "$base" --output "$out/shower" --runs shortcuts --driver --weather dynamic --forecast 1 --hz 24 --width 1280
+python3 tests/browser/junction-drive.py --url "$base" --circuit akina --layout grand --time day --output "$out/ridges" --runs main shortcuts --hz 15 --width 1120
+```
+
 ## 长线回归、实际分辨率和持续驾驶
 
 先在仓库根目录构建发布目录。用 `python3 tools/serve-local.py --port 8090` 在本机提供静态包。性能脚本使用硬件加速 Chrome，缺少硬件 WebGL 2 时应排查环境。使用单独的浏览器配置。将以下变量替换为自己的本地地址和仓外空目录。
@@ -276,8 +292,12 @@ python3 tests/browser/mesa-drive.py --url "$base" --output "$out/raster" --circu
 python3 tests/browser/mesa-drive.py --url "$base" --output "$out/raster" --circuit alpine --fixed 2160p --quality high --weather both --audio --reload --ultra --seconds 16
 python3 tests/browser/endurance.py --url "$base" --circuit city --weather clear --quality eco --laps 2 --output "$out/endurance.json"
 python3 tests/browser/endurance.py --url "$base" --circuit city --weather rain --quality eco --seconds 45 --output "$out/wet.json"
+python3 tests/browser/endurance.py --url "$base" --circuit akina --layout grand --car r8 --weather dynamic --forecast 1 --speed 77 --feedback yaw --quality high --width 1920 --native --sound --views bcfcbf --seconds 18 --output "$out/driver.json"
+python3 tests/browser/endurance.py --url "$base" --circuit yunling --car svj --weather rain --speed 92 --feedback yaw --quality low --mobile --sound --views bcf --seconds 10 --output "$out/touch.json"
 python3 tests/browser/scene-lifetime.py --url "$base" --output "$out" --label lifetime
 ```
+
+这里的 `--mobile` 是 844 × 390、DPR 2 的触控模拟，渲染仍用主机 GPU。B 进入已选座舱，C 回到外景，F 切换到竞速驾驶员。记录中保留实际绘制尺寸、音频状态、切镜时间和动态降雨时的含水量，便于定位首进卡顿。
 
 `display-targets.py` 通过 WebGL 读回原生像素，核对 PNG 与绘制尺寸，用异步计时查询独立测量 GPU。性能记录应优先读 `mesa-drive.py` 或 `endurance.py` 的真实显示间隔。续航档以实际出帧数计算，跳过的刷新回调不会记成画面。后者为连续测量而在过线时重启同一场计分，保留车辆、镜头和地图，使用固定的赛道输入策略。单变量实验可用未改的旧站点配合 `--isolate-clock path/to/targets.mjs`，核对原始入口 SHA，保留正常基线。场景切换脚本独立发起 GC 观察回收后内存，强制回收的轮次与自然长测分开解释。
 

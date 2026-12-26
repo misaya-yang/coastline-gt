@@ -59,7 +59,7 @@ export function padEdges(){
  return (pad,now)=>{
   if(!pad){held=0;return -1;}
   let active=0;
-  for(const i of [0,1,2,3,4,5,9,11,12,13,14,15]){
+  for(const i of [0,1,2,3,4,5,9,10,11,12,13,14,15]){
    const b=pad.buttons?.[i];
    if(b?.pressed||b?.value>.5)active|=1<<i;
   }

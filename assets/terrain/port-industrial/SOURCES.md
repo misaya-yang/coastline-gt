@@ -245,3 +245,7 @@ export MERIDIAN_BLEND_DIR=/tmp/meridian-railway
 blender --background -t 3 --factory-startup --python-exit-code 1 --python tools/port-works/railway_quarter.py
 node tests/regression/v98/test-v98-meridian-railway-quarter.mjs
 ```
+
+## East Cut crossing and dock road
+
+Coastline GT authored the two steel half-spans, bracing, hangers, connections, bearing blocks and foundations in [Blender](../../../tools/port-works/east_link.py) for the curved freight-belt alignment. The `works-east-link-*` meshes use the existing metric PWR1 exporter and a baked short-radius occlusion pass. Each near and far pair joins at world (843, 16, 158). A separate [cast edge and approach lighting profile](../../track/quay-parapet.mjs) follows the surveyed guard rail on each route. The wheel tracks, saw cuts, drainage and joint response of the loading apron are original procedural materials using the existing [scans](../../track/asphalt/) and the port's concrete and painted-steel finishes credited above. The sky and its reflection probe use the same [licensed sunset and cloud sources](../../lighting/sky/CREDITS.md). No reference photography is redistributed.

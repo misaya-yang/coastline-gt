@@ -46,14 +46,18 @@ export function createWheelDynamics(track,{mass,wheelbase,trackWidth,cg,frontMas
     const sin=Math.sin(angle),cos=Math.cos(angle);
     const worldSin=Math.sin(state.yaw),worldCos=Math.cos(state.yaw);
     for(const p of patches){
-      const s=state.s+p.z*cos-p.x*sin;
-      const lateral=state.lateral+p.x*cos+p.z*sin;
-      const off=Math.abs(lateral)-width;
+      // A straddling axle can have two tyres already on the shortcut.
+      // Resolve the patch in world space on networks only.
+      const hit=track.branches?track.project(state.x+p.z*worldSin+p.x*worldCos,state.z+p.z*worldCos-p.x*worldSin):null;
+      const edge=hit?.branchId?track.branchById.get(hit.branchId):null;
+      const s=hit?hit.s:state.s+p.z*cos-p.x*sin;
+      const lateral=hit?hit.lateral:state.lateral+p.x*cos+p.z*sin;
+      const off=Math.abs(lateral)-(hit?.width??width);
       p.edge=ramp(-.10,.66,off);
       p.grass=ramp(1.55,2.55,off);
-      p.surface=materialAt?.(s)??'asphalt';
+      p.surface=edge?.surface??materialAt?.(s)??'asphalt';
       p.material=p.surface==='asphalt'?pavement:surfaceFor(p.surface);
-      p.height=height?.(s,lateral)??0;
+      p.height=edge?edge.surfaceY(hit.branchS,lateral):height?.(s,lateral)??0;
       if(terrain&&off>1.2){
         const x=state.x+p.z*worldSin+p.x*worldCos;
         const z=state.z+p.z*worldCos-p.x*worldSin;
@@ -112,7 +116,7 @@ export function createWheelDynamics(track,{mass,wheelbase,trackWidth,cg,frontMas
     const espBrake=esp*clamp(-1.25*yawError-1.65*beta,-2.2,2.2);
     const sameTurn=espBrake*desiredYaw>0;
     const tyreDt=h/substeps;
-    const relaxation=1-Math.exp(-tyreDt*(speed+2)/(wet?.58:.43));
+    const relaxation=1-Math.exp(-tyreDt*(speed+2)/(.43+.15*wet));
     const releaseBrake=splitResponse(Math.min(1,h*54),substeps);
     const restoreBrake=splitResponse(Math.min(1,h*22),substeps);
     const cutTorque=splitResponse(Math.min(1,h*43),substeps);
@@ -165,9 +169,9 @@ export function createWheelDynamics(track,{mass,wheelbase,trackWidth,cg,frontMas
       // acts on asphalt and a smaller part of the loose-surface envelope.
       const material=p.material;
       const loose=mix(material.loose,mix(.76,1,p.grass),p.edge);
-      const wetness=wet?1-ramp(0,1,loose)*.42:0;
+      const wetness=wet*(1-ramp(0,1,loose)*.42);
       const wetGrip=1-(.163+.057*ramp(19,49,speed))*wetness;
-      const compound=tires?mix(wet?tires.wet:tires.dry,tires.loose,loose):1;
+      const compound=tires?mix(wet===1?tires.wet:mix(tires.dry,tires.wet,wet),tires.loose,loose):1;
       const loadSensitivity=clamp(1-.145*(load/(mass*G*.25)-1),.75,1.14);
       const scale=load/G*loadSensitivity*wetGrip;
       const xPeak=capLong*scale*mix(material.longitudinal,mix(.76,.48,p.grass),p.edge)*

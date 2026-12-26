@@ -19,7 +19,7 @@ The [manifest](alder.sky.json) records the unmodified source hash, coordinates, 
 
 ### Daylight cloud transfer
 
-Coastline GT's [cloud projection](cloud-sheet.mjs) reuses two of the CC0 captures credited above. Forest and Red Mesa read the Kloofendal cloud structure. Ginestre, Port Meridian and daytime Haruna use Sunflowers. At load time the renderer removes the donor solar disc, estimates opacity from chromaticity and stores linear-light luminance with square-root encoding. A finite layer projects these values into each route's sky and reflection probe. Direct shading uses the same layer on high quality except at the port's grazing sunset. The layer heights and scattering parameters are artistic approximations. Low quality limits the two-channel field to 1024 × 256. The original photographs and their hashes are unchanged.
+Coastline GT's [cloud projection](cloud-sheet.mjs) uses the CC0 cloud donors described here. Forest and Ginestre read the Kloofendal 48d cloud structure. Red Mesa uses Kloofendal 38d. Port Meridian and daytime Haruna use Sunflowers. At load time the renderer removes the donor solar disc, estimates opacity from chromaticity and stores linear-light luminance with square-root encoding. A finite layer projects these values into each route's sky and reflection probe. Direct shading uses the same layer on high quality except at the port's grazing sunset. The layer heights and scattering parameters are artistic approximations. Low quality limits the two-channel field to 1024 × 256. The original photographs and their hashes are unchanged.
 
 Rebuild offline with the exact HDR downloads saved as the asset identifier plus the .hdr extension. Run `python3 tools/bake-regional-sky.py /path/to/hdr-originals` from the repository root. The HDR originals do not ship.
 
@@ -39,13 +39,13 @@ The driving renderer derives the illumination and visible hemisphere from the sa
 
 | Circuit | Radiance original | Photography | Processing and sky edit |
 | --- | --- | --- | --- |
-| Costa delle Ginestre | [Qwantani Late Afternoon (Pure Sky)](https://polyhaven.com/a/qwantani_late_afternoon_puresky) | Greg Zaal | Jarod Guest |
+| Costa delle Ginestre | [Qwantani Afternoon (Pure Sky)](https://polyhaven.com/a/qwantani_afternoon_puresky) | Greg Zaal | Jarod Guest |
 | Port Meridian | [Industrial Sunset 02 (Pure Sky)](https://polyhaven.com/a/industrial_sunset_02_puresky) | Sergej Majboroda | Jarod Guest |
 | Haruna | [Kloppenheim 02 (Pure Sky)](https://polyhaven.com/a/kloppenheim_02_puresky) | Greg Zaal | Jarod Guest |
 
 Coastline GT crops the 4K upper hemisphere, registers the measured solar or lunar maximum by an integer column shift, meters the horizon and applies a logarithmic encoding. Low quality uses an area integral of the same exposure in scene-linear light at 2048 × 512. The renderer filters a separate roughness pyramid from the same sky after limiting the direct disc and adding local ground bounce. The old Kloppenheim 06 backdrop remains the direct-render fallback.
 
-Both Port Meridian derivatives retain all three logarithmic colour channels with lossless WebP. This prevents chroma blocks from the transport codec appearing in the low-contrast sunset when radiance is expanded. The original radiance capture, solar direction and exposure are unchanged.
+The new Ginestre crop records the 40.83° sun. The dome, sea and downsized reflection probe share its registered bearing. Both Ginestre and Port Meridian derivatives retain all three logarithmic colour channels with lossless WebP. This prevents chroma blocks from the transport codec appearing in the low-contrast sunset when radiance is expanded. The original radiance capture, solar direction and exposure are unchanged.
 
 See [CELESTIAL.json](CELESTIAL.json) for original URLs, azimuths, exposure, SHA-256 digests and derivatives. Recreate with `python3 tools/bake-regional-sky.py --celestial /path/to/hdr-originals` and the source filenames listed as asset identifiers with the .hdr extension.
 
@@ -72,3 +72,13 @@ Coastline GT measured the existing five wet-weather hemispheres with
 `python3 tools/measure-overcast.py` (NumPy and Pillow). The cosine-weighted
 irradiance and angular moments drive diffuse fill, the broad opening in the
 clouds and light scattered by tyre spray. No new source images were used.
+
+## Galibier saddle
+
+The clear mountain pass uses [Pizzo Pernice (Pure Sky)](https://polyhaven.com/a/pizzo_pernice_puresky) by Andreas Mischok with sky edits by Jarod Guest, [CC0](https://polyhaven.com/license). The conventional unregistered sky and probe remain the compatibility fallback. The new 4K and 2K lossless log-radiance hemispheres have a measured elevation of 53.13°. The runtime projects the azimuth in [the bake manifest](galibier.sky.json) onto a 68° game bearing for both the visible dome and the filtered reflection probe. The high-pass sky estimates the extra blue return away from the solar disc. A finite secondary layer projects cloud structure from the original Kloofendal 48d sky credited above. These are game lighting approximations.
+
+Rebuild with `python3 tools/bake-regional-sky.py --galibier /path/to/hdr-originals` using `pizzo_pernice_puresky.hdr`. The manifest identifies the Radiance original and the SHA-256 digest of each derivative.
+
+## Red Mesa cloud layer
+
+The regional Red Mesa drive combines the registered Rustig Koppie sun with cloud structure extracted from [Kloofendal 38d Partly Cloudy](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky), photographed by Greg Zaal with sky edits by Jarod Guest, [Poly Haven CC0](https://polyhaven.com/license). Coastline GT integrated the 4K Radiance hemisphere down to 2048 × 512 in linear light and stored a lossless log RGB image. The renderer removes the donor sun before deriving cloud opacity, and registers the projection to the local directional key. The opt-in Fruita scene retains its own lighting. See [capture hashes](squall.sky.json). Rebuild with `python3 tools/bake-regional-sky.py --squall /path/to/hdr-originals`.

@@ -1,3 +1,5 @@
+import {cedarTraffic} from './cedar.mjs';
+import {freightWheelPaths} from './freight.mjs';
 import {harunaEdgeBase,harunaEdgeBend,harunaEdgeTransition} from '../haruna/road-section.mjs';
 
 // Metres in the shader follow the tyre contact coordinate system. The
@@ -7,15 +9,17 @@ import {harunaEdgeBase,harunaEdgeBend,harunaEdgeTransition} from '../haruna/road
 // rain: [grain relief, retained film, diffuse cloud return, damp roughness].
 // wetLobes: [connected film, deep water, unresolved reflection limit].
 export const roadCourses={
- ginestre:{relaid:[.032,.096,1],exposed:[.23,.65],stone:[1.12,1.06,.91],profile:[.19,.39,.62,.36],
+ yunling:{relaid:[.332,.38,1],exposed:[.39,.72],stone:[1.11,1.08,.98],profile:[.21,.43,.56,.46],
+  rain:[.67,.76,.55,.72],wetLobes:[.51,.67,.25]},
+ ginestre:{wheelPaths:[1.10,2.66],relaid:[.032,.096,1],exposed:[.23,.65],stone:[1.12,1.06,.91],profile:[.19,.39,.62,.36],
   rain:[.68,.82,.66,.72],wetLobes:[.57,.61,.30]},
- alpine:{relaid:[.475,.529,-1],exposed:[.375,.89],stone:[1.11,1.095,1.027],profile:[.23,.56,.21,.51],
+ alpine:{wheelPaths:[.99,2.51],relaid:[.475,.529,-1],exposed:[.375,.89],stone:[1.11,1.095,1.027],profile:[.105,.41,.21,.40],
   rain:[.62,.67,.48,.75],wetLobes:[.44,.67,.23]},
- forest:{relaid:[.108,.164,-1],exposed:[.27,.82],stone:[1.03,1.08,.986],profile:[.16,.33,.32,.76],
+ forest:{wheelPaths:cedarTraffic,relaid:[.108,.164,-1],exposed:[.27,.82],stone:[1.03,1.08,.986],profile:[.16,.33,.32,.76],
   rain:[.87,.92,.57,.71],wetLobes:[.63,.57,.26]},
  akina:{relaid:[.036,.079,1],exposed:[.39,.85],stone:[1.10,1.105,1.11],profile:[.17,.36,.20,.59],
   rain:[.59,.85,.52,.64],wetLobes:[.56,.77,.29]},
- city:{relaid:[.018,.112,1],exposed:[.45,.70],stone:[1.05,1.055,1.062],profile:[.26,.62,.24,.23],
+ city:{wheelPaths:freightWheelPaths,relaid:[.018,.112,1],exposed:[.45,.70],stone:[1.05,1.055,1.062],profile:[.26,.62,.24,.23],
   rain:[.73,.93,.77,.65],wetLobes:[.58,.65,.31]},
  bayin:{relaid:[.193,.226,-1],exposed:[.20,.37],stone:[1.24,1.14,.95],profile:[.20,.46,.81,.48],
   rain:[.66,.78,.64,.77],wetLobes:[.43,.65,.24]}
@@ -24,6 +28,8 @@ export const roadCourses={
 // Centre of the painted edge line in metres. The rest of the seal
 // remains load-bearing asphalt, with a finer resurfacing on the lane.
 export const bayinLaneEdge=4.08;
+export const ginestreLaneEdge=3.78;
+export const galibierLaneEdge=3.52;
 
 // Lengths are where wheel traffic carries chips out of an adjoining course.
 // Compaction and the physics material still change at the original station.
@@ -34,6 +40,22 @@ export function gravelBoundary(track){
  if(!first||!last)return null;
  return [first.start,last.end];
 }
+
+// One road can leave the seal more than once. Use actual chainage at
+// both ends of each bar. The apron position is separate from tyre contact.
+export function gorgeBars(track){
+ if(track.circuitId!=='yunling')return null;
+ const bands=track.surfaceSegments?.filter(b=>b.type==='packedGravel'||b.type==='gravel')??[];
+ if(bands.length!==2)return null;
+ return bands.flatMap(b=>[b.start,b.end]);
+}
+
+export const GORGE_JOIN_GLSL=`
+uniform vec4 gorgeBars;
+vec2 localGorgeBars(float station){
+ float xr=.5*(gorgeBars.y+gorgeBars.z);
+ return station<xr?gorgeBars.xy:gorgeBars.zw;
+}`;
 
 export const BAYIN_JOIN_GLSL=`
 vec4 bayinSealJoin(vec2 local,vec2 world,vec2 edges){
@@ -56,6 +78,10 @@ vec4 bayinSealJoin(vec2 local,vec2 world,vec2 edges){
 // Each route exposes a different kind of road wear. The return values are
 // the dark cut, a narrow fractured mineral lip and the loose surface fines.
 const defects={
+ yunling:`// Loose river gravel carried onto the margin of the sealed road.
+  float sediment=smoothstep(roadWidth-1.57,roadWidth-.02,offset+.62*distress);
+  float tear=asphaltLine(local.x+.31*distress-.54,.008+.011*roll,pixel.x)*crust;
+  return vec3(tear*.52,tear*.19,sediment*smoothstep(.31,.76,.59*roll+.41*fines));`,
  ginestre:`// Sun-cured binder and pale fines from the roadside masonry.
   float dirtyEdge=smoothstep(roadWidth-1.68,roadWidth-.10,offset+distress*.61);
   float flecks=smoothstep(.37,.79,.57*roll+.43*aggregate);
@@ -87,7 +113,7 @@ const defects={
   float branches=smoothstep(.29,.68,distress)*lengthwise*(.37+.63*gutter);
   return vec3(max(branches,coldJoint),lengthwise*.18,retained*.69);`,
  city:`// Utility trenches were sawn across the quay and filled at different times.
-  float oil=1.-smoothstep(.13,.71,abs(offset-2.82-distress*.32));
+  float oil=1.-smoothstep(.13,.71,abs(offset-2.02-distress*.32));
   float leftByFreight=smoothstep(.35,.79,roll*.59+aggregate*.41)*oil;
   float seam=asphaltLine(side+.44,.008+.014*distress,pixel.x)*
    smoothstep(.52,.86,.84*roll+.16*crust);
@@ -143,7 +169,7 @@ float regionalTrackShape(float metres,float width,float pixel){
  float widened=width+.38*pixel;
  return exp(-1.3*(metres/widened)*(metres/widened))*(1.-smoothstep(.19,1.22,pixel));
 }
-vec4 regionalWearingCourse(vec2 local,vec2 pixel,float aggregate,float wind,float repairFill){
+vec4 regionalWearingCourse(vec2 local,vec2 pixel,float aggregate,float wind,float repairFill,vec2 wheelPaths){
  float station=local.y,d=local.x;
  float lap=fract(station/regionalLength)*6.283185307;
  vec2 loop=vec2(cos(lap),sin(lap))*regionalLength/6.283185307;
@@ -151,8 +177,8 @@ vec4 regionalWearingCourse(vec2 local,vec2 pixel,float aggregate,float wind,floa
  float sweep=asphaltNoise(loop*.052+vec2(38.7,25.8*signRoad));
  float turnover=asphaltNoise(loop*.093+vec2(signRoad*12.4,9.7));
  float shoulderWander=.32*(sweep-.5)+.24*(turnover-.5);
- float inside=regionalTrackShape(width-1.67-shoulderWander,.225+.12*sweep,pixel.x);
- float outside=regionalTrackShape(width-3.79-shoulderWander*.7,.26+.16*wind,pixel.x);
+ float inside=regionalTrackShape(width-wheelPaths.x-shoulderWander,.225+.12*sweep,pixel.x);
+ float outside=regionalTrackShape(width-wheelPaths.y-shoulderWander*.7,.26+.16*wind,pixel.x);
  float rubbed=max(inside*(.58+.42*sweep),outside*(.63+.37*turnover));
  rubbed*=1.-.72*repairFill;
  float renewed=regionalBand(station+.13*d+.2*(aggregate-.5),regionalRelays.xy,max(.39,.58*pixel.y));

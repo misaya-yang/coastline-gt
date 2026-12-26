@@ -11,7 +11,10 @@ import {buildGrandPlace} from '../../../assets/terrain/grand/places.mjs';
 import {station} from '../../../assets/terrain/grand/fabrication.mjs';
 import {postRegistry} from '../../../src/world/roadside-posts.mjs';
 
-const lengths={ginestre:6774,alpine:8499,forest:7344,desert:7987,city:6169,bayin:7826};
+const classic={ginestre:2457.218,alpine:2341.755,desert:2431.182,city:2013.065,forest:2088.557,akina:4126.472,bayin:2767.588,yunling:6941.110};
+const lengths={ginestre:6773.645,alpine:8499.009,forest:7343.745,desert:7986.804,city:6169.364,bayin:7825.551,akina:8639.526};
+assert.deepEqual(catalog.circuits.map(c=>c.id),Object.keys(classic));
+const originals=new Set();
 const packed=name=>Uint8Array.from(gunzipSync(readFileSync(new URL('../../../assets/terrain/'+name,import.meta.url)))).buffer;
 const divide=decodeDivide(packed('grand/alder-divide.bin.gz'));
 assert.throws(()=>decodeDivide(new ArrayBuffer(36)));
@@ -23,29 +26,48 @@ globalThis.window={};globalThis.requestAnimationFrame=()=>0;
 for(const {id} of catalog.circuits){
  const old=providers.createTrack(T,null,{circuitId:id});
  assert.equal(old.layout,'classic');
+ assert.equal(Number(old.length.toFixed(3)),classic[id]);
  const scene=new T.Scene();
  const t=providers.createTrack(T,scene,{circuitId:id,layout:'grand',quickArt:true});
  const eventId=catalog.events.find(e=>e.circuitId===id&&e.mode==='time-trial').id;
  for(const {id:carId} of catalog.cars)for(const weather of ['clear','rain','fog']){
-  for(const layout of id==='akina'?['classic']:['classic','grand'])for(const advanced of [true,false])for(const tuned of [true,false]){
+  for(const layout of Object.hasOwn(lengths,id)?['classic','grand']:['classic'])for(const advanced of [true,false])for(const tuned of [true,false]){
    const key=catalog.recordKey({eventId,carId,weather,layout,advanced,tuned,handling:'grip-v96'});
    assert.ok(key&&!keys.has(key));keys.add(key);
+   if(id!=='yunling'&&!(id==='akina'&&layout==='grand')){
+    const v1=carId==='930'||carId==='svj';
+    const coast=id==='ginestre'&&v1;
+    const slot=coast?(carId==='930'?'coast-gt-lap-930-v1':'coast-gt-lap-v1'):
+      'coast-gt-record-'+(id==='ginestre'?'solo':id+'-solo')+':'+carId+(v1?':v1':':v2');
+    const historical=slot+':grip-v96'+(layout==='grand'?':grand-v1':'')+(tuned?':workshop-v1':'')+
+      (advanced?':grip-advanced':'')+(weather==='clear'?'':':'+weather);
+    assert.equal(key,historical,'an original lap or ghost key changed');
+    originals.add(key);
+   }
    assert.equal(key.includes(':grand-v1'),layout==='grand');
    assert.equal(key.includes(':workshop-v1'),tuned);
    assert.equal(key.includes(':grip-advanced'),advanced);
   }
  }
- if(id==='akina'){
+ if(!Object.hasOwn(lengths,id)){
   assert.equal(grandRoute(id),null);assert.equal(t.length,old.length);continue;
  }
  assert.equal(t.layout,'grand');
- assert.equal(Math.round(t.length),lengths[id]);
- assert.ok(t.length>old.length*2.5);
+ assert.equal(Number(t.length.toFixed(3)),lengths[id]);
+ if(id==='akina'){
+  assert.ok(t.length>old.length*2.08);
+  assert.equal(t.branches.length,2);
+  const centre=t.points.map(p=>p.y),bottom=Math.min(...centre);
+  assert.ok(centre[0]-bottom>330&&Math.max(...centre)-bottom>340);
+  assert.equal(old.branches,undefined);
+  assert.equal(old.gutterRanges.length,5);
+ }else assert.ok(t.length>old.length*2.5);
  assert.equal(t.checkpoints.length,5);
  assert.deepEqual(t.sample(0),t.sample(t.length));
  assert.ok(Object.isFrozen(grandRoute(id).points[0]));
  if(id==='forest')t.divideElevation=divide;
  const land=createTerrain(T,scene,t,{quickArt:true});
+ if(id==='akina')await land.groundReady;
  const place=await buildGrandPlace(T,land,t);
  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,1,0),0,6);
  scene.updateMatrixWorld(true);
@@ -101,4 +123,5 @@ for(const {id} of catalog.circuits){
   assert.ok(parts.children.every(m=>m.count&&m.instanceMatrix.array.every(Number.isFinite)));
  }
 }
-assert.equal(keys.size,1248);
+assert.equal(originals.size,1248,'the original 13 layouts retain every prior slot');
+assert.equal(keys.size,1440);

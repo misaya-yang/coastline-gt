@@ -1,3 +1,4 @@
+import {timberHoist} from './port-industrial/north-hoists.mjs';
 import {edgeLine,footing,localGround,shoreSlabs} from './estuary-working-reaches.mjs';
 import {shippingBox,wagon} from './estuary-yard.mjs';
 
@@ -164,6 +165,7 @@ function northTimberBasin(context){
   shoreSlabs(k,at,{left:-9.7,right:10.8,start:-20,end:27});
   freightLead(k,at,[-2.86],-19.9,25.66,{cars:[],detail});
   transferPortal(k,at,{x:0,z:4.6,span:17.2,top:10.38,paint:0x9f8252,detail});
+  timberHoist(k,detail,at);
   for(const [z,c] of [[-12.51,1],[15.67,3]]){
    const f=footing(k,at,7.26,z,2.93,12.66,.18);
    shippingBox(k,7.26,f,z,freight[c],detail);

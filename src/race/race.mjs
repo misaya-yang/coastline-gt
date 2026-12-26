@@ -1,3 +1,4 @@
+import {createTraversal} from './route-traversal.mjs';
 export const wrap=(n,l)=>((n%l)+l)%l;
 export function formatTime(sec){if(!Number.isFinite(sec)||sec<0)return '—';const ms=Math.floor(sec*1000+.0001);return Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');}
 // Signed longitudinal projection in metres/second. Per-tick distances make
@@ -11,6 +12,7 @@ function lerpPose(p,q,t) {
 export function createRace(track, storage, key='coast-gt-lap-v1'){
  const length=track.length, start=8, MAX_FRAMES=12000;
  const marks=(track.checkpoints||[.18,.36,.55,.73,.91].map(x=>x*length)).filter(x=>x>start&&x<length).sort((a,b)=>a-b);
+ const traversal=track.branches?createTraversal(track,start):null;
  let saved;
  try {saved=JSON.parse(storage?.getItem(key)||'null');if(!Number.isFinite(saved?.time)||saved.time<=0||!Array.isArray(saved.frames)||!saved.frames.length||saved.frames.length>MAX_FRAMES||!saved.frames.every((f,i,a)=>Array.isArray(f)&&(f.length===5||f.length===6)&&f.every(Number.isFinite)&&f[0]>=0&&f[0]<=saved.time+.002&&(!i||f[0]>a[i-1][0])))saved=null;} catch{saved=null;}
  let bestGhost=saved??null;
@@ -26,25 +28,44 @@ export function createRace(track, storage, key='coast-gt-lap-v1'){
    if(frames.length&&ms===frames[frames.length-1][0])frames[frames.length-1]=frame;
    else if(frames.length<MAX_FRAMES)frames.push(frame);
  };
- function reset(s=start){Object.assign(state,{time:0,done:false,next:0,progress:0,lapProgress:0,newBest:false,resetS:start,wrongWay:false,splitDelta:null,splitTime:null});splits=[];last=s;progress=s;frames=[];nextFrame=0;lastPose=null;}
- function relocate(s){last=wrap(s,length);progress=last;state.wrongWay=false;lastPose=null;}
+ function reset(s=start){if(traversal){traversal.reset(s);state.routeBlocked=false;}Object.assign(state,{time:0,done:false,next:0,progress:0,lapProgress:0,newBest:false,resetS:start,wrongWay:false,splitDelta:null,splitTime:null});splits=[];last=s;progress=s;frames=[];nextFrame=0;lastPose=null;}
+ function relocate(s){
+  if(traversal){
+   if(!traversal.canRecover(s,state.resetS)){state.routeBlocked=true;return false;}
+   traversal.reset(s);state.routeBlocked=false;
+  }
+  last=wrap(s,length);progress=last;state.wrongWay=false;lastPose=null;
+  if(traversal){
+   state.progress=progress;
+   state.lapProgress=Math.max(0,Math.min(1,(progress-start)/(length-start)));
+  }
+ }
  function update(dt,car){
   if(state.done||!Number.isFinite(dt)||dt<=0)return null;
   const oldTime=state.time,cur=wrap(car.s,length),d=wrap(cur-last+length/2,length)-length/2;
-  const valid=Math.abs(d)<Math.max(10,Math.abs(car.speed||0)*dt*2.5+2)&&Math.abs(car.lateral||0)<track.width+3;
+  if(traversal){
+   state.routeBlocked=!traversal.advance(car,dt);
+   // Preserve the last valid physical edge on a cut. The driver must
+   // rejoin it or reset to a confirmed common checkpoint. Clock keeps running.
+   if(state.routeBlocked){state.time+=dt;lastPose=null;return null;}
+  }
+  const valid=traversal?Math.abs(car.lateral)<(car.roadWidth??track.width)+3:
+    Math.abs(d)<Math.max(10,Math.abs(car.speed||0)*dt*2.5+2)&&Math.abs(car.lateral||0)<track.width+3;
+  const gateEligible=valid&&(!traversal||(!car.branchId&&Math.abs(car.lateral)<=track.width+.35));
   if(valid)progress+=d;
   const prev=last;last=cur;
   state.progress=progress;
-  state.wrongWay=movingWrongWay(d,dt,car.speed);
+  // A signed spur is travelled in both directions to reach the junction.
+  state.wrongWay=!(car.branchId&&track.branchById?.get(car.branchId)?.deadEnd)&&movingWrongWay(d,dt,car.speed);
   state.lapProgress=Math.max(0,Math.min(1,(progress-start)/(length-start)));
   let event=null;
-  if(valid&&d>0&&state.next<marks.length&&prev<=marks[state.next]&&prev+d>=marks[state.next]){
+  if(gateEligible&&d>0&&state.next<marks.length&&prev<=marks[state.next]&&prev+d>=marks[state.next]){
     const i=state.next, gate=marks[i],at=oldTime+dt*Math.max(0,Math.min(1,(gate-prev)/d));
     splits[i]=at;state.splitTime=at;state.splitDelta=bestSplits ? at-bestSplits[i] : null;
     state.resetS=gate+2;state.next++;event='checkpoint';
   }
   // Time the tracked position crossing the gate, not the end of the next render frame.
-  const finish=valid&&d>0&&prev+d>=length&&state.next===marks.length&&progress>length*.90;
+  const finish=gateEligible&&d>0&&prev+d>=length&&state.next===marks.length&&progress>length*.90;
   const fraction=finish?Math.min(1,Math.max(0,(length-prev)/d)):1;
   state.time=oldTime+dt*fraction;
   // Fixed 10 Hz capture times, using the simulated poses on both sides. A 30 Hz

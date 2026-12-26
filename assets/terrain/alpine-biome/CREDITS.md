@@ -22,3 +22,9 @@ Coastline GT 重新制作云杉、冷杉、幼树和落叶松的内侧枝簇、�
 ## 针叶树顶梢和低处桤木带
 
 Coastline GT 继续使用本页所列 Rob Tuytel 与 Rico Cilliers 的 Fir Tree 01 及 Rico Cilliers 的 Tree Small 02（Poly Haven CC0）。两档针叶网格重建活顶芽、下垂侧枝和卷曲叶簇，远档留住外缘端枝。背风碎石坡与东侧谷地的桤木按高度和坡度调节冠幅与净空。没有引入额外摄影纹理。枝干源与导出步骤见[重建说明](../../../tools/alpine-biome/README.md)。
+
+## 背风林与回程谷地
+
+Coastline GT 按分枝负载、风向和树龄重建了云杉、冷杉、落叶松与幼株的枝干、根颈和侧枝，也重做了多干阔叶的分叉及卷叶。高档复用[已有林地光学素材](../woodland-v98/CREDITS.md)中的 `fir-laterals.webp`、`fir-sprays-normal.webp` 和 `alder-boughs.webp`。它们分别衍生自上表 Rob Tuytel、Rico Cilliers 的 Fir Tree 01 与 Rico Cilliers 的 Tree Small 02，均按 Poly Haven CC0 许可使用。低档沿用小型枝叶图集。
+
+林带分布与林缘高度参考 [Valloire 山谷与落叶松林](https://www.decathlon-outdoor.com/fr-fr/explore/france/tour-du-rocher-de-poingt-ravier-sentier-eco-sylve-64e0ae1c88a5c)及 [Plan Lachat 上方的开阔高谷](https://www.valloire-randos.fr/balade/la-roche-olvera)。参考照片未打包。沿线树丛、坡向和幼林位置为本项目原创布置，依据游戏内最终地表三角面确定落脚。可编辑工作文件、标准 GLB 与两档压缩网格由[同一套脚本](../../../tools/alpine-biome/README.md)生成。

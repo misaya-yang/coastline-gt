@@ -33,10 +33,11 @@ const variants=[
  * Entries are read-only, in metres along/across the circuit, max 24. A fixed
  * obstruction can span multiple lanes; it does not alter the shared physics.
  */
-export function createRivals(track,{model='930',pace='sport',handling='foundation',weather='clear'}={}) {
+export function createRivals(track,{model='930',pace='sport',handling='foundation',weather='clear',weatherSeed}={}) {
  if(!(track?.length>70)||typeof track.sample!=='function'||typeof track.project!=='function')throw new TypeError('createRivals needs a sampled race circuit');
  if(!RIVAL_PACES.includes(pace))pace='sport';
- const sky=weather==='rain'||weather==='fog'?weather:'clear';
+ const dynamic=weather==='dynamic';
+ const sky=dynamic||weather==='rain'||weather==='fog'?weather:'clear';
  // Weather changes the pace *plan*, not a hidden governor on the vehicle.
  // Rain reserves braking traction; fog limits the distance a driver can
  // comfortably commit to at speed while dry handling remains unchanged.
@@ -113,9 +114,12 @@ export function createRivals(track,{model='930',pace='sport',handling='foundatio
   const style={...original,max:original.max*setup.top*sightSpeed,g:original.g*setup.grip*sightGrip,brake:(original.brake+setup.brake)*sightBrake,
    power:Math.min(1,original.power*setup.power),attack:sat(original.attack*setup.attack)};
   // Humans may use the existing off-course reset. Robots drive back instead.
-  const car=createVehicle(track,{model,handling,weather:sky,autoRecover:false}),race=createRace(track);
+  const car=createVehicle(track,{model,handling,weather:sky,weatherSeed,autoRecover:false}),race=createRace(track);
   const plan={};
-  return {style,car,state:car.state,race,plan,speedMap:makeSpeedMap(style),
+  // Calculate both plans once. Blend only the current braking targets
+  // as water accumulates, never the car's velocity or position.
+  const rainMap=dynamic?makeSpeedMap({...style,max:.90*style.max,g:.78*style.g,brake:.78*style.brake}):null;
+  return {style,car,state:car.state,race,plan,speedMap:makeSpeedMap(style),rainMap,
    input:{steer:0,throttle:0,brake:0,boost:0,handbrake:0},offset:0,sideOffset:0,target:null,passClock:0,releaseClock:0,boostClock:0,boostWait:0,
    recovery:null};
  });
@@ -123,7 +127,9 @@ export function createRivals(track,{model='930',pace='sport',handling='foundatio
  const reservedIds=['player',...units.map(u=>u.style.id)];
  let accumulator=0,ticks=0,elapsed=0,start=START;
  const copyTraffic=(id,q,meta=q)=>{
-  if(!q||!Number.isFinite(q.s)||!Number.isFinite(q.lateral))return null;
+  // Equal race progress on two canyon walls is not an overtaking hazard.
+  // The actual contact solver still uses the vehicles' world-space OBBs.
+  if(!q||q.branchId||!Number.isFinite(q.s)||!Number.isFinite(q.lateral))return null;
   const r=q.roadYaw??track.sample(q.s).yaw, hasVelocity=Number.isFinite(q.vx)&&Number.isFinite(q.vz)&&Number.isFinite(r);
   const delta=Number.isFinite(q.yaw)?angle(q.yaw-r):0;
   const pace=hasVelocity?q.vx*Math.sin(r)+q.vz*Math.cos(r):Number.isFinite(q.speed)?q.speed*Math.cos(delta):0;
@@ -183,7 +189,7 @@ export function createRivals(track,{model='930',pace='sport',handling='foundatio
   // before there is rear-quarter clearance, even on a dry track. The extra
   // lane reservation is conditional on a live, longitudinally overlapping
   // peer. It never cuts throttle or caps speed for a clear lead car.
-  const extendedLaunch=sky==='rain'||typeof track.surfaceType==='function'||longInertia;
+  const extendedLaunch=sky==='rain'||dynamic||typeof track.surfaceType==='function'||longInertia;
   const holdLaunchLanes=extendedHull||extendedLaunch;
   if(holdLaunchLanes&&elapsed<(extendedLaunch?11:8)&&progress<start+(extendedLaunch?180:86)&&pace>7&&Math.abs(style.grid[1])>1){
     for(const peer of traffic){
@@ -204,6 +210,10 @@ export function createRivals(track,{model='930',pace='sport',handling='foundatio
   const natural=mix(style.grid[1],preferred,opening);
   const stoppingLook=clamp(9+pace*.26,9,24);
   let targetSpeed=Math.min(read(speedMap,s),read(speedMap,s+Math.min(7,pace*.13))+1.25);
+  if(unit.rainMap){
+   const wetPlan=Math.min(read(unit.rainMap,s),read(unit.rainMap,s+Math.min(7,pace*.13))+1.25);
+   targetSpeed=mix(targetSpeed,wetPlan,q.wetness)*(1-.105*q.fogBank);
+  }
   const curveRisk=Math.max(read(severity,s),read(severity,s+stoppingLook),read(severity,s+stoppingLook*1.95));
   const gapToCrest=crest?distance(crest.s,s):Infinity;
   const approachCrest=!!crest&&gapToCrest>-3&&gapToCrest<Math.max(47,2.2*pace)&&pace>crest.lift*.93;

@@ -1,6 +1,10 @@
 import {redMesaApronMouths} from './aprons.mjs';
-import {plantWashGroves} from './groves.mjs';
-import {mountPlantBatches} from '../mesa-flora/index.mjs';
+import {plantWashGroves,washGroves} from './groves.mjs';
+import {loadPlants,mountPlantBatches} from '../mesa-flora/index.mjs';
+import {ephedraModels} from '../mesa-flora/ephedra.mjs';
+import {loadJunipers} from '../mesa-flora/juniper.mjs';
+import {redMesaPiedmont,piedmontBatches,piedmontCommunities,piedmontRocks,exposedBenchSurface} from './alluvial-fans.mjs';
+import {redMesaSurfaceReady} from './banks.mjs';
 import {noteCanopy} from '../../../src/render/ground-cover.mjs';
 import {loadOutcrops} from '../mesa-outcrops/loader.mjs';
 import {visitGrandShoulderPlants} from './grand-shoulders.mjs';
@@ -265,13 +269,78 @@ async function washFragments(T,group,{track,ground,low,datum,wet}){
  }
 }
 
+// The higher-shelter plateau juniper has denser laterals below the exposed
+// woody tips. Preserve each fork, UV island and handedness in both LODs.
+function riparianCrowns(T,forms,low){
+ const copies=new Map(),center=new T.Vector3(),q=new T.Vector3();
+ for(const form of forms)for(const [tier,parts] of form.lod.entries()){
+  for(const [part,mesh] of parts.entries()){
+   const src=mesh.material;
+   if(!copies.has(src)){
+    const m=src.clone();
+    m.onBeforeCompile=src.onBeforeCompile;
+    m.customProgramCacheKey=src.customProgramCacheKey;
+    if(part){m.color.setRGB(1.15,1.09,.90);m.alphaTest=.19;}
+    else m.color.setRGB(.50,.40,.32);
+    copies.set(src,m);
+   }
+   mesh.material=copies.get(src);
+  }
+  const g=parts[1].geo,p=g.attributes.position,stride=low||tier?6:9;
+  for(let k=0;k<p.count;k+=stride){
+   center.set(0,0,0);
+   for(let j=k;j<k+stride;j++)center.add(q.fromBufferAttribute(p,j));
+   center.multiplyScalar(1/stride);
+   const width=1.49+.22*Math.sin(k*.581),sag=.046+.023*Math.cos(k*.218);
+   for(let j=k;j<k+stride;j++){
+    q.fromBufferAttribute(p,j).sub(center);
+    p.setXYZ(j,center.x+width*q.x,center.y+1.45*q.y-sag,center.z+width*q.z);
+   }
+  }
+  g.computeBoundingBox();g.computeBoundingSphere();
+ }
+ return forms;
+}
+
 export async function installRedMesaVerge(T,group,{track,datum,ground,profile,low,weather}){
- const rows=redMesaVergeSites({track,datum,ground,profile,low});
+ const env={track,datum,ground,profile,low},wet=weather==='rain';
+ const modelJob=loadPlants(T,'geometry.json',low);
+ const treeJob=loadJunipers(T,low).then(forms=>riparianCrowns(T,forms,low)).catch(()=>[]);
+ const talusJob=loadOutcrops(T,{ids:['rocks-01'],low:true,far:false})
+  .then(scans=>piedmontRocks(T,scans,low,wet)).catch(()=>[]);
+ const field=redMesaPiedmont(env);
+ const toes=piedmontBatches(T,group,env,field);
+ if(!toes.length)field.surface=ground;
+ const upland=washGroves(env);
+ const [models,trees,stones]=await Promise.all([modelJob,treeJob,talusJob]);
+ // The regional loader starts banks and vegetation together. Root fitting
+ // must wait for the actual high/low bank mesh, even on a warm cache.
+ await redMesaSurfaceReady(group)?.catch(()=>null);
+ field.surface=exposedBenchSurface(group,field.surface);
+ const rows=redMesaVergeSites({...env,ground:field.surface});
+ rows.push(...piedmontCommunities(env,field,rows));
+ const distant=[];
+ for(const tree of upland){
+  const {x,z,h,w,yaw,tint,kind}=tree;
+  if(!trees.length||datum.near(x,z).d>(low?86:126)){
+   distant.push(tree);continue;
+  }
+  const dx=field.surface(x+.5,z)-field.surface(x-.5,z);
+  const dz=field.surface(x,z+.5)-field.surface(x,z-.5);
+  if(Math.hypot(dx,dz)>1.04||field.surface(x,z)>ground(x,z)+7.4)continue;
+  const woody=kind<3||h>2.45;
+  rows.push({x,z,y:field.surface(x,z)-.075-.12*Math.hypot(dx,dz),dx,dz,
+   species:woody?'juniper':'scrub',height:woody?h*.81:h*.82,variant:kind%3,
+   aspect:.65+.32*w/h,yaw,color:tint<.44?0xb1a877:0xcabe9c});
+ }
  const plantJob=mountPlantBatches(T,group,rows,{low,label:'Red Mesa / arid roadside plant communities',
-  ranges:{scrub:low?101:169,grass:65,wood:51},tiers:{scrub:23,grass:14,wood:18}});
+  ground:field.surface,models:[...models,...trees,...ephedraModels(T,low),...stones],
+  ranges:{scrub:low?104:169,grass:low?49:72,wood:51,tea:low?71:107,juniper:low?148:226,
+   talus:low?82:121,stone:low?111:151},
+  tiers:{scrub:23,grass:14,wood:18,tea:26,juniper:41,talus:31,stone:28}});
  const [plants,rocks,groves]=await Promise.allSettled([
-  plantJob,washFragments(T,group,{track,ground,datum,low,wet:weather==='rain'}),
-  plantWashGroves(T,group,{ground,profile,datum,low})
+  plantJob,washFragments(T,group,{track,ground:field.surface,datum,low,wet}),
+  plantWashGroves(T,group,{ground,profile,datum,low,sites:distant})
  ]);
  if(groves.status==='rejected')console.warn('Optional Red Mesa upland stands unavailable',groves.reason);
  if(rocks.status==='rejected')console.warn('Optional Red Mesa wash fragments unavailable',rocks.reason);
@@ -279,6 +348,7 @@ export async function installRedMesaVerge(T,group,{track,datum,ground,profile,lo
  // Plant polygons replace the original flat bright leaves at the same
  // road edges. The cactus landmarks and high mesa silhouettes are retained.
  for(const child of [...group.children])if(child.name.startsWith('Red Mesa dry wash /'))group.remove(child);
- for(const p of rows)if(p.species==='scrub')noteCanopy(group,p.x,p.z,'bush',1.73*p.height,p.height);
+ for(const p of rows)if(p.species==='scrub'||p.species==='juniper')
+  noteCanopy(group,p.x,p.z,'bush',1.73*p.height,p.height);
  return plants.value;
 }

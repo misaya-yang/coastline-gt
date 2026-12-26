@@ -86,6 +86,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   const roadcuts=coastArt?.ginestreRoadcuts?.(track);
   const flyschShape=coastArt?.ginestreFlysch,rockProfile={};
   const shapeInland=grand?coastArt?.ginestreInlandRelief?.(track):null;
+  const valley=coastArt?.serraValley?.(track);
   const bounds=datum.pts.reduce((o,p)=>[Math.min(o[0],p.x),Math.max(o[1],p.x),Math.min(o[2],p.z),Math.max(o[3],p.z)],[1e6,-1e6,1e6,-1e6]);
   const westXs=[],westYs=[],minZ=-1350,shoreStep=4;let last=-220,lastY=11;
   // The northern peninsula and the start of the coast follow the western road arm.
@@ -141,7 +142,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
       const shaped=shapeInland?.(x,z,graded,d)??graded;
       bank=coastArt?.shapeGinestreNorthFields?.(x,z,shaped,d)??shaped;
     }else bank=d>72?surface:lerp(berm,surface,sm(roadWidth+7,67,d));
-    const exposed=coastArt?.weatherGinestreDivide?.(x,z,bank,d)??bank;
+    const exposed=coastArt?.weatherGinestreDivide?.(x,z,bank,d,valley)??bank;
     return coastArt?.shapePonente?.(x,z,exposed,d,roadWidth)??exposed;
   }
   const sky=photographicSky?null:skyMap(T);scene.background=sky??new T.Color(0xa9bcc2);scene.environment=sky;scene.environmentIntensity=.68;scene.backgroundIntensity=.97;
@@ -158,6 +159,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
     p+=!low&&roadcuts?.denseAxis(p,xAxis)?Math.min(4.55,base):base;
   }a.push(farHi);return a;}
   const xs=axes(bounds[0]-32,bounds[1]+18,-510,1350,true),zs=axes(bounds[2]-18,bounds[3]+18,-1350,1650,false);
+  coastArt?.extendGinestreRange?.(xs,zs,low);
   const nx=xs.length,nz=zs.length,pos=new Float32Array(nx*nz*3),cols=new Float32Array(pos.length),
     habitat=new Float32Array(nx*nz*2),uv=new Float32Array(nx*nz*2),
     roadDistances=coastArt?new Float32Array(nx*nz):null,rockMask=flyschShape?new Float32Array(nx*nz*3):null,index=[];
@@ -221,6 +223,8 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
     if(inlandCover)habitat[2*k]=inlandCover(col,x,z,y,roadDistances[k],slope,habitat[2*k]);
     col.multiplyScalar(.88+.27*n+.07*Math.sin(y*.87+z*.047+8*n)*cliff);cols[q]=col.r;cols[q+1]=col.g;cols[q+2]=col.b;}}
   const geom=new T.BufferGeometry();geom.setAttribute('position',new T.BufferAttribute(pos,3));geom.setAttribute('color',new T.BufferAttribute(cols,3));geom.setAttribute('uv',new T.BufferAttribute(uv,2));geom.setAttribute('coastalHabitat',new T.BufferAttribute(habitat,2));geom.setIndex(index);geom.computeVertexNormals();geom.computeBoundingSphere();
+  const flow=coastArt?.cornicheRunoff?.(xs,zs,pos,roadDistances);
+  const pocket=flow?new T.BufferAttribute(flow,2,true):null;
   const groundMat=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.98,map:texGrain()});
   const terrainScans={ground:'local scan loading',rockShelves:0,grassTufts:0};group.userData.scans=terrainScans;
   const surfaceReady=applyScannedGround(T,groundMat,terrainScans).then(ok=>{
@@ -230,6 +234,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   // Shared vertex buffers with separate visibility bounds. Near turns do not render the whole 3km height field.
   for(let iz=0;iz<nz-1;iz+=48)for(let ix=0;ix<nx-1;ix+=48){const endx=Math.min(nx-1,ix+48),endz=Math.min(nz-1,iz+48),idx=[],tile=new T.BufferGeometry();let ymin=1e5,ymax=-1e5;
     for(let j=iz;j<=endz;j++)for(let i=ix;i<=endx;i++){const k=j*nx+i,y=pos[k*3+1];ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);if(j<endz&&i<endx){if((i+j)&1)idx.push(k,k+nx,k+1,k+1,k+nx,k+nx+1);else idx.push(k,k+nx,k+nx+1,k,k+nx+1,k+1);}}
+    if(pocket)tile.setAttribute('hillsideWater',pocket);
     tile.setAttribute('position',geom.attributes.position);tile.setAttribute('color',geom.attributes.color);tile.setAttribute('normal',geom.attributes.normal);tile.setAttribute('uv',geom.attributes.uv);tile.setAttribute('coastalHabitat',geom.attributes.coastalHabitat);tile.setIndex(idx);tile.boundingBox=new T.Box3(new T.Vector3(xs[ix],ymin,zs[iz]),new T.Vector3(xs[endx],ymax,zs[endz]));tile.boundingSphere=tile.boundingBox.getBoundingSphere(new T.Sphere());mesh('Stratified coastal escarpment / green terraces',tile,groundMat);}
 
   coastArt?.buildGinestreCutFaces?.(T,group,groundVertexAt,groundMat,(x,z)=>datum.near(x,z).d,{low,grand,width:roadWidth});
@@ -245,7 +250,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
     else queueMicrotask(build);
   }):Promise.resolve();
   // Surveyed promontories rejoin inland above the mouths of their coves.
-  const capeMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.95,envMapIntensity:.19});
+  const capeMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.95,envMapIntensity:.68});
   surfaceReady.then(ok=>{
     if(ok&&groundMat.userData.shoreTile)paintGinestreCapes(capeMaterial,groundMat.userData.shoreTile,groundMat.userData.shoreSurface);
   });
@@ -255,7 +260,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   }
   const shoreMaterial=surfaceReady.then(ok=>ok?groundMat:null);
   coastArt?.weatherGinestreCapes(T,capeWindows,SEA);
-  const capes=coastArt?.composeGinestreCoast(T,capeWindows,{material:capeMaterial,level:SEA,low,grand})??capeWindows;
+  const capes=coastArt?.composeGinestreCoast(T,capeWindows,{material:capeMaterial,level:SEA,low,grand,sunlight,weather})??capeWindows;
   for(const cape of capes)group.add(cape);
   if(capes!==capeWindows)for(const cape of capeWindows)cape.geometry.dispose();
   const earlyCliffTask=grand&&canLoadCoastal()

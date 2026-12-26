@@ -4,9 +4,10 @@ import {fruitaPrecipitation,mountFruitaRainSky} from './fruita-precipitation.mjs
 // Local rain in repeating 3D parcels. Each drop has its own terminal speed,
 // wind response, projected width and relative travel during one exposure.
 // Geometry is depth-tested, so the car and rock faces occlude distant drops.
-export function rainfall(T,scene,low,track,{canyon=false,bankClock}={}){
+export function rainfall(T,scene,low,track,{canyon=false,bankClock,dynamic=false}={}){
  const g=new T.InstancedBufferGeometry();
- const region=track?.day?'haruna':track?.circuitId,weather=banks[region];
+ const region=track?.day?'haruna':dynamic&&track?.circuitId==='yunling'?'alpine':track?.circuitId;
+ const weather=banks[region]??(dynamic&&!canyon&&region==='desert'?{wind:[2.24,.61],drop:0xacc2d1}:null);
  const layered=canyon||!!weather;
  const near=layered?(low?1980:6580):(low?1510:4730);
  const middle=layered?(low?3680:14360):0,cells=near+middle;
@@ -16,17 +17,17 @@ export function rainfall(T,scene,low,track,{canyon=false,bankClock}={}){
  g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,-1,1,0,1,1,0],3));
  g.setIndex([0,1,2,1,3,2]);g.setAttribute('drip',new T.InstancedBufferAttribute(seed,4));g.instanceCount=cells;
  if(layered)g.setAttribute('midAir',new T.InstancedBufferAttribute(new Uint8Array(cells).fill(1,near),1));
- const u={rainTime:{value:0},roadFloor:{value:0},velocity:{value:new T.Vector3()},screen:{value:810}};
+ const u={rainAmount:{value:1},rainTime:{value:0},roadFloor:{value:0},velocity:{value:new T.Vector3()},screen:{value:810}};
  if(canyon){
   u.rainLight={value:new T.Color(0xa3b1bb).multiplyScalar(.84)};
-  mountFruitaRainSky(scene,u.rainTime,low);
+  if(!dynamic)mountFruitaRainSky(scene,u.rainTime,low);
  }
  if(weather){
   u.windXZ={value:new T.Vector2(...weather.wind)};
   u.rainLight={value:new T.Color(weather.drop).multiplyScalar(region==='akina'?.51:.84)};
   u.mesaWeatherClock=bankClock??u.rainTime;
  }
- const covered=region==='alpine';
+ const covered=track?.circuitId==='alpine';
  if(covered){
   const bays=[],height=new T.Vector3();
   for(let i=0;i<3;i++){
@@ -41,7 +42,7 @@ export function rainfall(T,scene,low,track,{canyon=false,bankClock}={}){
   uniforms:u,depthWrite:false,transparent:true,side:T.DoubleSide,forceSinglePass:true,
   vertexShader:`
    attribute vec4 drip;
-   uniform float rainTime,roadFloor,screen;
+   uniform float rainTime,roadFloor,screen,rainAmount;
    uniform vec3 velocity;
    #ifdef RAIN_SHED
     uniform vec4 rainBay[3];
@@ -132,6 +133,10 @@ export function rainfall(T,scene,low,track,{canyon=false,bankClock}={}){
       if(at.y<rainRoof[i])strength*=smoothstep(7.3,8.4,length(ab-chord*along));
      }
     #endif
+    // Stable thinning by drop ID leaves the largest isolated drops
+    // readable as rain eases. No geometry or random arrays are rebuilt.
+    float rank=fract(dot(drip.xyz,vec3(17.3,31.7,53.2)));
+    strength*=1.-smoothstep(rainAmount,rainAmount+.08,rank+.08*(1.-rainAmount));
     gl_Position=projectionMatrix*vec4(v,1.);
    }`,
   fragmentShader:`varying vec2 coord;varying float strength;
@@ -164,7 +169,8 @@ export function rainfall(T,scene,low,track,{canyon=false,bankClock}={}){
  const previous=new T.Vector3(),motion=new T.Vector3();
  let last=null;
  return (camera,state,t,calm)=>{
-  rain.visible=!calm;
+  u.rainAmount.value=state?.precipitation??1;
+  rain.visible=!calm&&u.rainAmount.value>.001;
   if(!camera?.position||!state)return;
   u.screen.value=globalThis.innerHeight||810;u.rainTime.value=t;
   u.roadFloor.value=state.y-(state.groundClearance||0);

@@ -61,7 +61,8 @@ def build(model, mats, collection):
     species, variant, mode, _ = model['name'].split('-')
     obj.location = (('spruce', 'larch', 'juvenile', 'fir').index(species)*7.5,
                     int(variant)*6.5+16*(mode=='far'),0)
-    mesh.materials.append(mats[model['part']])
+    surface = 'forks' if species != 'larch' and model['part'] == 'needles' else model['part']
+    mesh.materials.append(mats[surface])
     scale_v = 5 if model['part'] == 'wood' else 1
     packed = bytearray(struct.pack('>4s', b'CLDG'))
     packed.extend(struct.pack('<II', len(points), len(model['index'])))
@@ -81,6 +82,8 @@ EDITABLE.mkdir(exist_ok=True, parents=True)
 mats = {
     'wood': material('Trunk photography / Tuytel CC0', 'limb-color.webp', 'limb-normal.webp', False),
     'needles': material('Fir needles / Tuytel CC0', 'needle-branch.webp', 'needle-normal.webp', True),
+    'forks': material('Drooping branch forks / Tuytel CC0', '../woodland-v98/fir-laterals.webp',
+                      '../woodland-v98/fir-sprays-normal.webp', True),
 }
 collections = {}
 for mode in ('near', 'far'):

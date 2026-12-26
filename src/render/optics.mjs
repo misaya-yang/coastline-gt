@@ -476,6 +476,12 @@ export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,
    target.setSize(size.x,size.y);mirror?.resize(size.x,size.y);
    uniforms.texel.value.set(1/size.x,1/size.y);
  }
+ function withWorldTarget(work){
+  if(!active)return work();
+  const previous=renderer.getRenderTarget();
+  try{renderer.setRenderTarget(target);return work();}
+  finally{renderer.setRenderTarget(previous);}
+ }
  async function compile(scene,camera){
    if(!active)return renderer.compileAsync(scene,camera);
    let world;
@@ -532,7 +538,7 @@ export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,
  function lanternAir(setup,fixtures){
    if(!low && fixtures && uniforms.night.value)setup(surface,fixtures,weather);
  }
- return {resize,compile,render,resetMotion,setWetSky,airlight,rainAir,lanternAir,get active(){return active;},
+ return {resize,compile,withWorldTarget,render,resetMotion,setWetSky,airlight,rainAir,lanternAir,get active(){return active;},
    get volumeLights(){return active&&!!column;},
    get stats(){return active?totals:renderer.info.render;},
    dispose(){column?.dispose();mirror?.dispose();geo.dispose();surface.dispose();target.dispose();}};

@@ -1,6 +1,7 @@
 // Alder Mill / large woody debris, kept in older stands, wet creek banks and
 // cutover pockets. A bole is supported on the rendered terrain throughout
 // its length, including both ends. The mill's working area remains open.
+import {registerEntryTextures} from '../lighting/launch-frame.mjs';
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {alderCreek,alderWater} from './alder-ridge.mjs';
 import {alderWithin} from './woodland-v98/alder-spacing.mjs';
@@ -109,7 +110,7 @@ function load(T,low){
  return job;
 }
 
-export function mountAlderDeadfall(T,group,rows,surface,low){
+export function mountAlderDeadfall(T,group,rows,surface,low,track){
  const bins=[],at=new T.Vector3(Infinity,Infinity,Infinity),orientation=new T.Quaternion();
  const temp=new T.Object3D(),c=new T.Color(),p=new T.Vector3(),angle=new T.Euler(0,0,0,'YXZ');
  const vp=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere();
@@ -118,6 +119,10 @@ export function mountAlderDeadfall(T,group,rows,surface,low){
   if(gone)return;
   for(const form of forms){
    const sites=rows.filter(r=>r.type===form.type),geo=form.tiers[0],slices=[];
+   // The first bends may expose the reverse side of either nurse log.
+   // Finish its decoded photo uploads while the shaders are linking.
+   if(track&&sites.length)registerEntryTextures(track,[form.material.map,
+     form.material.normalMap,form.material.roughnessMap]);
    // Use the actual scan's bearing points. Ignore accidental stray vertices
    // at the margins. Six supports catch compound grades along a fallen stem.
    for(let i=0;i<6;i++){

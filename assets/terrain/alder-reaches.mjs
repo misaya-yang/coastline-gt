@@ -292,7 +292,7 @@ function terrainStrip(T,group,name,position,index,material,colors,uv){
 }
 
 function soilWater(T,group,pool,surface,track,low,material){
- const position=[],index=[],height=pool.level;
+ const position=[],index=[],color=[],height=pool.level;
  const step=low?5.5:3.0,cells=Math.ceil(pool.along*3.0/step),rows=Math.ceil(pool.across*3.0/step);
  const accept=new Uint8Array((cells+1)*(rows+1));
  const flooded=new Uint8Array(accept.length);
@@ -300,9 +300,16 @@ function soilWater(T,group,pool,surface,track,low,material){
   const a=(i-cells/2)*step,b=(j-rows/2)*step;
   const x=pool.x+a*pool.c-b*pool.s,z=pool.z+a*pool.s+b*pool.c;
   const elem=j*(cells+1)+i;
-  position.push(x,height,z);
-  accept[elem]=Number(radius(pool,x,z)<1.47&&Math.abs(track.project(x,z).lateral)>track.width+9.1);
-  flooded[elem]=Number(surface(x,z)<height+.14);
+  const extent=radius(pool,x,z),d=Math.abs(track.project(x,z).lateral)-track.width;
+  const land=surface(x,z),depth=height-land;
+  // The survey grade falls again beyond the deposited lip. The former
+  // wide planar water sheet reappeared on the dry logging apron there.
+  const wet=(1-smooth(.78,1.12,extent))*smooth(9.8,17,d)*
+    (1-smooth(.015,.22,alderOutwashApron(x,z)))*smooth(-.02,.37,depth);
+  color.push(.79,.92,.86,wet*.95);
+  position.push(x,Math.min(height,land-.12+wet*(Math.max(0,depth)+.46)),z);
+  accept[elem]=Number(extent<1.35&&d>9.1);
+  flooded[elem]=Number(wet>.005);
  }
  function triangle(a,b,c){
   // One rim of fully buried faces lets the existing triangle surface set
@@ -313,7 +320,7 @@ function soilWater(T,group,pool,surface,track,low,material){
   const a=j*(cells+1)+i,b=a+cells+1;
   triangle(a,b,a+1);triangle(b,b+1,a+1);
  }
- return terrainStrip(T,group,'Alder outwash / shallow impounded water',position,index,material);
+ return terrainStrip(T,group,'Alder outwash / shallow impounded water',position,index,material,color);
 }
 
 function sideChannel(T,group,surface,track,low,material,sediment,course,name){
@@ -385,7 +392,8 @@ function outwashApron(T,group,surface,track,low,material){
 
 export function mountAlderFloodplain(T,group,track,surface,low,aggregate){
  if(track.layout!=='grand')return {update(){},dispose(){}};
- const material=shallowWaterMaterial(T),stream=shallowWaterMaterial(T,true);
+ const material=shallowWaterMaterial(T,true),stream=shallowWaterMaterial(T,true);
+ material.side=T.FrontSide;material.roughness=.47;material.envMapIntensity=.21;
  const sediment=new T.MeshStandardMaterial({color:0x817a68,roughness:.98,envMapIntensity:.24,
   transparent:true,vertexColors:true,depthWrite:false,side:T.DoubleSide,
   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});

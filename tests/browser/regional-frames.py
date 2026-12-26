@@ -160,7 +160,7 @@ def main():
     if args.time and args.circuit != "akina":
         parser.error("--time requires --circuit akina")
     routes = (args.circuit,) if args.circuit else (
-        [r for r in (*REGIONAL_CARS, "desert") if r != "akina"] if args.grand else REGIONAL_CARS)
+        [*REGIONAL_CARS, "desert"] if args.grand else REGIONAL_CARS)
     weathers = ("clear", "rain") if args.weather == "both" else (args.weather,)
     cases = [dict(scene="regional", circuit=route, car=args.car or REGIONAL_CARS.get(route, "f40"),
                   quality=args.quality, weather=weather) for route in routes for weather in weathers]

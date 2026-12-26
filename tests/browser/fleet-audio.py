@@ -561,6 +561,9 @@ def capture(browser, args, car, output):
               sum(overlap["frames"] for overlap in timeline["overlaps"]), drive["problem"] or "", flush=True)
         playback_sources = {entry["path"] for entry in audio_responses
                             if Path(entry["path"]).suffix in (".ogg", ".mp3", ".wav")}
+        # The shared surface/pressure atlas is loaded only by driving. The
+        # single donor bank and shift-slice checks still apply independently.
+        playback_sources.discard('/assets/audio/traction/tread.mp3')
         native_up = {s["slice"] for s in events["nativeShifts"] if s["toGear"] > s["fromGear"]}
         native_down = {s["slice"] for s in events["nativeShifts"] if s["toGear"] < s["fromGear"]}
         native_failed = args.expect_native and (

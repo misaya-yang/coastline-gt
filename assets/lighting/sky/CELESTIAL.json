@@ -1,25 +1,25 @@
 {
   "ginestre": {
     "file": "ginestre.sky.webp",
-    "asset": "https://polyhaven.com/a/qwantani_late_afternoon_puresky",
-    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/qwantani_late_afternoon_puresky_4k.hdr",
+    "asset": "https://polyhaven.com/a/qwantani_afternoon_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/qwantani_afternoon_puresky_4k.hdr",
     "license": "CC0-1.0",
-    "originalSHA256": "d820fa7a84732f69641655dcbea33b01ff78e6a4833ee3ca6f3bc938a0c09bb7",
-    "sha256": "4b0bab3a9b1bd4289200dbfd016315408e6ddd8ad9736d88a786e8758c4e75cd",
-    "bytes": 62366,
+    "originalSHA256": "eb46647d93c8c76150f06802de7198a77739e9b9f72c13afc5db269de62f342a",
+    "sha256": "c757c8e49ad57a00ab24fc1a13638a106f9c15d92ab37dc1c567b50125b09157",
+    "bytes": 1039992,
     "width": 4096,
     "height": 1024,
     "sourceAzimuthUV": 0.6002197265625,
-    "sourceElevationDeg": 19.1162109375,
-    "linearExposure": 0.8400671594565181,
-    "targetMeterLuminance": 0.365,
-    "worldAzimuthDeg": 167.0361328125,
+    "sourceElevationDeg": 40.8251953125,
+    "linearExposure": 1.2480140793537453,
+    "targetMeterLuminance": 0.255,
+    "worldAzimuthDeg": 131.0009765625,
     "low": {
       "file": "ginestre.sky-low.webp",
       "width": 2048,
       "height": 512,
-      "sha256": "52485477535e180b8bc41c64ebcf17b00743fd4896c752900c7613fa3596271a",
-      "bytes": 20876
+      "sha256": "d0ef4ad70be72172261a51838bc9219a621ac0229544c8b8eb2d769ff7bd899e",
+      "bytes": 225664
     }
   },
   "city": {

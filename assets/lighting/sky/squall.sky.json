@@ -1,0 +1,18 @@
+{
+  "squall": {
+    "file": "squall.sky.webp",
+    "asset": "https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_38d_partly_cloudy_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "257fa01e23f33197156c4d69234a89111b143f747c8f1a356846256b747d150e",
+    "sha256": "1ed88644be257f97bc7211522428666da61664591b4cf65465b1c5a56e120834",
+    "bytes": 409256,
+    "width": 2048,
+    "height": 512,
+    "sourceAzimuthUV": 0.5994873046875,
+    "sourceElevationDeg": 37.8369140625,
+    "linearExposure": 0.7399147935827931,
+    "targetMeterLuminance": 0.267,
+    "worldAzimuthDeg": -140.9326171875
+  }
+}

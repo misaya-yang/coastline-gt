@@ -61,6 +61,8 @@ Coastline GT 在 Blender 中重绘长线西侧折返弯、雪廊上缘、回程�
 
 ## 冰川槽谷与崩积坡
 
-Coastline GT 在原有 [IGN LiDAR HD Galibier 底面](../alpine-survey-CREDITS.md)（法国 IGN，Licence Ouverte 2.0）上重绘冰斗坎、支沟与双侧岩坡。长线八条剖面和坡脚按游戏路线设计。两种布局均以地形坡度和碎石、积雪通道调整坡积，保留原路基。新剖面和融雪边界属于游戏造型。沿用上表的 Rock Face、Rock Face 03 与 Dario Barresi、Rico Cilliers 的 [Mountainside](../alpine-strata/CREDITS.md)（Poly Haven，CC0），修正扫描高差在悬挑处的投影。破裂岩层和坡脚碎块使用 [Coastline GT 原创石灰岩网格](../alpine-schist/CREDITS.md#北侧切坡的断裂片岩)，依据三角面重新定位底部。重建及接地检查见[槽谷剖面](../../../tools/alpine-cirques/README.md#槽谷剖面)。
+Coastline GT 在原有 [IGN LiDAR HD Galibier 底面](../alpine-survey-CREDITS.md)（法国 IGN，Licence Ouverte 2.0）上重绘冰斗坎、支沟与双侧岩坡。长线十四条剖面和坡脚按游戏路线设计。两种布局均以地形坡度和碎石、积雪通道调整坡积，保留原路基。新剖面和融雪边界属于游戏造型。沿用上表的 Rock Face、Rock Face 03 与 Dario Barresi、Rico Cilliers 的 [Mountainside](../alpine-strata/CREDITS.md)（Poly Haven，CC0），修正扫描高差在悬挑处的投影。破裂岩层和坡脚碎块使用 [Coastline GT 原创石灰岩网格](../alpine-schist/CREDITS.md#北侧切坡的断裂片岩)，依据三角面重新定位底部。重建及接地检查见[槽谷剖面](../../../tools/alpine-cirques/README.md#槽谷剖面)。
 
 东侧分水岭顶部的非对称断面与雪面接触遮蔽由 Coastline GT 原创。高低档根据 `landscape.json` 中的 `cleavage` 沿走向插值脊顶坐标和垂直错距（米）。雪坡根据两类岩块的实装位置、旋转和尺寸估算局部天空遮蔽。数据和许可沿用上表。
+
+雪廊内外的悬谷、索道上方冰斗和东侧雪盆增加六条 Mountainside 扫描走向，沿相邻坡面按八个方向重新分配积雪和裸岩。首个发夹弯的石灰岩沿两条路臂之间的山脊重新放样，修正旧版沿公路弯心挤出的翻面。测区、岩面材质和许可沿用上表，远处峰谷的来源见[外侧分水岭](../alpine-survey-CREDITS.md#外侧分水岭)。

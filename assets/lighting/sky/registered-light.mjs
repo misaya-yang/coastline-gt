@@ -16,15 +16,18 @@ import {coastalTexture} from '../../terrain/coastal-scans.mjs';
 const portLevel=1.30,portProbe=1.82;
 const portDiffuse=.151*Math.PI/.18-.6664*portLevel*portProbe;
 const skies={
+ alpine:{azimuth:68,altitude:53.1298828125,sun:0xfff2dd,energy:3.83,
+  horizon:0x8fb1da,ground:[.093,.105,.109],level:.91,ibl:1.22,fill:.51,
+  plate:'galibier',lowPlate:'galibierLow'},
  bayin:{azimuth:210,altitude:47.8564453125,sun:0xfff1e1,energy:3.58,plate:'alpine',
   horizon:0xaec6d9,ground:[.070,.082,.044],level:.89,ibl:.965,fill:.43},
- forest:{azimuth:61.0400390625,altitude:28.5205078125,sun:0xffebd5,energy:4.92,plate:'alder',lowPlate:'alderLow',
-  horizon:0xacc4d6,ground:[.063,.071,.048],level:.96,ibl:1.29,fill:.55},
- desert:{azimuth:242,altitude:28.2568359375,sun:0xffedd6,energy:4.19,plate:'canyon',lowPlate:'canyonLow',
-  horizon:0xbbcad0,ground:[.155,.099,.069],level:1.01,ibl:1.48,fill:.62},
- ginestre:{azimuth:167.0361328125, altitude:19.1162109375, sun:0xffe5c6, energy:4.82,
-  horizon:0xacc5db,ground:[.104,.091,.061],level:1,ibl:.81,fill:.29},
- city:{azimuth:126.0791015625, altitude:2.2412109375, sun:0xffb672,energy:3.72,
+ forest:{azimuth:61.0400390625,altitude:28.5205078125,sun:0xffead1,energy:5.31,plate:'alder',lowPlate:'alderLow',
+  horizon:0x96b4cc,ground:[.049,.063,.037],level:.89,ibl:1.16,fill:.53},
+ desert:{azimuth:126,altitude:34.5,sun:0xffe5c5,energy:4.23,plate:'canyon',lowPlate:'canyonLow',
+  horizon:0xa9b9c4,ground:[.173,.085,.046],level:.90,ibl:1.38,fill:.54},
+ ginestre:{azimuth:131.0009765625, altitude:40.8251953125, sun:0xffedce, energy:4.24,
+  horizon:0x94b6d0,ground:[.082,.072,.046],level:1,ibl:1.19,fill:.51},
+ city:{azimuth:126.0791015625, altitude:2.2412109375, sun:0xffa960,energy:5.16,
   horizon:0xdbbda3,ground:[.069,.056,.043],level:portLevel,ibl:portProbe,fill:portDiffuse},
  haruna:{azimuth:-114.9169921875,altitude:42.9345703125,sun:0xffecd5,energy:3.16,
   horizon:0xb4c9d8,ground:[.058,.071,.043],level:1.12,ibl:1.03,fill:.74},
@@ -69,6 +72,26 @@ const fragment=`
   #endif
   vec3 encoded=skyCode(radiance,polar);
   vec3 sky=(exp2(7.6*encoded)-1.)*.2*level;
+  #ifdef HIGH_PASS
+   // Pizzo above the valley inversion. Replace some of the diffuse
+   // aerosol return away from the disc with the spectral response of
+   // molecular scattering. Bright cloud and direct sunlight stay neutral.
+   float sunCos=dot(d,sdir);
+   float blueRatio=(sky.b-sky.r)/max(.006,sky.b+sky.r);
+   float openAir=smoothstep(.027,.29,blueRatio)*
+    (1.-smoothstep(.59,.97,sunCos))*smoothstep(.02,.31,d.y);
+   vec3 rayleigh=vec3(.46,.922,1.82);
+   sky*=mix(vec3(1.),rayleigh,.81*openAir);
+  #endif
+  #ifdef FOREST_BASIN
+   // Mist in the capture is in front of the blue sky, not a violet
+   // skydome. Subtract only the broad nearly achromatic veil at altitude.
+   float lum=dot(sky,vec3(.2126,.7152,.0722));
+   float rimLight=smoothstep(.55,.96,dot(d,sdir));
+   float opening=(1.-smoothstep(.98,2.32,lum))*smoothstep(.015,.30,d.y);
+   vec3 highTint=vec3(.40,.79,1.38)*(1.-.57*rimLight)+vec3(.56,.43,.13)*rimLight;
+   sky*=mix(vec3(1.),highTint,opening*.88);
+  #endif
   #ifdef SCATTERED_CLOUD
    sky=scatterCloud(sky,d,sdir);
   #endif
@@ -78,7 +101,18 @@ const fragment=`
    // Let the optical-depth limit and the dome converge to the same RGB.
    float mu=max(0.,dot(sdir,d)),m4=mu*mu*mu*mu;
    vec3 horizon=mix(seaHaze,solarHaze,.32*m4*(.48+.52*m4));
-   float thickness=mix(.108,.028,m4*m4);
+   // Longer path through the cool marine layer near the docks. Preserve
+   // the original sun centre, cap the aureole short of the upper sky.
+   float sunRim=exp(-8.6*(1.-mu))*exp(-3.4*max(0.,d.y-sdir.y));
+   float clearance=smoothstep(.0,.32,d.y);
+   vec3 extinction=mix(vec3(.77,.80,.93),vec3(1.13,.76,.47),m4);
+   // Blue light is extinguished first along a shallow path through
+   // the marine boundary layer. Keep high clouds lit on the far side.
+   vec3 trans=mix(extinction,vec3(.76,.91,1.),clearance);
+   float shallow=exp(-4.8*max(0.,d.y-sdir.y))*m4;
+   trans*=exp(-vec3(.04,.51,1.53)*shallow);
+   sky=sky*trans+vec3(2.3,.53,.085)*sunRim;
+   float thickness=mix(.129,.029,m4*m4);
    vec3 light=mix(horizon,sky,smoothstep(-.004,thickness,d.y));
   #elif defined(REGIONAL_PLATE)
    // Use the far limit of the height integral across the lower sky.
@@ -99,9 +133,10 @@ const fragment=`
  }`;
 
 export async function installCelestial(T,renderer,scene,terrain,id,low=false,layout='classic'){
- const estuary=id==='city'&&layout==='grand';
+ const estuary=id==='city';
  const info=skies[id];
  const source=(low&&info.lowPlate)||info.plate;
+ const marine=id==='ginestre';
  const suffix=low&&!source?'.sky-low.webp':'.sky.webp';
  const sunDir=new T.Vector3(...celestialDirection(id));
  const [texture,sheet]=await pairSky(
@@ -120,15 +155,17 @@ export async function installCelestial(T,renderer,scene,terrain,id,low=false,lay
   low:{value:new T.Color(estuary?0x788795:info.horizon)},sdir:{value:sunDir},
   soil:{value:new T.Color().setRGB(...info.ground)},level:{value:info.level},radiance:{value:texture}
  };
- if(source)Object.assign(uniforms,{
-  plateSolar:{value:solarRegistration(T,source,uniforms.sdir.value)},
+ if(source||marine)Object.assign(uniforms,{
+  // The Ligurian dome is already registered in the bake. Only the
+  // common optical horizon varies with view direction.
+  plateSolar:{value:source?solarRegistration(T,source,uniforms.sdir.value):new T.Vector3(0,.5,.5)},
   layerHaze:{value:uniforms.low.value.clone()},solarHaze:{value:uniforms.low.value.clone()},
   forwardHaze:{value:0}
  });
  function dome(probe){
   const mesh=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
    vertexShader:vertex,fragmentShader:fragment,side:T.BackSide,depthTest:false,depthWrite:false,
-   uniforms,blending:T.NoBlending,defines:{...(sheet?{SCATTERED_CLOUD:1}:{}),...(source?{REGIONAL_PLATE:1}:{}),...(estuary?{ESTUARY:1}:{}),...(probe?{DIFFUSE_CAPTURE:1}:{}),...(graded?{CONTINUOUS_SKY:1}:{})}
+   uniforms,blending:T.NoBlending,defines:{...(id==='forest'?{FOREST_BASIN:1}:{}),...(id==='alpine'?{HIGH_PASS:1}:{}),...(sheet?{SCATTERED_CLOUD:1}:{}),...((source||marine)?{REGIONAL_PLATE:1}:{}),...(estuary?{ESTUARY:1}:{}),...(probe?{DIFFUSE_CAPTURE:1}:{}),...(graded?{CONTINUOUS_SKY:1}:{})}
   }));
   mesh.name='Atmosphere / '+id+' measured radiance';
   mesh.frustumCulled=false;mesh.renderOrder=-10000;mesh.userData.photographicSky=true;
@@ -169,5 +206,6 @@ export async function installCelestial(T,renderer,scene,terrain,id,low=false,lay
  terrain.sun.intensity=info.energy;
  scene.fog.color.copy(uniforms.low.value);
  if(id==='city')scene.fog.density=.00077;
- if(id==='ginestre')scene.fog.density=.00052;
+ if(marine)scene.fog.density=.000373;
+ if(id==='forest')scene.fog.density=.00054;
 }

@@ -1,0 +1,25 @@
+{
+  "galibier": {
+    "file": "galibier.sky.webp",
+    "asset": "https://polyhaven.com/a/pizzo_pernice_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/pizzo_pernice_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "60d8c49953be961e2dc6e6144b2a93f232324154f0582fdda36d0ffe2d6eef19",
+    "sha256": "5669d7c32cad6708110bfc682718510cbe49a091e2deed48516f35608d944017",
+    "bytes": 1152832,
+    "width": 4096,
+    "height": 1024,
+    "sourceAzimuthUV": 0.6007080078125,
+    "sourceElevationDeg": 53.1298828125,
+    "linearExposure": 1.1513477155713585,
+    "targetMeterLuminance": 0.266,
+    "worldAzimuthDeg": -96.9873046875,
+    "low": {
+      "file": "galibier.sky-low.webp",
+      "width": 2048,
+      "height": 512,
+      "sha256": "d97ddaf2d65886cb697202df8dbe585a272acd5341654922e993b0b5169cea24",
+      "bytes": 267340
+    }
+  }
+}

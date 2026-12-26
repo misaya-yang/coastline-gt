@@ -1,8 +1,8 @@
-// Alternate alignments in the same local survey frames as the original
-// roads. Coordinates are road stations in metres [east, altitude, north].
-// Retain the start grids and the approaches back into the old loop.
+// Alternate alignments in metres [east, altitude, north]. Most reuse
+// their classic start grid. Haruna has its own summit grid and branches.
 import {courses} from './routes.mjs';
 import {alderBridge} from './grand-crossings.mjs';
+import {grandHaruna} from './haruna/grand.mjs';
 import {grandCity} from './grand-city.mjs';
 
 const ginestre={
@@ -111,10 +111,14 @@ const bayin={
  ]
 };
 
-const registry=Object.fromEntries(Object.entries({ginestre,alpine,desert,forest,bayin,city:grandCity}).map(([id,r])=>{
+const registry=Object.fromEntries(Object.entries({ginestre,alpine,desert,forest,bayin,city:grandCity,akina:grandHaruna}).map(([id,r])=>{
  // Several approaches reuse classic survey points. Never freeze the source course.
  const copy={...r,points:Object.freeze(r.points.map(p=>Object.freeze([...p]))),
   places:Object.freeze([...r.places]),sectionNames:Object.freeze([...r.sectionNames])};
+ if(r.branches)copy.branches=Object.freeze(r.branches.map(b=>Object.freeze({...b,
+  points:Object.freeze(b.points.map(p=>Object.freeze([...p])))
+ })));
+ for(const k of ['drainVertices','checkpoints','boards','gradeStations'])if(r[k])copy[k]=Object.freeze([...r[k]]);
  if(r.practice)copy.practice=Object.freeze(Object.fromEntries(
   Object.entries(r.practice).map(([key,bounds])=>[key,Object.freeze({...bounds})])));
  return [id,Object.freeze(copy)];

@@ -181,7 +181,7 @@ const skyShader=`
    return texture(siteDepth,vec3((tap+.5)*scale,z));
  }
  ${terrainSunShader}
- float siteSunlight(vec3 p,vec3 n){
+ float siteSunlight(vec3 p,vec3 n,float liveKey){
    vec3 dir=siteDir[0].xyz;
    #ifdef SITE_HEIGHTFIELD
     // A DEM's face normals alternate across a grazing ridge. The signed
@@ -229,6 +229,16 @@ const skyShader=`
     // still blocks the beam, while the live shadow resolves local twigs.
     float edge=texture(siteDepth,vec3((centre.xy+.5)*scale,centre.z-2./${span}.));
     solar+=.44*max(0.,edge-solar);
+   #endif
+   #ifdef MILL_SUN
+    // Under the canopy the coarse survey often reports one opaque crown
+    // where the local map resolves the opening between two live branches.
+    // Only return the part of the beam lost to an occluder within 32 m.
+    // A key absent on this tier, a headlamp and a distant slope get no lift.
+    if(liveKey>.001&&solar<.99){
+     float farKey=texture(siteDepth,vec3((centre.xy+.5)*scale,centre.z-32./${span}.));
+     solar+=.83*liveKey*max(0.,farKey-solar);
+    }
    #endif
    #ifdef TERRAIN_SUN
     // Local leaf transmission cannot open up a distant mountain shadow.
@@ -371,15 +381,29 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
      'directionalLightShadow.shadowIntensity*localShadowWeight(vDirectionalShadowCoord[ i ]),')
     .replace(direct,direct+`
      directLight.color*=siteSunlight(cameraPosition+geometryPosition*mat3(viewMatrix),
-                                    nonPerturbedNormal*mat3(viewMatrix))${sky?'*cloudLight':''};`)
+                                    nonPerturbedNormal*mat3(viewMatrix),
+     #if defined(MILL_SUN) && defined(USE_SHADOWMAP) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+      receiveShadow?localShadowWeight(vDirectionalShadowCoord[ i ])*(1.-smoothstep(12.,34.,length(geometryPosition))):0.
+     #else
+      0.
+     #endif
+     )${sky?'*cloudLight':''};`)
     .replace('#include <lights_fragment_end>',attenuate);
    // The Alpine headwall uses two additional schist samplers. As for the
    // other survey meshes, evaluate the fog lamp distribution analytically
    // so the heightfield, cliff normals and visibility atlas all stay bound.
    if(weather==='fog'&&(s.uniforms.mesaTerrain||s.uniforms.bayinCover||s.uniforms.galibierCover))
     s.fragmentShader=analyticFogBeam(s.fragmentShader);
-   if(daylight&&s.uniforms.coverMap&&track.circuitId!=='city')
+   // Cirque additions are separate receiver meshes and do not carry
+   // the base grid's coverMap. Apply the slope-aware terrain bias there
+   // too. At grazing angles an exact face bias aliases into snow bands.
+   const reliefTile=track.circuitId==='alpine'&&(s.uniforms.cirqueGrain||s.uniforms.galibierCover);
+   if(daylight&&reliefTile)s.defines={...s.defines,GLACIAL_SLOPE:1};
+   if(daylight&&(s.uniforms.coverMap||reliefTile)&&track.circuitId!=='city')
     s.defines={...s.defines,SITE_HEIGHTFIELD:1};
+   if(track.circuitId==='forest'&&weather==='clear'&&
+    (s.uniforms.regionalRoadWidth||s.uniforms.coverMap||s.vertexShader.includes('paintEdge')))
+    s.defines={...s.defines,MILL_SUN:1};
    if(sectors)s.defines={...s.defines,MEASURED_SKY:1};
    if(crown&&s.fragmentShader.includes('varying vec4 foliageVolume;')){
     s.defines={...s.defines,SITE_LEAF:1};
@@ -388,7 +412,7 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
    if(sky)applyCover(s,sky,survey?.has(m));
    if(bounce)bounce.attach(s,m);
   };
-  m.customProgramCacheKey=()=>key+'|site-visibility/'+weather+(distant?'|terrain-sun':'')+(sectors?'|measured-sky':'')+(sky?'|projected-clouds':'')+(bounce?'|ground-return':'');
+  m.customProgramCacheKey=()=>key+'|site-visibility/'+weather+(track.circuitId==='forest'&&weather==='clear'?'|alder-near-sun':'')+(distant?'|terrain-sun':'')+(sectors?'|measured-sky':'')+(sky?'|projected-clouds':'')+(bounce?'|ground-return':'');
   m.needsUpdate=true;
  }
  function capture(){

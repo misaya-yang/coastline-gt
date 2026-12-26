@@ -18,13 +18,23 @@ async function release(dir){
  return {catalog,createVehicle,track:circuitId=>createTrack(T,null,{circuitId,quickArt:true})};
 }
 const [old,now]=await Promise.all([release(baseline),release(candidate)]);
-for(const k of ['circuits','cars','events'])assert.deepEqual(now.catalog[k],old.catalog[k]);
+// Only the new Yunling circuit may be missing from a pre-network baseline.
+// Keep all earlier IDs, models and event settings under strict comparison.
+const originals=['ginestre','alpine','desert','city','forest','akina','bayin'];
+const ids=c=>c.circuits.map(item=>item.id);
+const prior=old.catalog.circuits.length===7;
+assert.deepEqual(ids(old.catalog),prior?originals:[...originals,'yunling']);
+assert.deepEqual(ids(now.catalog),[...originals,'yunling']);
+assert.deepEqual(now.catalog.cars,old.catalog.cars);
+assert.deepEqual(now.catalog.circuits.slice(0,old.catalog.circuits.length),old.catalog.circuits);
+assert.deepEqual(now.catalog.events.filter(e=>!prior||e.circuitId!=='yunling'),old.catalog.events);
+assert.deepEqual(now.catalog.events.filter(e=>e.circuitId==='yunling').map(e=>e.id),['yunling-solo','yunling-rivals','yunling-practice']);
 const exactPhysicalFields=[
  'x','y','z','yaw','s','lateral','speed','vx','vz','yawRate','gear','rpm','steer',
  'impact','accel','surface','roadSurface','driftAngle','slip','boostReserve','normalLoad','landingImpact'
 ];
 let ticks=0,drives=0;
-for(const {id} of now.catalog.circuits){
+for(const {id} of old.catalog.circuits){
  const a=old.track(id),b=now.track(id);
  assert.equal(a.length,b.length);
  for(const car of now.catalog.cars)for(const weather of ['clear','rain','fog']){
@@ -55,5 +65,5 @@ for(const {id} of now.catalog.circuits){
   drives++;
  }
 }
-assert.equal(drives,168);
+assert.equal(drives,prior?168:192);
 console.log(JSON.stringify({drives,ticks,exactPhysicalFields},null,2));

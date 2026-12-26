@@ -208,7 +208,11 @@ export function finishGinestreInlandMaterial(material,low=false) {
  material.customProgramCacheKey=()=>previous+(low?'-raised-strata-low':'-raised-strata');
  material.onBeforeCompile=shader=>{
   original.call(material,shader);
+  shader.vertexShader=shader.vertexShader
+   .replace('#include <common>', '#include <common>\nattribute vec2 hillsideWater;varying vec2 catchment;')
+   .replace('#include <begin_vertex>','#include <begin_vertex>\ncatchment=hillsideWater;');
   shader.fragmentShader=shader.fragmentShader
+   .replace('#include <common>','#include <common>\nvarying vec2 catchment;')
    .replace('float cliffs=max(smoothstep(.13,.9,coastHabitat.x),slopeRock);float m=coastHabitat.y-.5;',`
     float basin=smoothstep(350.,462.,landPos.x)*smoothstep(-850.,-680.,landPos.z)*(1.-smoothstep(530.,674.,landPos.z));
     basin=max(basin,.91*smoothstep(70.,175.,landPos.x)*smoothstep(-1205.,-1015.,landPos.z)*(1.-smoothstep(-456.,-356.,landPos.z)));
@@ -264,7 +268,18 @@ export function finishGinestreInlandMaterial(material,low=false) {
     diffuseColor.rgb*=mix(soils,exposed,rock)*edge*fleck*(.84+.29*macro);
     float split=coastNoise(vec2(.084*fold.x-.032*fold.z,.314*dip.y+.63*seam));
     float bedding=smoothstep(.26,.68,.43*split+.34*ledge+.23*grain);
-    diffuseColor.rgb*=mix(1.,.49+.45*crag+.31*bedding,shoulder*rock);`)
+    diffuseColor.rgb*=mix(1.,.49+.45*crag+.31*bedding,shoulder*rock);
+    // Recharge is concentrated in real tributaries and below concave
+    // breaks of slope. The stone scan breaks the wet line at ridges.
+    float alcove=catchment.y;
+    float recharge=clamp(.91*catchment.x+.61*alcove,0.,1.);
+    float scarp=smoothstep(.08,.50,1.-nLand.y);
+    float soilWater=smoothstep(.15,.72,recharge+(.6*crag+.4*coarse-.5)*.44);
+    float pockets=soilWater*(1.-smoothstep(.23,.54,1.-nLand.y));
+    vec3 eroded=mix(vec3(.91,.91,.84),vec3(.31,.39,.42),soilWater*scarp);
+    vec3 leaves=mix(vec3(.73,.79,.61),vec3(.30,.50,.29),crop);
+    vec3 bankTint=mix(eroded,leaves,pockets);
+    diffuseColor.rgb*=mix(vec3(1.),bankTint,shoulder)* (1.-.33*alcove);`)
    .replace('float grazingFade=1.-smoothstep(32.,145.,length(vViewPosition));',`
     float grazingFade=1.-smoothstep(35.,190.,length(vViewPosition));`)
    .replace('vec2 pn=(pathNR.rg*2.-1.)*.40*grazingFade;',`

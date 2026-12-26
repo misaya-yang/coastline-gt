@@ -3,6 +3,7 @@ import {loadOutcrops} from '../mesa-outcrops/loader.mjs';
 import {decodeTerraceArchive,terrainReach} from './canyon-reaches.mjs';
 import {surveySurface} from './survey-surface.mjs';
 import {returnFans,returnExposures} from './return-beds.mjs';
+import {onCanyonMaterial} from './index.mjs';
 
 // Beginning/end of each reach, side, crest widths, and fitted relief gain.
 // Adjacent fans feather into the same bank so the gullies cross their foot.
@@ -71,12 +72,16 @@ export async function sedimentAtlas(T,low){
  return sheet;
 }
 
-async function loadSediment(T,base,texture){
+export async function loadSediment(T,base,texture){
  const sheet=await texture;
- const material=base.clone(),inherited=base.onBeforeCompile;
+ const material=base.clone();
+ let inherited;
+ onCanyonMaterial(base,compile=>{inherited=compile;material.needsUpdate=true;});
  material.name='Red Mesa / weathered sandstone and gravel';
  material.onBeforeCompile=function(shader,renderer){
+  if(!inherited)return;
   inherited.call(this,shader,renderer);
+  if(!shader.fragmentShader.includes('terrainBase*=vec3(1.065,.98,.95);'))return;
   shader.uniforms.northStone={value:sheet};
   shader.vertexShader='attribute float sedimentCover;varying float gravelCover;\n'+shader.vertexShader
    .replace('#include <begin_vertex>','#include <begin_vertex>\ngravelCover=sedimentCover;');

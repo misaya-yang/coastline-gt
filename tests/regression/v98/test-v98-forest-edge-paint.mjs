@@ -14,12 +14,13 @@ const stripes=[[],[]];
 for(let i=0;i<paint.index.count;i+=3){
  const ids=[paint.index.getX(i),paint.index.getX(i+1),paint.index.getX(i+2)];
  const lateral=uv.getX(ids[0])/1.5;
- if(Math.abs(lateral)<5.5||Math.abs(lateral)>5.8)continue;
+ if(Math.abs(lateral)<3.48||Math.abs(lateral)>3.60)continue;
  const along=ids.map(id=>uv.getY(id)/1.5);
  stripes[Number(lateral>0)].push({start:Math.min(...along),end:Math.max(...along),width:paintEdge.getY(ids[0])});
 }
 const at=(side,s)=>side.find(strip=>strip.start<=s+.0004&&strip.end>=s-.0004);
 for(const side of stripes){
+ assert(side.length>250,'the 3.54 m lane alignment runs through the full freight and bridge route');
  for(let s=start-12;s<start+1;s+=.25){
   assert(Math.abs((at(side,s)?.width??0)-.11)<.0001,
    `The final approach joins the repaint at full width at ${s} m`);

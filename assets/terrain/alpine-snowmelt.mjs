@@ -1,3 +1,4 @@
+import {installFirnCuts} from './alpine-cirques/firn-cuts.mjs';
 import {alpineBedProjection} from './alpine-schist/projection.mjs';
 import {buildExposure} from './exposures98.mjs';
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
@@ -21,7 +22,8 @@ const stoneWalls=[
 const classicBanks=[
  {start:18,length:138,side:1,toe:13,width:59,height:12.0,skew:11,seed:3.2,unit:'flysch'},
  {start:45,length:158,side:-1,toe:18,width:76,height:18.7,skew:-9,seed:6.7,unit:'limestone',runoff:true},
- {start:450,length:74,side:1,toe:17,width:42,height:8.7,skew:13,seed:2.5,unit:'limestone'},
+ {start:450,length:74,side:1,toe:17,width:24,height:4.9,skew:13,seed:2.5,unit:'limestone',
+  spine:[-231,232,-192,198]},
  {start:843,length:117,side:-1,toe:24,width:71,height:18.6,skew:-14,seed:8.2,unit:'flysch'},
  {start:1433,length:102,side:1,toe:17,width:63,height:11.4,skew:9,seed:7.7,unit:'limestone'},
  {start:1689,length:86,side:-1,toe:13,width:42,height:10.8,skew:5,seed:1.9,unit:'flysch'},
@@ -151,8 +153,8 @@ function firnPockets(T,group,material,at,ground,clearance,low){
 
 // Stepped limestone follows the hillside with cut gullies between its ribs.
 // Increasing cross-section distances stay monotone, including at zero relief.
-function erodedBank(T,group,stone,at,clearance,spec,low,survey){
- const {start,length,side,toe,width,height,skew,seed,runoff,unit,jointed}=spec;
+function erodedBank(T,group,stone,at,clearance,spec,low,survey,ground){
+ const {start,length,side,toe,width,height,skew,seed,runoff,unit,jointed,spine}=spec;
  const profile=beds[unit];
  const cross=low?profile.filter((_,i)=>i%2===0||i===3||i===9):profile;
  const rows=[],n=Math.ceil(length/(low?5.7:3.15));
@@ -176,7 +178,17 @@ function erodedBank(T,group,stone,at,clearance,spec,low,survey){
    const pluck=jointed?Math.sin(t*27+3*u+seed)*Math.cos(t*29-u*10+seed*3)*edge*envelope:0.;
    const angular=jointed?(Math.abs(pluck)**.53*Math.sign(pluck))*Math.min(height*.33,3.1):0.;
    const lift=height*envelope*shape*step-.67-(1.9+2.6*clipped)*rift*edge*envelope+angular;
-   const point=at(s,d,lift),active=clearance(point[0],point[2])>(jointed?4.6:3.9);
+   let point;
+   if(spine){
+    // Inside the first hairpin the road normals meet before the crest.
+    // Extrude along the rib between the two arms instead, with a separate
+    // taper across it. Rows never pass the bend centre or fold underneath.
+    const [ax,az,bx,bz]=spine,dx=bx-ax,dz=bz-az;
+    const along=(width*(u-.5)*(.60+.40*envelope)+sway*.20-1.4*t)/Math.hypot(dx,dz);
+    const x=ax+dx*t-dz*along,z=az+dz*t+dx*along;
+    point=[x,ground(x,z)+lift,z];
+   }else point=at(s,d,lift);
+   const active=clearance(point[0],point[2])>(jointed?4.6:3.9);
    if(start===1916){
     // The adjacent high arm is visible from below. Seat its old upturned
     // lip in the regraded hillside before it meets the retaining gallery.
@@ -361,6 +373,7 @@ export function installAlpineSnowmelt(T,parent,{track,groundY,rockMaterial,low=f
  const stone=rockMaterial??new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
  const melt=new T.MeshStandardMaterial({vertexColors:true,color:0xffffff,roughness:.58,envMapIntensity:.29});
  const snow=new T.MeshStandardMaterial({vertexColors:true,color:0xffffff,roughness:.91,envMapIntensity:.36});
+ installFirnCuts(T,group,track,ground,snow,low);
  const firn=snow.clone();
  firn.transparent=true;
  firn.depthWrite=false;
@@ -392,7 +405,7 @@ export function installAlpineSnowmelt(T,parent,{track,groundY,rockMaterial,low=f
  installRock(126,-31,38,22,4.9,-.22,866);
  const extend=track.layout==='grand';
  const sites=extend?[...classicBanks.filter(spec=>spec.start<945),...grandBanks]:classicBanks;
- const banks=sites.map(spec=>erodedBank(T,group,stone,at,clearance,spec,low,groundY.alpineSample));
+ const banks=sites.map(spec=>erodedBank(T,group,stone,at,clearance,spec,low,groundY.alpineSample,ground));
  function channel(name,path,from,to){
   const lining=[],stream=[],steps=low?19:40;
   for(let i=0;i<=steps;i++){

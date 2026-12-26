@@ -97,7 +97,7 @@ button:disabled{cursor:default}
 .weather-badge svg>*{display:none}
 #hud[data-weather=clear][data-time=night] .night,
 #hud[data-weather=clear][data-time=day] .clear,
-#hud[data-weather=rain] .rain,#hud[data-weather=fog] .fog{display:inline}
+#hud[data-weather=dynamic] .dynamic,#hud[data-weather=rain] .rain,#hud[data-weather=fog] .fog{display:inline}
 .event-spec{gap:clamp(14px,2vw,36px)}
 .event-spec>div{align-items:baseline;gap:8px;white-space:nowrap}
 .spec-name,.tour-route-note,.panel-desc,.state-stats label,.finish-diagnostics label,.finish-telemetry label{color:var(--soft);font-weight:500;font-size:13px}
@@ -182,6 +182,11 @@ kbd{display:inline-block;padding:1px 5px 2px;min-width:20px;text-align:center;bo
 .tune-options{grid-template-columns:repeat(3,1fr);gap:3px}
 .tune-options button{font-size:13px;min-height:39px}
 .pause-settings p,.coach-tune span{font-size:12px;color:var(--muted);margin:0;grid-column:1/-1}
+#driverTune .tune-options{grid-template-columns:.9fr 1fr 1.35fr}
+#driverAngle{grid-column:1/-1;display:grid;grid-template-columns:32% 1fr 48px;gap:4px;align-items:center;font-size:13px}
+#driverAngle output{color:var(--accent);font:600 18px var(--type);font-variant-numeric:tabular-nums}
+#driverAngle input{width:100%;min-width:0;min-height:44px;margin:0;accent-color:var(--accent);cursor:pointer;touch-action:pan-y}
+#driverDefault{min-height:44px;color:var(--soft)}
 .coach-tune{display:grid;grid-template-columns:32% 1fr;gap:5px;align-items:center;border-top:1px solid var(--rule);padding-top:12px}
 .coach-tune label{font-weight:600}
 .coach-tune select{border:1px solid var(--rule);min-height:40px}

@@ -13,3 +13,24 @@ The cape meshes retain their distinct elevation windows and original submerged p
 All five capes share the existing 20 m Coast Land Rocks 01 diffuse map under CC0. Rob Tuytel photographed and processed the surface. Rico Cilliers tiled and adjusted it. The game projects the scan along three axes and uses the exposed bed geometry to weight its weathered features. The map file needs no extra request. [Coast Land Rocks 01](https://polyhaven.com/a/coast_land_rocks_01) · [Packaged source and derivative notes](SOURCES.md)
 
 Uneven sandstone packets end along strike and give way to recessed pelitic layers. Cross-cutting gullies interrupt the exposed ledges and join weathered material at the wave-cut foot. The mix and relative slope refer to the park's published coastline photographs and geomorphology. The game-local erosion and lithology are original. [Cinque Terre geological survey, Andrea Cevasco](https://www.parconazionale5terre.it/pdf/Inquadramento_geologico_franosita-CinqueTerre-Cevasco-04_03_2019.pdf#page=18) · [Coastal erosion guidelines](https://www.parconazionale5terre.it/pdf/Linee_guida_rischio_costiero_MAREGOT.pdf#page=6)
+
+### Hillside drainage and sea response
+
+Coastline GT contributors wrote the downhill catchment and concavity solver in `ginestre-runoff.mjs`. It operates on the authored survey and cliff grids above. Each knot contributes its represented area, and roadside cuts intercept downhill accumulation. The exposed shale and maquis blend in `ginestre-inland.mjs` uses that result with the existing shore and soil scans. No new photograph or aerial image is embedded in these channels. The sea shader shares the [registered Ginestre sky](../lighting/sky/CREDITS.md#registered-daylight-sunset-and-moonlight) and estimates wind roughness, masking and solar return over distant wave footprints. All game-authored work retains the repository license.
+
+### Serra watershed, Punta Mesco and the Foce inlet
+
+Coastline GT contributors adapted [the Mapzen N44E009 survey](https://s3.amazonaws.com/elevation-tiles-prod/skadi/N44/N44E009.hgt.gz) credited at the top of this file. Its source hash and Copernicus, EU-DEM, USGS and NOAA attribution apply here too. The [Blender source](../../tools/ginestre/topography.py) reprojects the inland field along the existing WorldCover axes and fits an adjacent divide behind the south pass. The Mesco and Foce windows use separate rotations and scales. Blender keeps the sampled and incised profiles as separate shape keys. The game blends these elevations into the authored road cuts and estuaries. The grid pitches are game-space metres, not a survey resolution claim.
+
+The three relief fields derive from Rob Tuytel and Rico Cilliers's [Coastal Cliff 01](scanned-outcrops/CREDITS.md) under [CC0 1.0](https://polyhaven.com/license). The Blender script casts rays into the full-resolution sections, removes the placement plane and reduces each section to signed fracture relief. The surface projections reuse the existing Coast Land Rocks 01 dry and weathered channels. [Andrea Cevasco's field photographs on pp. 18 and 25](https://www.parconazionale5terre.it/pdf/Inquadramento_geologico_franosita-CinqueTerre-Cevasco-04_03_2019.pdf#page=25) informed the inclined beds and wooded cape profiles. No reference photograph is redistributed.
+
+From the repository root, rebuild with Blender 5.3 and the original compressed survey. The first command uses the existing editable coastal cliff sections and writes a local Blender scene. The optional second command exports again after vertical edits. Keep the grid locations and ordering.
+
+```sh
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python tools/ginestre/topography.py -- --hgt /path/to/N44E009.hgt.gz --blend /tmp/Serra.blend
+blender --background --factory-startup --disable-autoexec /tmp/Serra.blend --python-exit-code 1 \
+  --python tools/ginestre/topography.py -- --out /tmp/ginestre-topography-data.mjs
+```
+
+Only the packed [survey module](ginestre-topography-data.mjs) is loaded by the coastal terrain entry. The source DEM, survey PDF and editable scene stay outside the site.

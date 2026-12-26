@@ -3,6 +3,10 @@ import {portBrickTextures,portConcreteTextures,portEnamelTextures,portSheetTextu
 import {meridianWorksFallback} from './works-sites.mjs';
 
 const files={
+ 'east-link-north-near':new URL('./works-east-link-north-near.bin.gz',import.meta.url),
+ 'east-link-north-far':new URL('./works-east-link-north-far.bin.gz',import.meta.url),
+ 'east-link-south-near':new URL('./works-east-link-south-near.bin.gz',import.meta.url),
+ 'east-link-south-far':new URL('./works-east-link-south-far.bin.gz',import.meta.url),
  'quarter-customs-near':new URL('./works-quarter-customs-near.bin.gz',import.meta.url),
  'quarter-customs-far':new URL('./works-quarter-customs-far.bin.gz',import.meta.url),
  'quarter-maltings-near':new URL('./works-quarter-maltings-near.bin.gz',import.meta.url),

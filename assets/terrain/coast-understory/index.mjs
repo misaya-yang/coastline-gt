@@ -1,3 +1,4 @@
+import {ginestreTreeSet} from '../ginestre-crowns.mjs';
 import {coastalSuccession} from '../ginestre-macchia.mjs';
 import {coastalTexture,decodeCoastalGeometry} from '../coastal-scans.mjs';
 import {lightFoliage} from '../../../src/render/foliage-light.mjs';
@@ -182,6 +183,7 @@ transformed.z+=leaf*breeze*.16;
 
 export function mountCoastalUnderstory(T,parent,track,surface,accept,{low,weather}){
  const plants=planCoastalUnderstory(track,surface,accept,low);
+ const shrubs=ginestreTreeSet(T,parent,low);
  const wind={value:0},tiles=[],bins=new Map();
  const root=new T.Group();
  root.name='Ginestre / cliff grass and coastal understory';
@@ -211,10 +213,6 @@ export function mountCoastalUnderstory(T,parent,track,surface,accept,{low,weathe
   if(failure){for(const asset of assets.values())asset.dispose();root.removeFromParent();throw failure.reason;}
   // Alpha-cut meshes are excluded from the static solid bounds. Project
   // only the rooted volume once, before constructing the two visible LODs.
-  for(const p of plants)if(p.type==='scrub'){
-   const b=assets.get(`scrub/${p.form}/mid`).boundingBox;
-   noteCanopy(parent,p.x,p.z,'scrub',1.07*p.scale*(b.max.x-b.min.x),1.16*p.scale*b.max.y);
-  }
   const materials=new Map(types.map(type=>[type,leafMaterial(T,type,{
    map:assets.get(`${type}/color`),normalMap:assets.get(`${type}/normal`)??null,
    roughnessMap:assets.get(`${type}/surface`)??null
@@ -223,8 +221,20 @@ export function mountCoastalUnderstory(T,parent,track,surface,accept,{low,weathe
   const lean=new T.Vector3(),yaw=new T.Quaternion();
   for(const list of bins.values()){
    const {type,form}=list[0];
+   // Tall established colonies spread into a compact evergreen thicket.
+   // Reserve the more open scanned specimen for young shoots and gaps.
+   // One habitat per existing cell keeps the same draw and shadow budget.
+   const thicket=type==='scrub'&&list.some(p=>p.scale>2.23+.23*form);
+   if(type==='scrub'){
+    const g=thicket?shrubs.lentisk(form,true).geometry:assets.get(`scrub/${form}/mid`);
+    const b=g.boundingBox;
+    for(const p of list)noteCanopy(parent,p.x,p.z,'scrub',1.07*p.scale*(b.max.x-b.min.x),1.16*p.scale*b.max.y);
+   }
    const levels=tiers.map(tier=>{
-    const mesh=new T.InstancedMesh(assets.get(`${type}/${form}/${tier}`),materials.get(type),list.length);
+    const plant=thicket?shrubs.lentisk(form,tier==='mid'):null;
+    const mesh=new T.InstancedMesh(plant?.geometry??assets.get(`${type}/${form}/${tier}`),
+     plant?.material??materials.get(type),list.length);
+    if(plant)mesh.customDepthMaterial=plant.shadow;
     mesh.name=`Coastal understory / ${type} ${tier}`;
     mesh.castShadow=!low&&type==='scrub'&&tier==='near';
     mesh.receiveShadow=true;
@@ -247,6 +257,7 @@ export function mountCoastalUnderstory(T,parent,track,surface,accept,{low,weathe
    tiles.push({levels,bounds:levels[0].boundingSphere,range:type==='scrub'?126:60,near:type==='scrub'?28:20});
   }
   root.userData.plantCount=plants.length;
+  return shrubs.ready;
  });
  function update(time,camera){
   wind.value=Number.isFinite(time)?time:0;

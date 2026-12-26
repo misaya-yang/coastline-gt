@@ -7,7 +7,12 @@ const circuits = [
 const pins=[[-1,10.654,.15],[0,10.654,.15],[1,10.654,.15],[.327,7.93,0]];
 
 export function feederSites(track,surface) {
-  return circuits.map(([side,stations])=>stations.map((s,i)=>{
+  const rows=track.layout==='grand'?[
+    [-1,[3,38,79,116,153,190,230,271,309,344]],
+    [1,[3920,3962,4004,4043,4081,4124,4163,4201,4244,4286,4330,4371,4414]],
+    [-1,[8368,8405,8448,8484,8525,8568,8605]],
+  ]:circuits;
+  return rows.map(([side,stations])=>stations.map((s,i)=>{
     const a=track.sample(s),nx=Math.cos(a.yaw)*side,nz=-Math.sin(a.yaw)*side;
     let site=null;
     for (const off of [2.67,3.06,3.5,2.09]) {

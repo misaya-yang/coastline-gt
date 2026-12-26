@@ -74,7 +74,7 @@ function crown(T,low){
 export async function plantWashGroves(T,group,environment){
  const {low}=environment;
  if(!environment.profile)return;
- const sites=washGroves(environment);
+ const sites=environment.sites??washGroves(environment);
  const map=await coastalTexture(T,'desert-survey/wash-groves.webp');
  const material=new T.MeshStandardMaterial({map,alphaTest:.126,side:T.DoubleSide,roughness:1,
    envMapIntensity:.42,alphaToCoverage:!low});

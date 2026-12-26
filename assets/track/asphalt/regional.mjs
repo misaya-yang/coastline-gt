@@ -1,10 +1,13 @@
+import {cedarBed} from './cedar.mjs';
+import {freightBed,freightFinish} from './freight.mjs';
+import {rimRock,rimSurface} from './rim-rock.mjs';
 import {pavementField,wideField,vergeField,vergeNormal,courseBed} from './aggregate.mjs';
 import {ASPHALT_DETAIL_GLSL,withAsphaltCoordinates} from './detail.mjs';
 import {makeRepairTexture,surveyPavementRepairs} from './repairs.mjs';
 import {installShoulderGrit} from './shoulder-grit.mjs';
 import {roadEdgeGLSL,shareEdgeSurvey} from './road-edge.mjs';
 import {installMarkingFinish} from '../road-finish.mjs';
-import {BAYIN_JOIN_GLSL,bayinLaneEdge,gravelBoundary,regionalDistress,REGIONAL_COURSE_GLSL,roadCourses} from './regional-course.mjs';
+import {BAYIN_JOIN_GLSL,GORGE_JOIN_GLSL,gorgeBars,bayinLaneEdge,ginestreLaneEdge,galibierLaneEdge,gravelBoundary,regionalDistress,REGIONAL_COURSE_GLSL,roadCourses} from './regional-course.mjs';
 
 const courses={
  dense:{url:new URL('./dense-course.webp',import.meta.url).href,metres:2.05},
@@ -15,9 +18,10 @@ const courses={
 // Local binder tint, stone contrast, crack severity, rubber, and shoulder gravel.
 // The existing road material still supplies its scanned albedo and base climate.
 const profiles={
- ginestre:{binder:[1.13,1.075,1.005],stone:.62,crack:.57,rubber:.101,edge:.76,seed:13.1,course:'weathered',surface:.084},
- desert:{binder:[1.08,1.036,.967],stone:.60,crack:.68,rubber:.055,edge:.78,seed:19.5,course:'weathered',surface:.079},
- alpine:{binder:[1.07,1.10,1.13],stone:.75,crack:.84,rubber:.071,edge:.55,seed:26.2,course:'weathered',surface:.080},
+ yunling:{binder:[1.016,1.031,.994],stone:.72,crack:.62,rubber:.086,edge:.77,seed:89.7,course:'weathered',surface:.086},
+ ginestre:{binder:[.978,1.005,1.048],stone:.52,crack:.57,rubber:.101,edge:.76,seed:13.1,course:'weathered',surface:.084},
+ desert:{binder:[1.032,1.014,.988],stone:.48,crack:.57,rubber:.055,edge:.78,seed:19.5,course:'weathered',surface:.079},
+ alpine:{binder:[1.118,1.11,1.076],stone:.63,crack:.73,rubber:.069,edge:.58,seed:26.2,course:'weathered',surface:.111},
  city:{binder:[1.02,1.035,1.046],stone:.63,crack:.65,rubber:.139,edge:.29,seed:39.3,course:'dense',surface:.076},
  forest:{binder:[.986,1.016,.998],stone:.60,crack:.63,rubber:.078,edge:.68,seed:52.4,course:'woodland',surface:.080},
  akina:{binder:[1.038,1.030,1.017],stone:.56,crack:.48,rubber:.100,edge:.55,seed:65.5,course:'woodland',surface:.080},
@@ -128,7 +132,11 @@ vec4 regionalMaintenance(vec2 local,vec2 pixel,float seed){
  return here;
 }`;
 
-const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
+function substrateGLSL(detail,low,wearing,region){
+ const bayin=region==='bayin',akina=region==='akina',alpine=region==='alpine';
+ const ginestre=region==='ginestre',desert=region==='desert';
+ const wheelPaths=desert?rimRock.wheelPaths:wearing?.wheelPaths;
+ return `
    const mat2 regionalRotation=mat2(.765,-.644,.644,.765);
    const mat2 regionalSecond=mat2(.385,.923,-.923,.385);
    const vec3 regionalLuma=vec3(.2126,.7152,.0722);
@@ -145,8 +153,8 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
    float travelSide=sign(regionalLocal.x);
    float regionalDrift=(asphaltNoise(vec2(regionalLocal.y*.047,regionalSeed+travelSide))-.5)*.63;
    float trafficPhase=.62*regionalWeathering+.38*(.5+.5*sin(regionalLocal.y*.157+regionalSeed*1.3+travelSide));
-   float regionalWheelDistance=min(abs(abs(regionalLocal.x)-${bayin?'1.20':'1.71'}+regionalDrift),
-     abs(abs(regionalLocal.x)-${bayin?'2.94':'4.08'}-regionalDrift*.71));
+   float regionalWheelDistance=min(abs(abs(regionalLocal.x)-${wheelPaths?.[0]??(bayin?'1.20':'1.71')}+regionalDrift),
+     abs(abs(regionalLocal.x)-${wheelPaths?.[1]??(bayin?'2.94':'4.08')}-regionalDrift*.71));
    float regionalWear=mix(regionalPatch,regionalWeathering,.43);
    float regionalTracks=(1.-smoothstep(.105,.40+.16*trafficPhase,regionalWheelDistance))*
      smoothstep(.15,.83,.55*regionalWear+.30*trafficPhase+.15*regionalWeathering);
@@ -191,6 +199,14 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
     chipB.rg=transpose(regionalSecond)*(chipB.rg*2.-1.);
     float mottled=smoothstep(.28,.74,regionalPatch*.72+edgeNoise*.28);
     regionalClose=mix(chipA,chipB,mottled);
+    ${ginestre||alpine||desert||region==='forest'||region==='city'?`
+    // Recover the contrast of individual basalt grains lost against the
+    // old broad tar mottling. Filter each rotated field in its own basis.
+    float grainAA=1.-smoothstep(.011,.041,aggregateFoot);
+    float coarse=mix(textureGrad(regionalGrainMap,closeA,closeAX*3.,closeAY*3.).b,
+                     textureGrad(regionalGrainMap,closeB,closeBX*3.,closeBY*3.).b,mottled);
+    regionalClose.b=.5+(coarse-.5)*.33+(regionalClose.b-coarse)*(1.+2.5*grainAA);
+    `:''}
     float chips=(regionalClose.b-.5)*${wearing?'(1.68+.55*regionalCompaction.y)*(1.-.49*regionalTracks)':'1.73*(1.-.37*regionalTracks)'};
     diffuseColor.rgb*=1.+clamp(chips,-.29,.42)*regionalScanNear;
    }`:''}
@@ -203,7 +219,8 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
     regionalCrack=asphaltCracks(jointsAt,regionalPatch,regionalPixel)*regionalNear*(1.-regionalEdge*.64)*(1.-regionalRepair.x);
    }
    ${wearing?`
-   vec4 courseWear=regionalWearingCourse(regionalLocal,regionalPixel,regionalPatch,trafficPhase,regionalRepair.x);
+   vec4 courseWear=regionalWearingCourse(regionalLocal,regionalPixel,regionalPatch,trafficPhase,regionalRepair.x,
+      vec2(${(wearing.wheelPaths??[1.67,3.79]).join(',')}));
    float actualRubber=courseWear.x;
    float courseLift=courseWear.y;
    float liftedStone=courseWear.z;
@@ -232,6 +249,22 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
      (1.+shelter*(.12*pavingLip*centralSeam-.36*centralSeam+.42*breakup*drySkin));
    diffuseColor.rgb*=mix(vec3(1.),regionalExposedMineral,regionalDistressMask.z*.82)*
     (1.-.49*regionalDistressMask.x+.24*regionalDistressMask.y);
+   ${region==='forest'?cedarBed:''}
+   ${region==='city'?freightBed:''}
+   ${ginestre?`
+   // Retain the old broad seal out to the wall. A chip-rich, weathered
+   // hard shoulder meets the newer lane at a torn longitudinal join.
+   float rim=abs(regionalLocal.x)-${ginestreLaneEdge};
+   float backfill=asphaltNoise(regionalLocal*vec2(1.57,.18)+vec2(17.,8.));
+   float jointX=rim-.31+.105*(backfill-.5)+.077*(regionalPatch-.5);
+   float lipAA=max(.014,regionalPixel.x+.08*regionalPixel.y);
+   float fascia=smoothstep(-lipAA,lipAA,jointX);
+   float jointTar=(1.-smoothstep(.008,.026+lipAA,abs(jointX)))*regionalNear;
+   float limestone=smoothstep(-.28,1.89,jointX+1.72*(regionalPatch-.45)+1.4*(backfill-.5));
+   vec3 chipsTint=mix(vec3(.87,.864,.84),vec3(1.56,1.47,1.28),limestone);
+   diffuseColor.rgb*=mix(vec3(.86,.89,.91),chipsTint,fascia)*(1.-.42*jointTar);
+   diffuseColor.rgb+=vec3(.038,.032,.021)*limestone*(.24+.76*backfill)*(.78+1.29*breakup);
+   `:''}
    ${akina?`
    // The former shoulder seal is narrower than the physical racing surface.
    // Weathering, paving passes and sweepings give its margins a separate read.
@@ -246,19 +279,35 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
    // zone. Edge seal, transverse saw cuts and crushed chalk have different
    // widths and follow road station even on the tight U bends.
    float galX=regionalLocal.x, galY=regionalLocal.y;
-   float winter=sin(galY*.035-.16)+.56*sin(galY*.019+1.2)+regionalWeathering*.34;
+   float frostPocket=asphaltNoise(vec2(galY*.034,travelSide+1.34));
+   float winter=1.58*asphaltNoise(vec2(galY*.010,10.41))-.6+.27*regionalWeathering;
    float cutWidth=max(.045,min(.51,regionalPixel.y*.57));
    float passLift=smoothstep(.45-cutWidth,.45+cutWidth,winter)*smoothstep(.14,.31,galX+.14*regionalPatch);
    float tar=1.-smoothstep(.011,.043+regionalPixel.x,abs(galX-.22+.14*regionalPatch));
-   float chalk=smoothstep(regionalRoadWidth-1.48,regionalRoadWidth-.03,abs(galX)+.67*regionalPatch);
+   float lip=abs(galX)-${galibierLaneEdge}-.29+.24*(edgeNoise-.5)+.29*(frostPocket-.5);
+   float valleySeal=smoothstep(-.038-regionalPixel.x,.049+regionalPixel.x,lip);
+   float crushed=smoothstep(.06,.97,.35*regionalPatch+.27*regionalWeathering+.38*frostPocket);
+   float shoulder=lip+.71*(regionalPatch-.5)+.99*(frostPocket-.5);
+   float chalk=smoothstep(-.26,1.08,shoulder)*(.46+.54*crushed);
+   float freezeCrack=asphaltLine(lip,.014+.025*regionalWeathering,regionalPixel.x+.05*regionalPixel.y);
    float snowPlow=smoothstep(.23,.89,regionalPatch*.72+.28*regionalWeathering);
-   diffuseColor.rgb*=mix(vec3(1.11,1.145,1.17),vec3(.79,.807,.83),passLift)
-      *(1.-tar*.36*regionalNear)*(1.-regionalTracks*.19+.23*regionalWeathering);
-   diffuseColor.rgb+=vec3(.052,.049,.042)*chalk*snowPlow;
+   // Two oxidised lifts with different rock fractions meet the original
+   // bitumen and crushed-limestone verge outside the marked lanes.
+   vec3 paleCourse=mix(vec3(1.29,1.31,1.33),vec3(.91,.94,.95),passLift);
+   vec3 apron=mix(vec3(.81,.82,.84),vec3(1.14,1.09,1.06),crushed);
+   float granular=(regionalClose.b-.5)*regionalScanNear;
+   diffuseColor.rgb*=mix(paleCourse,apron,valleySeal)*
+      (1.-.35*tar*regionalNear-.40*freezeCrack*regionalNear)*(1.+.075*regionalWeathering);
+   diffuseColor.rgb+=vec3(.084,.077,.067)*chalk*(.63+.39*snowPlow)*clamp(1.+3.6*granular,.52,1.7);
+   diffuseColor.rgb+=vec3(.030,.030,.029)*(1.-valleySeal)*(.72+.85*granular);
+
    `:''}
    // Fines intrude onto a sealed lift near the gravel transition.
    diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.197,.155,.101),
      carriedGrit*regionalCompaction.z*.71);
+   ${region==='yunling'?`
+   vec4 gorgeJoin=bayinSealJoin(regionalLocal,regionalWorld,localGorgeBars(regionalLocal.y));
+   diffuseColor.rgb=mix(diffuseColor.rgb,gorgeJoin.rgb,gorgeJoin.a);`:''}
    ${bayin?`
    // The outer 2.12 m is the older sealed shoulder. A sawcut and
    // overband follow the levelling pass just outside the edge stripe.
@@ -276,8 +325,10 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
    diffuseColor.rgb=mix(diffuseColor.rgb,bayinBed.rgb,bayinBed.a);
    `:''}
    `:''}
+   ${desert?rimSurface:''}
    diffuseColor.rgb=gradedRoadEdge(diffuseColor.rgb,regionalWorld,
     abs(regionalLocal.x)-regionalRoadWidth,0.,dFdx(regionalWorld),dFdy(regionalWorld));`;
+}
 
 const NORMAL_GLSL=detail=>detail?`
    // The two measured world-space slopes are already rotated back into XZ.
@@ -331,6 +382,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
  const rail=shoulder?railRuns(T,track):null;
  const wearing=shoulder?null:roadCourses[track.circuitId];
  const bayin=track.circuitId==='bayin';
+ const bars=shoulder?null:gorgeBars(track);
  const profileValues={
   regionalBinder:{value:new T.Vector3(...profile.binder)},
   regionalSeed:{value:profile.seed},regionalRoadWidth:{value:track.width},
@@ -359,6 +411,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
   if(rail)shader.uniforms.regionalRailRuns={value:rail};
   else Object.assign(shader.uniforms,repairs,wearUniforms);
   const scanned=scanAvailable();
+  if(bars&&scanned)shader.uniforms.gorgeBars={value:new T.Vector4(...bars)};
   if(scanned&&field&&!shoulder)field.attach(shader);
   const detail=!shoulder&&!!grain.value;
   const edge=scanned?roadEdgeGLSL(shader,track):'';
@@ -372,6 +425,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
    ${edge}
    ${detail?'uniform sampler2D regionalGrainMap; uniform float regionalGrainMetres,regionalGrainReady;':''}
    ${!shoulder&&scanned?MAINTENANCE_GLSL(wearing):''}
+   ${bars&&scanned?GORGE_JOIN_GLSL+BAYIN_JOIN_GLSL:''}
    ${wearing&&scanned?REGIONAL_COURSE_GLSL:''}
    ${scanned?wearSource:''}
    ${bayin&&scanned?shoulder?'uniform vec2 regionalGravelBoundary;':BAYIN_JOIN_GLSL:''}
@@ -394,7 +448,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
    }
    shader.fragmentShader=shader.fragmentShader
     .replace('#include <alphahash_fragment>',`#include <alphahash_fragment>
-   ${SUBSTRATE_GLSL(detail,low,wearing,bayin,track.circuitId==='akina',track.circuitId==='alpine')}`)
+   ${substrateGLSL(detail,low,wearing,track.circuitId)}`)
     .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    // The two traffic masks describe the same aggregate. Choose their
    // union once so the older wearing course cannot acquire two parallel
@@ -413,9 +467,16 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
    // This conserves the energy of a rough surface as the normal map mips.
    float subpixelVariance=.035*smoothstep(.020,.116,aggregateFoot)*(1.-.64*trafficGlaze);
    roughnessFactor=min(1.,sqrt(polished*polished+subpixelVariance));
+   ${track.circuitId==='forest'&&wearing?'roughnessFactor=mix(clamp(.13+.86*roughnessFactor,.60,.97),.94,gravelWash);':''}
+   ${track.circuitId==='city'&&wearing?freightFinish:''}
+   ${track.circuitId==='desert'?'roughnessFactor=clamp(roughnessFactor+.074*grit-.082*squeeze,.04,1.);':''}
+   ${track.circuitId==='alpine'&&wearing?'roughnessFactor=mix(roughnessFactor,.94,valleySeal*.73);':''}
+   ${track.circuitId==='ginestre'&&wearing?'roughnessFactor=clamp(roughnessFactor+.075*limestone-.092*jointTar,.04,1.);':''}
+   ${bars?'roughnessFactor=mix(roughnessFactor,.88,gorgeJoin.a);':''}
    ${bayin?'roughnessFactor=mix(mix(roughnessFactor,.91,floodApron*.63),.88,bayinBed.a);':''}`)
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    ${NORMAL_GLSL(detail)}
+   ${bars?'normal=normalize(mix(normal,nonPerturbedNormal,.62*gorgeJoin.a));':''}
    ${bayin?'normal=normalize(mix(normal,nonPerturbedNormal,.56*bayinBed.a));':''}`);
   }
  };

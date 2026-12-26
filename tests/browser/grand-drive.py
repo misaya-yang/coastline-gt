@@ -17,7 +17,6 @@ from local_case import REGIONAL_CARS, case_url, read_hardware_webgl, verify_case
 
 HERE = Path(__file__).parent
 CARS = {**REGIONAL_CARS, 'desert':'f40'}
-COURSES = [c for c in CARS if c!='akina']
 CLOCK = runpy.run_path(str(HERE/'drive-replay.py'))['CLOCK'].replace("toDataURL('image/jpeg',0.95)", "toDataURL('image/png')")
 FOLLOW = """([target,hz])=>{
  for(let i=0;i<50;i++){
@@ -231,9 +230,7 @@ def main():
     if args.cockpit and (args.varied or args.car not in ('chiron','f40')):
         parser.error('Cockpit requires --car f40 or chiron, without --varied')
     if not args.circuits:
-        args.circuits=list(CARS) if args.classic else COURSES
-    if 'akina' in args.circuits and not args.classic:
-        parser.error('Akina has only its original pass')
+        args.circuits=list(CARS)
     failed=[]
     with sync_playwright() as api:
         browser=api.chromium.launch(executable_path=args.chrome,args=['--enable-gpu','--mute-audio'])

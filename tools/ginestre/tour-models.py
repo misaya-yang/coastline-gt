@@ -6,6 +6,7 @@ The runtime buffers preserve the Blender corner normals, vertex colors and UVs.
 """
 from array import array
 from collections import defaultdict
+from bisect import bisect_right
 from math import atan2, cos, exp, floor, hypot, pi, sin, sqrt
 from pathlib import Path
 from random import Random
@@ -18,7 +19,7 @@ import bpy
 from mathutils import Vector
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).parent))
-from vallone_houses import build_vallone_house, build_belfry
+from vallone_houses import build_vallone_house, build_belfry, roof_planes, moulding, TILE
 
 
 STYLE = ('Bedded flysch', 'Ashlar and slate', 'Lime render', 'Terracotta',
@@ -30,7 +31,12 @@ TREE_KIND = {'vine':0,'filtri-vine':0,'pine':1,'olive':2,'oak':3,'chestnut':4,'c
 
 
 def foce_cell(x,z):
-    if z < -609:
+    # The unbroken seaward street stands on the same grade in both layouts.
+    # Put the Grand-only cut between the two northern hamlets, never through
+    # the portico or tiled houses on the shoulder at z = -611.
+    if z > -365 and x < -115:
+        return 'Fishing street'
+    if z < -685 and x > 237:
         return 'Poggio'
     if x > 70 and z < -403:
         return 'Vineyards'
@@ -100,6 +106,7 @@ class Datum:
         self.y, self.road = spec['y'], spec['d']
         self.classic = spec.get('classicY')
         self.road_width = road_width
+        self.slope = None
 
     def sample(self, values, x, z):
         u = min(self.width - 1.001, max(0, (x - self.x) / self.spacing))
@@ -111,7 +118,20 @@ class Datum:
                 b*((1-a)*values[k+self.width] + a*values[k+self.width+1])) * .01
 
     def ground(self, x, z):
-        return self.sample(self.y, x, z)
+        if not self.slope:
+            return self.sample(self.y, x, z)
+        xs,zs,y=self.slope['x'],self.slope['z'],self.slope['heights']
+        i=min(len(xs)-2,max(0,bisect_right(xs,x)-1))
+        j=min(len(zs)-2,max(0,bisect_right(zs,z)-1))
+        u=(x-xs[i])/(xs[i+1]-xs[i])
+        v=(z-zs[j])/(zs[j+1]-zs[j])
+        k=j*len(xs)+i
+        a,b,c,d=y[k],y[k+1],y[k+len(xs)],y[k+len(xs)+1]
+        if (i+j)%2:
+            value=a+(b-a)*u+(c-a)*v if u+v<=1 else d+(c-d)*(1-u)+(b-d)*(1-v)
+        else:
+            value=a+(d-c)*u+(c-a)*v if u<=v else a+(b-a)*u+(d-b)*v
+        return value*.01
 
     def footing(self, x, z):
         y=self.ground(x,z)
@@ -127,6 +147,7 @@ class Fabric:
         self.split_foce = split_foce
         self.farm_cells = farm_cells
         self.partition = foce_cell if split_foce else farm_cells
+        self.building_cell = None
         self.meshes = defaultdict(lambda: [[], [], []])
         self.instances = defaultdict(list)
         self.smooth_vertices = defaultdict(dict)
@@ -137,8 +158,8 @@ class Fabric:
         normal = vector.cross(Vector(points[2]) - Vector(points[0]))
         if normal.length_squared < 1e-10:
             return
-        cell=''
-        if self.partition:
+        cell=self.building_cell or ''
+        if not cell and self.partition:
             centroid_x=sum(p[0] for p in points)/len(points)
             centroid_z=sum(p[2] for p in points)/len(points)
             cell=self.partition(centroid_x,centroid_z)
@@ -198,6 +219,31 @@ def basis(x, z, az):
     return lambda u, y, v: (x+c*u-s*v, y, z+s*u+c*v)
 
 
+def foce_house(fabric,datum,spec,low,index):
+    """Build the harbour spine and the two hillside streets on their original
+    plots. Slipways and service lanes remain at their measured heights."""
+    x,z,w,d,az,levels,use=spec
+    port=x<0
+    if use in ('marina','ballatoio'):
+        family=use
+    elif use=='store':
+        family='cantina' if levels==1 else 'casale'
+    elif use=='harbour':
+        family='marina'
+        levels=min(4,levels+(1 if index%3 else 0))
+    elif use=='farm':
+        family=('loggia','intonaco','ballatoio')[index%3]
+        if port:levels+=index%2
+    elif use=='mill':
+        family='doppia'
+    else:
+        family='casale' if not port else 'intonaco'
+    # Foce uses its existing 9.8 m harbour setback. The footprint, including
+    # the lower catchment centre and sea ledge, clears both shoulder surveys.
+    if not build_vallone_house(fabric,datum,(x,z,w,d,az,levels,family),low,index,reserve=9.8):
+        paint_house(fabric,datum,spec,low,index)
+
+
 def paint_house(fabric, datum, spec, low, index):
     x,z,w,d,az,floors,kind=spec
     point=basis(x,z,az)
@@ -211,7 +257,7 @@ def paint_house(fabric, datum, spec, low, index):
     colours=(0xc2946f,0xc6aa83,0xeecea2,0xa97163,0xcabfa2,0xb49b78,0xcfb493)
     plaster=colours[(index+2*(kind=='harbour'))%len(colours)]
     stone=kind in ('stone','mill','store')
-    shell=1 if stone else 2
+    shell=1 if stone else 8
     tint=0xa6a394 if stone else plaster
     shutter=(0x3a5240,0x4f6349,0x466458,0x74624e,0x5f6a53)[index%5]
     fabric.solid(1,point,-w*.52,min(levels)-.78,-d*.52,w*.52,y+.39,d*.52,0xa69b85)
@@ -434,6 +480,65 @@ def paths(fabric,datum,region,low):
                     result.append((x,datum.ground(x,z)+.13,z))
                 if all(datum.clear(x,z,6.8) for x,_,z in result):
                     fabric.face(5,result,0xa39578,fabric.rng.uniform(.85,1.10))
+
+
+def foce_shelves(fabric,datum,region,low):
+    """Broken flysch on the Foce slopes. Each joint dies into graded earth.
+    Follow centimetre-sampled terrain triangles even along a skew bedding dip.
+    A local longitudinal section prevents long facets spanning a hollow."""
+    profile=[(-1.6,-.42),(-.52,.21),(-.29,.70),(-.15,.61),(.12,1.0),
+             (.43,.88),(.89,.38),(1.71,-.53)]
+    if low:
+        profile=[profile[i] for i in (0,1,2,4,6,7)]
+    for site,section in enumerate(region['stone']):
+        # Keep the slope grade in the site plan. The photographed headland
+        # meshes in ginestre-cuttings supply the exposed vineyard face.
+        if section[-1]=='survey':
+            continue
+        a,b,az,span,depth,layers=section
+        rng=Random(7543+site*617)
+        frame=basis(a,b,az)
+        for row in range(layers):
+            phase=rng.uniform(0,2*pi)
+            extent=span*rng.uniform(.38,.52)
+            offset=depth*((row+.5)/layers-.5)
+            thickness=rng.uniform(.81,1.68)
+            scale=rng.uniform(.84,1.18)
+            # Successive inclined beds lose material at differently spaced
+            # cross joints. Keep the same fracture positions on the low tier.
+            joints=[]
+            along=-extent
+            while along<extent:
+                along+=rng.uniform(4.3,12.7)
+                joints.append((along,rng.uniform(.50,1.82),rng.uniform(.44,.99)))
+            n=max(6,round(2*extent/(2.32 if low else 1.27)))
+            previous=[]
+            for step in range(n+1):
+                u=extent*(2*step/n-1)
+                centre=offset+1.57*sin(.092*u+phase)+.53*sin(.26*u+row*.81)
+                envelope=min(1,(extent-abs(u))/3.7)
+                crest=thickness*(.85+.19*cos(.46*u+phase)+.11*sin(.73*u+.32*row))
+                now=[]
+                for k,(side,lift) in enumerate(profile):
+                    strike=u+.18*sin(1.46*side+u*.62+phase)+.21*side
+                    cross=centre+side*scale*(1+.11*sin(.82*u+phase))
+                    joint=min((1-drop*exp(-((strike-at)/width)**2) for at,width,drop in joints
+                               if abs(strike-at)<width*3.5),default=1.)
+                    x,_,z=frame(strike,0,cross)
+                    base=datum.ground(x,z)
+                    safe=max(0,min(1,(datum.sample(datum.road,x,z)-datum.road_width-9.8)*.40))
+                    # Both ends, both flanks and all road keepouts are buried.
+                    reveal=lift*crest*joint*envelope*safe
+                    y=base+reveal-.43-.12*cos(.38*u+side+phase)
+                    now.append((x,y,z))
+                if previous:
+                    for k,(p,q,r,t) in enumerate(zip(previous,previous[1:],now[1:],now)):
+                        quad=[p,q,r,t]
+                        if not all(datum.clear(x,z,7.9) and y>-21 for x,y,z in quad):continue
+                        tint=(0x928977,0xADA391,0x8F887B,0x988D7E)[(row+site)%4]
+                        grade=.78+.21*max(0.,profile[k][1])+.08*sin(u*1.75+k)
+                        fabric.face(0,quad,tint,grade,smooth=True)
+                previous=now
 
 
 def rock_shelves(fabric,datum,region,low):
@@ -739,22 +844,24 @@ def hillside_portico(fabric, datum, x, z, direction, length, width, coastal, low
             a,b=pi*(1-k/steps),pi*(1-(k+1)/steps)
             p,q=centre+radius*cos(a),centre+radius*cos(b)
             m,n=spring+.61*radius*sin(a),spring+.61*radius*sin(b)
-            fabric.face(2,[point(p,m,-v),point(p,eaves,-v),point(q,eaves,-v),point(q,n,-v)],0xbbac95)
+            fabric.face(8,[point(p,m,-v),point(p,eaves,-v),point(q,eaves,-v),point(q,n,-v)],0xbbac95)
             fabric.face(1,[point(p,m,-v+.51),point(p,m,-v),point(q,n,-v),point(q,n,-v+.51)],0x958875)
             fabric.face(1,[point(p,m,-v-.04),point(p,m+.24,-v-.04),point(q,n+.24,-v-.04),point(q,n,-v-.04)],0x9a8e7c,.92+.04*(k%3))
         if bay%2==0:
             fabric.solid(4,point,centre-radius+.14,floor,-v+1.58,centre+radius-.13,spring+.29,-v+1.66,0x5d6453)
-    ridge=eaves+1.52
-    for end in (-1,1):
-        gable=[point(end*u,eaves,-v),point(end*u,eaves,v),point(end*u,ridge,.33)]
-        fabric.face(1,gable if end>0 else gable[::-1],0xa39986)
-    for side in (-1,1):
-        edge=side*(v+.39)
-        for i in range(bays):
-            a=-u-.34+i*(length+.68)/bays
-            b=a+(length+.68)/bays
-            roof=[point(a,eaves,edge),point(a,ridge,.33),point(b,ridge,.33),point(b,eaves,edge)]
-            fabric.face(3,roof if side<0 else roof[::-1],0x91644e,.90+.06*(i%3))
+    # The upper wall of a working loggia is thinner than the piers.
+    # Keep a stone string course and sunken vents below a hipped tile roof.
+    facing=lambda a,y,d:point(a,y,-v+d)
+    moulding(fabric,facing,-u-.12,u+.12,eaves-.37,.24,.18,0xD2BA96,low)
+    moulding(fabric,facing,-u-.08,u+.08,eaves-1.61,.13,.13,0xB7A384,low)
+    for k in range(bays):
+        centre=-u+span*(k+.5)
+        dy=eaves-1.36
+        fabric.solid(4,point,centre-.51,dy,-v-.035,centre+.51,dy+.56,-v,0x424742,.82)
+        for a in (-.52,0,.52):
+            fabric.solid(4,point,centre+a-.035,dy,-v-.07,centre+a+.035,dy+.56,-v-.035,0x8D806C)
+        moulding(fabric,facing,centre-.60,centre+.60,dy-.056,.08,.14,0xAF9B82,low)
+    roof_planes(fabric,point,length,width,floor,eaves,1.40,1.87,TILE,0xC4A18D,low,bays)
 
 
 def tidal_yard(fabric, datum, sea, x, z, direction, length, width, low):
@@ -804,7 +911,7 @@ def tidal_yard(fabric, datum, sea, x, z, direction, length, width, low):
             a = -end - .3 + panel * (length+.6)/bays
             b = a + (length+.6)/bays
             vertices = [point(a,eave,edge),point(a,ridge,0),point(b,ridge,0),point(b,eave,edge)]
-            fabric.face(3, vertices if side < 0 else vertices[::-1], 0x84624e, .90+.035*(panel%3))
+            fabric.face(9, vertices if side < 0 else vertices[::-1], 0xB89D8A, .90+.035*(panel%3))
     for k in range(7):
         h = floor - (k+1)*.28
         v = front - 2.81 - k*.43
@@ -902,18 +1009,32 @@ def gozzo(fabric,x,y,z,az,length,index,low):
 
 def build_batches(spec,quality,materials):
     low=quality==1
-    result={'shore':([],[]), 'inland':([],[]), 'cala':([],[])}
+    result={k:([],[]) for k in ('shore','inland','cala','foce-grand','foce-classic')}
     prototypes={}
-    for index,region in enumerate(spec['regions']):
-        datum=Datum(spec['quality'][quality][index],spec['width'])
+    sites=[(i,site,False) for i,site in enumerate(spec['regions'])]
+    sites.extend((i,site,True) for i,site in enumerate(spec['regions']) if site['id']=='foce')
+    for index,region,classic in sites:
+        sample=spec['quality'][quality][index]
+        datum=Datum(sample,spec['width'])
         name=region['name']+(' • LOW' if low else ' • HIGH')
+        if region['id']=='foce':
+            name+=' • Classic' if classic else ' • Grand'
+            datum.slope=sample['slopes']['classic' if classic else 'grand']
+            if classic:
+                datum.y=sample['classicY']
+            # Cell-specific house bases may only sample their own layout.
+            # Only the common fishing street needs the lower of both beds.
+            datum.classic=None
         collection=bpy.data.collections.new(name)
         bpy.context.scene.collection.children.link(collection)
-        collection.hide_render=low
-        collection.hide_viewport=low
+        collection.hide_render=low or classic
+        collection.hide_viewport=low or classic
         layout={'vallone':vallone_cell,'canale':filtri_cell,'sorgenti':sorgenti_cell,'cala':cala_cell,'pietra':pietra_cell,'fonti':fonti_cell,'sella':sella_cell,'fondovalle':valley_cell}.get(region['id'])
         fabric=Fabric(47122+index*7919,split_foce=region['id']=='foce',farm_cells=layout)
-        rock_shelves(fabric,datum,region,low)
+        if fabric.split_foce:
+            foce_shelves(fabric,datum,region,low)
+        else:
+            rock_shelves(fabric,datum,region,low)
         if layout==valley_cell:
             valley_scarps(fabric,datum,region,low)
         else:
@@ -928,19 +1049,42 @@ def build_batches(spec,quality,materials):
             shore_access(fabric,datum,spec['sea'],run,low)
         terraced_streets(fabric,datum,region,low)
         for portico in region.get('porticos', []):
+            if fabric.split_foce:
+                fabric.building_cell=foce_cell(*portico[:2])
             hillside_portico(fabric,datum,*portico,low)
         for i,house in enumerate(region['houses']):
-            family=house[-1] in ('casale','intonaco','ballatoio','cantina','doppia','loggia')
-            house_builder=build_vallone_house if family else paint_house
-            house_builder(fabric,datum,house,low,i)
+            if fabric.split_foce:
+                # Keep every face of a structure in the same stream as its
+                # roof and footing, even at the edge of a spatial cell.
+                fabric.building_cell=foce_cell(*house[:2])
+                datum.classic=sample['classicY'] if fabric.building_cell=='Fishing street' else None
+                foce_house(fabric,datum,house,low,i)
+            elif house[-1] in ('casale','intonaco','ballatoio','cantina','doppia','loggia'):
+                build_vallone_house(fabric,datum,house,low,i)
+            else:
+                paint_house(fabric,datum,house,low,i)
+        fabric.building_cell=None
+        # The architecture and woodland streams use independent seeds. A
+        # change to the tiled roofs must not rearrange the grove boundaries.
+        if fabric.split_foce:
+            fabric.rng=Random(681737)
         plant_belts(fabric,datum,region,low)
         for x,z,height,kind in region.get('plantedEdges',[]):
             if datum.clear(x,z,8.5) and not blocked_house(region,x,z,3.3):
                 place_tree(fabric,datum,x,z,height,kind)
         key=region.get('bundle','shore' if region['shared'] else 'inland')
+        def destination(cell):
+            if not fabric.split_foce:
+                return key
+            if cell=='Poggio':
+                return None if classic else 'inland'
+            if cell=='Fishing street':
+                return None if classic else 'shore'
+            return 'foce-classic' if classic else 'foce-grand'
         for style,mesh in fabric.surfaces(name,collection,materials):
-            target='inland' if mesh.get('spatial_cell')=='Poggio' else key
-            result[target][0].append((index,style,mesh))
+            target=destination(mesh.get('spatial_cell'))
+            if target:
+                result[target][0].append((index,style,mesh))
         for kind,forms in sorted(fabric.instances.items()):
             if kind not in prototypes:
                 author=Fabric(5821+(sum(map(ord,kind[0]))+598*kind[1])*271)
@@ -963,8 +1107,9 @@ def build_batches(spec,quality,materials):
                 for form in forms:
                     cells[fabric.partition(form[0],form[2])].append(form)
                 for cell,plants in cells.items():
-                    target='inland' if cell=='Poggio' else key
-                    result[target][1].append((index,tree_mesh,plants))
+                    target=destination(cell)
+                    if target:
+                        result[target][1].append((index,tree_mesh,plants))
             else:
                 result[key][1].append((index,tree_mesh,forms))
             for i,(x,y,z,turn,dx,dy,dz,_) in enumerate(forms):

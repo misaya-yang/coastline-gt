@@ -11,6 +11,37 @@ export function decodeCoastalGeometry(T,buf){
   for(let i=0,k=12;i<n;i++,k+=14){for(let j=0;j<3;j++){pos[i*3+j]=d.getInt16(k+2*j,true)/3000;nor[i*3+j]=d.getInt8(k+6+j);}uv[2*i]=d.getUint16(k+10,true);uv[2*i+1]=d.getUint16(k+12,true);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(nor,3,true));g.setAttribute('uv',new T.BufferAttribute(uv,2,true));g.setIndex(new T.BufferAttribute(new Uint16Array(buf,12+n*14,ni),1));g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
+// Independent terrain modules often want the same bark, gravel or leaves.
+// Keep each UV transform and colour space private, while sharing the immutable
+// source. Three shares GPU storage only when both source and sampler match.
+// A failed request is retryable. The cache does not own the last live view.
+const photos=new WeakMap();
+async function sharedPhoto(T,url,read){
+ let pack=photos.get(T);
+ if(!pack){pack=new Map();photos.set(T,pack);}
+ let entry=pack.get(url);
+ if(!entry){
+  entry={ready:read(),users:0};
+  pack.set(url,entry);
+ }
+ entry.users++;
+ let source;
+ try{source=await entry.ready;}
+ catch(error){if(pack.get(url)===entry)pack.delete(url);throw error;}
+ // Small offline test adapters have no GPU Source class.
+ if(!source.source||!source.clone){
+  if(pack.get(url)===entry)pack.delete(url);
+  return source;
+ }
+ const view=source.clone();
+ function release(){
+  view.removeEventListener('dispose',release);
+  if(!--entry.users&&pack.get(url)===entry)pack.delete(url);
+ }
+ view.addEventListener('dispose',release);
+ return view;
+}
+
 export async function coastalTexture(T,file,color=true,repeat=false){
   if(canLoad()&&(file==='alpine-headwall.webp'||file==='ginestre-upland-crowns.webp')){
    // Regional art runs after the game constructs the active WebGL renderer.
@@ -26,8 +57,22 @@ export async function coastalTexture(T,file,color=true,repeat=false){
     }
    }
   }
-  const tex=await new Promise((resolve,reject)=>{let closed=false;const timer=setTimeout(()=>{closed=true;reject(Error('Texture deadline: '+file));},18000);try{new T.TextureLoader().load(here(file).href,t=>{if(closed){t.dispose();return;}closed=true;clearTimeout(timer);resolve(t);},undefined,e=>{if(closed)return;closed=true;clearTimeout(timer);reject(e);});}catch(e){clearTimeout(timer);closed=true;reject(e);}});tex.name=file;tex.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;
-  if(repeat)tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;return tex;
+  const url=here(file).href;
+  const tex=await sharedPhoto(T,url,()=>new Promise((resolve,reject)=>{
+   let closed=false;
+   const timer=setTimeout(()=>{closed=true;reject(Error('Texture deadline: '+file));},18000);
+   const fail=error=>{if(closed)return;closed=true;clearTimeout(timer);reject(error);};
+   try{
+    new T.TextureLoader().load(url,t=>{
+     if(closed){t.dispose();return;}
+     closed=true;clearTimeout(timer);resolve(t);
+    },undefined,fail);
+   }catch(error){fail(error);}
+  }));
+  tex.name=file;tex.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;
+  if(repeat)tex.wrapS=tex.wrapT=T.RepeatWrapping;
+  tex.anisotropy=4;
+  return tex;
 }
 const loadGeometry=async(T,f)=>{const r=await fetch(here(f+'.geo'),{signal:AbortSignal.timeout(18000)});if(!r.ok)throw Error(f+': '+r.status);return decodeCoastalGeometry(T,await r.arrayBuffer());};
 export function canLoadCoastal(){return canLoad();}

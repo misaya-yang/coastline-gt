@@ -1,6 +1,4 @@
-import {coastalTexture} from './coastal-scans.mjs';
-import {loadAlderPines} from './woodland-v98/alder-pines.mjs';
-import {lightFoliage} from '../../src/render/foliage-light.mjs';
+import {ginestreTreeSet} from './ginestre-crowns.mjs';
 import {noteCanopy} from '../../src/render/ground-cover.mjs';
 
 // The field boundary on the climb gives way to taller mixed woods on the
@@ -74,23 +72,10 @@ export function planGinestreNorthFields(bed,accept,reserve) {
  return plants;
 }
 
-// The living shapes reuse the credited Blender meshes and the original
-// needle and leaf photography. Broadleaf forms stand in for the mixed copse.
+// The lower gullies carry evergreen oak and chestnut. Local stone pines
+// take the upper shoulder. Full and reduced meshes share each woody fork.
 export async function mountGinestreNorthFields(T,parent,plants,{low=false}={}) {
- const [trees,needles,broadleaf,bark]=await Promise.all([
-  loadAlderPines(T,low),
-  coastalTexture(T,'woodland-v98/bough.webp'),
-  coastalTexture(T,'regions/akina-broadleaf.webp'),
-  coastalTexture(T,'pine-bark.webp',true,true)
- ]);
- if(!trees)return;
- const wood=new T.MeshStandardMaterial({name:'Costa dei Ronchi / bark',vertexColors:true,map:bark,
-  color:0xd5caba,roughness:.97,envMapIntensity:.31});
- const leaf=(map,color)=>new T.MeshStandardMaterial({map,color,vertexColors:true,roughness:.95,side:T.DoubleSide,
-  alphaTest:.24,alphaToCoverage:!low,forceSinglePass:true,envMapIntensity:.40});
- const pineLeaf=leaf(needles,0xdedfbf),oakLeaf=leaf(broadleaf,0xdadecb);
- lightFoliage(T,pineLeaf,{center:.64,spread:1.80,transmission:.17});
- lightFoliage(T,oakLeaf,{center:.60,spread:1.48,transmission:.21});
+ const library=ginestreTreeSet(T,parent,low);
  const cells=new Map(),pose=new T.Object3D(),tone=new T.Color();
  for(const p of plants){
   const i=Math.floor(p.x/45),j=Math.floor(p.z/45),key=`${i}/${j}/${p.type}`;
@@ -100,16 +85,21 @@ export async function mountGinestreNorthFields(T,parent,plants,{low=false}={}) {
  }
  for(const cell of cells.values()){
   const {type}=cell.trees[0],group=new T.LOD();
+  const species=type===5?'chestnut':type===4?'oak':'pine';
+  const variant=type===3?0:type===1?1:2;
   group.name='Ginestre / Costa dei Ronchi mixed woodland';
-  group.position.set(cell.x,0,cell.z);
+  group.position.set(cell.x,cell.trees[0].y,cell.z);
   function tier(index,shadows) {
    const parts=new T.Group();
-   for(const [i,mesh] of trees[type][index].entries()){
-    const model=new T.InstancedMesh(mesh,i===0?wood:type<4?pineLeaf:oakLeaf,cell.trees.length);
+   const pair=library.crown(species,variant,false,index>0,index===2);
+   for(const [i,part] of pair.entries()){
+    const model=new T.InstancedMesh(part.geometry,part.material,cell.trees.length);
+    if(part.depth)model.customDepthMaterial=part.depth;
     for(const [j,p] of cell.trees.entries()){
-     pose.position.set(p.x-cell.x,p.y,p.z-cell.z);
+     pose.position.set(p.x-cell.x,p.y-group.position.y,p.z-cell.z);
      pose.rotation.set(.055*Math.sin(p.yaw),p.yaw,.042*Math.cos(p.yaw),'YXZ');
-     pose.scale.set(p.width,p.h,p.width*(.90+.17*p.age));
+     const spread=p.width*(type<4?.73:.86);
+     pose.scale.set(spread,p.h,spread*(.90+.17*p.age));
      pose.updateMatrix();
      model.setMatrixAt(j,pose.matrix);
      if(i===1)model.setColorAt(j,tone.setRGB(.76+.23*p.age,.83+.16*p.age,.76+.17*p.age));
@@ -129,8 +119,9 @@ export async function mountGinestreNorthFields(T,parent,plants,{low=false}={}) {
    group.addLevel(tier(0,true),0);
    group.addLevel(tier(1,false),62,.15);
   }
-  group.addLevel(tier(low?0:2,false),low?0:116,.15);
+  group.addLevel(tier(2,false),low?0:116,.15);
   group.addLevel(new T.Group(),325,.15);
   parent.add(group);
  }
+ return library.ready;
 }

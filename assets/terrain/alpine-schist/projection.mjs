@@ -72,13 +72,18 @@ export const alpineFootProjection=`
    // face sheds it, even on the adjoining summit at the same altitude.
    float moraine=alpineNoise(vec2(.112*valley.x+.025*p.y,.052*valley.y)+.62*bed.z);
    float elevation=p.y+17.*lee+16.*hollow+23.*slot+26.*(fold-.5)-62.*slope;
-   float retention=smoothstep(173.,258.,elevation)*(1.-smoothstep(.19,.60,slope));
+   // The more distant survey includes a higher pass. Break the snow into
+   // separate shaded catchments, leaving wind-scoured summits exposed.
+   float outer=smoothstep(1280.,1770.,max(abs(p.x),abs(p.z)));
+   float snowline=outer*(136.+42.*(fold-.5)-27.*slot);
+   float retention=smoothstep(173.,258.,elevation-snowline)*(1.-smoothstep(.19,.60,slope));
    // Within the surveyed snowline, keep the Blender accumulation field
    // authoritative. A smoothed normal at a sharp ridge can face the sky
    // despite the actual slope being much too steep to hold fresh snow.
    retention*=smoothstep(155.,197.,p.y);
    float accumulation=max(ice,retention*(.47+.53*max(slot,.63*lee+.37*run)));
    float boundary=accumulation+.19*(bed.x-.51)+.18*(grit-.5)+.124*(dip-.5)+.29*(moraine-.5);
+   boundary+=outer*(.37*(run-.5)+.21*(gorge-.46)-.11*strata);
    // Talus lips and their accumulation channel cross from rock to till.
    // Snow remains coherent inside the basin, with thawing at the edges.
    float cover=smoothstep(.266,.432,boundary)*(1.-smoothstep(.225,.493,slope))
@@ -86,6 +91,7 @@ export const alpineFootProjection=`
    vec3 snow=mix(vec3(.415,.488,.545),vec3(.792,.830,.847),
      clamp(.26*bed.x+.29*grit+.47*accumulation,0.,1.));
    float melt=1.-smoothstep(.025,.147,abs(boundary-.286));
+   snow*=1.-outer*(.13+.16*(1.-lee)+.10*strata);
    return vec4(mix(base*(1.-.26*melt),snow,cover),cover);
  }
 

@@ -49,6 +49,15 @@ export const terrainSunShader=`
    float inv=cosSun/(cosSun*cosSun+.012);
    vec2 slope=vec2(dot(normalWorld,rangePixelX),dot(normalWorld,rangePixelY))*inv;
    float rise=rangePitch.x*(.13+.44*(1.-smoothstep(.06,.62,abs(cosSun))));
+   #ifdef GLACIAL_SLOPE
+    // The far chart spans several metres per texel. Across the edge of
+    // a snow cornice the reconstructed map normal can point skyward
+    // while the face itself is in grazing light. Bound the comparison
+    // error by one projected diagonal, increasing only off the road.
+    float distal=smoothstep(185.,675.,distance(world,cameraPosition));
+    float tilt=1.-smoothstep(.13,.89,abs(cosSun));
+    rise+=rangePitch.x*distal*(.75+1.04*tilt);
+   #endif
    vec3 receiver=world+normalWorld*rise+siteDir[0].xyz*(.19+local*12.);
    vec3 clip=(terrainClip*vec4(receiver,1.)).xyz;
    float rim=max(abs(clip.z),max(abs(clip.x),abs(clip.y)));

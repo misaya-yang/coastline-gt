@@ -1,6 +1,6 @@
 # Haruna roadside and water
 
-The circuit is Coastline GT’s original fictional loop. The render-only
+The classic circuit is Coastline GT’s original fictional loop. The render-only
 carriageway edge, direction of the lane numerals and road furniture use
 Japanese mountain-pass proportions. The physical ribbon, five channels,
 barrier envelopes and checkpoints retain their gameplay coordinates.
@@ -61,3 +61,25 @@ node tests/regression/v9/test-v9-seven-routes.mjs
 node tests/world/test-road-dressing.mjs
 node tests/regression/v98/test-v98-regional-weather.mjs
 ```
+
+
+## Twin Ridges
+
+The separate summit road, two open shortcuts, elevation profile, nine
+inside channels, warning plates and practice sections are original
+Coastline GT work under the project license. The editable survey data in
+[grand.mjs](grand.mjs) defines both racing geometry and the terrain cuts.
+The amber plates show the signed change in elevation per horizontal
+distance along the next 100 m. They reuse the road sign atlas. Grates,
+return reflectors, asphalt and concrete reuse the assets credited above.
+The east forest track uses the project's existing
+[aggregate finish](../../terrain/region-light.mjs).
+
+The [Haruna hill climb](https://www.haruna-hc.jp/outline/) and the
+[Route 33 approach photographs](https://www.carshares.jp/blog/22823/)
+informed the length of the descents, the spacing of bends and the
+transition from wooded ridge to valley. The layout is fictional.
+No photographs, tracings or survey data from those sites are distributed.
+
+Run `node tests/regression/v98/test-v98-twin-ridges.mjs` to check both
+alignments, branch mouths, channels, warning plates and return climbs.

@@ -63,8 +63,9 @@ export function mountHarunaHardware(T, group, track, {grate, shell, lens}) {
         const channel = track.gutterAt(s);
         const outside = !channel || channel.side !== side;
         const tight = outside && bend > .33;
-        const d = side * 8.11;
-        placed.push({s, d, y: p.y + .617, yaw: p.yaw, amber: side === 1});
+        const seat = track.reflectorSeat?.(start,finish,s,side) ??
+          {s,d:side*8.11,y:p.y+.617,yaw:p.yaw};
+        placed.push({...seat,amber:side===1});
         s += tight ? 10.9 : outside && bend > .14 ? 18.0 : 29.7;
       }
     }
@@ -79,14 +80,14 @@ export function mountHarunaHardware(T, group, track, {grate, shell, lens}) {
     mesh.name = label;
     mesh.receiveShadow = true;
     for (let i = 0; i < placements.length; i++) {
-      const {s, d, y, yaw, pitch} = placements[i];
+      const {s, d, y, yaw, pitch, roll=0} = placements[i];
       const angle = yaw ?? track.sample(s).yaw;
       const slope = pitch ? Math.atan2(track.surfaceY(s + .2, d) - track.surfaceY(s - .2, d), .4) : 0;
       dummy.position.fromArray(at(track, s, d, y));
       dummy.position.x -= origin[0];
       dummy.position.y -= origin[1];
       dummy.position.z -= origin[2];
-      dummy.rotation.set(-slope, angle, 0, 'YXZ');
+      dummy.rotation.set(-slope, angle, roll, 'YXZ');
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
       if (pitch) {

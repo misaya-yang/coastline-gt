@@ -9,6 +9,11 @@ const ponente=['Ponente / surveyed vineyard bluff',{
 },true];
 export const coastalBeds=[
  ponente,
+ ['Foce / vineyard escarpment',{
+  headland:[[193,-694,.90,1.42,.97,.88,2.7],[183,-674,1.22,1.03,.84,.72,1.9]],
+  rib:[[199,-680,.83,1.06,.72,.72,1.83],[202,-707,.65,1.56,.93,.76,2.4]],
+  undercut:[[187,-686,1.12,.93,.87,.99,1.78],[177,-662,.87,.84,.64,.67,1.51]],
+ },true],
  ['Sella del Belvedere / surveyed',{
   headland:[[104,634,2.63,.94,.74,.89,2.32]],
   rib:[[247,553,-.48,.91,.78,.90,2.06],[82,653,2.22,.77,.66,.83,2.17]],

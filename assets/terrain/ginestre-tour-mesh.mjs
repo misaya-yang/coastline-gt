@@ -1,14 +1,14 @@
-import {lightFoliage} from '../../src/render/foliage-light.mjs';
 import {noteCanopy} from '../../src/render/ground-cover.mjs';
 import {replacedRidgeHomes} from './ginestre-fonti-plan.mjs';
 import {ginestreTour} from './ginestre-tour-plan.mjs';
 import {canLoadCoastal,coastalTexture,terrainTile} from './coastal-scans.mjs';
-import {ginestreSprigMaterial,growGinestreCrown} from './ginestre-crowns.mjs';
+import {ginestreTreeSet} from './ginestre-crowns.mjs';
 import {appendGinestreWoodland,ginestreWoodlandMaterial} from './ginestre-uplands.mjs';
-import {loadAlderPines} from './woodland-v98/alder-pines.mjs';
 import {ginestreVines} from './ginestre-vines.mjs';
 
 const assetNames={shared:['ginestre-tour-shore.bin.gz','ginestre-tour-shore-low.bin.gz'],
+ foceGrand:['ginestre-tour-foce-grand.bin.gz','ginestre-tour-foce-grand-low.bin.gz'],
+ foceClassic:['ginestre-tour-foce-classic.bin.gz','ginestre-tour-foce-classic-low.bin.gz'],
  inland:['ginestre-tour-inland.bin.gz','ginestre-tour-inland-low.bin.gz'],
  cala:['ginestre-tour-cala.bin.gz','ginestre-tour-cala-low.bin.gz']};
 const styles=['bedrock','mortar and slate','plaster','clay pan tiles','iron and timber','path and soil','canopy','water',
@@ -142,8 +142,8 @@ export function decodeGinestreTour(T,buffer,materials=styles.map((_,i)=>finishMa
     const kind=flags&7;
     if(far&&kind===7)continue;
     // A back row still uses a branched 3D crown. Reserve the high-detail
-    // twigs for stems within reach of a roadside camera. Group two old
-    // growth variants that use the same source pair in the woodland kit.
+    // twigs for stems within reach of a roadside camera. Ship two
+    // broadleaf profiles per age group so a cell stays inexpensive.
     const rear=!low&&(flags&32)&&kind<=4;
     const nearFlags=kind===3||kind===4?flags&~16:flags;
     const key=far?(kind|32):rear?(kind|(nearFlags&8)|128):(nearFlags&~32);
@@ -172,18 +172,9 @@ function distantCrown(T,material,low,kind,variant){
  return [{geometry:g,material}];
 }
 
-function liveCrowns(T,low){
- const needles=ginestreSprigMaterial(T,false,low),broad=ginestreSprigMaterial(T,true,low);
+function liveCrowns(T,root,low){
+ const library=ginestreTreeSet(T,root,low);
  const woodland=ginestreWoodlandMaterial(T,low),forms=new Map();
- const bark=new T.MeshStandardMaterial({vertexColors:true,roughness:.97,envMapIntensity:.33,color:0xab9c89});
- const barkReady=terrainTile(T,'pine-bark.webp').then(map=>{bark.map=map;bark.needsUpdate=true;}).catch(()=>null);
- const deciduous=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,side:T.DoubleSide,
-  alphaTest:.26,alphaToCoverage:!low,forceSinglePass:true,envMapIntensity:.37,color:0xe7ecd9});
- lightFoliage(T,deciduous,{center:.47,spread:1.65,transmission:.34});
- let woodlandMeshes=null;
- const actualLeaves=Promise.all([loadAlderPines(T,low),coastalTexture(T,'regions/akina-broadleaf.webp')]).then(([wood,map])=>{
-  woodlandMeshes=wood;deciduous.map=map;deciduous.needsUpdate=true;
- }).catch(()=>null);
  let cropParts=null;
  const cropReady=(()=>{
   const vine=ginestreVines(T,{low});
@@ -196,35 +187,20 @@ function liveCrowns(T,low){
   const reduced=Boolean(flags&128);
   if(!kind)return fullCanopy?cropParts:null;
   if(kind===6)return null;
+  if(forms.has(flags))return forms.get(flags);
+  let parts;
   if(kind===7){
-   if(!forms.has(flags)){
-    const boughs=growGinestreCrown(T,{kind:'olive',variant,low:true,fullCanopy:true}).far;
-    const pair=boughs.map(part=>part.clone().scale(1.27,.71,.96).translate(0,-.10,0));
-    forms.set(flags,[{geometry:pair[0],material:bark},{geometry:pair[1],material:broad.material,depth:broad.shadow}]);
-   }
-   return forms.get(flags);
+   parts=library.crown('olive',variant,true,true).map(part=>({...part,
+    geometry:part.geometry.clone().scale(1.25,.79,1.04).translate(0,-.06,0)}));
+  }else if(distant)parts=distantCrown(T,woodland.material,low,kind,variant);
+  else{
+   const species=['','pine','olive','oak','chestnut','cypress'][kind];
+   parts=library.crown(species,variant,fullCanopy,reduced||kind===5||kind===2&&!fullCanopy);
   }
-  if(!forms.has(flags)){
-   if(distant)forms.set(flags,distantCrown(T,woodland.material,low,kind,variant));
-   else if(woodlandMeshes&&(kind===3||kind===4)){
-    // Reuse the dimensional, photo-cut deciduous crown and split branch mesh.
-    // Two silhouettes and their different spread keep the canopy irregular.
-    const specs=woodlandMeshes[4+(variant%2)];
-    const pair=specs[reduced?1:0].map(g=>g.clone().scale(kind===4?.91:1.04,.92,kind===4?.90:1.05));
-    forms.set(flags,[{geometry:pair[0],material:bark},{geometry:pair[1],material:deciduous}]);
-   }
-   else{
-    const pine=kind===1||kind===5;
-    const species=kind===1?'pine':kind===5?'cypress':'olive';
-    const crown=growGinestreCrown(T,{kind:species,variant,low:low||reduced||kind===5,fullCanopy});
-    const pair=(kind===1||fullCanopy)&&!low?crown.near:crown.far;
-    forms.set(flags,[{geometry:pair[0],material:bark},{geometry:pair[1],material:(pine?needles:broad).material,depth:(pine?needles:broad).shadow}]);
-   }
-  }
-  return forms.get(flags);
+  forms.set(flags,parts);
+  return parts;
  }
- return {detail,partsReady:Promise.all([actualLeaves,cropReady]),
-  ready:Promise.all([needles.ready,broad.ready,woodland.ready,barkReady,actualLeaves,cropReady])};
+ return {detail,partsReady:cropReady,get ready(){return Promise.all([woodland.ready,library.ready]);}};
 }
 
 let surfaces,normalMaps,buildingScans,buildingRelief;
@@ -307,9 +283,11 @@ export function retireReplacedRidgeHomes(root,district,roof){
 
 export function buildGinestreTour(T,root,{low=false,grand=false,ground}={}){
  if(!canLoadCoastal()||typeof DecompressionStream!=='function')return Promise.resolve();
- const variants=grand?['shared','inland','cala']:['shared'];
+ // The cuts through the eastern Foce hillside differ by over 13 metres.
+ // Only request the mesh baked for the current road and visible terrain.
+ const variants=grand?['shared','foceGrand','inland','cala']:['shared','foceClassic'];
  const {materials,ready}=districtMaterials(T,low);
- const crowns=liveCrowns(T,low);
+ const crowns=liveCrowns(T,root,low);
  const load=variants.map(async region=>{
   const url=new URL(assetNames[region][Number(low)],import.meta.url);
   const response=await fetch(url,{signal:AbortSignal.timeout(15000)});
@@ -325,5 +303,5 @@ export function buildGinestreTour(T,root,{low=false,grand=false,ground}={}){
   root.add(district);
   retireReplacedRidgeHomes(root,district,materials[9]);
  });
- return Promise.all([ready,crowns.ready,...load]).catch(error=>console.warn('Ligurian district geometry unavailable',error.message));
+ return Promise.all([ready,...load]).then(()=>crowns.ready).catch(error=>console.warn('Ligurian district geometry unavailable',error.message));
 }

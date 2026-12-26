@@ -17,7 +17,8 @@ export const ROUTE_CHARACTER=Object.freeze({
  city:{tag:'PORT / NIGHT',note:'港区灯光、街道拐角与窄边界。',accent:'#7fbcf2'},
  forest:{tag:'ALDER / TIMBER',note:'密林隧道般的视野、连续转向与地形起伏。',accent:'#a9d4a0'},
  akina:{tag:'AKINA / TOUGE',note:'从山顶连续折返下坡，留意弯内排水渠。',accent:'#dbcaef'},
- bayin:{tag:'BAYANBULAK / RALLY',note:'天山草原、河谷、砂石和峡谷；根据路面调整刹车和油门。',accent:'#dcb77c'}
+ bayin:{tag:'BAYANBULAK / RALLY',note:'天山草原、河谷、砂石和峡谷；根据路面调整刹车和油门。',accent:'#dcb77c'},
+ yunling:{tag:'YUNLING / TRAVERSE',note:'白线沿主路翻越风垭。青线是捷径，红色尽头的望雪台需原路返回。',accent:'#9bd4bd'}
 });
 
 // Driver-facing guidance along the authored line. Distances and height
@@ -29,5 +30,6 @@ export const ROUTE_DETAIL=Object.freeze({
  city:{terrain:'工业港口',surface:'柏油',difficulty:'标准'},
  forest:{terrain:'溪谷密林',surface:'柏油',difficulty:'标准'},
  akina:{terrain:'山路发卡弯',surface:'柏油',difficulty:'进阶'},
- bayin:{terrain:'草原与峡谷',surface:'柏油 / 砂石',difficulty:'进阶'}
+ bayin:{terrain:'草原与峡谷',surface:'柏油 / 砂石',difficulty:'进阶'},
+ yunling:{terrain:'山谷岔路',surface:'柏油 / 砂石',difficulty:'挑战'}
 });

@@ -48,10 +48,12 @@ export function createPractice(track,{storage,key}={}){
    // contact still disqualifies a clean run, just as in the timed sectors.
    const contact=car.impact>.12||car.postHits>0;
    if(!reason&&contact)reason='contact';
+   // Practice times are for this specific surveyed corner, never the bypass.
+   if(!reason&&car.branchId)reason='skip';
    if(!reason&&Math.abs(car.lateral)>track.width+.2)reason='offroad';
    if(apexTime===null&&ds>0&&ds<5&&previous<section.apex&&s>=section.apex)
     apexTime=state.time+dt*(section.apex-previous)/ds;
-   const crossing=ds>0&&ds<5&&previous<section.end&&s>=section.end&&Math.abs(car.lateral)<=track.width;
+   const crossing=!car.branchId&&ds>0&&ds<5&&previous<section.end&&s>=section.end&&Math.abs(car.lateral)<=track.width;
    const fraction=crossing?(section.end-previous)/ds:1;
    state.wrongWay=movingWrongWay(ds,dt,car.speed);previous=s;
    state.time+=dt*fraction;state.progress=s;

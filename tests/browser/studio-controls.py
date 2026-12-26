@@ -163,9 +163,9 @@ def desktop(flow):
 
     flow.hit('#setupBtn')
     expect(page.locator('#setupDialog')).to_be_visible()
-    expect(page.locator('#setupCircuitCards button')).to_have_count(7)
+    expect(page.locator('#setupCircuitCards button')).to_have_count(7 if args.baseline else 8)
     expect(page.locator('#setupCarCards button')).to_have_count(8)
-    expect(page.locator('#setupWeatherCards button')).to_have_count(3)
+    expect(page.locator('#setupWeatherCards button')).to_have_count(3 if args.baseline else 4)
     if args.baseline:
         page.keyboard.press('Escape')
         flow.hit('#garageLink')

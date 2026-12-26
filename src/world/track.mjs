@@ -1,3 +1,4 @@
+import {addJunctionSigns} from '../../assets/track/junction-signs.mjs';
 import {buildLigurianParapets} from '../../assets/track/ginestre-masonry.mjs';
 import {hinge} from './roadside-posts.mjs';
 import {railProperties,finishRails} from '../../assets/track/rail-finish.mjs';
@@ -5,12 +6,18 @@ import {regionalSignArt,finishSignPanels} from '../../assets/track/road-sign-art
 import {installRoadHardware} from '../../assets/track/road-hardware.mjs';
 import {alderBridge,extendedBarriers} from '../../assets/track/grand-crossings.mjs';
 import {grandRoute} from '../../assets/track/grand-routes.mjs';
+import {installNetwork} from './road-network.mjs';
+import {buildBranchRoads,surveyMouths,finishFork} from './branch-roads.mjs';
 import {courses,makeSections} from '../../assets/track/routes.mjs';
 import {applyRoadScan} from './road-scans.mjs';
-import {bayinLaneEdge} from '../../assets/track/asphalt/regional-course.mjs';
+import {rimRock} from '../../assets/track/asphalt/rim-rock.mjs';
+import {quayParapet,approachLights} from '../../assets/track/quay-parapet.mjs';
+import {cedarLane} from '../../assets/track/asphalt/cedar.mjs';
+import {freightLane} from '../../assets/track/asphalt/freight.mjs';
+import {bayinLaneEdge,ginestreLaneEdge,galibierLaneEdge,roadCourses} from '../../assets/track/asphalt/regional-course.mjs';
 import {installUnsealedFinish} from '../../assets/track/asphalt/unsealed.mjs';
 import {dressingProfile,surveyBraking,markingRun,makeRacingDeposits,installFinish,installMarkingFinish,shoulderFinish,chunkShoulders,installShoulderFilm} from '../../assets/track/road-finish.mjs';
-import {finishHarunaDrainage,harunaEdgeOffset,paintHarunaSpeedLimit} from '../../assets/track/haruna/road-section.mjs';
+import {harunaChannels,approachGrades,paintGradePlate,finishHarunaDrainage,harunaEdgeOffset,paintHarunaSpeedLimit} from '../../assets/track/haruna/road-section.mjs';
 // Costa delle Ginestre | a sealed coast road re-used as a timed hill-climb.
 // All dimensions in metres. No network assets or DOM dependency for route queries.
 const anchors=[
@@ -37,7 +44,7 @@ const railStationS=(start,end,i,n)=>lerp(start,end,i/n);
 const railBaseAt=(start,end,s)=>guardRailBase(Math.min(s-start,end-s));
 const railInner=.15, railOuter=.17;
 const GRID_SIZE=12, ORDER_BY_INDEX=(a,b)=>a.index-b.index;
-function barriers(length,ranges,sample,parapets=PARAPETS){
+function barriers(length,ranges,sample,parapets=PARAPETS,branches){
  // One stable id per physical run; stone and steel remain different even
  // where their tips overlap in route s. The wrapped stone wall is not split
  // physically at the start/finish. The legacy scalar view keeps its old ends.
@@ -59,7 +66,7 @@ function barriers(length,ranges,sample,parapets=PARAPETS){
  }
  function localS(s,f){return f.queryStart<0&&s>length+f.start?s-length:s;}
  function face(f,t,o){
-  const steel=f.type==='rail',mid=steel?railBaseAt(f.start,f.end,t):f.offset;
+  const steel=f.type==='rail',mid=steel?(f.base?.(t)??railBaseAt(f.start,f.end,t)):f.offset;
   o.id=f.id;o.type=f.type;o.side=f.side;o.mid=mid;o.inner=mid-(steel?railInner:f.half);o.outer=mid+(steel?railOuter:f.half);
   return o;
  }
@@ -86,10 +93,13 @@ function barriers(length,ranges,sample,parapets=PARAPETS){
  let world;
  function makeWorld(){
   const grid=new Map();let index=0,x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
-  for(const f of runs){
+  // Branch beams only belong in the world index. The main-loop scalar
+  // queries remain meaningful to AI and authored shoulder furniture.
+  const all=branches?runs.concat(branches.flatMap(b=>b.rails.map(r=>({...r,type:'rail'})))):runs;
+  for(const f of all){
    const steel=f.type==='rail',count=steel?railStationCount(f.start,f.end):Math.ceil((f.end-f.start)/2.40);
    const station=i=>{
-    const s=railStationS(f.start,f.end,i,count),p=sample(s),x=Math.cos(p.yaw)*f.side,z=-Math.sin(p.yaw)*f.side;
+    const s=railStationS(f.start,f.end,i,count),p=(f.sample??sample)(s),x=Math.cos(p.yaw)*f.side,z=-Math.sin(p.yaw)*f.side;
     const b=face(f,s,{});
     return {s,
       inner:Object.freeze({x:p.x+x*b.inner,z:p.z+z*b.inner}),
@@ -190,10 +200,11 @@ function route(T,circuitId='ginestre',extension){
   }
   neighborhoods.set(cell,candidates);
  }
- function project(x,z){
+ function project(x,z,limit=Infinity){
    let best=Infinity,I=0,F=0;
    const gx=Math.floor(x/cellSize),gz=Math.floor(z/cellSize);
    let candidates=neighborhoods.get(key(gx,gz));
+   if(!candidates&&limit<cellSize)return null;
    if(candidates||Number.isFinite(gx)&&Number.isFinite(gz)){
     candidates??=allSegments;
     for(;;){
@@ -204,10 +215,11 @@ function route(T,circuitId='ginestre',extension){
      }
      if(candidates===allSegments)break;
      const clearance=Math.min(x-(gx-1)*cellSize,(gx+2)*cellSize-x,z-(gz-1)*cellSize,(gz+2)*cellSize-z);
-     if(!(clearance*clearance<best))break;
+     if(!(clearance*clearance<Math.min(best,limit*limit)))break;
      candidates=allSegments;
     }
    }
+   if(best>limit*limit)return null;
    const a=P[I],b=P[(I+1)%N],yaw=a.yaw+seg[I].yawDelta*F,px=lerp(a.x,b.x,F),pz=lerp(a.z,b.z,F);
    return{s:wrap((I+F)*ds,length),lateral:(x-px)*Math.cos(yaw)-(z-pz)*Math.sin(yaw),y:lerp(a.y,b.y,F),yaw,x:px,z:pz};
  }
@@ -219,13 +231,10 @@ function route(T,circuitId='ginestre',extension){
  const defaults=meta&&circuitId!=='ginestre'?{'-1':[[.001,.071],[.077,.383],[.393,.778],[.785,.998]],'1':[[.001,.178],[.185,.547],[.554,.872],[.88,.998]]}:{'-1':[[.012,.178],[.19,.444],[.459,.621],[.704,.789],[.849,.976]],'1':[[.031,.116],[.204,.242],[.297,.387],[.423,.552],[.61,.745],[.806,.9]]};
  const ranges=extension?extendedBarriers(circuitId,defaults,length):defaults;
  const hasRail=(s,side)=>ranges[side>=0?'1':'-1'].some(([a,b])=>{const f=wrap(s,length)/length;return f>=a&&f<=b;});
- const checkpoints=[.155,.316,.491,.674,.84].map(v=>v*length);
- // Inside of each of five individually surveyed (in-game) turns. Both the
- // visible depressed section and the four contact patches sample this same U-channel.
- const gutterRanges=circuitId==='akina'?[[156,236],[-160,171],[136,105],[-164,33],[153,-35]].map(([x,z],i)=>{
-   const apex=project(x,z).s,side=angular(sample(apex+13).yaw-sample(apex-13).yaw)>0?1:-1;
-   return Object.freeze({id:'U'+(i+1),apex,start:apex-[37,42,34,39,36][i],end:apex+[34,36,33,35,37][i],side,center:side*5.91,width:.54,maxDepth:[.108,.119,.112,.127,.117][i]});
- }):[];
+ const checkpoints=meta?.checkpoints??[.155,.316,.491,.674,.84].map(v=>v*length);
+ // The projected inside channel determines both the visible depression
+ // and physical contact. Each alignment has its own measured stations.
+ const gutterRanges=circuitId==='akina'?harunaChannels(meta,project,sample):[];
  const shape=u=>1-ease(.32,1,Math.abs(u));
  function getChannel(s){const p=(s>=0&&s<length)?s:wrap(s,length);for(const q of gutterRanges)if(p>=q.start&&p<=q.end)return q;return null;}
  function longitudinal(q,s){const p=(s>=0&&s<length)?s:wrap(s,length);return Math.min(ease(q.start,q.start+12,p),1-ease(q.end-12,q.end,p));}
@@ -235,18 +244,37 @@ function route(T,circuitId='ginestre',extension){
   if(d<=width)return base+deck(d)-gutterDepth(s,lateral);
   const edge=clamp((d-width)/1.95,0,1);return base+deck(width)-.02-.16*edge-.08*edge*edge;
  };
- const track={circuitId,layout:extension?'grand':'classic',length,width,sample,surfaceY,project,points:P,checkpoints,checkpointNames:meta?.places??['Capo Basso','Belvedere','Tornanti','Pietra Alta','Vigneti'],name:meta?.name??'Costa delle Ginestre',hasRail,railRanges:ranges,
-  ...barriers(length,ranges,sample,circuitId==='ginestre'?PARAPETS:[])};
+ const track={circuitId,layout:extension?'grand':'classic',length,width,sample,surfaceY,project,points:P,checkpoints,checkpointNames:meta?.places??['Capo Basso','Belvedere','Tornanti','Pietra Alta','Vigneti'],name:meta?.name??'Costa delle Ginestre',hasRail,railRanges:ranges};
+ if(meta?.branches?.length)installNetwork(T,track,meta.branches);
+ Object.assign(track,barriers(length,ranges,sample,circuitId==='ginestre'?PARAPETS:[],track.branches));
  if(circuitId==='akina'){
+  if(meta.gradeStations){
+   track.gradeBoards=approachGrades(track,meta.gradeStations);
+   // Locate the lens tab on the pressed upper return of the real beam.
+   // Align to its mesh knots, including through tight inside radii.
+   track.reflectorSeat=(start,end,s,side)=>{
+    const count=railStationCount(start,end);
+    s=railStationS(start,end,Math.round(count*(s-start)/(end-start)),count);
+    const p=sample(s),[dx,h]=RAIL_PROFILE.at(-1);
+    return {s,d:side*(railBaseAt(start,end,s)-dx-.015),y:p.y-.19+h+.063,yaw:p.yaw,roll:PI};
+   };
+  }
   track.gutterRanges=Object.freeze(gutterRanges);track.gutterDepth=gutterDepth;
   track.gutterAt=s=>{const q=getChannel(s);return q?{...q,depth:q.maxDepth*longitudinal(q,s),profile:shape}:null;};
  }
- if(circuitId==='bayin'){
-  const parts=[['steppe','草原高速','asphalt',0],['valley','河谷起伏','wornAsphalt',.177],['alluvium','砂石拉力','gravel',.366],['gorge','峡谷连续弯','packedGravel',.532],['ridge','九曲十八弯','chipSeal',.732]];
+ if(circuitId==='bayin'||meta?.surfaceSegments||track.branches){
+  const parts=meta?.surfaceSegments?.map(q=>[q.id,q.label,q.type,q.from])??
+    (track.branches?[['primary',meta.localName,'asphalt',0]]:[['steppe','草原高速','asphalt',0],['valley','河谷起伏','wornAsphalt',.177],['alluvium','砂石拉力','gravel',.366],['gorge','峡谷连续弯','packedGravel',.532],['ridge','九曲十八弯','chipSeal',.732]]);
   const segments=parts.map(([id,label,type,from],i)=>Object.freeze({id,label,type,from,to:parts[i+1]?.[3]??1,start:from*length,end:(parts[i+1]?.[3]??1)*length}));
-  track.surfaceSegments=Object.freeze(segments);track.crest=Object.freeze({...brow});
+  track.surfaceSegments=Object.freeze(segments);if(brow)track.crest=Object.freeze({...brow});
   track.segmentAt=s=>{const p=s>=0&&s<length?s:wrap(s,length);for(let i=segments.length-1;i>0;i--)if(p>=segments[i].start)return segments[i];return segments[0];};
   track.surfaceType=s=>track.segmentAt(s).type;
+ }
+ if(track.branches){
+  const unsealed=track.surfaceSegments?.filter(q=>/gravel/i.test(q.type)).map(q=>[q.start,q.end])??[];
+  track.paintGaps={0:unsealed};
+  for(const side of [-1,1])track.paintGaps[side]=unsealed.concat(
+   track.branches.flatMap(b=>b.mouths.filter(m=>m.side===side).map(m=>[m.lo,m.hi])));
  }
  if(meta)track.practiceSections=makeSections(track,meta);
  return track;
@@ -276,7 +304,8 @@ function roadTexture(T,W=320){
 }
 // Circuit-wide aggregate age, edge dust and burnishing, independent of repeated microtexture.
 // This returns only a sampler; dry does not allocate a full wet texture or imply standing water.
-function roadMoisture(T,L,W,quick=false){
+function roadMoisture(T,L,W,quick=false,paths){
+ const [inside,outside]=paths??[1.88,4.12];
  const rnd=randomGenerator(842785),mk=(a,b)=>[a,b,Float32Array.from({length:a*b},rnd)];
  const clouds=mk(7,62),mottle=mk(13,213),traces=mk(5,86);
  function noise(field,u,v){const [a,b,A]=field,uu=clamp(u,0,.999999)*a,vv=wrap(v,1)*b;
@@ -284,7 +313,7 @@ function roadMoisture(T,L,W,quick=false){
    return lerp(lerp(A[i+j*a],A[i1+j*a],x),lerp(A[i+j1*a],A[i1+j1*a],x),y);}
  function read(d,s){const f=(d/W+1)*.5,st=s/L,lc=noise(clouds,f,st),md=noise(mottle,f,st),
    kink=(noise(traces,d>0?.62:.17,st)-.5)*.56,side=Math.abs(d),
-   tire=Math.exp(-Math.pow((side-1.88-kink)*2.25,2))+Math.exp(-Math.pow((side-4.12-kink)*1.97,2)),
+   tire=Math.exp(-Math.pow((side-inside-kink)*2.25,2))+Math.exp(-Math.pow((side-outside-kink)*1.97,2)),
    gutter=ease(4.92,6.2,side),dp=.55*lc+.31*md+gutter*.31;
    const wet=ease(.24,.86,dp)*(1-.57*clamp(tire,0,1));
    return {wet,tire,md};}
@@ -327,6 +356,15 @@ function off(p,d,y=0){return [p.x+Math.cos(p.yaw)*d,p.y+y,p.z-Math.sin(p.yaw)*d]
 function deck(d){return -.085*Math.pow(Math.abs(d)/6.2,1.7);}
 function travelA(v){return Math.sin(.0087*v+.83)*.014+Math.sin(.0251*v-.51)*.011+Math.sin(v*.184)*.009;}
 function paintStrip(arr,track,s1,s2,d1,d2,h=.026,variation=1,step=2.55,shift){
+ if(track.branches){
+  // Cut paint at unsealed stretches and on the diverging side of each Y.
+  const gaps=track.paintGaps[Math.abs(d1)>4?Math.sign(d1):0];
+  for(const [a,b] of gaps)if(s1<b&&s2>a){
+   if(s1<a-.002)paintStrip(arr,track,s1,a,d1,d2,h,variation,step,shift);
+   if(s2>b+.002)paintStrip(arr,track,b,s2,d1,d2,h,variation,step,shift);
+   return;
+  }
+ }
  if(track.circuitId==='bayin'){const bands=track.surfaceSegments,from=bands[2].start,to=bands[3].end;
   if(s1<to&&s2>from){if(s1<from-.002)paintStrip(arr,track,s1,from,d1,d2,h,variation,step);if(s2>to+.002)paintStrip(arr,track,to,s2,d1,d2,h,variation,step);return;}}
  const {sample}=track,n=Math.max(1,Math.ceil((s2-s1)/step)),start=arr.pos.length/3;
@@ -336,19 +374,21 @@ function paintStrip(arr,track,s1,s2,d1,d2,h=.026,variation=1,step=2.55,shift){
  for(let i=0;i<n;i++){const b=start+i*2;arr.idx.push(b,b+2,b+1,b+1,b+2,b+3);}
 }
 function closeMaterial(T,params){return new T.MeshStandardMaterial(params);}
-export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}={}){
+export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout,mesaSample=false}={}){
  const extension=layout==='grand'?grandRoute(circuitId):null;
  const track=route(T,circuitId,extension);
  if(!scene)return track;
- const meta=circuitId==='ginestre'?null:courses[circuitId];
+ const meta=circuitId==='ginestre'?null:extension?.branches?.length?extension:courses[circuitId];
  const {length:L,sample,project,hasRail,width:W}=track,group=new T.Group();group.name=meta?meta.route+' • '+meta.name:'SP 24 • Costa delle Ginestre';scene.add(group);
  function mesh(label,a,mat,shadow=false,cast=false){if(!a.pos.length)return;const m=new T.Mesh(geometry(T,a),mat);m.name=label;m.receiveShadow=shadow;m.castShadow=cast;group.add(m);return m;}
  const scans=[];const addScan=(m,opts)=>{const p=applyRoadScan(T,m,opts);if(p)scans.push(p);};
  const road=arrays(),shoulder=arrays(),N=Math.ceil(L/(quickArt?3.1:2.6)),lanes=quickArt?[-W,-5.45,-4.12,-3.03,-1.88,-.49,0,.49,1.88,3.03,4.12,5.45,W]:[-W,-5.75,-5.15,-4.32,-3.91,-3.1,-2.3,-1.83,-.48,0,.48,1.83,2.3,3.1,3.91,4.32,5.15,5.75,W];
- const rn=randomGenerator(126),weather=roadMoisture(T,L,W,quickArt),dress=dressingProfile(circuitId),braking=surveyBraking(track),finish=[];road.uv1=[];
+ const scenicRim=circuitId==='desert'&&!mesaSample;
+ const paths=scenicRim?rimRock.wheelPaths:(circuitId==='alpine'||circuitId==='city'||circuitId==='forest')?roadCourses[circuitId].wheelPaths:undefined;
+ const rn=randomGenerator(126),weather=roadMoisture(T,L,W,quickArt,paths),dress=dressingProfile(circuitId),braking=surveyBraking(track),finish=[];road.uv1=[];
  track.roadMarkingStyle=dress.style;
- // Longitudinal and lateral knots are adaptive: the dense drainage profile exists ONLY
- // through the 5 Akina turns. Include exact Bayin material boundaries so tyre/art agree.
+ // Longitudinal and lateral knots are adaptive. The dense drainage profile
+ // exists only through the surveyed bends. Include exact Bayin material boundaries so tyre/art agree.
  const part={asphalt:[],wornAsphalt:[],gravel:[],packedGravel:[],chipSeal:[],channel:[]};
  if(!track.surfaceSegments&&!track.gutterRanges){
   // Preserve the established V8 fast path: no per-row topology allocation or full
@@ -359,7 +399,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
   part.asphalt=road.idx;
  }else{
  const stations=Array.from({length:N+1},(_,i)=>i*L/N);
- if(track.surfaceSegments){for(const q of track.surfaceSegments.slice(1))stations.push(q.start);for(let s=track.crest.s-22;s<track.crest.s+22;s+=1.2)stations.push(s);}
+ if(track.surfaceSegments){for(const q of track.surfaceSegments.slice(1))stations.push(q.start);if(track.crest)for(let s=track.crest.s-22;s<track.crest.s+22;s+=1.2)stations.push(s);}
  const stops=[-1,-.83,-.67,-.50,-.32,0,.32,.50,.67,.83,1];
  for(const q of track.gutterRanges??[]){for(let t=q.start;t<q.end;t+=1.35)stations.push(t);stations.push(q.end);}
  stations.sort((a,b)=>a-b);let ss=stations.filter((v,k)=>!k||v-stations[k-1]>.00001);
@@ -381,7 +421,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
  }
  }
  const roadMaps=roadTexture(T,quickArt?96:320);
- const dryProfiles={ginestre:[0xe9e5df,.87,.56],alpine:[0xc5c7c7,.91,.46],desert:[0xb9a08a,.98,.24],city:[0xb5b7b1,.90,.50],forest:[0x898d85,.94,.28],akina:[0x9fa5aa,.92,.42],bayin:[0xbfbcb1,.97,.28]};
+ const dryProfiles={yunling:[0xb4b1a9,.93,.41],ginestre:[0xe9e5df,.87,.56],alpine:[0xc5c7c7,.91,.46],desert:[0xb9a08a,.98,.24],city:[0xb5b7b1,.90,.50],forest:[0x898d85,.94,.28],akina:[0x9fa5aa,.92,.42],bayin:[0xbfbcb1,.97,.28]};
  const [roadTone,dryRoughness,reflections]=dryProfiles[circuitId]??dryProfiles.ginestre;
  // The moisture map is an authored pattern, not a perpetual wet surface.
  // Dry tarmac preserves the PBR texture without weather-specific highlights.
@@ -393,16 +433,21 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
  // retained moisture beyond the heavy tyre paths by the drains. Film is illumination,
  // not an acetate overlay or the always-wet road; active rain adds its own wider pool.
  if(circuitId==='city'){
-  const prev=asphalt.onBeforeCompile,ck=asphalt.customProgramCacheKey;asphalt.customProgramCacheKey=()=>ck.call(asphalt)+'|port-drained97';
+  const prev=asphalt.onBeforeCompile,ck=asphalt.customProgramCacheKey;asphalt.customProgramCacheKey=()=>ck.call(asphalt)+'|port-catchpit';
   asphalt.onBeforeCompile=function(sh,r){prev.call(this,sh,r);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 portLane;').replace('#include <begin_vertex>','#include <begin_vertex>\nportLane=uv;');
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 portLane;').replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-   float shoreEdge=smoothstep(1.55,2.53,abs(portLane.x)),poolPhase=.54+.21*sin(portLane.y*.53+.9*sin(portLane.y*.177))+.15*sin(portLane.y*.104-.43*portLane.x)+.12*(roadFP-.5);
-   float saltFilm=shoreEdge*smoothstep(.50,.76,poolPhase);roughnessFactor*=1.-.47*saltFilm;diffuseColor.rgb*=1.-.14*saltFilm;`);};}
+   // Crossfall to the narrow heel of the open drain, not both wheel paths.
+   float shoreEdge=1.-smoothstep(.05,.38,abs(2.1*abs(portLane.x)-5.86));
+   float poolPhase=fract(portLane.y*.062-1.3*sign(portLane.x));
+   float fadeDrain=1.-smoothstep(13.,48.,length(vViewPosition));
+   float saltFilm=shoreEdge*smoothstep(.27,.45,poolPhase)*(1.-smoothstep(.46,.63,poolPhase))*fadeDrain;
+   roughnessFactor*=1.-.23*saltFilm;diffuseColor.rgb*=1.-.25*saltFilm;`);};}
 
  // All regional road pieces share geometry buffer attributes (including smooth boundary normals)
  // but each gets its own tight culling bounds. No five full road vertex buffers.
  if(road.idx!==part.asphalt)for(const k of Object.keys(part))for(const n of part[k])road.idx.push(n);
  const sourceGeo=geometry(T,road);sourceGeo.setAttribute('roadFinish',new T.Uint8BufferAttribute(finish,1,true));const pos=sourceGeo.attributes.position,pt=new T.Vector3();
+ if(track.branches)surveyMouths(T,sourceGeo,track);
  function surfaceMesh(key,title,material){const ids=part[key];if(!ids.length)return;if(ids.length===road.idx.length){const o=new T.Mesh(sourceGeo,material);o.name='Worn basalt asphalt / crowned & lightly damp'+title;o.userData.drivingSurface=key;o.receiveShadow=true;group.add(o);return o;}const sg=new T.BufferGeometry();for(const k in sourceGeo.attributes)sg.setAttribute(k,sourceGeo.attributes[k]);sg.setIndex(ids);const bounds=new T.Box3();
   for(const i of ids)bounds.expandByPoint(pt.fromBufferAttribute(pos,i));sg.boundingBox=bounds;sg.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
   const o=new T.Mesh(sg,material);o.name='Worn basalt asphalt / crowned & lightly damp'+title;o.userData.drivingSurface=key;o.receiveShadow=true;group.add(o);return o;}
@@ -413,17 +458,21 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
   addScan(concrete,{albedo:'limewash.webp',normal:'plaster-normal.webp',normalWeight:.22,anisotropy:4});
   finishHarunaDrainage(concrete,track);
  }
- if(track.surfaceSegments){const materials={};
+ const materials={asphalt};
+ if(track.surfaceSegments){
   const styles=[['wornAsphalt',' / river valley patchwork',0xacaaa1,.92,.33],['gravel',' / gravel fan',0xc0a681,1,.88],['packedGravel',' / compact canyon aggregate',0xab9384,.91,.42],['chipSeal',' / ridge rolled chip seal',0xc0bfaa,.91,.49]];
-  for(const [key,title,color,roughness,norm] of styles){const m=materials[key]=closeMaterial(T,{...roadMaps,normalScale:new T.Vector2(norm,norm),roughness,metalness:0,color,vertexColors:true});surfaceMesh(key,title,m);if(key==='wornAsphalt'||key==='chipSeal')addScan(m,{...wearingCourseScan,normalWeight:key==='chipSeal'?.73:.34});
+  for(const [key,title,color,roughness,norm] of styles){
+   if(!part[key].length&&!track.branches?.some(b=>b.surface===key))continue;
+   const m=materials[key]=closeMaterial(T,{...roadMaps,normalScale:new T.Vector2(norm,norm),roughness,metalness:0,color,vertexColors:true});surfaceMesh(key,title,m);if(key==='wornAsphalt'||key==='chipSeal')addScan(m,{...wearingCourseScan,normalWeight:key==='chipSeal'?.73:.34});
    if(key==='wornAsphalt'||key==='chipSeal')installFinish(m,circuitId);
   }
   async function addBallast(){
    const {paveBayin}=await import('../../assets/terrain/region-light.mjs');
    await Promise.all(['gravel','packedGravel'].map(async kind=>{
-    const material=materials[kind];
+    const material=materials[kind];if(!material)return;
     await paveBayin(T,material,kind);
     installUnsealedFinish(T,material,track,kind==='packedGravel');
+    if(track.branches)finishFork(material,true);
    }));
   }
   if(typeof window!=='undefined'&&typeof Image==='function'&&typeof requestAnimationFrame==='function')scans.push(new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(addBallast().catch(()=>false))))));
@@ -474,6 +523,11 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
  const grit=closeMaterial(T,{color:circuitId==='forest'?0xc7c0a4:0xfffdf7,roughness:1,metalness:.0,vertexColors:true,normalMap:roadMaps.normalMap,normalScale:new T.Vector2(.67,.67),
   blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor});
  shoulderFinish(grit,circuitId);addScan(grit,{albedo:'shoulder-gravel.webp'});
+ let fitBranchBanks;
+ if(track.branches){
+  for(const m of ['asphalt','wornAsphalt','chipSeal'])if(materials[m])finishFork(materials[m]);
+  fitBranchBanks=buildBranchRoads(T,group,track,materials,grit);
+ }
  const apronSkirt=mesh('Sealed road shoulder / camber to limestone gravel',shoulder,grit,true);
  const groundContact=new T.Uint8BufferAttribute(new Uint8Array(shoulder.pos.length/3),1,true);
  apronSkirt.geometry.setAttribute('vergeContact',groundContact);
@@ -485,6 +539,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
  // One call from terrain startup. Sample the actual ground under each outer knot.
  track.conformShoulderToGround=function(ground,terrain,mayWork){
   if(typeof ground!=='function'||this.vergeConformed||this.vergeConforming)return false;
+  if(fitBranchBanks){fitBranchBanks(ground,terrain);fitBranchBanks=null;}
   const g=apronSkirt.geometry,pos=g.getAttribute('position'),norm=g.getAttribute('normal');
   if(terrain?.scansReady)terrain.scansReady.then(()=>{let ref=null;terrain.group?.traverse?.(o=>{if(!ref)ref=o.material?.userData?.vergeScan;});
    if(ref?.map){grit.userData.vergeScan=ref;if(grit.userData.vergeUniforms){const u=grit.userData.vergeUniforms;u.vgScan.value=ref.map;u.vgScale.value=ref.scale;u.vgNeutral.value=ref.neutral;u.vgSource.value=1;
@@ -545,9 +600,10 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
  // Region paint follows actual changes in sight distance. Lanes and rail geometry are not altered.
  const freshRanges=meta?[[0,.045*L],...track.practiceSections.map(p=>[p.start,p.end]),[L-90,L]]:[[0,136],[267,351],[905,1116],[1363,1450],[1948,2028],[L-90,L]];
  const cuts=[...new Set([0,L,...freshRanges.flat()])].sort((a,b)=>a-b);
+ const edgePaint=scenicRim?rimRock.edge:({forest:cedarLane,city:freightLane,bayin:bayinLaneEdge,ginestre:ginestreLaneEdge,alpine:galibierLaneEdge})[circuitId]??5.57;
  const bridgePaint=extension&&circuitId==='forest'?track.practiceSections.find(section=>section.id==='ridge'):null;
  for(const side of [-1,1])for(let i=0;i+1<cuts.length;i++){
-   const a=cuts[i],b=cuts[i+1],mid=(a+b)*.5,fresh=freshRanges.some(([m,n])=>mid>=m&&mid<=n),w=dress.ew*(fresh?1:.83),d=side*(circuitId==='forest'?5.66:circuitId==='bayin'?bayinLaneEdge:5.57);
+   const a=cuts[i],b=cuts[i+1],mid=(a+b)*.5,fresh=freshRanges.some(([m,n])=>mid>=m&&mid<=n),w=dress.ew*(fresh?1:.83),d=side*edgePaint;
    // Timber-road side stripes fade/intermit on straight, quiet sections between actual bends.
    if(circuitId==='forest'&&!fresh){
     for(let u=a;u<b;u+=16.5){
@@ -560,6 +616,15 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
      const span=lerp(solid?16.5:5.2,16.5,bridgeJoin);
      const halfWidth=lerp(w,dress.ew,bridgeJoin);
      paintStrip(line,track,u,Math.min(b,u+span),d-halfWidth,d+halfWidth,.018,lerp(solid?.83:.65,.96,bridgeJoin),2.3);
+    }
+   }
+   else if(circuitId==='alpine'){
+    // On the high pass ploughing wears away the middle of each old
+    // edge stripe. Runs bridge the narrow turns and open on straights.
+    const period=6.5;
+    for(let u=a;u<b;u+=period){
+     const bend=!!markingRun(track,braking,u),end=Math.min(b,u+(bend||fresh?period:3.42));
+     paintStrip(line,track,u,end,d-w,d+w,.016,bend?.85:fresh?.78:.63,1.2);
     }
    }
    else if(circuitId==='akina')paintStrip(line,track,a,b,d-w,d+w,.012,fresh?.94:.84,1.22,
@@ -589,6 +654,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
    if(solid&&unbroken===null)unbroken=s;else if(!solid)flush(s);}
  for(let s=2.9;s<L;s+=dress.cycle){const e=Math.min(s+dress.dash,L);
    if(solidAt((s+e)/2,markingRun(track,braking,(s+e)/2)))continue;
+   if(circuitId==='alpine'&&sample(s).y>103)continue;
    paintStrip(akinaCenter,track,s,e,-dress.cw,dress.cw,.02,.88,1.5);}
  const checker=arrays();
  for(let row=0;row<2;row++)for(let col=0;col<20;col++){
@@ -731,19 +797,25 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
    roadbox(red,s,d,top-.017,.258,.084,.259);
    roadbox(pale,s-.126,d,top-.029,.13,.048,.018);
  }
- const profile=RAIL_PROFILE,railRunOrigins=[];
- function beamRun(distA,distB,side){
+ const profile=RAIL_PROFILE,railRunOrigins=[],upstand=circuitId==='city'?arrays():null;
+ function beamRun(distA,distB,side,edge){
   const n=railStationCount(distA,distB),b0=steel.pos.length/3,per=profile.length;
   for(let i=0;i<=n;i++){
-   const s=railStationS(distA,distB,i,n),p=sample(s),end=Math.min(s-distA,distB-s),fade=ease(0,4.6,end),d0=railBaseAt(distA,distB,s),top=-.19-.36*(1-fade);
+   const s=railStationS(distA,distB,i,n),p=(edge?.sample??sample)(s),end=Math.min(s-distA,distB-s),fade=edge?.cap?1:ease(0,4.6,end),d0=edge?.base(s)??railBaseAt(distA,distB,s),top=-.19-.36*(1-fade);
    for(let j=0;j<per;j++){const v=profile[j],d=side*(d0-v[0]),t=j/(per-1),k=(.77+.14*t)+.05*Math.sin(s*.017);
     vbuf(steel,...off(p,d,top+v[1]),s*.53,t*.52,[k,k*.995,k*.969]);railRunOrigins.push(side*(distA+1));}
    if(i<n)for(let j=0;j<per-1;j++){const b=b0+i*per+j;steel.idx.push(b,b+1,b+per,b+1,b+per+1,b+per);}
   }
+  if(upstand)quayParapet(track.layout,distA,distB,n,side,
+   {sample,offset:off,at:railStationS,base:railBaseAt,buffer:upstand,vertex:vbuf});
   // Light silhouettes for first paint; replaced, in place, by folded steel C-posts.
-  for(let s=distA+2.1;s<distB-1.3;s+=4.2){const p=sample(s),y=deck(W)-.16;bx(interim,...off(p,side*(railBaseAt(distA,distB,s)+.10),y+.39),.115,.79,.17,p.yaw);}
+  for(let s=distA+2.1;s<distB-1.3;s+=4.2){
+   const p=(edge?.sample??sample)(s),y=deck(W)-.16,base=edge?.base(s)??railBaseAt(distA,distB,s);
+   bx(edge?postMat:interim,...off(p,side*(base+.10),y+.39),.115,.79,.17,p.yaw);
+  }
  }
  for(const side of [-1,1])for(const [a,b] of track.railRanges[side])beamRun(a*L,b*L,side);
+ for(const b of track.branches??[])for(const run of b.rails)beamRun(run.start,run.end,run.side,run);
  // Drainage channels among the sealed shoulders: aligned grilles and individual cross-slats.
  const drainMat=boxMat('Dark drainage pockets',0x323939,.59,.36),slatMat=boxMat('Slim cast iron gutter slats',0x585f5e,.50,.57);
  for(const s0 of [23,92,253,411,678,946,1062,1248,1439,1660,1835,1991,2179,2324]){const side=s0%3?-1:1,d=side*(W+.25);
@@ -781,12 +853,23 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
  }
  for(const d of [10.7,10.89])roadbox(fascia,hs+1.44,d,1.35,.04,.69,.42);
  }
+ if(upstand?.idx.length){
+  const cast=closeMaterial(T,{color:0xaba79e,vertexColors:true,roughness:.86,side:T.DoubleSide});
+  addScan(cast,{albedo:'limewash.webp',normal:'plaster-normal.webp',normalWeight:.38,anisotropy:4});
+  mesh('Meridian / freight viaduct edge beams',upstand,cast,true,true);
+ }
+ if(circuitId==='city'&&track.layout==='grand'){
+  const masts=arrays();approachLights(sample,masts,vbuf);
+  mesh('Meridian / cantilever luminaires on the tidal cut',masts,
+    closeMaterial(T,{color:0xc7c7c3,roughness:.56,metalness:.38,vertexColors:true,side:T.DoubleSide}),true,true);
+ }
  const steelMat=closeMaterial(T,{...railProperties(circuitId),...zincGrain(T,quickArt?40:128),vertexColors:true,side:T.DoubleSide});
  finishRails(T,steelMat,circuitId);
  addScan(steelMat,{coating:'galvanized-wear.webp'});
  const railMesh=mesh('W-beam / formed galvanized roadside barriers',steel,steelMat,true,true);
  if(railMesh)railMesh.geometry.setAttribute('railRunOrigin',new T.Float32BufferAttribute(railRunOrigins,1));
  for(let s=7;circuitId!=='akina'&&s<L;s+=14.3){for(const side of [-1,1]){
+   if(track.inJunction?.(s,side))continue;
    const barrier=hasRail(s,side);
    if(barrier){if(Math.floor(s/14.3)%2===1){const d=7.90;roadbox(rubber,s,side*d,.507,.064,.161,.123);
       roadbox(side<0?red:pale,s-.071,side*d,.51,.049,.086,.023);}continue;}
@@ -798,9 +881,15 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
    flex=null;
  }}
  // Low-profile road studs catch the headlamps without night-game glow.
- for(let s=4.2;circuitId!=='akina'&&s<L;s+=17){for(const side of [-1,1]){const dd=side*5.81;roadbox(rubber,s,dd,deck(dd)+.040,.075,.045,.10);roadbox(pale,s-.038,dd,deck(dd)+.058,.054,.02,.024);}}
+ for(let s=4.2;circuitId!=='akina'&&s<L;s+=17){for(const side of [-1,1]){if(track.inJunction?.(s,side)||/gravel/i.test(track.surfaceType?.(s))&&track.branches)continue;const dd=side*5.81;roadbox(rubber,s,dd,deck(dd)+.040,.075,.045,.10);roadbox(pale,s-.038,dd,deck(dd)+.058,.054,.02,.024);}}
  // Shared sign face atlas: enamel black/yellow chevrons, 1970s direction signs, plausible local graphics.
  const signFaces=arrays(),signNames=['left','right','blue','60','danger','faro','vigneti','capo','30','route','blueKm','start','100','50','bus'];
+ // Branch directions are on dedicated backed plates. The three spare
+ // cells in this course's atlas carry measured slope warnings.
+ if(track.gradeBoards){
+  for(const unused of ['bus','blueKm'])signNames.splice(signNames.indexOf(unused),1);
+  signNames.push(...track.gradeBoards.map(b=>b.kind));
+ }
  const tileW=256,tileH=128,atlasCols=4,atlasRows=4;
  let atlas=null;
  if(typeof document!=='undefined'||typeof OffscreenCanvas!=='undefined'){
@@ -810,7 +899,9 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
     for(let i=0;i<signNames.length;i++){
      const name=signNames[i];g.save();g.translate((i%atlasCols)*tileW,Math.floor(i/atlasCols)*tileH);
      g.fillStyle='#818783';g.fillRect(0,0,256,128);
-     if(regionalSignArt(g,circuitId,meta,name)){/* drawn above */}
+     const slope=track.gradeBoards?.find(b=>b.kind===name);
+     if(slope)paintGradePlate(g,slope.grade);
+     else if(regionalSignArt(g,circuitId,meta,name)){/* drawn above */}
      else if(circuitId==='desert'&&name==='blue'){
        // High-contrast route shield and after-crest arrow. Geometry, not a font: at 33m the prior text-only board read as a blank blue block.
        g.fillStyle='#b8b195';g.fillRect(0,0,256,128);g.fillStyle='#1d3335';g.fillRect(4,4,248,120);g.fillStyle='#d8d4bc';g.fillRect(7,7,242,114);
@@ -857,6 +948,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
    }
  }
  function sign(s,d,kind,w,h,cy=2.0,ang=0){
+   if(track.inJunction?.(s,Math.sign(d)))return;
 
    const p=sample(s),ctr=off(p,d,cy),yaw=p.yaw+PI+ang,tx=Math.cos(yaw),tz=-Math.sin(yaw),nx=Math.sin(yaw),nz=Math.cos(yaw);
    const dw=w>.95&&kind!=='left'&&kind!=='right'?w*.325:0;
@@ -872,7 +964,13 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
    signFaces.idx.push(dI,dI+1,dI+2,dI,dI+2,dI+3);
  }
  // Right-hand-facing sign placements: while looking +Z screen right is -X.
- for(const [s,d,k,w,h,y] of [[.016,-8.72,'blue',2.65,1.18,2.19],[.071,-8.71,'60',.69,.69,1.80],[.195,-8.8,'faro',2.26,1.05,2.18],[.275,-8.6,'danger',.88,.83,1.87],[.388,-8.6,'30',.66,.66,1.85],[.564,-8.7,'capo',2.16,1.0,2.18],[.676,-8.84,'route',1.04,.66,1.95],[.776,-8.7,'vigneti',2.15,1.0,2.1],[.927,-8.6,'blueKm',.81,.52,1.79],[.9956,-8.65,'start',2.14,1.05,2.22]])sign(s*L,d,k,w,h,y);
+ if(track.gradeBoards){
+  // Left-hand traffic. Name boards precede the corresponding section.
+  for(const b of track.gradeBoards)sign(b.s,9.48,b.kind,2.42,1.21,1.88,-.08);
+  for(const [s,name] of [[290,'blue'],[714,'faro'],[3980,'capo'],[6742,'vigneti'],[L-63,'start']])
+   sign(s,9.42,name,2.75,1.38,2.14,-.06);
+  for(const q of track.gutterRanges)sign(q.apex-81,8.95,'30',.86,.86,1.74,-.08);
+ }else for(const [s,d,k,w,h,y] of [[.016,-8.72,'blue',2.65,1.18,2.19],[.071,-8.71,'60',.69,.69,1.80],[.195,-8.8,'faro',2.26,1.05,2.18],[.275,-8.6,'danger',.88,.83,1.87],[.388,-8.6,'30',.66,.66,1.85],[.564,-8.7,'capo',2.16,1.0,2.18],[.676,-8.84,'route',1.04,.66,1.95],[.776,-8.7,'vigneti',2.15,1.0,2.1],[.927,-8.6,'blueKm',.81,.52,1.79],[.9956,-8.65,'start',2.14,1.05,2.22]])sign(s*L,d,k,w,h,y);
  // Distance boards exactly 120 / 60 m before the tight inland bend's apex,
  // measured at 100 / 50 metres before physical turn-in, not fractions of a lap.
  const apex=track.practiceSections?track.practiceSections[1].apex:project(197,376).s, turnIn=apex-20;
@@ -886,7 +984,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
  for(let s=8;s<L-17;s+=5.3){const a=sample(s-12),b=sample(s+12),dy=angular(b.yaw-a.yaw);
    if(Math.abs(dy)<.43||s-lastCurve<20)continue;
    // Haruna's five signed hairpins use the terrain-fitted backplate assemblies.
-   if(circuitId==='akina'&&track.gutterRanges.some(turn=>s>turn.start-22&&s<turn.end+16))continue;
+   if(circuitId==='akina'&&!extension&&track.gutterRanges.some(turn=>s>turn.start-22&&s<turn.end+16))continue;
    const side=dy>0?-1:1;sign(s+7,side*8.84,dy>0?'left':'right',1.44,.65,1.33,-side*.065);lastCurve=s;
  }
  const signMat=closeMaterial(T,{color:atlas?0xffffff:0x677a74,map:atlas,alphaTest:.46,roughness:.56,metalness:.09,side:T.DoubleSide});
@@ -909,5 +1007,6 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
    for(const result of results)if(result.status==='rejected')console.warn('Optional Haruna roadside: '+result.reason.message);
   });
  }
+ if(track.branches)addJunctionSigns(T,group,track);
  track.quickArt=quickArt;track.root=group;track.scansReady=Promise.all(scans);return track;
 }

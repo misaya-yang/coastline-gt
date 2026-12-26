@@ -1,4 +1,4 @@
-import {weatherId} from '../weather/weather-profile.mjs';
+import {weatherId,forecastSeed} from '../weather/weather-profile.mjs';
 import {grandRoute} from '../../assets/track/grand-routes.mjs';
 // Only IDs known to the local catalogue travel in either direction. Never
 // persist or forward arbitrary URL parameters to other pages or save slots.
@@ -21,6 +21,7 @@ export function readSelection(catalog,input=''){
          circuitId:choose(catalog.circuits,q.get('circuit')??(sample?'desert':null),catalog.defaultCircuitId)};
  if(validTime(selection.circuitId,q.get('time')))selection.time=q.get('time');
  if(weather!=='clear')selection.weather=weather;
+ if(weather==='dynamic')selection.weatherSeed=forecastSeed(q.get('forecast'));
  if(sample&&selection.circuitId==='desert')selection.scene='mesa';
  const layout=routeLayout(selection.circuitId,q.get('layout'),selection.scene);
  if(layout)selection.layout=layout;
@@ -37,6 +38,7 @@ export function selectionHref(catalog,selection={},destination='race'){
  const q=new URLSearchParams({car:choose(catalog.cars,selection.carId,catalog.defaultCarId),
                              circuit:choose(catalog.circuits,selection.circuitId,catalog.defaultCircuitId)});
  const weather=weatherId(selection.weather);if(weather!=='clear')q.set('weather',weather);
+ if(weather==='dynamic')q.set('forecast',forecastSeed(selection.weatherSeed));
  if(validTime(q.get('circuit'),selection.time))q.set('time',selection.time);
  if(selection.scene==='mesa'&&q.get('circuit')==='desert')q.set('scene','mesa');
  const layout=routeLayout(q.get('circuit'),selection.layout,q.get('scene'));

@@ -2,6 +2,7 @@ import {buildGinestreCapeBrush} from './ginestre-biomes.mjs';
 import {grid as SURVEY_GRID} from './ginestre-relief.mjs';
 import {appendGinestreWoodland,ginestreWoodlandMaterial} from './ginestre-uplands.mjs';
 import {gradeFoceCape} from './ginestre-foce.mjs';
+import {foceSandstone,mescoSandstone,settleCape} from './ginestre-topography.mjs';
 
 const clamp = x => Math.min(1,Math.max(0,x));
 const lerp = (a,b,t) => a + (b-a)*t;
@@ -256,11 +257,12 @@ function coastCoppice(T,mesh,{p,width,height,step,level,landCover,chainIndex,low
  * Their low seaward edges and the ridgeline are one heightfield, so the sea,
  * silhouettes and overlapping coastal valleys read as the same geography.
  */
-export function composeGinestreCoast(T,capes,{material,level=-17,low=false,grand=false}={}) {
- const step=low?11:5.5;
+export function composeGinestreCoast(T,capes,{material,level=-17,low=false,grand=false,
+ sunlight=[-.797,.119,-.592],weather='clear'}={}) {
  const all=[];
  const {material:canopyMaterial}=ginestreWoodlandMaterial(T,low);
  for (const [chainIndex,chain] of CHAINS.entries()) {
+  const step=low?11:4;
   const windows=capes.slice(chain.start,chain.end).map(surveyWindow);
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
   const extend=(x,z,r)=>{
@@ -317,7 +319,8 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false,grand
    const riprap=foldedScarp(x,z,rise,chainIndex);
    const aboveWater=smooth(7,22,rise);
    const elevation=baseY+lower+micro+(incision?.slope??0)*aboveWater+riprap.height;
-   p.set([x,chainIndex===1?gradeFoceCape(x,z,elevation):elevation,z],k);
+   const arm=chainIndex===1?foceSandstone(x,z,gradeFoceCape(x,z,elevation)):mescoSandstone(x,z,elevation);
+   p.set([x,arm,z],k);
    cutBrush[j*width+i]=(incision?.humus??0)*aboveWater;
    ribExpose[j*width+i]=riprap.exposure;
    const strata=smooth(.12,.62,hard)*lithology;
@@ -345,6 +348,7 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false,grand
    colors.set([uniform.r,uniform.g,uniform.b],k);
    g.set([clamp((1-vegetation*.81)*.78+(source.rock||0)*measured*.18),clamp(.55*throat+.46*sourcePelite),lithology],k);
   }
+  settleCape(p,width,height,step,level,chainIndex===0);
   const connected=new Uint8Array(width*height), frontier=[];
   const [coreX,coreZ]=chain.spine[1];
   const start=Math.round((coreX-minX)/step)+Math.round((coreZ-minZ)/step)*width;
@@ -357,10 +361,15 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false,grand
    }
   }
   for(let n=0;n<connected.length;n++)if(!connected[n]&&p[n*3+1]>level)p[n*3+1]=level-.14;
-  // The live shadow camera follows the car, so it cannot cast a shadow on
-  // these capes. Sample the height field toward the authored low afternoon
-  // sun to give the dry spurs and cuts their own local horizon shadows.
-  const towardSun=[[-2,-1],[-4,-3],[-7,-5],[-12,-9],[-20,-15]],brush=[];
+  // The camera's shadow map stops at the verge. Trace the local horizon
+  // along the same azimuth and altitude as the currently registered sky.
+  const horizontal=Math.max(.001,Math.hypot(sunlight[0],sunlight[2]));
+  const towardSun=weather==='clear'?[12,24,46,79,126,211].map(distance=>{
+   const di=Math.round(distance*sunlight[0]/(horizontal*step));
+   const dj=Math.round(distance*sunlight[2]/(horizontal*step));
+   return [di,dj,step*Math.hypot(di,dj)*sunlight[1]/horizontal];
+  }):[];
+  const brush=[];
   for(let j=0;j<height;j++)for(let i=0;i<width;i++){
    const j0=j*width+i,n=j0*3,here=p[n+1];
    if(here<level+.15)continue;
@@ -381,16 +390,19 @@ export function composeGinestreCoast(T,capes,{material,level=-17,low=false,grand
    g[n]=clamp(g[n]+.28*face-.39*cover);
    g[n+2]=clamp(g[n+2]+.28*face);
    let blocker=-1;
-   for(const [di,dj] of towardSun) {
-    if(i+di<0||j+dj<0)continue;
+   for(const [di,dj,rise] of towardSun) {
+    if(i+di<0||j+dj<0||i+di>=width||j+dj>=height)continue;
     const yy=p[((j+dj)*width+i+di)*3+1];
-    blocker=Math.max(blocker,yy-here-.102*step*Math.hypot(di,dj));
+    blocker=Math.max(blocker,yy-here-rise);
    }
    const shadow=smooth(-.42,5.1,blocker);
+   const depression=(p[(j*width+x1)*3+1]+p[(j*width+x0)*3+1]+
+    p[(z1*width+i)*3+1]+p[(z0*width+i)*3+1]-4*here)/step;
+   const contact=1-.28*smooth(.12,2.3,depression);
    const seaBounce=.14*smooth(.14,.66,ribExpose[j0])*(1-smooth(49,78,here-level));
-   colors[n]=uniform.r*lerp(.91,.49+seaBounce,shadow);
-   colors[n+1]=uniform.g*lerp(.93,.52+seaBounce,shadow);
-   colors[n+2]=uniform.b*lerp(.91,.50+seaBounce*1.12,shadow);
+   colors[n]=contact*uniform.r*lerp(.99,.64+seaBounce,shadow);
+   colors[n+1]=contact*uniform.g*lerp(1,.68+seaBounce,shadow);
+   colors[n+2]=contact*uniform.b*lerp(.99,.71+seaBounce*1.12,shadow);
   }
   for(let j=0;j<height-1;j++)for(let i=0;i<width-1;i++){
    const a=j*width+i,b=a+1,c=a+width,d=c+1;

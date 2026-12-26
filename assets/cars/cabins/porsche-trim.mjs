@@ -115,7 +115,33 @@ export function roadCabin930(T){
  return g;
 }
 
+// The original reflective island has no driver-facing casing or support.
+// Fit a rubber rim to its tilted perimeter and take its joint to the header.
+// It shares the cabin trim batch on both static and live mirror settings.
+function mirror930(T,kit){
+ const edge=[[-.0802,1.1419,.1772],[.0806,1.1477,.1930],[.0867,1.1465,.1937],
+  [.0921,1.1429,.1947],[.0954,1.1373,.1958],[.1060,1.1033,.2014],[.1063,1.0984,.2021],
+  [.1045,1.0959,.2021],[.0999,1.0946,.2019],[-.0972,1.0875,.1826],[-.1018,1.0885,.1820],
+  [-.1036,1.0908,.1815],[-.1038,1.0956,.1810],[-.0947,1.1305,.1772],
+  [-.0916,1.1360,.1770],[-.0865,1.1401,.1770]];
+ const points=[.001,1.119,.209],faces=[],n=edge.length;
+ for(const [sx,sy,d] of [[.995,.988,-.001],[1.036,1.11,-.002],[1.057,1.19,.002],[1.047,1.16,.014]]){
+  const base=points.length/3;
+  for(const [x,y,z] of edge)points.push(x*sx,1.118+(y-1.118)*sy,z+d);
+  if(base>1)for(let i=0;i<n;i++){
+   const a=base+i,b=base+(i+1)%n;
+   faces.push(a-n,b-n,a,b-n,b,a);
+  }
+ }
+ for(let i=0;i<n;i++)faces.push(0,3*n+i+1,3*n+(i+1)%n+1);
+ kit.append('rim',points,faces);
+ kit.solid('rim',new T.SphereGeometry(.013,12,8),.001,1.128,.204);
+ kit.cord('rim',[[.001,1.128,.204],[0,1.165,.196],[0,1.188,.151],[0,1.210,.108]],.0085);
+ kit.solid('rim',new T.BoxGeometry(.047,.014,.040),0,1.207,.108,.10);
+}
+
 export function classicTrim(T,kit) {
+ mirror930(T,kit);
  classicDash(T,kit);
  classicTub(T,kit);
  const edge=Array.from({length:17},(_,i)=>-1+i/8);

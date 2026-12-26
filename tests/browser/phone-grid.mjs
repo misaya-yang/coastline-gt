@@ -30,7 +30,14 @@ try{
       const modal=page.locator('#phoneGrid'),go=page.locator('#phoneGridGo');
       assert.equal(await modal.isVisible(),false);assert.equal((await tick()).mode,'menu');
       await page.locator('#setupBtn').tap();assert.equal(await page.locator('#setupDialog').isVisible(),true);
-      assert.deepEqual(await page.evaluate(()=>['setupCircuit','setupCar','setupWeather'].map(id=>document.getElementById(id).options.length)),[7,8,3]);
+      assert.deepEqual(await page.evaluate(()=>['setupCircuit','setupCar','setupWeather'].map(id=>document.getElementById(id).options.length)),[8,8,4]);
+      await page.locator('#setupCircuit-akina').tap();
+      await page.locator('#setupWeather-dynamic').tap();
+      await page.locator('#setupForecast').selectOption('4');
+      for(const selector of ['#setupWeather-dynamic','#setupForecast','#setupTime-night']){
+        const box=await page.locator(selector).boundingBox();
+        assert.ok(box&&box.width>=44&&box.height>=44&&box.x+box.width<=width,selector+' can be tapped');
+      }
       await page.locator('#cancelSetup').tap();await shot('paddock');
       await page.locator('#practiceBtn').tap();await modal.waitFor();
       assert.equal((await tick()).mode,'menu');assert.equal(await go.isVisible(),false);

@@ -18,7 +18,7 @@ def case_url(base, case):
             raise ValueError(f"Expected a catalog ID for {key}: {case[key]}")
     query = {key: case[key] for key in ("circuit", "car", "weather", "quality")}
     if case.get("layout") == "grand":
-        if case["scene"] != "regional" or case["circuit"] == "akina":
+        if case["scene"] != "regional" or case["circuit"] == "yunling":
             raise ValueError("No grand layout for this course")
         query["layout"] = "grand"
     if case["scene"] == "mesa":

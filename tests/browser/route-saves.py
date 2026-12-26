@@ -1,4 +1,4 @@
-"""Drive all seven released routes in Chrome with an earlier game's storage keys.
+"""Drive the eight released routes in Chrome with an earlier game's storage keys.
 
 Only isolated loopback browser profiles are used. No player data is read.
 """
@@ -14,7 +14,7 @@ from local_case import case_url, read_hardware_webgl, verify_case
 CASES=[
  ('ginestre','930','clear'), ('alpine','chiron','fog'), ('forest','gt3','rain'),
  ('city','amggt','rain'), ('bayin','r8','clear'), ('desert','f40','clear'),
- ('akina','gtr','fog'), ('akina','svj','rain'),
+ ('akina','gtr','fog'), ('akina','svj','rain'), ('yunling','r8','clear'),
 ]
 IDS="""const {GAME_CATALOG:c} = await import('node:url').then(({pathToFileURL})=>
   import(pathToFileURL(process.argv[1]+'/src/catalog/game-catalog.mjs')));
@@ -36,8 +36,12 @@ def main():
     def keys(root):
         return json.loads(subprocess.check_output(['node','--input-type=module','-e',IDS,str(root.resolve())]))
     previous=keys(args.baseline)
-    assert previous==keys(Path(__file__).resolve().parents[2])
-    assert len(set(previous.values()))==168
+    current=keys(Path(__file__).resolve().parents[2])
+    existing={k:v for k,v in current.items() if not k.startswith('yunling/')}
+    assert len(existing)==len(set(existing.values()))==168
+    assert len(current)==len(set(current.values()))==192
+    # A seven-circuit release cannot have a best time on the new network.
+    assert previous==(existing if len(previous)==168 else current)
     seed={key:json.dumps({'time':187+i/10,'frames':[[0,0,0,0,0],[1,0,0,5,0]]}) for i,key in enumerate(previous.values())}
     summary=[]
     with sync_playwright() as api:
@@ -67,8 +71,8 @@ def main():
             hardware=read_hardware_webgl(page)
             state=page.evaluate('__coastState()')
             verify_case(state,case)
-            expected=previous['/'.join((circuit,car,weather))]
-            assert state['best']==json.loads(seed[expected])['time'], (case,state['best'])
+            expected=previous.get('/'.join((circuit,car,weather)))
+            assert state['best']==(json.loads(seed[expected])['time'] if expected else None), (case,state['best'])
             race=car=='svj'
             page.locator('#raceAiBtn' if race else '#startBtn').click()
             page.keyboard.down('w')

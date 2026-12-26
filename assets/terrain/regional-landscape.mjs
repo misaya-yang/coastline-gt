@@ -1,3 +1,4 @@
+import {twinRidges} from './haruna-traverse/entry.mjs';
 import {skyGradation} from '../lighting/sky/gradation.mjs';
 import {refineFormation} from './desert-survey/lattice.mjs';
 import {hinge} from '../../src/world/roadside-posts.mjs';
@@ -10,6 +11,7 @@ import {followSun} from '../../src/render/sun-shadow.mjs';
 import {pass96Sample} from './pass96-fields.mjs';
 import {estuaryHeight,estuaryMeadow,applyEstuaryGround} from './estuary-landform.mjs';
 import {harunaWeatheredCut} from './haruna-cut.mjs';
+import {alderCreekBed} from './alder-creek-bed.mjs';
 import {alderHillsideRelief} from './alder-relief.mjs';
 import {alderCutbank} from './alder-cutbank.mjs';
 import {alderClassicRelief} from './alder-classic-regrowth.mjs';
@@ -253,6 +255,16 @@ function makeGround(T,group,track,datum,id,mat,low){
   axis.sort((a,b)=>a-b);
  }
  axis.push(...ring);
+ if(id==='alpine'){
+  // The far side of the east and south valleys extends beyond the local
+  // 1.82 km survey. Keep every inner cell (and the rail profile) intact.
+  const steps=low?14:24;
+  for(let i=1;i<=steps;i++){
+   const edge=1820+Math.round(840*i/steps);
+   axis.unshift(-edge);
+   axis.push(edge);
+  }
+ }
  if(id==='akina'&&!low){
   // Resolve smaller surveyed gullies and ridge shoulders outside the road lattice.
   for(const [i,a] of axis.slice(0,-1).entries()){
@@ -299,6 +311,18 @@ function makeGround(T,group,track,datum,id,mat,low){
      axis.push(.5*(a+mid),.5*(mid+b));
     }
    }
+  }
+  axis.sort((a,b)=>a-b);
+ }
+ if(id==='forest'){
+  // A single 270 m chord used to replace entire conifer ridges. Preserve
+  // the old shoulder nodes and subdivide only the exposed outer terrain.
+  const edges=axis.slice();
+  for(let i=1;i<edges.length;i++){
+   const a=edges[i-1],b=edges[i],mid=Math.abs((a+b)*.5);
+   if(mid<(grand?1130:540))continue;
+   const n=Math.ceil((b-a)/(low?34:18));
+   for(let j=1;j<n;j++)axis.push(mix(a,b,j/n));
   }
   axis.sort((a,b)=>a-b);
  }
@@ -364,7 +388,7 @@ function makeGround(T,group,track,datum,id,mat,low){
  const chunk=formation||grand?56:pass?36:surveyed?32:26;for(let j=0;j<count-1;j+=chunk)for(let i=0;i<count-1;i+=chunk){const endI=Math.min(i+chunk,count-1),endJ=Math.min(j+chunk,count-1),si=[],tile=new T.BufferGeometry();let low=Infinity,high=-Infinity;
   for(let z=j;z<=endJ;z++)for(let x=i;x<=endI;x++){const ix=x+z*count,v=baked[ix];low=Math.min(low,v);high=Math.max(high,v);if(x<endI&&z<endJ)si.push(ix,ix+count,ix+1,ix+1,ix+count,ix+count+1);}
   for(const k of Object.keys(geo.attributes))tile.setAttribute(k,geo.attributes[k]);tile.setIndex(si);tile.boundingBox=new T.Box3(new T.Vector3(axis[i],low,axis[j]),new T.Vector3(axis[endI],high,axis[endJ]));tile.boundingSphere=tile.boundingBox.getBoundingSphere(new T.Sphere());
-  const o=new T.Mesh(tile,mat);o.name=label;o.receiveShadow=true;group.add(o);if(surveyed||alpineField||id==='desert')repairTiles.push([tile,i,j,endI,endJ]);}
+  const o=new T.Mesh(tile,mat);o.name=label;o.receiveShadow=true;group.add(o);if(surveyed||alpineField||id==='desert'||id==='forest')repairTiles.push([tile,i,j,endI,endJ]);}
 
  // Root objects on the *drawn* triangular grid, not its continuous noise source.
  // In particular, outside a cut bank the two heights can differ by an entire tree
@@ -377,6 +401,24 @@ function makeGround(T,group,track,datum,id,mat,low){
  function groundVertexAt(x,z,out={}){const i=cell(x),j=cell(z),u=clamp((x-axis[i])/(axis[i+1]-axis[i])),v=clamp((z-axis[j])/(axis[j+1]-axis[j])),k=j*count+i,low=u+v<=1;let a,b,c,p,q,r;if(low){a=k;b=k+1;c=k+count;p=1-u-v;q=u;r=v;}else{a=k+count+1;b=k+count;c=k+1;p=u+v-1;q=1-u;r=1-v;}out.y=baked[a]*p+baked[b]*q+baked[c]*r;out.hab=0;a*=3;b*=3;c*=3;out.r=colours[a]*p+colours[b]*q+colours[c]*r;out.g=colours[a+1]*p+colours[b+1]*q+colours[c+1]*r;out.b=colours[a+2]*p+colours[b+2]*q+colours[c+2]*r;return out;}
  const out=id==='akina'||id==='bayin'||id==='desert'?sampledTriangles:sampleHeight;out.rendered=sampledTriangles;out.vertexAt=groundVertexAt;
  if(beforeSouthCut)out.beforeSouthCut=(x,z)=>sampleTriangles(x,z,beforeSouthCut);
+ if(id==='forest')out.setSkagitSurvey=(sample,grade)=>{
+  const points=geo.attributes.position;
+  for(let k=0;k<baked.length;k++){
+   const i=k*3,x=points.array[i],z=points.array[i+2];
+   const y=grade(sample,grand,x,z,baked[k],clearance[k]);
+   if(beforeSouthCut)beforeSouthCut[k]+=y-baked[k];
+   baked[k]=points.array[i+1]=y;
+  }
+  points.needsUpdate=true;geo.computeVertexNormals();
+  for(const [tile,i,j,endI,endJ] of repairTiles){
+   let min=Infinity,max=-Infinity;
+   for(let z=j;z<=endJ;z++)for(let x=i;x<=endI;x++){
+    const y=baked[x+z*count];min=Math.min(min,y);max=Math.max(max,y);
+   }
+   tile.boundingBox.min.y=min;tile.boundingBox.max.y=max;
+   tile.boundingBox.getBoundingSphere(tile.boundingSphere);
+  }
+ };
  if(id==='desert')out.setRedCanyon=(profile,adapt,erode,basin)=>{
   const points=geo.attributes.position,read={},hit={d:0};
   const minSetback=basin?.shoulder??29;
@@ -551,11 +593,21 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
  const sun=new T.DirectionalLight(cl.sun,cl.light),dir=new T.Vector3(...cl.dir).normalize();sun.name=meta.name+' / directional key';sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.near=.1;sun.shadow.camera.far=290;
  Object.assign(sun.shadow.camera,{left:-40,right:40,bottom:-40,top:40});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.022;sun.shadow.bias=-.00024;
  const hemi=new T.HemisphereLight(cl.skylight??0xe2eafa,cl.bounce,cl.fill);hemi.name='Regional skylight';group.add(sun,sun.target,hemi);
+ if(id==='akina'&&track.layout==='grand')return twinRidges(T,scene,track,{
+  group,sky,sun,dir,low,weather,sunDirection,localArt:canLoadCoastal()
+ });
  const tasks=[],groundMat=envMaterial(T,{vertexColors:true,roughness:1,metalness:0}),groundY=makeGround(T,group,track,datum,id,groundMat,low);
  const localArt=canLoadCoastal();
  const alderCanopy=id==='forest'&&localArt;
  let steppe,woodland,port,estuary,floor,redMesaVerge,redMesaProfile;
  async function readRelief(){
+  if(id==='forest'&&localArt){
+   const mod=await import('./alder-skagit/index.mjs');
+   const survey=await mod.loadSkagit(low);
+   groundY.setSkagitSurvey(survey.sample,mod.skagitHeight);
+   mod.installSkagitCuts(T,group,{track,ground:groundY.rendered,datum,material:groundMat,survey});
+   return;
+  }
   if(id==='desert'&&localArt){
    const module=await import('./desert-survey/index.mjs');
    const basinTask=track.layout==='grand'
@@ -643,12 +695,6 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    const gable=Math.max(0,Y-sY(w*.5)-Math.abs(u)*rise/(w*.5));block('Gable boards',m,o,u,h+gable*.5,side*d*.5,w/9+.01,Math.max(.02,gable),.14,color);}
    block('Deep blue sash and loading doors',paint,o,0,h*.39,side*(d*.5+.10),w*.26,h*.77,.16,0x52616a);}
   return o;
- }
- function lowRiver(){
-  const pos=[],idx=[],uv=[];for(let i=0;i<=150;i++){const x=-1100+i*2200/150,z=waterZ(x),w=4.5+2.9*fb(x*.012,77);
-   for(const side of [-1,1]){const zz=z+side*w;const hit=datum.near(x,zz),y=Math.min(waterY(x,zz,'forest'),hit.d<20?hit.y-1.24:1e3);pos.push(x,y,zz);uv.push(x*.10,side);}
-   if(i<150){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2);}}
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();const sw=new T.Mesh(g,waterMat);sw.name='Alder Creek / broken reflective channel';group.add(sw);
  }
  const foliageSites=[];
  if(id==='alpine'){
@@ -806,7 +852,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    pole('Wharf lamps / swept arm',iron,o,[0,6.59,0],[1.50,7.0,0],.115,0x809098);block('Wharf lamps / enamel cowls',iron,o,1.44,6.97,0,1.0,.20,.45,0x535f65);block('Wharf lamps / opal luminaires',lamp,o,1.48,6.85,0,.84,.044,.34,0xffe7bf);}
  }
  if(id==='forest'){
-  lowRiver();
+  alderCreekBed(T,group,{low,datum,ground:groundY.rendered,waterZ,waterY,waterMat,groundMat});
   const o=atS(109,-38);practicalBuilding(o,13.8,21.5,6.3,0x916948,0x626766);landmarks.sawmill={x:o[0],y:o[1],z:o[2]};
   // Twelve-spoke mill wheel, peripheral paddles, hub and masonry axle base.
   const w=local(o,8.6,3.38,2.9),R=3.1;for(let i=0;i<12;i++){const a=i*tau/12,b=(i+1)*tau/12;

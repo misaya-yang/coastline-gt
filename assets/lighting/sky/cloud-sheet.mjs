@@ -7,11 +7,12 @@ import {regionalPlateFile,solarCentre,solarRegistration} from './regional-sky.mj
 
 // source, base altitude in metres, vertical aspect, opacity, direct contrast
 const layers={
- forest:['alpine',1420,1.08,.94,.56],
- ginestre:['bayin',1970,1.52,.76,.40],
+ alpine:['alpine',2390,1.04,.22,.38],
+ forest:['alpine',1420,1.21,.57,.41],
+ ginestre:['alpine',2050,1.10,.66,.54],
  haruna:['bayin',1570,1.15,.73,.43],
- desert:['alpine',2960,1.24,.59,.32],
- city:['bayin',2380,1.95,.63,0]
+ desert:['squall',2510,1.15,.45,.37],
+ city:['bayin',2380,1.28,.31,0]
 };
 const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
 

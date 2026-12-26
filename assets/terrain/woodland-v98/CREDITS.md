@@ -361,3 +361,15 @@ The foreground juvenile cedar uses an original continuous inner crown and
 folded outer shoots by Coastline GT. Its existing Pine Tree 01 photographs,
 credited above, remain CC0. The single draw still separates bark, core and
 leaf coverage. Juvenile shoots use the shared foliage transmission shader.
+
+## Alder Mill canopy and harvest blocks
+
+Coastline GT authored the three-tier `canopy-*.bin.gz` stocks, their branching algorithms, rolled shoots, bark collars, age and moisture selection and the swale regeneration pass. They carry the project licence (PolyForm Strict in the public edition). The western redcedar, edge and veteran Douglas-fir, western hemlock and three-leader red alder are original artistic forms inspired by [Olympic forest communities](https://www.nps.gov/olym/learn/nature/forests.htm) and [USGS observations of forest structure](https://www.usgs.gov/geology-and-ecology-of-national-parks/ecology-olympic-national-park). No reference photographs are redistributed.
+
+The Blender stock and runtime meshes reuse the existing [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) shoots by Rob Tuytel and Rico Cilliers, [Tree Small 02](https://polyhaven.com/a/tree_small_02) hardwood photos by Rico Cilliers, the existing [tree bark atlas](../port-industrial/street-tree.source.json) and [pine bark](../SOURCES.md). These photographs retain [CC0](https://polyhaven.com/license). They model small shoots and bark along actual branches, with coverage, species proxies and high-tier relief as detailed above. No new photographic derivatives are required.
+
+Run from the project root with Blender 5.3. The three runtime packs store unit-height Y-up stems, normals and bark/branch UVs in ALPN. The driver scales them in metres on the surveyed ground. The optional editable Z-up scene has a row for each LOD, packed photographs and separate bark and foliage objects for every stock.
+
+~~~sh
+blender -b -t 4 --factory-startup --python-exit-code 1 --python tools/alder-interior/bake-canopy.py -- --editable /path/to/canopy.blend
+~~~

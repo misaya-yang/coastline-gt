@@ -1,3 +1,4 @@
+import {roadSupport} from '../world/road-network.mjs';
 import {banks} from './rain-banks.mjs';
 // Splash stays near the bow/side of each contact patch. Tread pickup breaks
 // into millimetre-scale drops and an entrained rear wake. These are separate
@@ -247,7 +248,7 @@ function makeParticles(T,lighting,limit,low,canyon){
 }
 
 export function createWheelSpray(T,scene,track,car,{low=false,canyon=false,stormLight=null}={}){
- const climate=banks[track.circuitId];
+ const climate=banks[track.circuitId==='yunling'?'alpine':track.circuitId];
  // All six regional routes use the wheel-load and tread pickup model.
  // Preserve the lightweight path for unconfigured and synthetic courses.
  const detailed=canyon||!!climate;
@@ -285,11 +286,13 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false,storm
   carries.fill(0);drops.info.array.fill(-1e6);drops.info.needsUpdate=true;
   crown.mesh.visible=false;drops.mesh.visible=false;
  }
- function refreshLight(){
-  if(stormLight){
+ const diffuse=stormLight?new T.Color().setRGB(...stormLight.diffuse):null;
+ const opening=stormLight?new T.Color().setRGB(...stormLight.tint).multiplyScalar(stormLight.openingRadiance):null;
+ function refreshLight(s){
+  if(stormLight&&s.weather!=='dynamic'){
    toLight.fromArray(stormLight.direction);
-   skyIrradiance.setRGB(...stormLight.diffuse);
-   keyTint.setRGB(...stormLight.tint).multiplyScalar(stormLight.openingRadiance);
+   skyIrradiance.copy(diffuse);
+   keyTint.copy(opening);
    // The airborne water shares the same occluded horizon as the treetops.
    if(canopy){
     const horizon=ceiling?.alderSkyHorizon?.value??ceiling?.wxAir?.value;
@@ -307,6 +310,13 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false,storm
    skyIrradiance.copy(fill.color).lerp(fill.groundColor,.10).multiplyScalar(.33+.52*Math.sqrt(Math.max(0,fill.intensity)));
   }
   if(scene.fog?.color)skyIrradiance.lerp(scene.fog.color,.15);
+  if(stormLight){
+   // The wet wake sees the sky, not a solid object's hemisphere fill.
+   // Follow the measured rain plate under cloud, then let low sunlight
+   // catch lingering spray while the road drains after the shower.
+   skyIrradiance.lerp(diffuse,s.cloudCover);
+   keyTint.lerp(opening,s.cloudCover);
+  }
   // The hemispheric fill also represents diffuse bounce on solid objects.
   // Beneath a closed canopy the wake sees only a strip of open sky. Use
   // the actual rain ceiling so the rear tyres do not glow in headlamp shade.
@@ -456,9 +466,9 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false,storm
    w.sx=axis.x/wide;w.sz=axis.z/wide;w.fx=-w.sz;w.fz=w.sx;
    w.x=c.x;w.z=c.z;w.width=widths[i];
    const q=track.project?.(c.x,c.z),across=Math.abs(finite(q?.lateral,s.lateral??0));
-   const width=finite(track.width,6.2),support=finite(track.surfaceY?.(q?.s,q?.lateral),c.y-c.w);
+   const width=finite(q?.width??track.width,6.2),support=finite(q&&track.surfaceY?roadSupport(track,q):undefined,c.y-c.w);
    w.y=across>width+2.1?finite(track.groundY?.(c.x,c.z),c.y-c.w):support;
-   const film=track.roadWetness?.(q?.s,q?.lateral,w.x,w.z);
+   const film=track.roadWetness?.(q?.s,q?.lateral,w.x,w.z,q);
    const base=.21+.24*smooth(.21,.84,.51+.43*Math.sin(w.x*.089+w.z*.073)*
         Math.sin(w.x*.032-w.z*.104))+.12*smooth(width-.96,width+.07,across);
    const wet=clamp(finite(film,base),0,1)*(1.-smooth(width+1.0,width+3.12,across));
@@ -505,7 +515,7 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false,storm
   if(active){crown.p.needsUpdate=true;crown.field.needsUpdate=true;}
   crown.mesh.visible=active;
   drops.mesh.visible=clock-lastBorn<lingering;
-  if(active||drops.mesh.visible)refreshLight();
+  if(active||drops.mesh.visible)refreshLight(s);
  }
  function dispose(){
   for(const {mesh} of [crown,drops]){

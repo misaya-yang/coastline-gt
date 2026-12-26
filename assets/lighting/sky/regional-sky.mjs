@@ -1,6 +1,9 @@
 // Measured solar coordinates from tools/bake-regional-sky.py, in turns
 // azimuth and fraction of a 90° elevation. See SOURCES.json for originals.
 const plates=Object.freeze({
+ squall:['squall.sky.webp',.1085205078125,.42041015625],
+ galibier:['galibier.sky.webp',.2305908203125,.59033203125],
+ galibierLow:['galibier.sky-low.webp',.2305908203125,.59033203125],
  storm:['storm.sky.webp',.5999755859375,.37158203125],
  fruita:['fruita.sky.webp',.4700927734375,.31689453125],
  canyon:['canyon.sky.webp',0.6722412109375,0.31396484375],

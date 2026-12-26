@@ -1196,6 +1196,60 @@ def erode_till(field,survey,count,step):
         field[k]=(y,lift+diff,cover)
 
 
+def avalanche_tracks(field, survey, origin, count, step):
+    """Wind strips convex ribs. Lee snow creeps into concave channels,
+    moving a fraction of the winter pack downhill on the final surface."""
+    import numpy as np
+    def ramp(a,b,v):
+        f=np.clip((v-a)/(b-a),0,1)
+        return f*f*(3-2*f)
+    def grid(values):
+        return np.fromiter(values,dtype=np.float64).reshape(count,count)
+    # Use the same 4 m cells for both tiers. Carry snow, grain size and
+    # exposure through the shared edge instead of painting screen masks.
+    h=grid(y+max(0,r) for y,r,_ in field)
+    d=grid(abs(v) for y,s,v in survey)
+    lift=grid(r for y,r,_ in field)
+    active=ramp(.36,2.1,lift)*ramp(20,37,d)*ramp(89,132,h)
+    u=origin+np.arange(count)*step
+    x,z=np.meshgrid(u,u)
+    # Do not disturb the footed crossing and the timberline measurements.
+    active*=1-ramp(480,640,z)*(1-ramp(706,734,z))*(1-ramp(-147,-123,x))
+    active*=1-ramp(32,95,z)*(1-ramp(187,243,z))*ramp(236,306,x)*(1-ramp(502,572,x))
+    active[:6,:]=active[-6:,:]=active[:,:6]=active[:,-6:]=0
+    dz,dx=np.gradient(h,step)
+    grade=np.hypot(dx,dz)
+    lee=ramp(-.52,.65,.74*dx+.68*dz)
+    shade=np.zeros_like(h)
+    for i,j in ((1,0),(0,1),(-1,0),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1)):
+        shade+=(np.roll(h,(4*i,4*j),(0,1))-h)/(8*math.hypot(i,j)*step*4)
+    hollow=ramp(-.093,.215,shade)
+    cold=ramp(108,169,h+23*lee+28*hollow-16*grade)
+    old=grid(soil[1] for _,_,soil in field)
+    stock=(.52*old+.85*cold)*(.48+.52*hollow)*(1-ramp(.58,1.50,grade))
+    for _ in range(3):
+        transfer=np.zeros_like(h)
+        for i,j in ((1,0),(0,1),(-1,0),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1)):
+            direction=(i,j)
+            drop=(h-np.roll(h,direction,(0,1)))/(math.hypot(i,j)*step)
+            drift=stock*active*ramp(.14,.95,drop)*np.roll(active,direction,(0,1))
+            transfer+=np.roll(drift,(-i,-j),(0,1))-drift
+        stock+=.115*transfer
+    stored=np.clip(stock*(.74+.43*hollow),0,1)
+    for k in np.flatnonzero(active):
+        y,r,soil=field[k]
+        a=float(active.flat[k])
+        snow=float(stored.flat[k])
+        shift=a*(snow-soil[1])
+        # Hard rock ridges emerge as the local melt recesses; damp, loose
+        # sediment remains immediately below the surviving snow lips.
+        rain=max(0,-shift)
+        stone=clamp(soil[0]+rain*.51)
+        water=clamp(soil[3]+.43*rain)
+        cover=(stone,soil[1]+shift,clamp(soil[2]+rain*.26),water,*soil[4:])
+        field[k]=(y,r+min(1.5,max(-r*.25,shift*1.53)),cover)
+
+
 def exposed_divides(field, origin, count, step):
     # Loose till flows towards the valley. The summit itself is intact
     # rock: steep fracture planes break an eroded cap, leaving an asymmetric
@@ -1585,6 +1639,7 @@ def main():
     stepped_lips(field,survey,count)
     if not classic:
         exposed_divides(field,origin,count,step)
+    avalanche_tracks(field,survey,origin,count,step)
     sky=sky_access(field,count,step)
     relief={} if classic else glacial_erosion(field,origin,count,step,windows)
     bpy.ops.wm.read_factory_settings(use_empty=True)

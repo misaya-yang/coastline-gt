@@ -346,6 +346,39 @@ export function alderGround(T,m){
   woodland=mix(woodland,mix(exposed,cushion,colonised),upperFace*.48);
  }
  diffuseColor.rgb=mix(woodland*.82,upperRock,.86*bareFace${southCut?'*(1.-.82*southCutStone)':''});
+ // The new glacial faces share the same soil and moss response at their
+ // toe. Above grade use the measured lichen surface even on the shallow
+ // benches. The vertex ramp is outside the range of the forest soil tint.
+ float skagitLedge=0.;
+ #ifdef USE_COLOR
+  skagitLedge=smoothstep(.36,.87,vColor.r);
+ #endif
+ float splitBank=smoothstep(.024,.17,angleProxy)*(.23+.67*alderOpenSoil);
+ float schist=max(skagitLedge,splitBank);
+ // Dip the foliation into the bank. Use a second scan on a wider scale
+ // for exposure and oxidation so that the metres-wide colour variation
+ // survives where the local soil mips out among the trees.
+ vec2 bedPlane=vec2(.78*wp.x+.626*wp.z,.49*wp.x-.59*wp.z+.92*wp.y);
+ vec2 jointUV=bedPlane*vec2(.059,.073)+.085*alderWarp;
+ vec2 jointDx=dFdx(jointUV),jointDy=dFdy(jointUV);
+ if(schist>.014){
+  vec3 crust=textureGrad(gC,jointUV,jointDx,jointDy).rgb;
+  float lithic=dot(crust,vec3(.2126,.7152,.0722));
+  float mossIsland=smoothstep(.14,.82,(crust.g-crust.b)*3.9+alderRunoff*.43+.24*wetBank);
+  float lightness=clamp(.18+3.4*lithic,.21,1.48);
+  vec3 schistFace=mix(vec3(.061,.058,.053),vec3(.143,.141,.121),alderGravel*.35+.65*drawShade);
+  vec3 lichen=mix(vec3(.034,.047,.022),vec3(.083,.095,.042),moistSlope);
+  vec3 chipped=mix(schistFace,lichen,mossIsland*.84)*lightness;
+  // Isolated gravel is carried downslope between retained bedrock toes.
+  float saprolite=smoothstep(.19,.67,.62*alderGravel+.38*habitat-.21*wetBank);
+  chipped*=mix(.74,1.11,saprolite);
+  chipped*=mix(.64,1.14,.50*alderStones+.50*smallPatch);
+  diffuseColor.rgb=mix(diffuseColor.rgb,chipped,.92*schist);
+ }
+ float alderDuff=groundWindow*(1.-smoothstep(.065,.24,angleProxy))*(1.-skagitLedge);
+ float regrowth=smoothstep(.25,.72,moss+.15*smallPatch-.27*wetBank);
+ vec3 herbBed=mix(needle*.76,mossClump*.83,regrowth);
+ diffuseColor.rgb=mix(diffuseColor.rgb,herbBed,.51*alderDuff*(1.-.38*stemCover));
  `).replace('#include <lights_physical_fragment>',`
   if(litterWeight>.005){
    vec3 aLeaf=sampleAlderFloor(leafUV,vec2(.5),leafGrad);
@@ -375,6 +408,13 @@ export function alderGround(T,m){
    normal=normalize(mix(normal,ledgeN,upperFace*.78));
    roughnessFactor=mix(roughnessFactor,clamp(upperNR.b,.60,.98),upperFace*.83);
   }
+  mat3 jointFrame=rgBasis(vb,-vViewPosition,jointUV);
+  if(schist>.014){
+   vec3 fractureNR=textureGrad(gD,jointUV,jointDx,jointDy).rgb;
+   vec3 splitN=jointFrame*rgNorm(fractureNR.rg,.91);
+   normal=normalize(mix(normal,splitN,.74*schist));
+   roughnessFactor=mix(roughnessFactor,clamp(fractureNR.b-.14*wetBank,.42,.97),schist*.86);
+  }
   ${southCut?'roughnessFactor=mix(roughnessFactor,.69,southCutWet*.53);':''}
   #include <lights_physical_fragment>`).replace('#include <aomap_fragment>',`
  #include <aomap_fragment>
@@ -392,7 +432,7 @@ export function alderGround(T,m){
  reflectedLight.indirectDiffuse*=mix(vec3(.56,.62,.55),vec3(.97,.98,.94),localSky);
  reflectedLight.indirectSpecular*=localSky*(1.-.52*alderCover.g);
  `);
- };m.customProgramCacheKey=()=>key()+'-alder-duff-response-2'+(southCut?'-south-cut':'');m.needsUpdate=true;
+ };m.customProgramCacheKey=()=>key()+'-alder-duff-response-3'+(southCut?'-south-cut':'');m.needsUpdate=true;
 }
 
 // High-traffic dock hardstand: large poured slab joints, stains near handling zones, subdued concrete vs freshly pale plaster.

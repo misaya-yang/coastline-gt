@@ -3,7 +3,7 @@ import {exteriorSurface} from '../vehicles/exterior.mjs';
 // circuits still belong to its original materials.
 const droplets=`
  varying vec3 beadP,beadAxis;
- uniform float beadAirflow,beadTime,beadTravel;
+ uniform float beadAirflow,beadTime,beadTravel,beadAmount;
  vec3 beadHash(vec2 p){
   vec3 h=fract(p.xyx*vec3(.1031,.1030,.0973));
   h+=dot(h,h.yzx+33.33);
@@ -159,7 +159,7 @@ const movingPaintWater=`
 
 const canyonDroplets=`
  varying vec3 beadP,beadAxis;
- uniform float beadAirflow,beadTime,beadTravel;
+ uniform float beadAirflow,beadTime,beadTravel,beadAmount;
  vec3 canyonBeadSeed(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.1131,.1379));
   q+=dot(q,q.yzx+19.19);
@@ -242,11 +242,12 @@ export function setForestPaintRain(car){
 export function wetBodywork(car,weather,selectSurface=exteriorSurface){
  if(!car?.root)return;
  const current=active.get(car);
- if(weather!=='rain'){
+ if(weather!=='rain'&&weather!=='dynamic'){
   current?.restore();
   return;
  }
  if(current)return current.update;
+ const amount={value:weather==='dynamic'?0:1};
  const flow={value:0},time={value:0},travel={value:0},copies=new Map(),mounted=[];
  const lateMaps=car.model==='930'?new Map():null;
  let profile='base';
@@ -263,6 +264,7 @@ export function wetBodywork(car,weather,selectSurface=exteriorSurface){
   material.customProgramCacheKey=()=>key+'|rain-film-'+kind+(profile==='base'?'':'|'+profile);
   material.onBeforeCompile=function(shader,renderer){
    previous.call(this,shader,renderer);
+   shader.uniforms.beadAmount=amount;
    shader.uniforms.beadAirflow=flow;
    shader.uniforms.beadTime=time;
    shader.uniforms.beadTravel=travel;
@@ -276,14 +278,15 @@ export function wetBodywork(car,weather,selectSurface=exteriorSurface){
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',`
      #ifdef USE_CLEARCOAT
       vec4 flowingPaint=movingPaintLayer(clearcoatNormal);
-      clearcoatNormal=flowingPaint.xyz;
+      clearcoatNormal=normalize(mix(clearcoatNormal,flowingPaint.xyz,beadAmount));
+      flowingPaint.w*=beadAmount;
       material.clearcoatRoughness=mix(material.clearcoatRoughness,.091+geometryRoughness,flowingPaint.w*.73);
       material.clearcoatF0=mix(material.clearcoatF0,vec3(.026),flowingPaint.w*.68);
      #endif
      #include <lights_fragment_begin>`);
    }else{
-    const shade=kind==='paint'?'#ifdef USE_CLEARCOAT\nclearcoatNormal=beadNormal(clearcoatNormal,1.);\n#endif\n':
-     'normal=beadNormal(normal,.58);\n';
+    const shade=kind==='paint'?'#ifdef USE_CLEARCOAT\nclearcoatNormal=beadNormal(clearcoatNormal,beadAmount);\n#endif\n':
+     'normal=beadNormal(normal,.58*beadAmount);\n';
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',
      shade+'#include <lights_physical_fragment>');
    }
@@ -305,7 +308,8 @@ export function wetBodywork(car,weather,selectSurface=exteriorSurface){
  });
  if(!copies.size)return;
  let last=null;
- function update(speed,clock){
+ function update(speed,clock,water=1){
+  amount.value=water;
   // The progressive 930 loader supplies its scanned atlases after mounting.
   // Forward new map references on that rare revision rather than pausing the
   // first playable frame or replacing the wet material's reflection settings.

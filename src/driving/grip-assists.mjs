@@ -66,8 +66,8 @@ export function createGripAssists(options,{wheelbase,trackWidth,cg,diffLock}){
   const brakeR=Math.max(0,requestBrake)*(1-brakeBias);
   const driveFScale=frontDemand/frontCap,driveRScale=rearDemand/drivenRearCap;
   const brakeFScale=brakeF/frontCap,brakeRScale=brakeR/rearCap;
-  const severity=(wet?.85:1)*(1-.24*loose);
-  const settling=(wet?.79:1)*(1-.27*loose);
+  const severity=(1-.15*wet)*(1-.24*loose);
+  const settling=(1-.21*wet)*(1-.27*loose);
 
   const desiredSpinF=options.tcs?0:ramp(1.025,1.79,driveFScale);
   const desiredSpinR=options.tcs?0:ramp(1.025,1.79,driveRScale);

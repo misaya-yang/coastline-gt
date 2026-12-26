@@ -44,25 +44,27 @@ function regionalNotes(track){
 export function createCornerCoach(track,{circuitId='ginestre',weather='clear'}={}){
  const authored=circuitId==='ginestre'&&track?.length>2345;
  const zones=authored?ZONES:regionalNotes(track);
- const wet=weather==='rain'?.72:1,L=track.length;
+ const L=track.length;
  const notes=zones.map(([s,name,surveyK])=>{
   const k=surveyK??curvature(track,s);
   const material=ROAD_MATERIALS[track.surfaceType?.(s)]??ROAD_MATERIALS.asphalt;
   // Recommended speeds are conservative targets, not an optimal lap solver.
-  const speed=5*Math.round(3.6*Math.sqrt(7*wet*material.lateral/Math.max(.004,Math.abs(k)))/5);
+  const speed=3.6*Math.sqrt(7*material.lateral/Math.max(.004,Math.abs(k)));
   return {s,direction:k>0?'left':'right',name,speed,material};
  });
- function update({s,speed,direction=1,active=true,section=null,brake=0}={}){
+ function update({s,speed,direction=1,active=true,section=null,brake=0,wetness=0}={}){
   if(!active||direction<0||!Number.isFinite(s)||!Number.isFinite(speed)||speed<7||!notes.length)return null;
   const scoped=section&&Number.isFinite(section.start)&&Number.isFinite(section.end);
-  let chosen=null,bestSlack=Infinity,chosenD=Infinity,urgent=false;
+  const water=weather==='dynamic'?wetness:weather==='rain'?1:0;
+  const wet=1-.28*water,adjust=Math.sqrt(wet);
+  let chosen=null,recommended,bestSlack=Infinity,chosenD=Infinity,urgent=false;
   for(const note of notes){
    if(scoped&&(note.s<section.start+12||note.s>=section.end-8))continue;
    const d=forward(s,note.s,L);
    // Bound the preview to the next section, including very fast approaches;
    // do not let a severe hairpin call hide an even nearer turn-in.
    if(d>Math.min(430,L*.45))continue;
-   const target=note.speed/3.6;
+   const kph=5*Math.round(note.speed*adjust/5),target=kph/3.6;
    let need=0;
    if(speed>target+2.3){
     const grade=clip((track.sample(s+Math.min(d,65)).y-track.sample(s).y)/Math.max(1,Math.min(d,65))||0,-.18,.18);
@@ -70,7 +72,7 @@ export function createCornerCoach(track,{circuitId='ginestre',weather='clear'}={
     const decel=Math.max(2.5,4.9*wet*Math.min(entryGrip,note.material.longitudinal)+9.81*grade);
     need=(speed*speed-target*target)/(2*decel)+speed*.45+4;
    }
-   const preview=Math.max(70,speed*(weather==='rain'?4:3.17),need+speed*.45);
+   const preview=Math.max(70,speed*(3.17+.83*water),need+speed*.45);
    if(d>preview)continue;
    const due=need>0&&d<=need;
    const slack=d-need;
@@ -80,12 +82,12 @@ export function createCornerCoach(track,{circuitId='ginestre',weather='clear'}={
    const priority=near?2:due?1:0,selectedPriority=close?2:urgent?1:0;
    const winsTie=priority===1?slack<bestSlack:d<chosenD;
    if(!chosen||priority>selectedPriority||(priority===selectedPriority&&winsTie)){
-    chosen=note;bestSlack=slack;chosenD=d;urgent=due;
+    chosen=note;recommended=kph;bestSlack=slack;chosenD=d;urgent=due;
    }
   }
   if(!chosen)return null;
   const phase=urgent&&brake<.32?'brake':chosenD<23?'turn':'preview';
-  return {label:chosen.name,direction:chosen.direction,recommended:chosen.speed,distance:Math.round(chosenD),phase};
+  return {label:chosen.name,direction:chosen.direction,recommended,distance:Math.round(chosenD),phase};
  }
  return {update,reset(){}};
 }

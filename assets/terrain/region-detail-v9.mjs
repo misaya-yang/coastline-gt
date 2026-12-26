@@ -6,7 +6,7 @@ import {mesaRubbleGeometry} from './arid-verge.mjs';
 import {agaveRosetteGeometry} from './red-mesa-succulents.mjs';
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {brickWarehouseMasonry,warehouseWindows} from './port-facades.mjs';
-import {registerEntryMaterials} from '../lighting/launch-frame.mjs';
+import {registerEntryMaterials,registerEntryTextures} from '../lighting/launch-frame.mjs';
 const TAU=2*Math.PI,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lcg=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
 function bag(T){
  const p=[],n=[],c=[],uv=[],ix=[];const a=new T.Vector3(),b=new T.Vector3(),v=new T.Vector3(),swatch=new T.Color();
@@ -174,6 +174,7 @@ export function installRegionDetails(T,parent,{id,track,groundY,datum,landmarks=
  async function installedScans(){
   const grab=async n=>{const response=await fetch(new URL(n+'.geo',import.meta.url),{signal:AbortSignal.timeout(18000)});if(!response.ok)throw Error(n);return decodeCoastalGeometry(T,await response.arrayBuffer());};
   const [ledge,leaf,stoneColor,stoneNormal,blade]=await Promise.all([grab('coastal-shelf-lo'),grab('grass-tall'),coastalTexture(T,'coastal-shelf-color.webp',true),coastalTexture(T,'coastal-shelf-normal.webp',false),coastalTexture(T,'verge-grass.webp',true)]);
+  registerEntryTextures(track,[stoneColor,stoneNormal,blade]);
   g['159t surveyed ledge']=ledge;g['310t scanned tuft']=leaf;
   const rock=mat('surveyed wash',{map:stoneColor,normalMap:stoneNormal,roughness:.95,normalScale:new T.Vector2(.72,.72)});
   mat('surveyed meadow',{map:blade,alphaTest:.33,side:T.DoubleSide,roughness:.94,forceSinglePass:true});

@@ -3,10 +3,10 @@ import * as T from '../../../vendor/three/build/three.module.js';
 import {createTrack} from '../../../src/world/track.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
 import * as coastal from '../../../assets/terrain/ginestre-outcoast.mjs';
-import {growGinestreCrown} from '../../../assets/terrain/ginestre-crowns.mjs';
+import {ginestreTreeSet,growGinestreCrown} from '../../../assets/terrain/ginestre-crowns.mjs';
 import {ginestreWatershedRelief} from '../../../assets/terrain/ginestre-biomes.mjs';
 
-for(const species of ['pine','olive','cypress']){
+for(const species of ['pine','olive','cypress','oak','chestnut']){
  const {near,far}=growGinestreCrown(T,{kind:species,variant:0});
  // Folded leaves and terminal shoots replace per-sprig flat authoring.
  assert.ok(near[1].index.count > (species==='cypress'?1:2)*far[1].index.count);
@@ -20,6 +20,24 @@ for(const species of ['pine','olive','cypress']){
  if(species==='cypress'){
   const bounds=near[1].boundingBox.getSize(new T.Vector3());
   assert.ok(bounds.y>.78 && Math.max(bounds.x,bounds.z)<.49);
+ }
+}
+
+const grove=ginestreTreeSet(T,new T.Group(),false);
+for(const form of [0,1,2]){
+ const close=grove.lentisk(form,false),mid=grove.lentisk(form,true);
+ assert.equal(close.material,mid.material);
+ assert.ok(mid.geometry.index.count<close.geometry.index.count*.40);
+ for(const {geometry} of [close,mid]){
+  const {position,sprigCover}=geometry.attributes;
+  const forks=new Set();
+  for(let i=0;i<position.count;i++){
+   assert.ok(Math.hypot(position.getX(i),position.getZ(i))*1.07<.88,
+    'branch reach must fit the planting reserve in the live instance transform');
+   if(sprigCover.getZ(i))forks.add(Math.floor(sprigCover.getX(i)*4));
+  }
+  assert.equal(forks.size,4,'the shrub uses all four photo forks in either tier');
+  assert.ok(geometry.boundingBox.min.y<0&&geometry.boundingBox.max.y>.33);
  }
 }
 

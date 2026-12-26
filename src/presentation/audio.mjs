@@ -1,6 +1,7 @@
 // Coast Racer | per-car exhaust voices, locally packed recordings, tire/contact/UI sound.
 // start() is the ONLY entry point that creates/resumes Web Audio on first use;
 // call it in the synchronous part of an explicit player gesture.
+import {mountRoadFoley} from '../../assets/audio/traction/road-foley.mjs';
 import {gripFoley} from '../driving/grip-feedback.mjs';
 import { MURCIELAGO_PCM, mountRecordedEngine, validateRecordedProfile } from '../../assets/audio/recorded-engine.mjs';
 import {FLEET_VOICES,modelBankWave,mountFleetPCM} from '../../assets/audio/fleet-voice.mjs';
@@ -208,17 +209,19 @@ function makeGraph(ctx,bankSize,arcade,recordProfile,baseline,voice,allowFleetSa
   const airGain=gain(0,master), air=filter('lowpass',640,.5,airGain);
   const airHp=filter('highpass',102,.55,air);noiseSource(airHp,.58);
   const rollGain=gain(0,master), roll=filter('bandpass',255,.50,rollGain);noiseSource(roll,1.17);
+  const fallbackStart=held.length;
   const aggregateGain=gain(0,master),aggregate=ctx.createBufferSource();
   aggregate.buffer=aggregateBed(ctx);aggregate.loop=true;aggregate.connect(aggregateGain);aggregate.start(now);held.push(aggregate);
   const scrubGain=gain(0,master), scrub=filter('bandpass',1250,1.02,scrubGain);noiseSource(scrub,1.69);
   const squealGain=gain(0,master), squeal=osc(toneWave(ctx,[0,1,.13,.17,.04]),618,squealGain);
   const warbleAmp=gain(9,squeal.detune);osc('sine',7.8,warbleAmp);
+  const fallbackTyres=held.slice(fallbackStart);
   // Blend a very quiet low-band body of air underneath the short boost onset.
   // No swept pitch or sustained bright hiss (the natural spool is separate).
   const wetGain=wet?gain(0,master):null,wetFilter=wetGain?filter('bandpass',1700,.56,wetGain):null;if(wetFilter)noiseSource(wetFilter,.87);
   const boostGain=gain(0,master),boostJet=filter('lowpass',360,.65,boostGain);
-  noiseSource(boostJet,.36);
-  return {ctx,master,held,limiter,engineCut,hitDuck,noise,banks,crankGain,crank,gearGain,gearMesh,intakeGain,intakeBp,
+  fallbackTyres.push(noiseSource(boostJet,.36));
+  return {ctx,master,held,limiter,traction:null,fallbackTyres,engineCut,hitDuck,noise,banks,crankGain,crank,gearGain,gearMesh,intakeGain,intakeBp,
     airGain,air,rollGain,roll,aggregateGain,aggregate,scrubGain,scrub,squealGain,squeal,boostGain,boostJet,collector,collectorGain,contact,recordedBark,recordedColour,recordedOut,
     wetGain,wetFilter,samples,fleetSamples,micGain,micFilter,captures,voice,orders,
     combustion,crankBody,textureLevel,textureBand,textureMix:low ? .56 : 1,intakeLp,turboAir,turboAirGain,
@@ -343,7 +346,10 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
         let c;
         try { try{c=new C({latencyHint:'interactive'});}catch{c=new C();}
           graph=makeGraph(c,bankSize,arcade&&!recordProfile,recordProfile,baseline,voice,
-            !tuning&&recorded&&!recordProfile,weather==='rain',low,soundBank,tuning);
+            !tuning&&recorded&&!recordProfile,weather==='rain'||weather==='dynamic',low,soundBank,tuning);
+          // Engine swaps carry their own combustion bank. The contact patch
+          // and wheel-arch tone belong to the receiving chassis.
+          if(graph.native)graph.traction=mountRoadFoley(c,graph.master,{weather,voice:FLEET_VOICES[model]??voice,low});
         } catch { block=true; if(c && typeof c.close==='function') Promise.resolve(c.close()).catch(()=>{}); return Promise.resolve(false); }
       }
       syncMaster();
@@ -465,7 +471,7 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
         boostLatch=true;
         if(time>=nextBoost){
           boostAttack=1;
-          if(!refined)transient(g,'boost',.66+.24*boost);
+          if(!refined&&g.traction?.status!=='ready')transient(g,'boost',.66+.24*boost);
           nextBoost=time+.31;
         }
       } else if(boost<.075)boostLatch=false;
@@ -593,19 +599,31 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
       if(g.wetGain){
         // Shape the existing weather bed with the same four contact samples
         // as the visible wake. The roof rain remains while the car is airborne.
-        const film=limit(finite(pickup,.32),0,1);
+        const dynamic=weather==='dynamic';
+        const rain=dynamic?finite(d.precipitation,0):1;
+        const residual=dynamic?finite(d.wetness,0):1;
+        const film=limit(finite(pickup,.32*residual),0,1);
         const loose=limit(Math.max(shoulder,grass),0,1);
-        const water=Number.isFinite(pickup)?up(.015,.30,film)*(.83+.54*up(.20,.86,film))*(1-.52*loose):1;
+        const water=Number.isFinite(pickup)?up(.015,.30,film)*(.83+.54*up(.20,.86,film))*(1-.52*loose):residual;
         const cabin=view==='cockpit';
         const spray=d.airborne?0:(.105*speedNorm+.035*rolling)*water;
         slide(g.wetFilter.frequency,(1360+1550*speedNorm+510*film-710*loose)*(cabin?.61:1),.09);
-        slide(g.wetGain.gain,(cabin?.013:.022)+spray*(cabin?.56:1),d.airborne?.035:.083);
+        slide(g.wetGain.gain,(cabin?.013:.022)*rain+spray*(cabin?.56:1),d.airborne?.035:.083);
       }
       const road=orders?listener.road:1;
       slide(g.air.frequency,540+1250*speedNorm,.14);slide(g.airGain.gain,Math.min(.37,.27*speedNorm**1.68)*road,.17);
       slide(g.roll.frequency,(285+260*speedNorm)*(1-rough)+(210+110*rolling)*rough,.10);
       const grip=gripFoley(d,weather,gripOut);
       slide(g.rollGain.gain,d.airborne?0:road*(rolling*(.026+speedNorm*.054)*(1+rough*1.65)+.046*rear*rolling),d.airborne?.035:.10);
+      g.traction?.update(d,pickup,view,road);
+      if(g.traction?.status==='ready'){
+        // Retire the fallback oscillators once, after crossfading their tails.
+        if(g.fallbackTyres.length){
+          for(const node of [g.aggregateGain,g.scrubGain,g.squealGain,g.boostGain])slide(node.gain,0,.031);
+          for(const source of g.fallbackTyres.splice(0))source.stop(time+.24);
+        }
+        return;
+      }
       slide(g.aggregateGain.gain,grip.pebbles,.060);if(g.aggregate.playbackRate)slide(g.aggregate.playbackRate,grip.pebblePitch,.095);
       // Scrubbing the front on entry sounds airy; a stepped-out rear builds a
       // more tonal howl. Both die away on the soft shoulder rather than abruptly
@@ -622,16 +640,17 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
       if(Object.hasOwn(ENGINE_LISTENERS,next))view=next;
     },
     hit,
+    get tractionStatus(){return graph?.traction?.status??'unloaded';},
     get recordingStatus(){return graph?.native?.status??graph?.fleetSamples?.status??graph?.samples?.status??(soundBank||recordProfile||recorded&&voice?.sample?'unloaded':'disabled');},
     get engineStatus(){return soundBank?`native-${graph?graph.native?.status??'unavailable':'unloaded'}`:'legacy';},
     get engineModel(){return voice?.label??'legacy';},
     get engineDonorId(){return voice?engineModelId:null;},
     mute(value) {
-      const m=!!value;if(muted===m)return;muted=m;lastGear=null;releaseArmed=false;prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;boostLatch=false;syncMaster();
+      const m=!!value;if(muted===m)return;muted=m;if(m)graph?.traction?.clear();lastGear=null;releaseArmed=false;prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;boostLatch=false;syncMaster();
       wasShifting=false;nextLimit=0;
     },
     pause(value) {
-      const p=!!value;if(paused===p)return;paused=p;lastGear=null;releaseArmed=false;prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;boostLatch=false;
+      const p=!!value;if(paused===p)return;paused=p;if(p)graph?.traction?.clear();lastGear=null;releaseArmed=false;prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;boostLatch=false;
       wasShifting=false;nextLimit=0;
       stopTimer();syncMaster();
       if(!graph)return;
@@ -656,6 +675,7 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
       if(id==='skill-bank'){transient(graph,'tone',.28,0,1.32);transient(graph,'tone',.22,.07,1.59);}
       if(id==='finish'||id==='best'||id==='win'){[1,1.25,1.5,2].forEach((p,i)=>transient(graph,'tone',i===3?.70:.47,i*.092,p));}
       if(id==='reset'||id==='respawn'){
+        graph.traction?.clear();
         lastGear=null;releaseArmed=false;prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;boostLatch=false;
         wasShifting=false;lastHitSeverity=0;lastHitAt=-10;nextHit=nextShift=nextLift=nextBoost=nextLimit=0;
       }
@@ -663,7 +683,7 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
     dispose() {
       stopTimer();
       if(!graph)return;
-      const g=graph;graph=null;g.native?.dispose();g.fleetSamples?.dispose();g.samples?.dispose();g.captures?.dispose();
+      const g=graph;graph=null;g.traction?.dispose();g.native?.dispose();g.fleetSamples?.dispose();g.samples?.dispose();g.captures?.dispose();
       for(const n of [...g.held,...g.legacySources]){try{n.stop?.();n.disconnect();}catch{}}
       if(g.recordedBark){g.recordedOut.disconnect();g.recordedBark.disconnect();g.recordedColour.disconnect();}
       g.master.disconnect();g.limiter.disconnect();

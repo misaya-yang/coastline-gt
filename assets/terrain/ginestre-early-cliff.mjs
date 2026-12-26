@@ -162,7 +162,9 @@ function refineSurface(T,mesh,track,groundVertexAt,low,scanFields,ground=false){
  const sourceIndex=source.index.array;
  const coastIndex=[],patchIndex=[],points=[],colors=[],facies=[],seamNormals=[],texture=[],apronUV=[];
  const patchVertices=new Map(),floor={};
- const subdivisions=ground?(low?2:4):(low?3:6);
+ // The 4 m cape grid needs four 1 m steps on high, while the retained
+ // 11 m fallback keeps its three-step reduction and exact outer contact.
+ const subdivisions=ground?(low?2:4):(low?3:4);
  const stone=new T.Color(0x958a76),shale=new T.Color(0x615e56),scree=new T.Color(0xa99c87),debris=new T.Color(0x807758),joint=new T.Color(0x726958);
  const tone=new T.Color(),existing=new T.Color();
  const sampled=[];

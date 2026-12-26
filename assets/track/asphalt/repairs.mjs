@@ -3,6 +3,7 @@
 import {serviceCovers} from '../road-services.mjs';
 
 const plans={
+ yunling:{bay:64,chance:.62,utility:.04,seed:389},
  ginestre:{bay:67,chance:.73,utility:.34,seed:82},
  desert:{bay:65,chance:.68,utility:.06,seed:675},
  alpine:{bay:60,chance:.64,utility:.14,seed:211},

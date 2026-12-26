@@ -1,3 +1,5 @@
+import {junctions,insetMarker} from '../../assets/track/junction-guide.mjs';
+
 const SVG='http://www.w3.org/2000/svg';
 const WIDTH=220,HEIGHT=154;
 const INK='#10151b',AMBER='#ffb13a',WHITE='#f3f5f4';
@@ -101,6 +103,8 @@ export function makeMap(track,el){
   return e;
  }
  const layer=(shape,before)=>svg.insertBefore?svg.insertBefore(shape,before):svg.append(shape);
+ const forks=junctions(track);
+ for(const {road,length} of forks)for(let i=0;i<=64;i++)points.push(road.sample(length*i/64));
  const lap=mapProjection(points);
  let projection=lap;
  const project=p=>projection.project(p);
@@ -110,7 +114,7 @@ export function makeMap(track,el){
  const series=routeLine(sample,project,0,length,Math.max(64,Math.min(points.length,380)));
  const closed=series.d+'Z';
  const practice=el('mapPractice'),rivals=el('mapRivals');
- set(svg,{viewBox:'0 0 220 154','aria-label':'赛道地图，白色箭头标示车辆方向，琥珀色标示行驶进度'});
+ set(svg,{viewBox:'0 0 220 154','aria-label':'赛道地图，白色箭头标示车辆方向，琥珀色标示行驶进度'+(forks.length?'，青色捷径，红叉表示尽头':'')});
 
  const prefix=svg.id||'routeMap';
  const fadeId=prefix+'-relief-fade',maskId=prefix+'-relief-mask';
@@ -126,6 +130,7 @@ export function makeMap(track,el){
   node('path',{'stroke-opacity':'.23','stroke-width':'.49'},contours)];
  let surveyContours,surveyProjection;
  function enlarge(active){
+  for(const {badge} of forkInk)set(badge,active?show:hide);
   if(typeof track.groundY!=='function')return;
   if(active&&!surveyContours){
    surveyContours=relief.map((_,index)=>node('path',{'stroke-opacity':index?'.25':'.4','stroke-width':index?'.35':'.46'},contours));
@@ -165,6 +170,54 @@ export function makeMap(track,el){
  const verge=node('path',{d:closed,fill:'none',stroke:'#56636b','stroke-width':'5.1','stroke-opacity':'.73',...rounded});
  layer(verge,line);
  set(line,{d:closed,fill:'none',stroke:WHITE,'stroke-width':'3.15','stroke-opacity':'.90',...rounded});
+ const badgeAvoid=forks.length?points.filter((_,i)=>i%4===0).map(project):null;
+ const forkInk=forks.map((e,i)=>{
+  const {id,road,length,start,end,deadEnd,colour}=e;
+  const route=routeLine(road.sample,project,0,length,Math.ceil(length/8));
+  const group=node('g',{'data-map':'branch','data-branch':id,fill:'none',...rounded});
+  layer(group,practice??gates);
+  node('path',{d:route.d,stroke:INK,'stroke-width':5.4},group);
+  node('path',{d:route.d,stroke:colour,'stroke-width':2.9},group);
+  if(deadEnd){
+   const cap=node('g',{transform:'translate('+pair(project(road.sample(length)))+')'},group);
+   node('circle',{r:4.6,fill:INK},cap);
+   node('path',{d:'M-2 -2L2 2M-2 2L2 -2',stroke:colour,'stroke-width':2},cap);
+  }
+  const trace=deadEnd?null:node('path',{d:route.d,stroke:AMBER,'stroke-width':3.15,
+    'data-map':'branch-progress',pathLength:1000,...hide},group);
+  const centre=project(road.sample(length*.5)),label=insetMarker(centre,WIDTH*.5,HEIGHT*.48,15,badgeAvoid);
+  const badge=node('g',hide,group);
+  node('path',{d:'M'+pair(centre)+'L'+pair(label),stroke:colour,'stroke-width':1},badge);
+  node('circle',{cx:label[0],cy:label[1],r:5.7,fill:INK,stroke:colour,'stroke-width':1},badge);
+  node('text',{x:label[0],y:label[1]+3,fill:colour,'font-size':9,'text-anchor':'middle'},badge).textContent=i+1;
+  return {id,group,trace,road,route,badge,extent:0,from:Math.round(series.portion(start)*1000),
+   to:deadEnd?null:Math.round(series.portion(end)*1000)};
+ });
+ // Cut the bypassed section out of the main road's amber trace. Never
+ // highlight both choices after a rejoin, or award a spur any lap progress.
+ function traceForks(pose,s,finished){
+  let change=false;
+  for(const f of forkInk){
+   if(!f.trace)continue;
+   const {road}=f;
+   let extent=f.extent;
+   if(pose?.branchId===f.id)extent=Math.round(f.route.portion(pose.branchS)*1000);
+   else if(extent)extent=finished||s>=road.end-(road.mouths?.[1]?.d??0)?1000:0;
+   if(extent===f.extent)continue;
+   change=true;f.extent=extent;
+   set(f.trace,extent?{'stroke-dasharray':extent+' 1000',...show}:hide);
+  }
+  if(change)drawnProgress=-1;
+ }
+ function progressDashes(extent){
+  let at=0,dashes='';
+  for(const f of forkInk){
+   if(!f.extent||f.from>=extent)continue;
+   dashes+=(f.from-at)+' '+(f.to-f.from)+' ';
+   at=f.to;
+  }
+  return dashes+Math.max(0,extent-at)+' 1000';
+ }
  const progress=node('path',{'data-map':'progress',d:closed,fill:'none',stroke:AMBER,'stroke-width':'3.3',
   pathLength:'1000','stroke-dasharray':'0 1000',...rounded,...hide});
  layer(progress,practice??gates);
@@ -221,7 +274,7 @@ export function makeMap(track,el){
  node('path',{d:'M0 -3.85 1.78 1.8 0 1.13-1.78 1.8Z',fill:AMBER},pin);
 
  let locator;
- function inspect(s){
+ function inspect(s,branchId){
   if(!Number.isFinite(s)){
    if(locator)set(locator,hide);
    return;
@@ -232,7 +285,8 @@ export function makeMap(track,el){
    node('circle',{r:7.2,fill:'none',stroke:WHITE,'stroke-width':1.3},locator);
    node('circle',{r:2.7,fill:AMBER,stroke:INK,'stroke-width':1.1},locator);
   }
-  set(locator,{transform:'translate('+pair(project(sample(s)))+')',...show});
+  const road=track.branchById?.get(branchId)??track;
+  set(locator,{transform:'translate('+pair(project(road.sample(s)))+')',...show});
  }
  let nextMark=-1,section=null,training=null,drawnProgress=-1,lastPin='';
  const opponentPositions=[];
@@ -244,6 +298,12 @@ export function makeMap(track,el){
   const start=part?.start,end=part?.end;
   const focus=Number.isFinite(start)&&end>start&&end-start<length*.6;
   const key=focus?start+':'+end:'';
+  for(const fork of forkInk){
+   set(fork.group,focus?hide:show);
+   if(fork.trace)set(fork.trace,hide);
+   fork.extent=0;
+  }
+  drawnProgress=-1;
   if(framing===key)return;
   framing=key;
   let road=closed;
@@ -296,15 +356,17 @@ export function makeMap(track,el){
 
  return {
   mark,frame,inspect,enlarge,
-  draw(s,heading,standings){
+  draw(s,heading,standings,pose){
    if(Number.isFinite(s)){
-    const p=sample(s);
+    const branch=pose?.branchId&&track.branchById?.get(pose.branchId);
+    const p=branch?branch.sample(pose.branchS):sample(s);
+    const actual=forkInk.length&&Number.isFinite(pose?.x)&&Number.isFinite(pose.z)?pose:p;
     let yaw=Number.isFinite(heading)?heading:p.yaw;
     if(!Number.isFinite(yaw)){
      const q=sample(s+Math.max(.5,length/points.length));
      yaw=Math.atan2(q.x-p.x,q.z-p.z);
     }
-    const transform='translate('+pair(project(p))+') rotate('+turn(yaw).toFixed(1)+')';
+    const transform='translate('+pair(project(actual))+') rotate('+turn(yaw).toFixed(1)+')';
     if(lastPin!==transform){lastPin=transform;pin.setAttribute('transform',transform);}
     const passed=wrap(s,length);
     let portion,stroke;
@@ -316,13 +378,14 @@ export function makeMap(track,el){
     }else{
      const atStart=passed>length*.91&&nextMark===0;
      const finished=nextMark>=gateNodes.length&&passed<length*.055&&gateNodes.length>0;
+     if(forkInk.length)traceForks(pose,passed,finished);
      portion=finished?1:atStart?0:series.portion(passed);
      stroke=progress;
     }
     const extent=Math.round(portion*1000);
     if(drawnProgress!==extent){
      drawnProgress=extent;
-     set(stroke,extent?{'stroke-dasharray':extent+' 1000',...show}:hide);
+     set(stroke,extent?{'stroke-dasharray':training||!forkInk.length?extent+' 1000':progressDashes(extent),...show}:hide);
     }
    }
    let index=0;
@@ -330,7 +393,10 @@ export function makeMap(track,el){
     if(index>=opponents.length)break;
     const station=standing?.s??standing?.progress;
     if(standing?.id==='player'||!Number.isFinite(station))continue;
-    const [x,y]=project(sample(station)),spot=pair([x,y]);
+    const remote=standing.branchId&&track.branchById?.get(standing.branchId);
+    const pos=Number.isFinite(standing.x)&&Number.isFinite(standing.z)?standing:
+     remote?remote.sample(standing.branchS):sample(station);
+    const [x,y]=project(pos),spot=pair([x,y]);
     if(opponentPositions[index]!==spot){
      set(opponents[index],{cx:x.toFixed(2),cy:y.toFixed(2),...show});
      opponentPositions[index]=spot;

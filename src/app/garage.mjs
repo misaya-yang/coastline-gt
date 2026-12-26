@@ -141,7 +141,13 @@ function updateRoute(){
    entry=>entry.label+' · '+formatDistance(routeArt(circuitId,entry.id).length),selection.layout??'classic');
  const art=routeArt(circuitId,selection.layout),detail=ROUTE_DETAIL[circuitId];
  const routeName=selection.layout==='grand'?alternate.localName:null;
- const captions=[alternate?routeName:formatDistance(art.length),detail.surface,detail.difficulty].filter(Boolean);
+ const forks=art.branches.filter(b=>!b.deadEnd),spurs=art.branches.filter(b=>b.deadEnd);
+ const captions=art.branches.length?[
+  routeName??'主路 '+formatDistance(art.length),forks.length+' 条捷径',art.gravelFork?'柏油 / 砂石':detail.surface]:
+  [alternate?routeName:formatDistance(art.length),detail.surface,detail.difficulty].filter(Boolean);
+ if(circuitId==='akina')captions.push(selection.time==='day'?'白天':'夜间');
+ doc.getElementById('garage-route-forks').setAttribute('d',forks.map(b=>b.trace).join(''));
+ doc.getElementById('garage-route-spurs').setAttribute('d',spurs.map(b=>b.trace).join(''));
  doc.getElementById('garage-route-info').textContent=captions.join(' · ');
  doc.getElementById('garage-route-path').setAttribute('d',art.mini);
  const start=doc.getElementById('garage-route-start');

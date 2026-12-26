@@ -6,9 +6,9 @@ import {createWheelSpray} from '../../../src/weather/wheel-spray.mjs';
 
 const simpleRoad={width:6.2,project:(x,z)=>({s:z,lateral:x}),surfaceY:()=>0};
 
-function gravelWake(circuitId,weather,roadGravelRatio=1){
+function gravelWake(circuitId,weather,roadGravelRatio=1,branches){
  const scene=new T.Scene();
- const fx=createSpeedFX(T,scene,{track:{...simpleRoad,circuitId}});
+ const fx=createSpeedFX(T,scene,{track:{...simpleRoad,circuitId,branches}});
  const s={x:0,y:0,z:0,yaw:0,speed:17,surface:'packedGravel',weather,roadGravelRatio};
  for(let i=0;i<108;i++){
   s.z+=s.speed/60;
@@ -31,6 +31,13 @@ assert(wet.every(p=>p.kind===5||p.kind===6),'rain on Bayin gravel emits no dry s
 assert(wet.some(p=>p.kind===5)&&wet.some(p=>p.kind===6),'wet gravel keeps both fine mist and coarse ejecta');
 assert(wet.every(p=>p.y<.36),'wet contact stays below the bumper');
 assert(wet.filter(p=>p.kind===6).every(p=>p.width<.017&&p.red<.20),'wet grains are small and mud-coloured');
+const mountainSpur=gravelWake('akina','rain',.9,[{surface:'gravel'}]);
+assert(mountainSpur.length>0&&mountainSpur.every(p=>p.kind===5||p.kind===6),'a wet mountain spur ejects mud instead of dry dust');
+assert.deepEqual(gravelWake('akina','rain',0,[{surface:'gravel'}]),[],'main asphalt stays free of mud');
+const wetSpur=gravelWake('yunling','rain');
+assert(wetSpur.some(p=>p.kind===5)&&wetSpur.some(p=>p.kind===6));
+assert(wetSpur.every(p=>(p.kind===5||p.kind===6)&&p.y<.36),'a wet Yunling track must not kick up dry powder');
+assert(gravelWake('yunling','clear').some(p=>p.kind===-1),'the same dry road still produces dust');
 assert(gravelWake('desert','rain').some(p=>p.kind===-1),'other circuits retain their existing contact presets');
 assert.deepEqual(gravelWake('bayin','rain',0),[],'centred asphalt leaves wet spray to the water pass');
 

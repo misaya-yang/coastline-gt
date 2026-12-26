@@ -134,7 +134,7 @@ export function makeGinestreCape(T,{cx,cz,w,d,height,id,sea=-17,material}){
 // gullies control colour and shape together.
 export function paintGinestreCapes(mat,rockMap,surfaceMap) {
  mat.userData.capeSurfaceSources={albedo:rockMap.name,relief:surfaceMap?.name??null};
- mat.customProgramCacheKey=()=>surfaceMap?'ginestre-sandstone-ledges-pbr':'ginestre-sandstone-ledges';
+ mat.customProgramCacheKey=()=>surfaceMap?'ginestre-macigno-pbr':'ginestre-macigno';
  mat.onBeforeCompile=s=>{
   s.uniforms.capeRock={value:rockMap};
   if(surfaceMap)s.uniforms.capeSurface={value:surfaceMap};
@@ -155,12 +155,12 @@ export function paintGinestreCapes(mat,rockMap,surfaceMap) {
    .replace('#include <color_fragment>',`#include <color_fragment>
     vec3 side=normalize(capeNormal),w=pow(abs(side),vec3(4.));
     w/=max(.001,w.x+w.y+w.z);
-    vec3 p=capePoint*.036;
+    vec3 p=capePoint*.045;
     vec2 capeX=p.zy+vec2(.19,.52),capeY=p.xz,capeZ=p.xy+vec2(.51,.81);
     vec3 m=w.x*texture2D(capeRock,capeX).rgb+
       w.y*texture2D(capeRock,capeY).rgb+w.z*texture2D(capeRock,capeZ).rgb;
     float stone=dot(m,vec3(.2126,.7152,.0722));
-    float outcrop=smoothstep(.19,.85,capeBed.x);
+    float outcrop=max(smoothstep(.19,.85,capeBed.x),smoothstep(.23,.59,1.-side.y));
     float washed=smoothstep(-16.9,-11.2,capePoint.y);
     float wetFoot=outcrop*(1.-smoothstep(-16.4,-13.0+1.7*capeBed.z,capePoint.y));
     // Break up the pale coastal faces with metre-scale grain and the broad
@@ -186,14 +186,21 @@ export function paintGinestreCapes(mat,rockMap,surfaceMap) {
     // The vegetation break occurs at ledges, not at a fixed elevation.
     // Use the tilted bedding plane for the broad gullies and preserve the
     // seaward wet rock strip below the first line of maquis.
-    vec2 gullies=vec2(.61*capePoint.x+.79*capePoint.z,capePoint.y-.082*capePoint.z);
-    vec3 capeExposure=texture2D(capeRock,gullies/vec2(183.,94.)+vec2(.17,.35)).rgb;
+    vec3 gullies=vec3(oblique.x+oblique.y*.38,oblique.y-.47*oblique.z,oblique.z);
+    vec3 capeExposure=sw.x*texture2D(capeRock,gullies.zy/vec2(106.,78.)+vec2(.17,.35)).rgb+
+      sw.y*texture2D(capeRock,gullies.xz/vec2(136.,115.)+vec2(.31,.23)).rgb+
+      sw.z*texture2D(capeRock,gullies.xy/vec2(153.,93.)+vec2(.83,.12)).rgb;
     float limestone=dot(capeExposure,vec3(.213,.715,.072));
-    float cover=smoothstep(-11.,14.,capePoint.y)*(1.-smoothstep(.39,.56,limestone+.058*outcrop));
-    matrix*=.52+.52*smoothstep(.25,.72,limestone);
-    matrix=mix(matrix,vec3(.21,.36,.19),cover*(.92-.68*smoothstep(.16,.67,1.-side.y)));
-    diffuseColor.rgb*=.72+.28*smoothstep(.20,.67,limestone);
-    diffuseColor.rgb*=mix(vec3(1.),matrix,outcrop*washed);
+    float colony=.44*limestone+.33*ledge+.23*stone;
+    float cover=smoothstep(-11.,14.,capePoint.y)*(1.-smoothstep(.42,.60,colony+.047*outcrop));
+    matrix*=.68+.50*smoothstep(.25,.72,limestone);
+    vec3 maquis=mix(vec3(.22,.39,.27),vec3(.61,.70,.42),smoothstep(.26,.61,stone));
+    matrix=mix(matrix,maquis,cover*(.93-.66*smoothstep(.16,.67,1.-side.y)));
+    // Even the crown of a spur has photographed surface variation. The old
+    // 100% override by vertex tint left metre-sized triangles of flat colour.
+    float parched=smoothstep(.29,.68,.54*stone+.46*ledge);
+    vec3 turf=mix(vec3(.27,.39,.28),vec3(1.24,1.23,1.04),parched);
+    diffuseColor.rgb*=mix(turf,matrix,outcrop*washed);
     diffuseColor.rgb*=mix(vec3(1.),vec3(.61,.65,.62),wetFoot*(.57+.32*smoothstep(.24,.73,capeBed.y)));
     ${surfaceMap?`vec3 packedX=texture2D(capeSurface,capeX).rgb;
     vec3 packedY=texture2D(capeSurface,capeY).rgb;
@@ -206,7 +213,7 @@ export function paintGinestreCapes(mat,rockMap,surfaceMap) {
     vec3 relief=w.x*capeTangentRelief(normal,-vViewPosition,capeX,packedX.rg*2.-1.)
                +w.y*capeTangentRelief(normal,-vViewPosition,capeY,packedY.rg*2.-1.)
                +w.z*capeTangentRelief(normal,-vViewPosition,capeZ,packedZ.rg*2.-1.);
-    normal=normalize(normal+.61*outcrop*(1.-smoothstep(1020.,2470.,length(vViewPosition)))*relief);`);
+    normal=normalize(normal+(.32+.52*outcrop)*(1.-smoothstep(1020.,2470.,length(vViewPosition)))*relief);`);
  };
  mat.needsUpdate=true;
 }

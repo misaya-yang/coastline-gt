@@ -184,6 +184,10 @@ export function installPortOperations(T,parent,{track,groundY=()=>0,low=false,we
   const renewal=track&&sites===PORT_WORKING_SITES&&canLoadCoastal()
     ?installMeridianRenewal(T,district,{track,groundY,low,wet,shared:true,scan:loadTextures})
     :null;
+  const manufacturing=track&&track.layout!=='grand'&&sites===PORT_WORKING_SITES&&canLoadCoastal()
+    ?import('./port-campus/index.mjs').then(m=>m.installWorkingDistrict(T,district,{track,groundY,low,wet,scan:loadTextures}))
+      .catch(error=>console.warn('Landward port buildings unavailable',error))
+    :null;
   const highMaps=low||!loadTextures||!placed.length?[]:[
     portEnamelTextures(T)
       .then(([color,packed])=>{usePhotographicFinish(highMaterials.paint,color,packed,.0790,.69);stats.textureCount+=2;}),
@@ -194,7 +198,7 @@ export function installPortOperations(T,parent,{track,groundY=()=>0,low=false,we
       usePhotographicFinish(highMaterials.sheet,color,packed,.0396,.72);stats.textureCount+=2;
     }),
   ];
-  const ready=Promise.allSettled([...highMaps,streets?.ready,moles?.ready,hardstand?.ready,courtyards?.ready,roadside?.ready,viaduct?.ready,renewal,railway]).then(()=>stats);
+  const ready=Promise.allSettled([...highMaps,streets?.ready,moles?.ready,hardstand?.ready,courtyards?.ready,roadside?.ready,viaduct?.ready,renewal,railway,manufacturing]).then(()=>stats);
 
   function update(camera){
     if(!camera?.position)return;

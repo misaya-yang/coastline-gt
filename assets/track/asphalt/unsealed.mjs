@@ -1,5 +1,5 @@
 import {ASPHALT_DETAIL_GLSL,withAsphaltCoordinates} from './detail.mjs';
-import {BAYIN_JOIN_GLSL,gravelBoundary} from './regional-course.mjs';
+import {BAYIN_JOIN_GLSL,gravelBoundary,gorgeBars} from './regional-course.mjs';
 import {roadEdgeGLSL} from './road-edge.mjs';
 
 // On loose aggregate regular traffic sweeps fine material out of the wheel
@@ -8,7 +8,9 @@ import {roadEdgeGLSL} from './road-edge.mjs';
 export function installUnsealedFinish(T,material,track,compact){
  const tile=2.1;
  const metres=new T.Vector2(tile,track.length/Math.round(track.length/tile));
- const ends=new T.Vector2(...(gravelBoundary(track)??[-1,-1]));
+ const bands=gorgeBars(track);
+ const range=bands?bands.slice(compact?0:2,compact?2:4):gravelBoundary(track);
+ const ends=new T.Vector2(...(range??[-1,-1]));
  const compile=material.onBeforeCompile,key=material.customProgramCacheKey;
  material.onBeforeCompile=function(shader,renderer){
   compile.call(this,shader,renderer);

@@ -5,6 +5,9 @@ import {createTerrain} from '../../../src/world/terrain.mjs';
 import * as coastArt from '../../../assets/terrain/ginestre-outcoast.mjs';
 import {foceLowWater,gradeFoceInlet,resampleFoceShoreline} from '../../../assets/terrain/ginestre-foce.mjs';
 import {ginestreTour} from '../../../assets/terrain/ginestre-tour-plan.mjs';
+import {decodeGinestreTour} from '../../../assets/terrain/ginestre-tour-mesh.mjs';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 
 assert.equal(gradeFoceInlet(-90,-455,8,14,7),8,'foce grading reserves the legacy road and shoulder');
 assert.equal(gradeFoceInlet(-200,126,8,90,7),8,'foce grading is local');
@@ -28,6 +31,36 @@ for(const layout of ['grand','classic'])for(const low of [false,true]){
  const cape=terrain.group.children.find(mesh=>mesh.userData.geography==='survey-coastal-chain-ponente');
  assert.ok(cape,'retain the surveyed coastal range');
  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+ // The Foce climbs have different terrain profiles even where the two
+ // roads coincide in plan. Test the emitted geometry against each live
+ // bed. Checking the planning grid would miss suspended paths and roofs.
+ const file=new URL(`../../../assets/terrain/ginestre-tour-foce-${layout}${low?'-low':''}.bin.gz`,import.meta.url);
+ const bytes=Uint8Array.from(gunzipSync(readFileSync(file)));
+ const foceParts=decodeGinestreTour(T,bytes.buffer).children.filter(o=>!o.isInstancedMesh);
+ const roofs=foceParts.filter(m=>/scanned roof pans|mortar and slate|clay pan tiles/.test(m.name));
+ const stones=foceParts.filter(m=>m.name.endsWith('mortar and slate'));
+ const homes=foce.houses.filter(([x,z])=>x>=-10&&x<=190&&z>=-670);
+ assert.ok(homes.length>=14);
+ for(const [x,z,w,d,angle] of homes){
+  const co=Math.cos(angle),si=Math.sin(angle);
+  const floor=bed(x,z);
+  let foot=Infinity;
+  for(const wall of stones){
+   const p=wall.geometry.getAttribute('position');
+   for(let i=0;i<p.count;i++){
+    const dx=p.getX(i)-x,dz=p.getZ(i)-z;
+    const u=Math.abs(dx*co+dz*si),v=Math.abs(dz*co-dx*si);
+    if(u>w*.5+.22||v>d*.5+.22||(u<w*.5-.22&&v<d*.5-.22))continue;
+    foot=Math.min(foot,p.getY(i)-bed(p.getX(i),p.getZ(i)));
+   }
+  }
+  const site=[layout,low?'low':'high',x,z].join('/');
+  assert.ok(foot<-.05,site+' has no contact under the perimeter');
+  ray.ray.origin.set(x,floor+40,z);
+  const roof=ray.intersectObjects(roofs,false)[0]?.point.y;
+  assert.ok(roof>floor+2.25&&roof<floor+16,site+' roof not supported by its own hillside');
+  if(x===91&&z===-295)assert.ok(roof-floor<10,'use the correct height for the visible return crest');
+ }
  for(const [x,z] of [[-150,-465],[-170,-480],[-179,-491]]){
   ray.ray.origin.set(x,90,z);
   const rock=ray.intersectObject(cape,false)[0];

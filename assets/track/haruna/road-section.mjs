@@ -128,3 +128,57 @@ export function finishHarunaDrainage(material, track, size = 2.1) {
     return priorKey.call(this) + '|haruna-precast-concrete';
   };
 }
+
+// The original five surveyed channels and the nine bends of Twin Ridges
+// have different centre lines. Select the inside by actual travel direction.
+export function harunaChannels(course,project,sample) {
+  const classic = [
+    [156,236,37,34,.108],[-160,171,42,36,.119],[136,105,34,33,.112],
+    [-164,33,39,35,.127],[153,-35,36,37,.117]
+  ];
+  const locations = course.drainVertices?.map(i => {
+    const [x,,z] = course.points[i];
+    return [x,z];
+  }) ?? classic;
+  return locations.map(([x,z,before,after,depth],i) => {
+    const apex = project(x,z).s;
+    const delta = sample(apex+13).yaw-sample(apex-13).yaw;
+    const turn = Math.atan2(Math.sin(delta),Math.cos(delta));
+    const side = turn > 0 ? 1 : -1;
+    // Cover the arc and the lead-in on the longer bends of the new road.
+    const span = Math.min(54,Math.max(36,Math.round(1.08*26/Math.abs(turn))));
+    return Object.freeze({
+      id:'U'+(i+1),apex,start:apex-(before??span),end:apex+(after??span),
+      side,center:side*5.91,width:.54,maxDepth:depth??.108
+    });
+  });
+}
+
+// The indicated grade is the elevation change per horizontal metre along
+// the *curved* road ahead, not the chord, or a label chosen for effect.
+export function approachGrades(track,stations) {
+  return stations.map((s,i) => {
+    const p=track.sample(s);
+    let last=p,horizontal=0;
+    for(let n=1;n<=50;n++){
+      const next=track.sample(s+2*n);
+      horizontal+=Math.hypot(next.x-last.x,next.z-last.z);
+      last=next;
+    }
+    return {s,grade:Math.round(100*(last.y-p.y)/horizontal),kind:'slope'+i};
+  });
+}
+
+export function paintGradePlate(g,grade) {
+  const climb=grade>0;
+  g.fillStyle='#393b32';g.fillRect(0,0,256,128);
+  g.fillStyle='#edac33';g.fillRect(4,4,248,120);
+  g.fillStyle='#292d2d';
+  g.beginPath();
+  g.moveTo(14,97);g.lineTo(14,climb?90:41);
+  g.lineTo(111,climb?41:90);g.lineTo(111,97);
+  g.closePath();g.fill();
+  g.textAlign='center';g.textBaseline='middle';
+  g.font='800 47px sans-serif';g.fillText(Math.abs(grade)+'%',179,49,116);
+  g.font='700 23px sans-serif';g.fillText(climb?'上り勾配':'下り勾配',179,90,116);
+}

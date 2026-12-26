@@ -23,5 +23,5 @@ for(const course of catalog.circuits){
   assert.ok(race.marks.length>=3);
  }
 }
-assert.equal(keys.length,56);assert.equal(new Set(keys).size,56);
-console.log('56 unique route/car records, 21 events, practice selection and no cross-course ghost writes PASS');
+assert.equal(keys.length,64);assert.equal(new Set(keys).size,64);
+console.log('64 unique route/car records, 24 events, practice selection and no cross-course ghost writes PASS');

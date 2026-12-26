@@ -1,4 +1,4 @@
-// The driver meshes cost no download on the grid or in the standard views.
+// Load only the selected car after launch, with a lazy path for data savers.
 // Explicit imports keep the static build's graph and the offline exporter in sync.
 import {cabinIslands,cabinSubset} from '../../assets/cars/cabin-mesh-kit.mjs';
 

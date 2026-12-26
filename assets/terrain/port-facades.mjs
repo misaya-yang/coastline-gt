@@ -88,3 +88,86 @@ export function emitRecessedOffice(body,materials,{x=0,y,w,d,stories,floor,facad
   }
   for(const edge of [-1,1])body('enclosed service cores',facade,x+edge*(w/2-.26),y+stories*floor*.5,edge*(d/2-.26),.41,stories*floor,.41,wall);
 }
+
+// South of the exchange the older cargo houses and bonded trading rooms
+// face the cart street. A masonry frame around actual openings replaces
+// the single window-patterned upper block, including both return walls.
+export function emitBondStreet({inst,local},body,materials,lot,variant){
+ const {stone,masonryReturn,glass,iron,sheet,low}=materials;
+ const {width:w,depth:d,origin}=lot;
+ const old=(variant+Math.round(origin[0]/44))%3!==0;
+ const short=w>19&&old;
+ const floor=old?3.86:3.53,n=2+Math.abs(Math.floor(origin[2]*.21+origin[0]*.069))%4;
+ const y0=4.29,roof=y0+floor*n;
+ const wall=old?[0x8e5540,0xa77354,0xb27f5a,0x865749][variant%4]:0xafa486;
+ const cornice=old?0xb09b7e:0x798781;
+ body('bond street ashlar',stone,0,-.12,0,w+.13,.74,d+.13,0x797064);
+ body('bond street stairwell',masonryReturn,0,roof*.5,0,w*.26,roof,d*.32,0x63483d);
+ for(const axis of ['x','z'])for(const sign of [-1,1]){
+  const span=axis==='x'?d:w,run=axis==='x'?w:d;
+  const count=Math.max(3,Math.round(span/(old?4.08:4.87)));
+  const pitch=span/count;
+  const put=(name,material,u,v,recess,b,h,t,c)=>{
+   const side=sign*(run*.5-recess);
+   if(axis==='x')body('bond street '+name,material,side,v,u,t,h,b,c);
+   else body('bond street '+name,material,u,v,side,b,h,t,c);
+  };
+  put('covered arcade',iron,0,y0-.20,-.28,span+.32,.24,1.46,0x616660);
+  put('inset arcade glazing',glass,0,1.95,1.14,span-1.68,3.34,.15,0x475457);
+  put('arcade lintels',stone,0,3.83,.11,span,.61,.67,cornice);
+  for(let i=0;i<=count;i++){
+   const u=pitch*(i-count/2);
+   put('pier foot',stone,u,.62,.23,.68,.89,.78,0x887c6e);
+   put('arcade columns',stone,u,2.14,.21,.45,3.10,.62,0xa79782);
+   put('expressed masonry',masonryReturn,u,y0+n*floor/2,.28,
+       old?.87:.46,n*floor,.84,wall);
+   if(!low)put('pier capital',stone,u,3.48,.24,.65,.26,.82,cornice);
+  }
+  const hoist=old&&axis==='x'&&sign===1;
+  const shutter=hoist?1:Math.abs(variant+sign)%count;
+  put('rolling gate',sheet,pitch*(shutter+.5-count*.5),1.97,.75,pitch-.55,3.15,.26,0x65736a);
+  for(let storey=0;storey<n;storey++){
+   const base=y0+storey*floor;
+   put('spandrel',masonryReturn,0,base+.40,.28,span,.8,.53,wall);
+   put('architrave',masonryReturn,0,base+floor-.34,.28,span,.68,.53,wall);
+   put('deep sash',glass,0,base+floor*.51,.62,span-.78,floor-1.32,.14,
+       [0x344849,0x647677,0x53696b,0x425252][(storey+variant)%4]);
+   if(!low)put('sill',stone,0,base+.78,-.06,span+.12,.11,.31,cornice);
+   if(!low)for(let i=0;i<count;i++){
+    const u=(i+.5)*pitch-span/2;
+    put('stiles',iron,u,base+floor*.51,.46,.084,floor-1.36,.13,0x4d5049);
+    if(old)put('transoms',iron,u,base+floor*.64,.47,pitch-.62,.078,.101,0x68685d);
+   }
+   if(hoist){
+    const u=(shutter+.5)*pitch-span/2;
+    put('loft door',sheet,u,base+floor*.50,-.028,pitch-.8,floor-.34,.19,0x626457);
+    put('hoist balcony',iron,u,base+.18,-.39,pitch-.49,.20,.97,0x615746);
+   }
+  }
+  if(hoist){
+   const u=(shutter+.5)*pitch-span/2;
+   put('hoist cap',sheet,u,roof-.23,-.51,pitch+.34,.36,1.81,0x545a57);
+  }
+ }
+ body('bond street coping',stone,0,roof+.017,0,w+.76,.36,d+.76,cornice);
+ if(old){
+  const spans=short?2:1;
+  for(let i=0;i<spans;i++){
+   const width=w/spans,x=width*(i+.5)-w/2,rise=width*(short?.24:.16);
+   for(const side of [-1,1]){
+    inst('Meridian / bond street gable screens','gable',masonryReturn,
+      ...local(origin,x,roof+.18+rise*.5,side*d*.5),width,rise,.43,0,wall);
+    const a=Math.atan2(rise,width*.5);
+    inst('Meridian / bond street pitched slate','box',sheet,
+      ...local(origin,x+side*width/4,roof+.22+rise*.5,0),
+      width*.5/Math.cos(a)+.27,.17,d+.82,0,0x59635e,0,-side*a);
+   }
+  }
+ }else{
+  const h=2.34+variant%3;
+  body('bond street circulation tower',masonryReturn,-w*.28,roof+h*.5,d*.22,w*.36,h,d*.34,wall);
+  body('bond street lantern',glass,-w*.28,roof+h*.72,d*.22,w*.38,.87,d*.36,0x426568);
+  body('bond street stair cap',iron,-w*.28,roof+h,d*.22,w*.40,.28,d*.38,0x5a6663);
+ }
+ materials.blocks?.add(origin[0],origin[1]+roof,origin[2],w,d,wall);
+}

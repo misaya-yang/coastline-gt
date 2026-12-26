@@ -139,6 +139,57 @@ export function alderSuccession(track,ground,datum,landmarks,stems,low){
    }
   }
  }
+ // Coppice returns along seep lines on the old harvest blocks. Search the
+ // actual cross-section for a concave toe and grow a broken contour from it.
+ // Leave crests, approach views, mill access and log landings uncovered.
+ const swales=grand?[[543,958],[1750,1930],[2380,2750],[2920,3220],[3820,4120],
+   [4520,4790],[5080,5750],[6280,6970],[7020,7350]]:
+   [[191,446],[580,728],[915,1110],[1430,1690],[1735,1960],[1960,2076]];
+ for(const [from,to] of swales)for(const side of [-1,1]){
+  const cursor=generator(551487*from+side*911);
+  for(let station=from+8;station<Math.min(track.length-32,to);station+=17+cursor()*24){
+   const p=track.sample(station),c=Math.cos(p.yaw)*side,s=-Math.sin(p.yaw)*side;
+   const random=generator((station*31581|0)+side*17117);
+   let core=null;
+   for(let i=0;i<8;i++){
+    const r=track.width+11+i*5.46+random()*3.2;
+    const x=p.x+r*c,z=p.z+r*s,y=ground(x,z);
+    const inboard=ground(x-4*c,z-4*s),outboard=ground(x+4*c,z+4*s);
+    const seep=(outboard+inboard)*.5-y;
+    const slope=Math.abs(outboard-inboard)/8;
+    const score=.78*seep+.32*random()-.72*slope-.008*r;
+    if(y>11&&y<175&&slope<.87&&(!core||score>core.score))core={x,z,score};
+   }
+   if(!core||core.score<-.18&&random()>.45)continue;
+   const {x,z}=core;
+   const dx=ground(x+3,z)-ground(x-3,z),dz=ground(x,z+3)-ground(x,z-3);
+   const angle=Math.atan2(dz,dx)+Math.PI*.5;
+   const u=Math.cos(angle),v=Math.sin(angle);
+   const cut=grand&&station>4980&&station<5730;
+   const damp=clamp(.46+core.score+.24*Math.sin(.053*x+.041*z));
+   const span=9+random()*16,amount=6+Math.floor(damp*7);
+   for(let i=0;i<amount;i++){
+    const run=(random()-.5)*span*1.72,cross=(random()-.5)*span*.58;
+    const a=x+u*run-v*cross,b=z+v*run+u*cross;
+    const py=ground(a,b),stock=random(),yaw=tau*random();
+    const h=(4.2+10.4*stock)*(1.-.51*Math.abs(run)/span)*(cut?.81:1);
+    const broad=random()<.24+damp*.53,w=h*(broad?1.04:.89);
+    if(low&&i%2||py<10||py>190||!waterFree(a,b,py)||reserved(a,b,py+1.53*h,w))continue;
+    const hit=track.project(a,b),distance=Math.abs(hit.lateral);
+    if(distance<track.width+6.3+.49*w||distance>87)continue;
+    if(mill&&Math.hypot(a-mill.x,b-mill.z)<31)continue;
+    if(decks.some(([at,off,wd,len])=>((hit.s-at)/(len+4))**2+((hit.lateral-off)/(wd+4))**2<1))continue;
+    const radius=.04*w+.1;
+    const feet=[ground(a-radius,b),ground(a+radius,b),ground(a,b-radius),ground(a,b+radius)];
+    if(Math.max(...feet)-Math.min(...feet)>1.65*radius||!taken.add(a,b,1.85+.21*w))continue;
+    const site={s:hit.s,x:a,y:Math.min(py,...feet)-.07,z:b,distance,lateral:hit.lateral,
+     height:h,young:true,yaw,recruit:true};
+    if(broad)riparian.push({...site,species:'river',watershed:true,aspect:1.04,
+     variant:i%3,color:damp>.46?0xb0c5a5:0xc8c791});
+    else conifers.push({...site,community:2,width:w,type:stock>.43?1:0,color:0xb8c9b1});
+   }
+  }
+ }
  return {conifers,riparian,ridge};
 }
 

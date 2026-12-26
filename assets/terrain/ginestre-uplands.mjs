@@ -1,6 +1,7 @@
 import {layout,cells} from './ginestre-uplands-data.mjs';
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
 import {ginestreTour} from './ginestre-tour-plan.mjs';
+import {measuredSerra} from './ginestre-topography.mjs';
 
 const [left,front,step,nx,nz] = layout;
 const right=left+step*(nx-1),back=front+step*(nz-1);
@@ -132,9 +133,9 @@ function watershedSpurs(x,z,y,d){
 // The transverse joints break the ribs at a different spacing to the
 // drainage network. All distances are metres, including the shoulder
 // reserve. Never move a terrace or its trees relative to the final bed.
-export function weatherGinestreDivide(x,z,y,distance){
- if(distance<=56||x<181||y<=51)return y;
- let w=.78*smooth(56,111,distance)*smooth(181,302,x)*smooth(51,85,y);
+export function weatherGinestreDivide(x,z,y,distance,valley){
+ if(distance<=54||y<12)return y;
+ let reserve=1;
  const homes=bearings.get(sector(x,z));
  if(homes){
   let r2=42*42;
@@ -143,8 +144,13 @@ export function weatherGinestreDivide(x,z,y,distance){
    r2=Math.min(r2,(x-p[0])**2+(z-p[1])**2);
   }
   if(r2<=22*22)return y;
-  w*=smooth(22,42,Math.sqrt(r2));
+  reserve=smooth(22,42,Math.sqrt(r2));
  }
+ const separation=distance<85?distance:valley?.(x,z)??distance;
+ const terrain=measuredSerra(x,z,y,separation,reserve);
+ if(x<181||y<=51||Math.max(x,Math.abs(z))>1550)return terrain;
+ const w=mix(.78,.41,smooth(94,200,separation))*reserve*smooth(56,111,distance)*smooth(181,302,x)*smooth(51,85,y)*
+  (1-smooth(902,1550,Math.max(x,Math.abs(z))));
  const u=.76*x+.65*z,v=.76*z-.65*x;
  const warp=standPatch(.73*u,v,92,823)-.5;
  const cross=u+74*warp+14*(standPatch(u,v*.63,31,154)-.5);
@@ -161,7 +167,7 @@ export function weatherGinestreDivide(x,z,y,distance){
  // Preserve the whole seeded Vallone parcel and the 5 m crossfall probes
  // that reserve it. Changing this grade also relocates downstream farms.
  const parcel=smooth(76,101,Math.max(Math.abs(x-326),Math.abs(z-155)));
- return y+w*(knuckles+parcel*(watershedSpurs(x,z,y,distance)-.51*smooth(175,370,distance)*knuckles));
+ return terrain+w*(knuckles+parcel*(watershedSpurs(x,z,y,distance)-.51*smooth(175,370,distance)*knuckles));
 }
 
 const woodlandAtlases=new WeakMap();

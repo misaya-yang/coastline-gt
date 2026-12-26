@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#10151b">
-  <meta name="description" content="Coastline GT · 七条公路赛道、八款座驾。练习弯道、争夺发车格或挑战个人最佳。">
+  <meta name="description" content="Coastline GT · 八条公路赛道、八款座驾。练习弯道、争夺发车格或挑战个人最佳。">
   <title>Coastline GT · Grand Touring</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23151d20'/%3E%3Cpath d='M5 23 15 9h5L10 23zm9 0L24 9h4L18 23z' fill='%23ff935e'/%3E%3C/svg%3E">
   <template id="preload930"><link rel="preload" as="fetch" crossorigin href="./assets/cars/930/body-cgt2.bin.gz"></template>
@@ -77,6 +77,7 @@
   <symbol id="cg-clear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="4.2"/><path d="M2 12h2m16 0h2M12 2v2m0 16v2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g></symbol>
   <symbol id="cg-night" viewBox="0 0 24 24"><path d="M20.4 14A9 9 0 0 1 10 3.6 8.7 8.7 0 1 0 20.4 14Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
   <symbol id="cg-rain" viewBox="0 0 24 24"><path d="M4 14a4 4 0 0 1 2-7 6.5 6.5 0 0 1 12.6 1.3A3.6 3.6 0 0 1 20 15M8 14l-2 5m7-4-2 5m7-6-2 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"/></symbol>
+  <symbol id="cg-dynamic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 10a4 4 0 0 1 7-4M1 6h1m5-4v1M2 2l1 1M6 16a3.3 3.3 0 0 1 .4-6.5 5.3 5.3 0 0 1 10.2.2A3.2 3.2 0 1 1 19 16h-1m-7 0-2 4m7-4-2 4"/></g></symbol>
   <symbol id="cg-fog" viewBox="0 0 24 24"><path d="M3 6h11m4 0h3M6 10h13M3 14h5m4 0h9M4 18h13" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"/></symbol>
   <symbol id="cg-nitro" viewBox="0 0 24 24"><path d="m13.7 2.8-8 10.7H11l-1 7.7 8.3-10.8h-5.6l1-7.6z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </defs></svg>
@@ -139,10 +140,11 @@
                 <div id="setupRouteTerritory"></div>
                 <p id="setupRouteCharacter"></p>
                 <div class="setup-elevation">
-                  <div><span>全程 <strong id="setupRouteDistance"></strong></span><span>路面高差 <strong id="setupRouteRise"></strong></span></div>
+                  <div><span><span id="setupLengthLabel">全程</span> <strong id="setupRouteDistance"></strong></span><span>路面高差 <strong id="setupRouteRise"></strong></span></div>
                   <div id="setupRouteElevation"></div>
                 </div>
               </div>
+              <div id="setupJunctions" class="junction-list" hidden></div>
             </div>
           </section>
 
@@ -170,7 +172,10 @@
           <div>
             <h3 id="setupWeatherTitle">天气</h3>
             <select id="setupWeather" aria-label="天气" hidden></select>
-            <div id="setupWeatherCards" class="setup-options" role="radiogroup" aria-labelledby="setupWeatherTitle" aria-describedby="weatherNote"></div>
+            <div class="weather-picker">
+              <div id="setupWeatherCards" class="setup-options" role="radiogroup" aria-labelledby="setupWeatherTitle" aria-describedby="weatherNote"></div>
+              <select id="setupForecast" aria-label="可重跑的天气编号" aria-describedby="weatherNote" hidden></select>
+            </div>
             <p id="weatherNote"></p>
           </div>
           <div id="setupTimeGroup" hidden>
@@ -194,19 +199,19 @@
         <h1 id="screenTitle"><span class="event-title-it"><span id="routeTitleLead">Grand</span><br><em id="routeTitleTail">Touring</em></span></h1>
         <div class="event-detail"><strong id="eventCircuit">公路赛道</strong><span id="eventLayout" class="event-layout" hidden><span id="eventLayoutName"></span><span id="eventMobileLength"></span></span>
           <div class="weather-badge"><svg viewBox="0 0 24 24" aria-hidden="true">
-            <use class="clear" href="#cg-clear"/><use class="night" href="#cg-night"/><use class="rain" href="#cg-rain"/><use class="fog" href="#cg-fog"/>
+            <use class="clear" href="#cg-clear"/><use class="night" href="#cg-night"/><use class="rain" href="#cg-rain"/><use class="fog" href="#cg-fog"/><use class="dynamic" href="#cg-dynamic"/>
           </svg><span id="eventWeather">晴 / 干地</span></div>
         </div>
 
         <div class="event-spec">
-          <div><span class="spec-name">全程</span><strong><b id="eventLength">—</b> <small>KM</small></strong></div>
+          <div><span class="spec-name" id="eventLengthLabel">全程</span><strong><b id="eventLength">—</b> <small>KM</small></strong></div>
           <div><span class="spec-name">检查点</span><strong><b id="eventGates">—</b> <small>CP</small></strong></div>
           <div><span class="spec-name">座驾</span><strong class="machine" id="eventCar">—</strong></div>
         </div>
         <p class="tour-route-note" id="routeCharacter"></p><p class="mode-error" id="setupWarning" role="status" hidden></p>
         <p class="grid-tip">可以先在竖屏选车，发车时请横过手机。</p>
         <nav class="paddock-links" aria-label="出发前">
-          <button type="button" id="setupBtn" aria-haspopup="dialog" aria-controls="setupDialog" disabled><svg aria-hidden="true"><use href="#cg-grid"/></svg><span>切换赛道与座驾<small id="contentSummary">7 条赛道 · 8 辆车</small></span></button>
+          <button type="button" id="setupBtn" aria-haspopup="dialog" aria-controls="setupDialog" disabled><svg aria-hidden="true"><use href="#cg-grid"/></svg><span>切换赛道与座驾<small id="contentSummary">8 条赛道 · 8 辆车</small></span></button>
           <a id="routeLayoutLink" class="route-layout-link" hidden><svg aria-hidden="true"><use href="#cg-line"/></svg><span><span id="routeLayoutAction"></span><small id="routeLayoutDistance"></small></span></a>
           <a id="garageLink" class="garage-link" href="./garage.html"><svg aria-hidden="true"><use href="#cg-arrow"/></svg><span>3D 车库</span></a>
         </nav>
@@ -250,6 +255,20 @@
         </dl>
       </details>
       <div class="pause-settings">
+      <div id="driverTune" hidden>
+        <div class="tune-title" id="driverTitle">驾驶视角 <span>CAMERA</span></div>
+        <div class="tune-options" role="group" aria-labelledby="driverTitle" aria-describedby="driverHelp">
+          <button id="viewOutside" type="button" aria-pressed="true">外景</button>
+          <button id="viewStandard" type="button" aria-pressed="false">驾驶舱</button>
+          <button id="viewDriver" type="button" aria-pressed="false">竞速驾驶员</button>
+        </div>
+        <div id="driverAngle" hidden>
+          <label for="driverFov">垂直视野 <output id="driverDegrees" for="driverFov"></output></label>
+          <input id="driverFov" type="range" min="44" max="66" step="1" value="53">
+          <button type="button" id="driverDefault">默认</button>
+        </div>
+        <p id="driverHelp" role="status"></p>
+      </div>
       <div class="steer-tune" id="steeringTune" hidden>
         <div class="tune-title" id="tuneTitle">转向灵敏度 <span>STEERING</span></div>
         <div class="tune-options" role="group" aria-labelledby="tuneTitle" aria-describedby="steeringHelp">
@@ -297,6 +316,7 @@
     <aside id="roadBook" aria-labelledby="surveyTitle" hidden>
       <div class="survey-heading"><span>ROAD BOOK</span><h3 id="surveyTitle"></h3><b id="surveyLength"></b></div>
       <div id="surveyMount"></div>
+      <div id="surveyJunctions" class="junction-list" hidden></div>
       <div class="profile-caption"><span>高差 <b id="profileRange"></b></span><span>坡度 <b id="profileGrade"></b></span><span>里程 <b id="profileLocation"></b></span></div>
       <div class="profile-strip">
         <svg viewBox="0 0 440 76" aria-hidden="true" fill="none">
@@ -319,15 +339,16 @@
 
   <div class="sheet-footer" aria-label="操作说明">
     <div class="control-keyboard">
-      <span><kbd>W</kbd><kbd>S</kbd> 油门 / 制动</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>Shift</kbd><span class="key-slash">/</span><kbd>Space</kbd> 手刹</span><span class="nitro-key"><kbd>N</kbd> 氮气加速</span><span><kbd>C</kbd> 视角</span><span data-cabin-hint hidden><kbd>B</kbd> 驾驶舱</span><span><kbd>V</kbd> 按住侧拍</span><span><kbd>R</kbd> 复位</span><span><kbd>Esc</kbd> 暂停</span><span><kbd>H</kbd> 仪表</span>
+      <span><kbd>W</kbd><kbd>S</kbd> 油门 / 制动</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>Shift</kbd><span class="key-slash">/</span><kbd>Space</kbd> 手刹</span><span class="nitro-key"><kbd>N</kbd> 氮气加速</span><span><kbd>C</kbd> 视角</span><span data-cabin-hint hidden><kbd>B</kbd> 驾驶舱 <kbd>F</kbd> 竞速驾驶员</span><span><kbd>V</kbd> 按住侧拍</span><span><kbd>R</kbd> 复位</span><span><kbd>Esc</kbd> 暂停</span><span><kbd>H</kbd> 仪表</span>
     </div>
-    <div class="control-touch">左手横滑转向，越靠外弯越急；右手按住油门或刹车，上滑轻踩。<span data-cabin-hint hidden>长按相机进入驾驶舱。</span></div>
+    <div class="control-touch">左手横滑转向，越靠外弯越急；右手按住油门或刹车，上滑轻踩。<span data-cabin-hint hidden>长按相机进入驾驶舱，暂停可选竞速驾驶员。</span></div>
   </div>
 
   <section class="cockpit" aria-label="行驶仪表" hidden>
     <div class="race-live">
       <div class="live-mode"><svg viewBox="0 0 44 24" aria-hidden="true"><use href="#cg-mark"/></svg><span id="liveMode">单圈计时</span><span id="liveSegment">起跑直道</span></div>
-      <div class="timing"><div class="sr-only" id="timeLabel">计时</div><b id="lapTime">0:00.000</b></div>
+      <div class="timing"><div class="sr-only" id="timeLabel">计时</div><b id="lapTime">0:00.000</b>
+        <span id="liveWeather" hidden><span id="liveSky"></span><span id="liveWater"></span></span></div>
       <div class="position-line" id="positionLine" hidden><span>当前名次</span><b class="grid-rank" id="gridRank" aria-label="当前名次" hidden>— / 4</b></div>
       <div class="pace"><svg aria-hidden="true"><use href="#cg-stopwatch"/></svg><span id="paceLabel">个人最佳</span><b id="lapBest">—</b></div>
       <div class="split-row" id="splitRow" hidden><span id="splitLabel">到检查点</span><b id="lastSplit">—</b></div>
@@ -344,6 +365,14 @@
       <strong class="coach-speed" id="cornerSpeed"></strong>
     </div>
     <div class="map-rail">
+      <div id="junctionCue" class="junction-cue" hidden>
+        <svg viewBox="0 0 26 32" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="junction-main" d="M13 29V4M8 9L13 4L18 9"/>
+          <path id="junctionArrow"/>
+        </svg>
+        <div><strong id="junctionTitle"></strong><small id="junctionDetail"></small></div>
+        <b id="junctionDistance"></b>
+      </div>
       <div class="map-plate">
         <div id="mapMount">
           <button type="button" id="openRoadBook" aria-label="暂停并查看赛道和高程" title="暂停并查看赛道和高程" aria-controls="roadBook">

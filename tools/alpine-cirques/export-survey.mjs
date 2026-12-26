@@ -14,7 +14,9 @@ const scene=new T.Scene(),track=createTrack(T,scene,{circuitId:'alpine',layout})
 const ground=createTerrain(T,scene,track).groundY;
 const survey=decodeAlpineSurvey(terrainFile('alpine-galibier.elev.gz'));
 const grade=decodeGalibierGrade(terrainFile('alpine-schist/galibier-grading-full.bin.gz'));
-ground.setAlpineSurvey(survey,alpineCuts,alpineHeadwall,grade.elevation);
+// ACR6 stores relief relative to the inner 22 km survey. The outer ring
+// is already applied to each tile's rendered foundation at load time.
+ground.setAlpineSurvey(survey,(...args)=>alpineCuts(...args,false),alpineHeadwall,grade.elevation);
 const step=4,low=layout==='grand'?-1312:-640,side=layout==='grand'?737:321;
 const buffer=Buffer.alloc(12+side*side*12);
 buffer.write(layout==='grand'?'ACS1':'ACC1');

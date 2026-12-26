@@ -3,6 +3,7 @@ import * as T from '../../../vendor/three/build/three.module.js';
 import {createTrack} from '../../../src/world/track.mjs';
 import {buildWaterField,installWaterFilm} from '../../../src/weather/water-film.mjs';
 import {applyWeather} from '../../../src/weather/weather.mjs';
+import {roadCourses} from '../../../assets/track/asphalt/regional-course.mjs';
 import {installRegionalAsphalt} from '../../../assets/track/asphalt/regional.mjs';
 import {regionalAir} from '../../../src/weather/regional-rain.mjs';
 import {installHeightAtmosphere} from '../../../src/render/height-atmosphere.mjs';
@@ -45,9 +46,11 @@ assert(shader.includes('mesaTraceConfidence=max(mesaTraceConfidence,min(.56,loca
 assert(!scene.getObjectByName('Weather / rainfall'),'there is only one precipitation provider');
 if(circuitId==='forest')for(const low of [false,true]){
  const f=buildWaterField(track,{low});
+ const [inner,outer]=roadCourses.forest.wheelPaths;
+ const wheelTracks=[-outer,-inner,inner,outer];
  let all=0,isolated=0;
  for(let s=0;s<track.length;s+=.5){
-  const wet=[-4,-1.66,1.66,4].filter(d=>f.sample(s,d,[])[0]>.38).length;
+  const wet=wheelTracks.filter(d=>f.sample(s,d,[])[0]>.38).length;
   if(wet===4)all++;
   if(wet===1)isolated++;
  }
@@ -57,7 +60,15 @@ const port=createTrack(T,null,{circuitId:'city',quickArt:true});
 for(const low of [false,true]){
  const field=buildWaterField(port,{low});
  const water=[];
- for(let station=36;station<=57;station++)water.push(field.sample(station,-2,[])[0]);
+ // The inner wheel recess moved with the freight lanes. The centre
+ // between the two tyres is raised and should carry much less water.
+ const [inner,outer]=roadCourses.city.wheelPaths;
+ const centre=[];
+ for(let station=36;station<=57;station++){
+  water.push(field.sample(station,-inner,[])[0]);
+  centre.push(field.sample(station,-(inner+outer)/2,[])[0]);
+ }
+ assert(Math.max(...centre)<.15,'the strip between the wheels drains');
  assert(Math.max(...water)>.36&&Math.min(...water)<.22,'flat quay still drains across the wheel recess');
  assert(field.pondFraction<.06&&field.pondFraction>.01,'leave distinct water pockets at the port');
 }

@@ -7,18 +7,24 @@ export function harunaMasts(T,track,terrain){
  const nodes=[];
  // Light the shop entrance, the exposed side of each signed hairpin and
  // the re-entry after the overlook. Leave the woodland between them unlit.
- const stops=[[13,-1],[43,1],[87,1],[track.length*.936,-1]];
+ const traverse=track.layout==='grand';
+ const stops=traverse?[[14,-1],[47,1],[105,1],[149,-1],[4026,1],[4090,-1],[4205,1],
+   [4264,1],[4355,-1],[4820,1],[8115,-1],[8508,1]]:[[13,-1],[43,1],[87,1],[track.length*.936,-1]];
  for(const turn of track.gutterRanges||[]){
   stops.push([turn.start-7,-turn.side],[turn.apex+2,-turn.side],[turn.end+5,-turn.side]);
  }
  // The return climbs out of the gulley after U5. Follow the tight turns
  // on that climb as well. No continuous grid of lamps in the forest.
- for(const [s,side] of [[2116,1],[2154,1],[2190,1],[2759,1],[2885,-1],
+ if(traverse){
+  for(const lane of track.branches)for(const mouth of lane.mouths)
+   stops.push([mouth.lo-18,-mouth.side],[mouth.hi+12,-mouth.side]);
+ }else for(const [s,side] of [[2116,1],[2154,1],[2190,1],[2759,1],[2885,-1],
    [3016,1],[3187,-1],[3227,-1],[3264,1],[3304,1],[3345,1],[3384,1],
    [4035,1],[4073,1],[4108,1]])stops.push([s,side]);
  for(const [s,side] of stops){
+  if(traverse&&track.inJunction(s,side))continue;
   const a=track.sample(s),x=Math.cos(a.yaw)*side,z=-Math.sin(a.yaw)*side;
-  for(const offset of [1.32,1.95,2.53]){
+  for(const offset of traverse?[2.84,3.12,3.36]:[1.32,1.95,2.53]){
    const width=track.width+offset;
    const px=a.x+x*width,pz=a.z+z*width;
    const y=base(px,pz),rise=a.y+6.67-y;

@@ -1,6 +1,7 @@
 // Direction text is deliberately sparse: the large arrow and route badge still
 // read at a normal driving distance. Drawn art is original, not agency signage.
 const P={
+ yunling:{bg:'#204c45',ink:'#f4f3df',t:'#d6ab5e',dark:'#1a332e',badge:'08',top:'雪河环道  /  YUNLING',land:'云岭峡谷',minor:'YUNLING GORGE'},
  city:{bg:'#214853',ink:'#eeeee0',t:'#edb653',dark:'#2a3132',badge:'09',top:'MERIDIAN  /  DOCK CONTROL',land:'PORT MERIDIAN',minor:'QUAYSIDE — ENTRY'},
  forest:{bg:'#343e2d',ink:'#ebe4c3',t:'#e1bd6e',dark:'#463d31',badge:'17',top:'ALDER RIVER  /  FORESTRY',land:'ALDER MILL',minor:'ACCESS ROAD'},
  alpine:{bg:'#315440',ink:'#eeeccf',t:'#d7bb64',dark:'#293d34',badge:'903',top:'ROUTE DÉPARTEMENTALE',land:'COL DES AIGUILLES',minor:'VERSANT NORD'},
@@ -30,6 +31,7 @@ export function regionalSignArt(g,id,meta,name){const x=P[id]??P.ginestre;if(id=
  g.textAlign='center';txt(g,x.badge,37,53,39,20,x.dark,800);
  g.textAlign='left';const cjk=/[\u3000-\u9fff]/.test(main);txt(g,main.toUpperCase(),13,89,176,cjk?34:27,x.ink,750);
  const minor=name==='blue'?x.minor:(meta?.region??'RIVIERA LIGURE');txt(g,minor,14,111,171,10,x.ink,600);
+ if(meta?.branches?.length)return true; // Branch instructions are tied to surveyed junctions, not these place-name plaques.
  const dir=name==='vigneti'||name==='capo'?-1:1;g.save();g.translate(216,73);g.scale(dir,1);g.strokeStyle=x.ink;g.lineCap='square';g.lineJoin='round';g.lineWidth=7;g.beginPath();g.moveTo(-9,21);g.lineTo(-9,6);g.lineTo(8,-11);g.stroke();outline(g,[[1,-19],[18,-19],[18,-2]],x.ink);g.restore();
  return true;
 }

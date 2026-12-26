@@ -17,3 +17,28 @@ Run from the checkout, with the chosen artifact destination outside the build di
 ```
 
 The current pine and olive shoot families have independently inclined upper and lower lobes and smaller spring growth. Both meshes are original Coastline GT modelling under CC0 1.0. They use the same credited needle and broadleaf atlas cutouts. The touring districts now select three-dimensional near crowns and distant atlas views by camera distance to the grove, with root elevations sampled from the current layout. [The touring district renderer](ginestre-tour-mesh.mjs)
+
+## Field-edge crowns and the Foce fishing street
+
+Coastline GT contributors rebuilt the stepped pine forks, olive scaffolds,
+holm oak and chestnut crowns, and multi-stem lentisk forms under CC0 1.0.
+The editable [Blender sprig profiles](../../tools/ginestre/biome-models.py)
+feed the [live branch geometry](ginestre-crowns.mjs) at several levels of detail.
+The evergreen leaf sprays reuse the existing [Tree Small 02 fork atlas by
+Rico Cilliers](woodland-v98/CREDITS.md), CC0. It supplies approximate foliage
+for these locally modelled species. Young scrub retains the credited
+[Searsia Lucida mesh and materials](coast-understory/CREDITS.md).
+
+The harbourside arcades, shaped piers, window returns, timber pergolas,
+two-storey stair house, fishing street and courtyard plantings are original
+Coastline GT geometry under CC0 1.0. The hillside proportions and mixture of
+roof forms were informed by [Italia.it's photograph of Manarola](https://www.italia.it/en/liguria/la-spezia/manarola).
+The photograph stays with the publisher. The [district mesh exports and
+Blender rebuild](ginestre-outcoast-CREDITS.md#six-ligurian-districts) reuse
+the previously credited CC0 roof tiles, lime plaster, slate and timber colours.
+
+The terminal leaflets are asymmetrically swept back in the Blender branch
+packets. The near crown adds tapered wooden midribs from the bud to the
+centre of each curved fan. Mip filtering and distant meshes preserve wider
+silhouettes. Coastline GT contributors authored this refinement and reused
+the foliage atlases credited above. No new external asset is required.

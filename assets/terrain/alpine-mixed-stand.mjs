@@ -6,6 +6,11 @@ import {crownFits} from './alpine-reach.mjs';
 // Warm terrace margins hold the larger broadleaves. In the higher draws,
 // a lower growth form shelters beneath spruce and loose larch canopies.
 const bands=[
+  // Low troughs on the approach. Regrowth crowds the shaded side of the
+  // meadow and thins at the refuge access and the higher exposed ledges.
+  [69,1,47,24,10,27],[154,1,57,39,17,33],[208,-1,39,29,13,33],
+  [246,-1,59,34,21,38],[274,1,49,44,21,36],[414,1,48,33,12,25],
+  [557,-1,58,27,14,27],[718,1,57,47,19,25],
   [6805,1,58,83,27,36],[6893,1,75,78,25,43],[6971,1,68,58,23,36],
   [7039,-1,60,37,12,53],[7095,-1,62,42,16,57],[7140,-1,51,36,15,39],
   [7189,-1,61,39,17,58],[7235,-1,48,35,13,51],[7258,-1,44,58,19,37],[7296,1,54,39,19,41],
@@ -23,6 +28,10 @@ const bands=[
   [3631,-1,93,37,17,48],[3727,1,88,41,20,32],[3865,-1,71,31,16,39],
   [4451,1,90,46,19,32],[4608,-1,59,29,13,32],[4724,1,70,31,17,31],
   [6365,1,57,42,15,30],[6481,-1,79,29,14,26],[6651,-1,57,33,17,25],
+  [3295,-1,38,28,16,34],[3537,-1,43,32,9,37],[3593,1,46,30,12,32],
+  [3767,1,52,36,14,25],[3913,-1,54,44,21,33],[4178,1,43,37,11,28],
+  [4337,-1,61,45,20,28],[4579,1,43,28,12,27],[4616,1,47,36,19,48],
+  [4668,-1,53,31,13,31],[6866,1,70,34,17,29],[7148,-1,54,35,9,35],
 ];
 const colors=[0xb3ba8d,0xbcc395,0xa6b38d,0x9db287,0xc4c594];
 
@@ -109,7 +118,8 @@ export async function installAlpineMixedStand(T,parent,{track,surface,datum,land
   if(!sites.length)return null;
   const far=broadleafPack(T,'far');
   const [high,compact,leaf,bark]=await Promise.all([low?far:broadleafPack(T,'near').catch(()=>far),far,
-    coastalTexture(T,'regions/akina-broadleaf.webp'),coastalTexture(T,'port-industrial/street-tree-bark.webp')]);
+    coastalTexture(T,low?'regions/akina-broadleaf.webp':'woodland-v98/alder-boughs.webp'),
+    coastalTexture(T,'port-industrial/street-tree-bark.webp')]);
   const trunk=new T.MeshStandardMaterial({map:bark,vertexColors:true,roughness:.92,envMapIntensity:.36});
   const crown=new T.MeshStandardMaterial({map:leaf,vertexColors:true,alphaTest:.31,roughness:.88,side:T.DoubleSide,
     forceSinglePass:true,alphaToCoverage:!low,envMapIntensity:.44});

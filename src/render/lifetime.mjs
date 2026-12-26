@@ -3,6 +3,13 @@ export function releaseWorld(scene,renderer){
  const owned=new Set();
  function keep(resource){if(resource?.dispose)owned.add(resource);}
  function texture(t){if(t?.isTexture&&!t.isRenderTargetTexture)keep(t);}
+ function samplerValues(uniforms){
+  if(!uniforms)return;
+  for(const u of Object.values(uniforms)){
+   if(Array.isArray(u?.value))u.value.forEach(texture);
+   else texture(u?.value);
+  }
+ }
  texture(scene.background);texture(scene.environment);
  scene.traverse(o=>{
   keep(o.geometry);
@@ -14,10 +21,13 @@ export function releaseWorld(scene,renderer){
     if(!m||owned.has(m))continue;
     keep(m);
     for(const v of Object.values(m))texture(v);
-    if(m.uniforms)for(const u of Object.values(m.uniforms)){
-     if(Array.isArray(u?.value))u.value.forEach(texture);
-     else texture(u?.value);
-    }
+    samplerValues(m.uniforms);
+    // MeshStandardMaterial has no .uniforms. Custom surface scans, road
+    // grains and tyre layers are wired by onBeforeCompile and retained in
+    // this renderer's compiled material records only. Read those records
+    // before material.dispose removes them, never during a driving frame.
+    const properties=renderer.properties;
+    if(properties?.get&&properties.has?.(m)!==false)samplerValues(properties.get(m)?.uniforms);
    }
   }
  });

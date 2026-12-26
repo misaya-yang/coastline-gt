@@ -1,3 +1,4 @@
+import {roadSupport,roadAhead} from '../world/road-network.mjs';
 // Selective practical lighting. Static pools are vertex-baked into the actual
 // track. The moving projectors light the same surfaces as the rest of the scene.
 import {createAkinaHeadlamps,roadScatter} from './akina-headlamps.mjs';
@@ -134,7 +135,7 @@ export function createNightLighting(T,scene,track,{terrain,weather='clear',footp
   ntRetro:{value:mountain?1.91:night?2.4:urban?1.75:1.32},ntReach:{value:mountain?78:60}};
  const projectorSide={value:new T.Vector3(1,0,0)};
  const tail=makeTail(T),glows=makeFixtureGlints(T);root.add(tail,glows);
- const tw=rx*4,tl=wet?3.35:2.05;tail.scale.set(tw,1,tl);tail.material.uniforms.ntRear.value.set(tw,tl);
+ const tw=rx*4;let tl=wet?3.35:2.05;tail.scale.set(tw,1,tl);tail.material.uniforms.ntRear.value.set(tw,tl);
  tail.material.uniforms.ntWet.value=wet?1:0;
  // Test/host menu lighting initially points at the vehicle's spawn, not world origin.
  const forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),groundNormal=new T.Vector3(),q=new T.Quaternion(),e=new T.Euler(),mat=new T.Matrix4(),matIdentity=new T.Matrix4();
@@ -142,6 +143,15 @@ export function createNightLighting(T,scene,track,{terrain,weather='clear',footp
  function update(p,cam,braking,volumeLights=false){
   if(disposed||!p||!fin(p.x)||!fin(p.z)||!fin(p.yaw))return;
   const y=fin(p.y)?p.y:0,a=p.yaw;
+  if(weather==='dynamic'){
+   if(rainProjectors){
+    const column=Math.min(1,(p.precipitation??0)+.64*(p.fogBank??0));
+    rainProjectors.flux.value=mountainLamps.lights[0].intensity/654*column;
+   }
+   tl=2.05+1.30*(p.wetness??0);
+   tail.material.uniforms.ntWet.value=p.wetness??0;
+   tail.material.uniforms.ntRear.value.y=tail.scale.z=tl;
+  }
   let slope=fin(p.roadPitch)?p.roadPitch:0,bank=fin(p.roadBank)?p.roadBank:0;
   q.setFromEuler(e.set(-slope,a,bank,'YXZ'));forward.set(0,0,1).applyQuaternion(q);up.set(0,1,0).applyQuaternion(q);
   U.ntOrigin.value.set(p.x,y,p.z).addScaledVector(up,hy).addScaledVector(forward,hz);
@@ -151,9 +161,9 @@ export function createNightLighting(T,scene,track,{terrain,weather='clear',footp
    // Measure curvature between road samples. Moving laterally on a straight
    // must not steer the lamps back toward the centre stripe.
    const lead=clamp(Math.abs(p.speed||0)*.21,0,11);
-   const here=fin(p.s)?track.sample?.(p.s):null;
-   const near=fin(p.s)?track.sample?.(p.s+14+lead*.42):null;
-   const far=fin(p.s)?track.sample?.(p.s+27+lead):null;
+   const here=fin(p.s)?roadAhead(track,p,0):null;
+   const near=fin(p.s)?roadAhead(track,p,14+lead*.42):null;
+   const far=fin(p.s)?roadAhead(track,p,27+lead):null;
    // Project both chords in the banked coordinate frame of the housings.
    const path=(sample,axis,offset)=>sample&&here?
     (sample.x-here.x)*axis.x+(sample.y-here.y)*axis.y+(sample.z-here.z)*axis.z-offset:0;
@@ -181,12 +191,12 @@ export function createNightLighting(T,scene,track,{terrain,weather='clear',footp
   if(changed||!tailSrf){
    const tx=p.x+(rz-tl*.5+.11)*Math.sin(a),tz=p.z+(rz-tl*.5+.11)*Math.cos(a);
    const hit=track.project?.(tx,tz);if(hit&&fin(hit.s)){
-    const y0=track.surfaceY(hit.s,hit.lateral),dy=track.surfaceY(hit.s+.3,hit.lateral)-track.surfaceY(hit.s-.3,hit.lateral),
-     dx=track.surfaceY(hit.s,hit.lateral+.22)-track.surfaceY(hit.s,hit.lateral-.22),
+    const y0=roadSupport(track,hit),dy=roadSupport(track,hit,hit.lateral,.3)-roadSupport(track,hit,hit.lateral,-.3),
+     dx=roadSupport(track,hit,hit.lateral+.22)-roadSupport(track,hit,hit.lateral-.22),
      worldX=Math.sin(hit.yaw)*dy/.6+Math.cos(hit.yaw)*dx/.44,worldZ=Math.cos(hit.yaw)*dy/.6-Math.sin(hit.yaw)*dx/.44;
     groundNormal.set(-worldX,1,-worldZ).normalize();right.set(Math.cos(a),0,-Math.sin(a)).projectOnPlane(groundNormal).normalize();
     forward.crossVectors(right,groundNormal).normalize();tail.quaternion.setFromRotationMatrix(mat.makeBasis(right,groundNormal,forward));
-    tail.position.set(tx,y0+.024,tz);tailValid=Math.abs(hit.lateral)<(track.width||6.2)+.16;
+    tail.position.set(tx,y0+.024,tz);tailValid=Math.abs(hit.lateral)<(hit.width??track.width??6.2)+.16;
    }else{tailValid=false;}
    tailSrf=true;lastX=p.x;lastZ=p.z;lastA=a;
   }
@@ -267,9 +277,9 @@ export function createNightLighting(T,scene,track,{terrain,weather='clear',footp
   glows.visible=fixtures.length>0&&!reduced;
  }
  refresh();terrain?.scansReady?.then(refresh,()=>{});
- const start=track.sample?.(0);if(start)update(start);
  const fogProjectors={origin:U.ntOrigin,axis:U.ntAxis,side:projectorSide,spacing:{value:wid*.335}};
- const rainProjectors=mountainLamps&&wet?{...fogProjectors,profile:{value:mountainLamps.map},tint:{value:mountainLamps.lights[0].color},flux:{value:mountainLamps.lights[0].intensity/654}}:null;
+ const rainProjectors=mountainLamps&&(wet||weather==='dynamic')?{...fogProjectors,profile:{value:mountainLamps.map},tint:{value:mountainLamps.lights[0].color},flux:{value:mountainLamps.lights[0].intensity/654}}:null;
+ const start=track.sample?.(0);if(start)update(start);
  return {update,refresh,fogProjectors,rainProjectors,setReducedEffects(v){reduced=!!v;glows.visible=fixtures.length>0&&!reduced;tail.visible=tailValid&&!airborne&&!reduced;mountainLamps?.reduce(reduced||airborne);},
   stats(){const scatter=mountainLamps?.scatterVisible()??false;return {active:true,lights:mountainLamps?2:1,range:mountainLamps?.range??lamp.distance,shadow:false,fixtures:fixtures.map(h=>[h.x,h.y,h.z]),fixtureCount:fixtures.length,bakedReceivers:roads.length,retro:activeRetro.slice(),glow:glows.visible,tail:tail.visible,tailPower:tail.material.uniforms.ntBrake.value,reduced,scatter,extraDraws:Number(glows.visible)+Number(tail.visible)+Number(scatter),legacyDisabled:hidden.length};},
   dispose(){if(disposed)return;disposed=true;for(const rem of bindings.reverse())rem();for(const row of roadRows.values())restoreRow(row);for(const h of hidden)h.o.visible=h.v;

@@ -105,6 +105,15 @@ export function surveyedRedCanyonHeight(x,z,hit,previous,profile){
 // The close exposures sample the same photographed cliffs as the DEM.
 const archiveByProfile=new WeakMap();
 export const canyonPhotographs=sample=>archiveByProfile.get(sample);
+// Photo maps and fan geometry stream concurrently. Provide the unwrapped
+// survey shader whether the wall or the fan finishes first. A later scene
+// lighting pass independently decorates each material.
+const canyonPrograms=new WeakMap(),waitingFans=new WeakMap();
+export function onCanyonMaterial(base,attach){
+ const ready=canyonPrograms.get(base);
+ if(ready)attach(ready);
+ else waitingFans.set(base,attach);
+}
 export async function loadRedCanyon(T,{low=false}={}){
  const response=fetch(new URL('./red-canyon-height.bin.gz',import.meta.url),{signal:AbortSignal.timeout(16000)})
   .then(r=>{
@@ -198,7 +207,12 @@ export function applyRedCanyon(material,{map,photographs,scale,scree,low,stones}
    float placement=smoothstep(5.,32.,rangeRed);
    vec4 aerialRed=texture2D(redCanyonPhoto,wp.xz/2640.+.5);
    float influence=1.-smoothstep(.78,.99,max(abs(wp.x),abs(wp.z))/1320.);
-   float stratum=redCanyonStrata(wp);
+   // Resistant members pinch out before the face turns. A single measured
+   // height threshold across the whole mesa left glowing horizontal stripes.
+   float riftRed=cliffNoise(wp.xz*.0087+4.2);
+   float jointRed=cliffNoise(wp.xz*.022+.74*riftRed);
+   float slipRed=6.4*(smoothstep(.39,.56,riftRed)-.5)+3.8*(jointRed-.5);
+   float stratum=redCanyonStrata(wp+vec3(0.,slipRed,0.))*(.35+.54*jointRed);
    float outcrops=smoothstep(.073,.39,angleProxy+.052*crest-.054*channel);
    float heightRed,fanRed,plateRed;
    vec3 canyonSlope;
@@ -290,19 +304,30 @@ export function applyRedCanyon(material,{map,photographs,scale,scree,low,stones}
    claronBasis/=max(.0001,dot(claronBasis,vec3(1.)));
    vec2 strike=wp.xz+vec2(.086,-.125)*wp.zx;
    float tilted=wp.y+.024*wp.x-.017*wp.z;
-   vec2 panel=vec2(strike.x,tilted),flank=vec2(strike.y,tilted);
+   vec2 panel=vec2(strike.x,tilted+slipRed),flank=vec2(strike.y,tilted+.8*slipRed);
    float edgeLit=1.-claronBasis.y;
-   float splitFront=mesaLuma(texture2D(mesaVarnish,panel*vec2(.0091,.0201)+vec2(.367,.546)).rgb);
-   float splitSide=mesaLuma(texture2D(mesaVarnish,flank*vec2(.0077,.0171)+vec2(.538,.216)).rgb);
+   vec2 discontinuity=vec2(.25*riftRed+.12*jointRed,.033*fineN);
+   float splitFront=mesaLuma(texture2D(mesaVarnish,panel*vec2(.0091,.0141)+vec2(.367,.546)+discontinuity).rgb);
+   float splitSide=mesaLuma(texture2D(mesaVarnish,flank*vec2(.0077,.0121)+vec2(.538,.216)-discontinuity).rgb);
    float slits=(splitFront-.205)*claronBasis.z+(splitSide-.205)*claronBasis.x;
    float ironDepth=clamp(1.+4.70*slits,.37,1.39);
    float ironFacies=smoothstep(.05,.64,angleProxy+.12*stratum-.11*deposited);
-   float casing=clamp(.32*face+.29*matrixRed+.23*fineN+.16*stratum,0.,1.);
+   float cementRed=cliffNoise(vec2(.023*wp.x+.019*wp.z,.074*tilted+.32*jointRed));
+   float casing=clamp(.25*face+.22*matrixRed+.16*fineN+.11*stratum+.26*cementRed,0.,1.);
    float sandstone=smoothstep(.32,.75,casing+.13*heightRed);
    vec3 fresh=mix(vec3(.146,.055,.027),vec3(.364,.179,.084),sandstone);
    fresh*=mix(1.,ironDepth,.93)*clamp(.94+.42*heightRed+.12*grit,.54,1.31);
    float oxidised=clamp(.76*ironFacies+.17*edgeLit+.13*stratum,0.,1.);
-   terrainBase=mix(terrainBase,fresh,placement*oxidised*(1.-.68*deposited));
+   float freshWeight=placement*oxidised*(1.-.68*deposited);
+   terrainBase=mix(terrainBase,fresh,freshWeight);
+   // A weathered Wingate cliff has long, interrupted vertical drainage
+   // scars. Two tilted projections retain the measured grain on returns.
+   float ledgeMask=smoothstep(.065,.40,angleProxy)*placement;
+   vec2 xp=flank*vec2(.032,.030)+.36*discontinuity;
+   vec2 zp=panel*vec2(.035,.031)-.31*discontinuity;
+   vec3 outerRock=texture2D(clA,xp).rgb*claronBasis.x+texture2D(clA,zp).rgb*claronBasis.z;
+   float fractureRed=clamp(.48+4.8*mesaLuma(outerRock)+.31*claronBasis.y,.51,1.55);
+   terrainBase*=mix(1.,fractureRed*(.83+.31*cementRed),ledgeMask*.80);
    // A front-on cliff photograph is unsuitable for the near-horizontal
    // apron. Keep its independently photographed bed and soil response.
    vec3 detritus=texture2D(mesaScree,wp.xz/17.+vec2(.64,.37)).rgb*2.-1.;
@@ -324,7 +349,20 @@ export function applyRedCanyon(material,{map,photographs,scale,scree,low,stones}
    terrainBase*=mix(vec3(1.),coarseRed*mineralRed,.89*apronRed);
    terrainBase*=vec3(1.065,.98,.95);
    ${wet?'terrainBase*=mix(vec3(.89,.88,.89),vec3(.66,.69,.71),.62*channel+.20*(1.-ledge));':''}
-   diffuseColor.rgb=terrainBase*`);
+   diffuseColor.rgb=terrainBase*`)
+   .replace('#include <normal_fragment_begin>',`
+    vec3 xRind=texture2D(clR,xp).rgb;
+    vec3 zRind=texture2D(clR,zp).rgb;
+    roughnessFactor=mix(roughnessFactor,clamp(.53+.43*dot(claronBasis,vec3(xRind.b,.85,zRind.b)),.63,.96),.54*ledgeMask);
+    #include <normal_fragment_begin>`)
+   .replace('normal=etchBeds(normal,mat3(viewMatrix)*canyonSlope*mix(.39,1.,placement));',`
+    normal=etchBeds(normal,mat3(viewMatrix)*canyonSlope*mix(.39,1.,placement));
+    vec3 rind=vec3(0.,xRind.g-.5,xRind.r-.5)*claronBasis.x+vec3(zRind.rg-.5,0.)*claronBasis.z;
+    rind-=terrainAxis*dot(terrainAxis,rind);
+    normal=normalize(normal+mat3(viewMatrix)*rind*(.84*ledgeMask));`);
  };
+ canyonPrograms.set(material,material.onBeforeCompile);
+ waitingFans.get(material)?.(material.onBeforeCompile);
+ waitingFans.delete(material);
  material.needsUpdate=true;
 }

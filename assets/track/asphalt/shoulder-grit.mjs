@@ -33,6 +33,8 @@ function sequence(seed){
 export async function installShoulderGrit(T,track,shoulder){
  const profile=districts[track.circuitId];
  if(!profile||!shoulder||typeof requestAnimationFrame!=='function')return;
+ const growth=track.circuitId==='forest'
+  ?import('./swale.mjs').then(m=>m.bankPlants(T,track)).catch(()=>null):null;
  let forms;
  try{
   const response=await fetch(formsURL);
@@ -42,6 +44,7 @@ export async function installShoulderGrit(T,track,shoulder){
  // Clusters extend past the barrier, onto the shaped fill. Never sample
  // the menu's provisional bank before the terrain seating pass completes.
  await track.shoulderReady;
+ const plants=growth?await growth:null;
  if(!track.root.parent)return;
  const root=new T.Group();
  root.name='Shoulder / stone fragments at the swept verge';
@@ -150,6 +153,7 @@ export async function installShoulderGrit(T,track,shoulder){
     }
    }
   }
+  plants?.(root,s0,s1,centre,heightAt);
   if(!indices.length)return;
   geom.setIndex(indices);
   geom.setAttribute('position',new T.Int16BufferAttribute(positions,3,true));

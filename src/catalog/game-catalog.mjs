@@ -1,5 +1,5 @@
 import {grandRoute} from '../../assets/track/grand-routes.mjs';
-import {weatherId} from '../weather/weather-profile.mjs';
+import {weatherSlot} from '../weather/weather-profile.mjs';
 // Packaged game content: static data, validated references, and local factories.
 // Never load JS or textures from catalogue text. Providers are trusted code
 // registered by the game, not paths selected by a save, URL or remote manifest.
@@ -106,14 +106,14 @@ export function createCatalog(data){
   car(value=defaultCarId){return find(byCar,value,'car');},
   circuit(value=defaultCircuitId){return find(byCircuit,value,'circuit');},
   event(value=defaultEventId){return find(byEvent,value,'event');},
-  recordKey({eventId=defaultEventId,carId=defaultCarId,handling='polished',weather='clear',layout,tuned=false,advanced=false,wheelDynamics=false}={}){
+  recordKey({eventId=defaultEventId,carId=defaultCarId,handling='polished',weather='clear',weatherSeed,layout,tuned=false,advanced=false,wheelDynamics=false}={}){
    const car=find(byCar,carId,'car'),event=find(byEvent,eventId,'event');
    const original=['polished','grip-v96'].includes(handling)&&event.mode==='time-trial'?persistedKeys.get(event.id).get(car.id):undefined;
    const base=original&&handling==='grip-v96'?original+':grip-v96':original;
    const route=base&&layout==='grand'&&grandRoute(event.circuitId)?base+':grand-v1':base;
    const equipped=route&&tuned?route+':workshop-v1':route;
    const slot=equipped&&wheelDynamics?equipped+':wheel-v1':equipped&&advanced?equipped+':grip-advanced':equipped;
-   const climate=weatherId(weather);return slot&&climate!=='clear'?slot+':'+climate:slot;
+   const climate=weatherSlot(weather,weatherSeed);return slot&&climate!=='clear'?slot+':'+climate:slot;
   }
  });
 }
@@ -158,14 +158,14 @@ export function createProviders(catalog,{cars,circuits,timing}){
    trackIds.set(track,entry.id);
    return track;
   },
-  createEvent(track,{eventId=catalog.defaultEventId,carId=catalog.defaultCarId,storage,handling='polished',weather='clear',tuned=false,advanced=false,wheelDynamics=false}={}){
+  createEvent(track,{eventId=catalog.defaultEventId,carId=catalog.defaultCarId,storage,handling='polished',weather='clear',weatherSeed,tuned=false,advanced=false,wheelDynamics=false}={}){
    const event=catalog.event(eventId);
    knownTrack(track,event.circuitId);
-   const key=catalog.recordKey({eventId,carId,handling,weather,layout:track.layout,tuned,advanced,wheelDynamics});
+   const key=catalog.recordKey({eventId,carId,handling,weather,weatherSeed,layout:track.layout,tuned,advanced,wheelDynamics});
    // Practice has a small, separate clean-sector book; it never opens the
    // time-trial record or ghost. Read only after a player completes a bend.
    return event.mode==='practice'
-    ?makePractice(track,{storage,key:`coast-gt-practice-v1:${event.id}:${carId}:${handling}:${weatherId(weather)}${track.layout==='grand'?':grand-v1':''}${tuned?':workshop-v1':''}${wheelDynamics?':wheel-v1':advanced?':grip-advanced':''}`})
+    ?makePractice(track,{storage,key:`coast-gt-practice-v1:${event.id}:${carId}:${handling}:${weatherSlot(weather,weatherSeed)}${track.layout==='grand'?':grand-v1':''}${tuned?':workshop-v1':''}${wheelDynamics?':wheel-v1':advanced?':grip-advanced':''}`})
     :makeLap(track,key?storage:null,key);
   }
  });
@@ -188,8 +188,16 @@ const circuitRows=[
  ['city','Port Meridian','子午港区'],
  ['forest','Alder Mill','桤木林场'],
  ['akina','Akina Touge','秋名山 · 夜峠'],
- ['bayin','Bayanbulak Rally','巴音布鲁克 · 拉力']
+ ['bayin','Bayanbulak Rally','巴音布鲁克 · 拉力'],
+ ['yunling','Yunling Gorge Traverse','云岭峡谷穿越']
 ];
+// Only previously shipped routes have v1 solo ghosts. New route IDs use
+// the event's declared version for the entire fleet.
+function legacySlots(circuitId,eventId){
+ if(circuitId==='ginestre')return {'930':'coast-gt-lap-930-v1',svj:'coast-gt-lap-v1'};
+ if(!['alpine','desert','city','forest','akina','bayin'].includes(circuitId))return {};
+ return Object.fromEntries(['930','svj'].map(carId=>[carId,ghostKey({eventId,carId,version:1})]));
+}
 export const GAME_CATALOG=createCatalog({
  defaultCarId:'930',fallbackCarId:'svj',defaultCircuitId:'ginestre',defaultEventId:'solo',
  cars:carRows.map(([id,label,shortLabel])=>({id,label,shortLabel,provider:'local-car',physicsModel:id,
@@ -199,7 +207,7 @@ export const GAME_CATALOG=createCatalog({
    const baseId=mode=>circuitId==='ginestre'?mode:circuitId+'-'+mode;
    return [
      {id:baseId('solo'),label:'单圈计时',mode:'time-trial',circuitId,countdown:2.8,recordVersion:2,
-      legacyRecords:circuitId==='ginestre'?{'930':'coast-gt-lap-930-v1',svj:'coast-gt-lap-v1'}:{'930':ghostKey({eventId:baseId('solo'),carId:'930',version:1}),svj:ghostKey({eventId:baseId('solo'),carId:'svj',version:1})}},
+      legacyRecords:legacySlots(circuitId,baseId('solo'))},
      {id:baseId('rivals'),label:'四车对抗',mode:'grid',circuitId,countdown:2.8},
      {id:baseId('practice'),label:'弯道练习',mode:'practice',circuitId,countdown:1.1}
    ];

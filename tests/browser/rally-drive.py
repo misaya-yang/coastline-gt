@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 from local_case import read_hardware_webgl, case_url
 
 def run(play, args):
-    case = dict(circuit=args.circuit, car=args.car, layout='classic' if args.circuit=='akina' else 'grand',
+    case = dict(circuit=args.circuit, car=args.car, layout=args.layout or ('classic' if args.circuit in ('akina','yunling') else 'grand'),
                 weather=args.weather, quality=args.quality, scene='regional')
     url = case_url(args.url,case)+'&grip=wheel'
     if args.quality=='high':
@@ -118,6 +118,7 @@ if __name__=='__main__':
     p.add_argument('--car',choices=['f40','chiron','930','r8','svj','amggt','gtr','gt3'],default='f40')
     p.add_argument('--weather',choices=['rain','fog','clear'],default='rain')
     p.add_argument('--circuit',default='forest')
+    p.add_argument('--layout',choices=['classic','grand'],help='Override the legacy camera test route')
     p.add_argument('--quality',choices=['high','eco','low'],default='high')
     p.add_argument('--seconds',type=float,default=8)
     p.add_argument('--day',action='store_true')

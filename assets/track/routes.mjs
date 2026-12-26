@@ -1,7 +1,10 @@
-// Six authored original regional closed ribbons (metres, world XYZ). They are not
+import {yunlingRoute} from './yunling/route.mjs';
+
+// Authored original regional closed ribbons (metres, world XYZ). They are not
 // scaled copies of the coast and do not share a camera path. Negative/positive Z
 // are arbitrary course-local coordinates. No external services or runtime imports.
 export const courses=Object.freeze({
+ yunling:yunlingRoute,
  bayin:{
   // Fictional, manually authored closed course inspired by the Bayinbuluke steppe.
   // Plateau acceleration -> meandering tributary -> unpaved fan -> gorge switches -> high ridge return.

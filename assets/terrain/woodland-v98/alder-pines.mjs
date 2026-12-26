@@ -6,12 +6,12 @@ const farFile=new URL('./pine-far.bin.gz',import.meta.url);
 const detailFile=new URL('./pine-detail.bin.gz',import.meta.url);
 const cache=new WeakMap();
 
-export function decodeAlderPines(T,buffer,tiers){
+export function decodeAlderPines(T,buffer,tiers,forms=alderTrees){
  const data=new DataView(buffer);
  if(data.byteLength<12||data.getUint32(0,false)!==0x414c504e)throw Error('Invalid Alder pine pack');
  const blocks=data.getUint32(4,true),payload=data.getUint32(8,true);
  let offset=12+blocks*4,index=0;
- if(blocks!==alderTrees.length*tiers*2||offset+payload!==data.byteLength)throw Error('Invalid Alder tree layout');
+ if(blocks!==forms.length*tiers*2||offset+payload!==data.byteLength)throw Error('Invalid Alder tree layout');
  function read(){
   const size=data.getUint32(12+index++*4,true);
   if(size<12||offset+size>data.byteLength)throw Error('Invalid Alder pine mesh');
@@ -19,7 +19,7 @@ export function decodeAlderPines(T,buffer,tiers){
   offset+=size;
   return geometry;
  }
- return alderTrees.map(()=>Array.from({length:tiers},()=>{
+ return forms.map(()=>Array.from({length:tiers},()=>{
   const pair=[read(),read()];
   for(const [role,geometry] of pair.entries()){
    const p=geometry.attributes.position,colors=new Float32Array(p.count*3);

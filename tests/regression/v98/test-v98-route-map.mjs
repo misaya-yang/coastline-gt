@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as T from '../../../vendor/three/build/three.module.js';
+import {grandRoute} from '../../../assets/track/grand-routes.mjs';
 import {makeMap} from '../../../src/presentation/route-map.mjs';
 import {GAME_CATALOG,GAME_PROVIDERS} from '../../../src/catalog/game-catalog.mjs';
 
@@ -37,8 +38,8 @@ function byRole(node,label){
 }
 function pose(pin){return pin.getAttribute('transform').match(/-?[\d.]+/g).map(Number);}
 const routes=new Set();
-for(const circuit of GAME_CATALOG.circuits){
- const track=GAME_PROVIDERS.createTrack(T,null,{circuitId:circuit.id});
+for(const circuit of GAME_CATALOG.circuits)for(const layout of grandRoute(circuit.id)?['classic','grand']:['classic']){
+ const track=GAME_PROVIDERS.createTrack(T,null,{circuitId:circuit.id,layout});
  let samples=0;
  track.groundY=(x,z)=>{samples++;return 240+.17*x-.21*z+8*Math.cos(x*.027);};
  const ids=fixture(),map=makeMap(track,id=>ids[id]);
@@ -72,7 +73,8 @@ for(const circuit of GAME_CATALOG.circuits){
  const progress=byRole(routeMap,'progress');
  assert.equal(progress.getAttribute('display'),'inline');
  const extent=+progress.getAttribute('stroke-dasharray').split(' ')[0];
- assert.ok(extent>=140&&extent<=200,'progress uses the plotted road length');
+ if(circuit.id==='akina'&&layout==='grand')assert.ok(extent>=136&&extent<=139,'the new first gate is 1178 m into the descent');
+ else assert.ok(extent>=140&&extent<=200,'progress uses the plotted road length');
  assert.equal(samples,sampled,'drawing never queries terrain');
 
  const flag=byRole(routeMap,'finish'),originalFlag=flag.getAttribute('transform');
@@ -117,7 +119,39 @@ for(const circuit of GAME_CATALOG.circuits){
  assert.equal(mapLine.getAttribute('d'),road,'restoring the whole circuit');
  assert.equal(flag.getAttribute('transform'),originalFlag);
  assert.equal(mapPractice.getAttribute('display'),'none');
+ if(!track.branches)continue;
+ const branches=routeMap.children.filter(node=>node.getAttribute('data-map')==='branch');
+ assert.deepEqual(branches.map(node=>node.getAttribute('data-branch')),track.branches.map(b=>b.id));
+ for(const [i,b] of track.branches.entries()){
+  const mid=b.length*.5,s=b.progressAt(mid),p=b.sample(mid);
+  const vehicle={branchId:b.id,branchS:mid,...p};
+  map.mark(track.checkpoints.filter(g=>g<s).length,null);
+  map.draw(s,p.yaw,[{id:'opponent',s,...vehicle}],vehicle);
+  const [px,py]=pose(playerPin),chosen=branches[i];
+  const rx=Number(mapRivals.children[0].getAttribute('cx')),ry=Number(mapRivals.children[0].getAttribute('cy'));
+  assert.deepEqual([px,py],[rx,ry]);
+  assert.equal(chosen.getAttribute('display'),'inline');
+  const path=chosen.children[1].getAttribute('d').match(/-?[\d.]+/g).map(Number);
+  let closest=Infinity;
+  for(let k=0;k<path.length;k+=2)closest=Math.min(closest,Math.hypot(px-path[k],py-path[k+1]));
+  assert(closest<.55,'the player arrow tracks the actual branch, including the spur');
+  const ink=byRole(chosen,'branch-progress');
+  if(b.deadEnd)assert.equal(ink,null);
+  else{
+   assert.equal(ink.getAttribute('display'),'inline');
+   map.draw(b.end+5,track.sample(b.end+5).yaw,null);
+   assert.equal(ink.getAttribute('stroke-dasharray'),'1000 1000');
+   assert.equal(progress.getAttribute('stroke-dasharray').split(' ').length,4,'no progress on the bypassed road');
+  }
+  map.draw(s,track.sample(s).yaw,null);
+  const [mx,my]=pose(playerPin);
+  assert(Math.hypot(px-mx,py-my)>2,'physical position is distinct from equivalent timing progress');
+  map.frame(section);
+  assert.equal(chosen.getAttribute('display'),'none');
+  map.frame(null);
+  if(ink)assert.equal(ink.getAttribute('display'),'none','a new lap must clear the old choice');
+ }
 }
-assert.equal(routes.size,GAME_CATALOG.circuits.length,'all seven maps follow distinct actual routes');
+assert.equal(routes.size,15,'all 15 layouts follow distinct actual routes');
 assert.doesNotThrow(()=>makeMap({points:[]},()=>null).draw(8,0,[]));
-console.log('PASS seven route maps preserve actual bends, heading, relief, lap progress, rivals and wraparound practice.');
+console.log('PASS all 15 route maps preserve actual bends, heading, relief, lap progress, rivals and wraparound practice.');

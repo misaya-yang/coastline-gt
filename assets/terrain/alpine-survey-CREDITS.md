@@ -27,3 +27,15 @@ python3 tools/bake-alpine-survey.py lidar.bil ortho.jpg ortho.url --survey-reque
 | alpine-galibier.elev.gz | `649de1184e13e2deabe1b4ea7090ebe3892504e3023148519829bbc559394c04` |
 | alpine-cover.webp | `00177973a51b19ad06f15ff1552256798a7ba356bcfc7a0b528fefc84ea65ce5` |
 | alpine-cover-low.webp | `b802ebc7dcd043bc479f01c49a206c3489876d1299ef74203a3f7cad759807a6` |
+
+### 外侧分水岭
+
+2026 年 12 月 25 日获取法国 IGN 的 [LiDAR HD 地面高程](https://www.data.gouv.fr/datasets/nuages-de-points-lidar-hd)，许可为 Licence Ouverte 2.0。[Géoplateforme 原始请求](https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93&STYLES=&CRS=EPSG%3A2154&BBOX=937350%2C6414950%2C997350%2C6474950&WIDTH=1024&HEIGHT=1024&FORMAT=image%2Fx-bil%3Bbits%3D32) 覆盖 Lambert-93 投影下 60×60 公里，1024×1024 个采样点，间距约 58.6 米。Float32 BIL 响应的 SHA-256 为 `2ec3f4e393a9ad41a4597e0607965712299fc633150dc3ffea177ee358ade16f`。
+
+Coastline GT 将缺测处按最近有效值填补，沿用内层测区的中心和方向，压缩远处山谷距离及高差，重建高处褶皱。仅存储内层之外的分水岭过渡区与背景山脊。每格 16 游戏米，高差以 2 游戏米量化。两个测区共享同一张地形网格。峰谷为游戏场景改编，不能按一比一实测使用。
+
+将响应保存为 `relief.bil`，在仓库根目录通过 NumPy 和 SciPy 生成 `assets/terrain/alpine-range-data.mjs`。
+
+```sh
+python3 tools/alpine-survey/outer-range.py relief.bil
+```
