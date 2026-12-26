@@ -1,3 +1,4 @@
+import {quayElevations} from '../../../assets/terrain/port-industrial/quay-light.mjs';
 import assert from 'node:assert/strict';
 import * as T from '../../../vendor/three/build/three.module.js';
 import {createTrack} from '../../../src/world/track.mjs';
@@ -72,6 +73,22 @@ const low=await installEstuary(T,scene,{track,groundY,low:true,scan:false});
 assert.deepEqual(low.userData.estuary.sites.map(s=>s.name),highSites.map(s=>s.name));
 assert(low.children.find(x=>x.name.includes('mixed salt grasses')).levels[0].object.isInstancedMesh);
 assert(!low.children.some(x=>x.levels?.length>2),'Low quality only keeps one model per render range');
+
+for(const port of [full,low]){
+ const highBay=port.userData.estuary.sites.find(a=>a.name.includes('open hull-transfer hall'));
+ assert(highBay.span[1][1]>27,'The crane and extraction gallery remain visible over the southern slip');
+ const headland=port.getObjectByName('South narrows / former aggregate workings');
+ assert(headland.geometry.boundingBox.max.y>55&&headland.geometry.boundingBox.max.z<=-1116);
+ const normals=headland.geometry.getAttribute('normal');
+ for(let i=0;i<normals.count;i+=37)assert(normals.getY(i)>0,'Headland faces the sky');
+}
+const atlas=quayElevations(T,full);
+const {data,width,height}=atlas.image;
+assert.equal(data.length,width*height*2);
+const cover=(x,z)=>data[2*(Math.floor((x+368)/2)+width*Math.floor((z+1280)/2))]*.5;
+assert(cover(461,-960)>18,'Roof survey captures the fitting shop at its rotated site');
+assert.equal(cover(1055,753),0,'Navigable water is clear in the glass reflection survey');
+atlas.dispose();
 
 const westQuay='West freight harbour / piled deep-water quay and two berth cranes';
 const westVessel=highSites.find(site=>site.name==='Outer berths / moored coaster');

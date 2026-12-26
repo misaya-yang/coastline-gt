@@ -20,6 +20,10 @@ for(const [x,z] of [[-328,-970],[282,-936]]){
  assert(alderDivideShoulders(x,z,140)>17,
   'the outer basin field also shapes the real mesh beyond the local road grid');
 }
+for(const [x,z] of [[-800,-1480],[510,-1210],[1480,-440]]){
+ assert(alderDivideShoulders(x,z,150)>8,'distinct raised shoulders continue above the outer forests');
+ assert.equal(alderDivideShoulders(x,z,112),0,'new terrain stays off the whole road corridor');
+}
 assert.equal(alderValleyShoulder(233,290,33),0,'the middle shoulder never reshapes the road cut');
 assert(alderValleyShoulder(233,290,114)>35&&alderValleyShoulder(420,246,73)>17,
  'the valley has two rising shoulders with separate drainage paths');
@@ -29,6 +33,16 @@ for(const low of [false,true]){
  track.divideElevation=divide;
  const terrain=createTerrain(T,scene,track,{quickArt:true,low});
  const ground=terrain.renderedGroundY,previous=terrain.groundY.beforeSouthCut;
+ const mesh=terrain.group.getObjectByName('Creek valley and wooded ridgelines');
+ const vertices=mesh.geometry.attributes.position;
+ let last=vertices.getX(0);
+ for(let i=1;i<vertices.count;i++){
+  const x=vertices.getX(i);
+  if(x<=last)break;
+  if(last>=1210||x<=-1210)assert(x-last<=(low?80.01:45.01),
+   'the drawn grid resolves the outer valley instead of spanning a whole draw with one chord');
+  last=x;
+ }
  assert(ground(-328,-970)-previous(-328,-970)>17,'the southern till spur alters the survey triangle surface');
  assert(ground(269,651)-previous(269,651)>3,'the verge rises into the old retention stand');
  assert(ground(233,290)-previous(233,290)>35,'the new middle shoulder is present in the drawn terrain');

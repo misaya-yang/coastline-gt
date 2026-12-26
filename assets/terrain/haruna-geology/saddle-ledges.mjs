@@ -2,6 +2,7 @@
 // to each measured break, embedding the outer edge in the actual DEM.
 // The unmodified photograph and scan are shared with the high pass.
 import {harunaFaceMaterial,harunaStonePhoto} from './andesite.mjs';
+import {harunaCutSections,cutSectors,loadReducedCut} from './cut-faces.mjs';
 import {loadOutcrops} from '../mesa-outcrops/loader.mjs';
 import {outcropCatalog} from '../alpine-outcrops/catalog.mjs';
 import {gorgeRockFaces} from './gorge-plan.mjs';
@@ -204,9 +205,10 @@ export function shapeLedge(T,source,ground,site){
 }
 
 export async function installHarunaLedges(T,group,track,ground,datum,low,weather){
- const [[scan],photo]=await Promise.all([
+ const [[scan],photo,reduced]=await Promise.all([
   loadOutcrops(T,{low,root:new URL('../alpine-outcrops/',import.meta.url),catalog:outcropCatalog}),
   harunaStonePhoto(T,group),
+  low?loadReducedCut(T).catch(error=>{console.warn('Fallback to installed rock scan',error);return null;}):null,
  ]);
  const rows=[];
  const material=harunaFaceMaterial(scan.material,photo,weather==='rain');
@@ -220,7 +222,17 @@ export async function installHarunaLedges(T,group,track,ground,datum,low,weather
   ...ledgeSites(T,track,ground,datum,westLedges,true),
   ...ledgeSites(T,track,ground,datum,eastFaces,true),
   ...harunaToeSites(T,track,ground,datum)];
+ const sections=harunaCutSections(T,track,ground,datum);
+ for(const {s,geometry} of cutSectors(T,track,reduced??scan.farGeometry,ground,sections)){
+  const far=new T.Mesh(geometry,material);
+  far.name='Haruna / cooling fractures at '+s;
+  far.receiveShadow=true;far.castShadow=!low;far.visible=false;
+  group.add(far);
+  rows.push({near:null,far,range:low?107:166});
+ }
  for(const site of sites){
+  if(site.front&&sections.some(q=>Math.hypot(q.x-site.x,q.z-site.z)<8&&
+    Math.abs(q.y-ground(site.x,site.z))<7.6))continue;
   const add=source=>{
    const obj=new T.Mesh(shapeLedge(T,source,ground,site),material);
    obj.name=(site.toe?'Haruna / fractured bed at ':'Haruna saddle / welded ledge ')+Math.round(site.s);

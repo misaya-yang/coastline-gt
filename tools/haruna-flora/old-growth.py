@@ -53,20 +53,22 @@ def tree(kind,light):
         angle=base_angle+i*2.39996+branch.uniform(-.26,.26)
         # Deciduous lower limbs curve towards the nearest skylight. Unlike
         # the older, open sugi bole, an oak carries several crown lobes.
-        lobe=.85+.19*cos(angle*2.7+base_angle)
+        lobe=.94+.22*cos(angle*2.7+base_angle)
         profile=(1-.89*progress)**.55 if needles else (.54+.46*sin(pi*(.075+.91*progress)))**.77
         diameter=[.29,.32,.45,.50][kind]*profile*branch.uniform(.78,1.20)
         if not needles:
             diameter*=lobe
+        else:
+            diameter*=.88+.14*sin(angle*2+base_angle)+.13*cos(9*progress-angle)
         # An asymmetric mature canopy follows the prevailing opening.
         diameter*=1-([.19,.32,.24,.33][kind])*(.5+.5*cos(angle-base_angle-.8))**2
         lower,upper=next((a,b) for a,b in zip(rings,rings[1:]) if a<=h<=b)
         start=stem(lower).lerp(stem(upper),(h-lower)/(upper-lower))
         opening=branch.uniform(-.34,.37)
-        arch=branch.uniform(.09,.61)
-        elbow=start+polar(angle-.16,diameter*.36,diameter*(-.18 if needles else .41+opening*.26))
-        bend=start+polar(angle+.06,diameter*.71,diameter*(-.12+opening*.22 if needles else arch+.27))
-        tip=start+polar(angle+.23+opening,diameter,diameter*(opening*.43-.09 if needles else arch)+.035)
+        arch=branch.uniform(.15,.53)
+        elbow=start+polar(angle-.16,diameter*.36,diameter*(-.23 if needles else .24+opening*.49))
+        bend=start+polar(angle+.06,diameter*.71,diameter*(-.24+opening*.38 if needles else arch+.035))
+        tip=start+polar(angle+.23+opening,diameter,diameter*(opening*.53-.18 if needles else arch+.20)+.031)
         taper=radius*(.58-.38*progress)*(1 if needles else 1.42)
         radii=[taper,taper*.67,taper*.32,.002]
         if light:
@@ -80,8 +82,8 @@ def tree(kind,light):
             a=(twig+.51)/forks
             socket=elbow.lerp(bend,2*a) if a<.5 else bend.lerp(tip,2*a-1)
             side=angle+(-1 if twig%2 else 1)*shoot.uniform(.43,1.31)
-            span=min(.175,diameter*(1.03 if needles else .79))*shoot.uniform(.79,1.21)
-            rise=span*shoot.uniform(-.58,.52) if needles else span*shoot.uniform(-.50,.89)
+            span=min(.141 if needles else .16,diameter*(1.04 if needles else .81))*shoot.uniform(.78,1.26)
+            rise=span*(shoot.uniform(-.81,.49)+.48*progress) if needles else span*shoot.uniform(-.64,1.08)
             end=socket+polar(side,span,rise)
             # Every surviving shoot needs its own woody support. Reduced
             # crowns omit twigs 1 and 4 as a unit, never just the stem.
@@ -93,7 +95,7 @@ def tree(kind,light):
                 foot=socket.lerp(end,a)
                 twist=side+(-1 if blade%2 else 1)*shoot.uniform(.39,1.59)
                 length=span*shoot.uniform(.67,1.25)*(1.26 if light else 1)
-                lift=length*shoot.uniform(-.84,.86)
+                lift=length*(shoot.uniform(-.96,.57)+.48*progress+(.31 if blade==4 else 0.))
                 roll=shoot.uniform(-1.14,1.16) if needles else shoot.uniform(-1.21,1.21)
                 if light and blade%2:
                     continue
@@ -189,10 +191,14 @@ def main():
           make_material('Fractured andesite / CC0 Rock Face',ROOT/'regions/bedrock-albedo.webp',False),
           make_material('Damp forest litter / CC0 Forest Leaves 02',ROOT/'woodland-v98/leaf-litter-color.webp',False)]
     scan=scan_depth()
+    crowns=[]
     for light in [False,True]:
         items=[]
         for kind,name in enumerate(['Closed juvenile sugi','Self-pruned older sugi','Open-grown mizunara oak','Forked shade maple']):
             stem,sprigs=tree(kind,light)
+            if not light:
+                crowns.append(sprigs)
+            sprigs.crown_exposure(crowns[kind])
             items.extend([(name+' / bole and buttresses',stem,mats[2*(kind>=2)],(kind*2,0,0)),
                           (name+' / branchlets and foliage',sprigs,mats[1+2*(kind>=2)],(kind*2,0,0))])
         for kind in range(2):

@@ -307,8 +307,12 @@ function makeGround(T,group,track,datum,id,mat,low){
    // South pass gullies straddle the outer grid. Subdivide measured spans
    // once, after the ridge stations, so adjacent tiles share their lip.
    const southPass=id==='bayin'&&!low&&a< -808&&b> -1110;
-   if(a>1080||b< -1080&&!southPass)continue;
-   const count=Math.ceil((b-a)/(southPass?3.25:pitch));
+   // In the forest's outer watershed, 270–320 m chords crossed a
+   // whole headwater draw. Keep every existing inner vertex and split
+   // only the two outermost intervals on each side of the divide.
+   const outerForest=id==='forest'&&(a>=1210||b<=-1210);
+   if(!outerForest&&(a>1080||b< -1080&&!southPass))continue;
+   const count=Math.ceil((b-a)/(outerForest?(low?80:45):southPass?3.25:pitch));
    for(let n=1;n<count;n++)axis.push(mix(a,b,n/count));
   }
   axis.sort((a,b)=>a-b);
@@ -546,7 +550,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
  const tasks=[],groundMat=envMaterial(T,{vertexColors:true,roughness:1,metalness:0}),groundY=makeGround(T,group,track,datum,id,groundMat,low);
  const localArt=canLoadCoastal();
  const alderCanopy=id==='forest'&&localArt;
- let steppe,woodland,port,floor,redMesaVerge,redMesaProfile;
+ let steppe,woodland,port,estuary,floor,redMesaVerge,redMesaProfile;
  async function readRelief(){
   if(id==='desert'&&localArt){
    const module=await import('./desert-survey/index.mjs');
@@ -977,7 +981,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    await port.ready;
    if(track.layout==='grand'){
     const {installEstuary}=await import('./estuary-extension.mjs');
-    await installEstuary(T,group,{track,groundY:groundY.rendered||groundY,datum,low,weather,wind:waterMat.userData.portWind});
+    estuary=await installEstuary(T,group,{track,groundY:groundY.rendered||groundY,datum,low,weather,wind:waterMat.userData.portWind});
    }
   }
  }
@@ -1042,7 +1046,12 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
     bankFrame.material.color.setHex(0xd6d9bf);
     bankFrame.material.needsUpdate=true;
    }
-   if(id==='city'&&track.layout==='grand')applyEstuaryGround(groundMat);
+   if(id==='city'&&track.layout==='grand'){
+    // paintRegion owns the base shader and may settle after the docks.
+    // Wrap its final material once, before baking the common ground cover.
+    applyEstuaryGround(groundMat);
+    estuary?.bindQuayGround?.(groundMat);
+   }
    bakeGroundCover(T,group,groundMat,groundY.rendered||groundY,track);
    return result;
   });

@@ -20,7 +20,7 @@ export const northBasinBuildings=Object.freeze([
   point:[489,1008],yaw:-2.12,range:685},
  {id:'far-lighter-utility',title:'North basin / opposite berth mechanical plant',kind:'hydraulic',pack:'north',
   point:[544,1042],yaw:-2.68,range:718},
- {id:'inboard-bogie-shop',title:'North interchange / inboard bogie overhaul and export loading',kind:'quay-store',
+ {id:'inboard-bogie-shop',title:'North interchange / inboard bogie overhaul and export loading',kind:'ropeworks',
   point:[623,903],yaw:-.16,range:585},
  {id:'inboard-freight-authority',title:'North interchange / weighbridge and fire service headquarters',kind:'market-hall',
   point:[677,911],yaw:.52,range:580},

@@ -238,3 +238,25 @@ Greg Zaal and Dario Barresi as the bank. All three scan sources and
 their mesh and material derivatives retain [CC0 1.0](https://polyhaven.com/license).
 The game generates these contacts at load time from the existing packs.
 The original Copernicus notice above continues to apply to the elevation data.
+
+### Continuous road-cut exposures
+
+Coastline GT fitted the [Mountainside](https://polyhaven.com/a/mountainside)
+photogrammetry by Dario Barresi and Rico Cilliers to the inclined lengths
+of exposed banks between the toe and the first stable bench. The high
+tier uses the existing 4,872-triangle source. The low tier uses
+`cut-bed-low.geo.gz`, simplified in Blender with the same photographic UVs.
+The source scan, PBR maps and derivative retain [CC0](https://polyhaven.com/license).
+Rebuild the editable source and reduced mesh from the repository root.
+
+```sh
+blender -b --python-exit-code 4 -P tools/haruna-geology/cut_bed.py -- \
+  /tmp/haruna-cut-bed.blend assets/terrain/haruna-geology/cut-bed-low.geo.gz
+```
+
+[Cut fitting](cut-faces.mjs) removes the source plane and seats each
+fracture on the displayed terrain. Both tiers clear the concrete drains.
+The embedded apron blocks in [Haruna drainage](../haruna-drainage.mjs)
+are original Coastline GT geometry with the existing [Rock Face](https://polyhaven.com/a/rock_face)
+colour and normal by Greg Zaal and Dario Barresi, CC0. The Copernicus
+elevation notice above applies to the underlying survey.

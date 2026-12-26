@@ -85,8 +85,11 @@ function yard(kit,site,surface,low){
 }
 
 function lodge(kit,sample,u,v,{w,l,h,open=false,red=false,low=false}){
- const p=sample(u,v),base=p[1]+.10;
- const ground=Math.min(...[-1,1].flatMap(a=>[-1,1].map(b=>sample(u+a*w*.49,v+b*l*.49)[1])));
+ // Rest the wooden frame on a continuous plinth above the highest
+ // corner. On the descending approach the uphill wall used to be buried.
+ const supports=[-1,0,1].flatMap(x=>[-1,0,1].map(z=>sample(u+x*w*.50,v+z*l*.50)[1]));
+ const base=Math.max(...supports)+.055;
+ const ground=Math.min(...supports);
  const roof=red?0x4c5354:0x485854,face=red?0x9d825d:0x8f7857,sill=0xbfb298;
  const B=(kind,x,y,z,a,b,c,tint)=>kit.cuboid(kind,u+x,base+y,v+z,a,b,c,tint);
  B('masonry',0,ground-base-.14,0,w+.48,base-ground+.32,l+.55,0x929487);
@@ -115,7 +118,7 @@ function lodge(kit,sample,u,v,{w,l,h,open=false,red=false,low=false}){
    for(const side of [-1,1])B('trim',wd*side,.24,z,.025,h-.28,.052,0x564a39);
   }
  }
- const stretched=ld+(open?.65:1.06),reach=wd+.54;
+ const stretched=ld+(open?.83:1.28),reach=wd+.72;
  const core=(x,y,z)=>[u+x,base+y,v+z];
  for(const side of [-1,1]){
   const x=reach*side;
@@ -124,6 +127,16 @@ function lodge(kit,sample,u,v,{w,l,h,open=false,red=false,low=false}){
    core(x,h-.10,ld+.58),core(0,ridge,ld+.58),roof,[1.20,shadow,shadow*.90,1.16]);
   kit.quad('trim',core(x,h-.19,-stretched),core(x,h-.19,ld+.58),
    core(x,h-.086,ld+.58),core(x,h-.086,-stretched),0x6a6558);
+  // Exposed gable fascia, soffit and the ends of the purlins give the
+  // thin metal cover a real timber roof section at all three buildings.
+  kit.quad('timber',core(0,ridge,-stretched),core(x,h-.10,-stretched),
+   core(x,h-.28,-stretched),core(0,ridge-.19,-stretched),0x5e4635,[1.05,.78,.59,.85]);
+  kit.quad('timber',core(0,ridge-.19,-stretched),core(x,h-.28,-stretched),
+   core(x,h-.28,ld+.58),core(0,ridge-.19,ld+.58),0x51382d,[.84,.73,.62,.59]);
+  if(!low)for(let k=1;k<=4;k++){
+   const t=k/4.36;
+   B('timber',x*t,rise(ridge-.335,h-.38,t),front-.59,.14,.16,1.53,0x49392e);
+  }
   if(!low)for(let i=1;i<=11;i++){
    const z=rise(-stretched,ld+.58,i/12);
    kit.quad('roof',core(0,ridge+.017,z),core(x,h-.084,z),core(x,h-.084,z+.025),core(0,ridge+.017,z+.025),0x59625c,[1.03,.89,.91,1.1]);
@@ -131,7 +144,34 @@ function lodge(kit,sample,u,v,{w,l,h,open=false,red=false,low=false}){
  }
  kit.tri('trim',core(-wd,h,front),core(wd,h,front),core(0,ridge-.033,front),red?0xbdb9a3:face,[.88,.88,1.08]);
  kit.tri('timber',core(wd,h,ld),core(-wd,h,ld),core(0,ridge-.033,ld),face,[.85,.87,1.0]);
- B('trim',0,ridge-.023,0,.18,.13,l+1.37,0x57615b);
+ B('trim',0,ridge-.023,-.36,.23,.15,l+1.91,0x57615b);
+ B('timber',0,h-.21,front-.70,w+.38,.22,.26,0x584234);
+ B('timber',0,h-.04,front-.07,.21,ridge-h-.031,.18,0x583f30);
+ for(const sign of [-1,1]){
+  const roofX=wd*sign;
+  kit.quad('timber',core(0,ridge-.23,front-.13),core(roofX,h-.12,front-.13),
+   core(roofX,h+.008,front-.13),core(0,ridge-.05,front-.13),0x654639);
+  if(!open){
+   // Lapped boards and a recessed shuttered bay on the long elevation.
+   const x=sign*(wd+.05);
+   B('timber',x,h-.24,0,.18,.23,l+.22,0x554130);
+   B('trim',x,.45,0,.08,.10,l,0x584334);
+   for(const z of [-.41*l,0,.41*l])B('timber',x,.19,z,.17,h-.26,.17,0x584031);
+   for(const z of [-.20*l,.20*l]){
+    B('trim',x,.79,z,.17,1.36,l*.32,0x4a3529);
+    B('glass',x+.09*sign,.88,z,.029,1.15,l*.29,0x28383f);
+    B('timber',x+.125*sign,.87,z,.043,1.18,.074,0xac9071);
+    if(!low)B('timber',x+.13*sign,1.69,z,.06,.066,l*.285,0xae946e);
+   }
+  }
+ }
+ if(!low&&!open){
+  const barWidth=.088;
+  for(let j=-4;j<=4;j++){
+   const x=j*w/11,top=ridge-Math.abs(j)*.19*w/5;
+   B('timber',x,h+.022,front-.055,barWidth,Math.max(.04,top-h-.11),.07,0x714f39);
+  }
+ }
  for(const x of [-wd+.38,wd-.38]){
   B('timber',x,.12,front-.71,.23,h,.22,0x795c42);
   if(!low)kit.quad('trim',core(x,h-.48,front-.72),core(x,h-.81,front-.72),core(x,h-.12,front+.14),core(x,h-.12,front-.18),0x655644);

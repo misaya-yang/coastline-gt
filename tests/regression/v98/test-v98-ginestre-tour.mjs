@@ -19,6 +19,20 @@ for(const which of ['shore','inland','cala']){
   const data=Uint8Array.from(gunzipSync(compressed));
   const assembled=decodeGinestreTour(T,data.buffer);
   assert.deepEqual([...new Set(assembled.children.map(mesh=>mesh.userData.ginestreTourSite))].sort(),expected);
+  let panes=0,painted=0;
+  for(const mesh of assembled.children.filter(o=>o.name.endsWith('/ iron and timber'))){
+   const {color}=mesh.geometry.attributes;
+   for(let i=0;i<color.count;i++){
+    const r=color.getW(i)*mesh.material.roughness;
+    if(r<.25){assert.ok(r>.12);panes++;}
+    else if(r>.65)painted++;
+   }
+   const shader={...T.ShaderLib.standard};
+   mesh.material.onBeforeCompile(shader);
+   assert.match(shader.fragmentShader,/roughnessFactor\s*\*=\s*vColor\.a/);
+   assert.equal(mesh.material.transparent,false,'glass and timber stay in the opaque district pass');
+  }
+  assert.ok(panes>200&&painted>panes,'both LOD streams retain inset glazing and matte fittings');
   const instance=new T.Matrix4(),pose=new T.Vector3();
   let triangles=0,count=0,clearance=Infinity;
   for(const mesh of assembled.children){

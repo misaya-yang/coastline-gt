@@ -152,12 +152,15 @@ export function harunaWeatheredCut(x,z,d,width,shoulder,rockTop,original){
  original=shoulder+returnSlope(x,z,off,original-shoulder);
  original+=footSlope(x,z,off,original-shoulder);
  original+=valleyCut(x,z,off,original-shoulder);
- original=reachGround(x,z,off,original);
+
  original=shapeHarunaWestReturn(x,z,off,shoulder,rockTop,original);
  if(x< -207&&x> -266&&z>242&&z<284)return shopBench(x,z,off,shoulder,original);
  const ravines=harunaRavineRelief(x,z,d);
  if(area===0||off<=7.8||off>=70||rockTop<shoulder+8){
-  return shapeHarunaStrata(x,z,off,shoulder,eastBench(x,z,off,shoulder,original))+ravines;
+  // Cut the public apron into the final eroded landform. The previous
+  // order added the gully back over the windows and the parking spaces.
+  const slope=shapeHarunaStrata(x,z,off,shoulder,eastBench(x,z,off,shoulder,original))+ravines;
+  return reachGround(x,z,off,slope);
  }
  const weather=smooth(7.8,13.8,off)*(1-smooth(51,70,off))*area;
  const joints=.67*Math.sin(.083*x+.044*z+.81*Math.sin(z*.074))+.33*Math.sin(.164*z-.088*x);

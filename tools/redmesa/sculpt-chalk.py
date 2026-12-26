@@ -12,8 +12,6 @@ import bpy
 from mathutils import Vector, Quaternion
 from mathutils.bvhtree import BVHTree
 from random import Random
-from struct import unpack_from
-import bmesh
 
 SOURCE = Path.cwd() / "tools/redmesa"
 TERRACES = runpy.run_path(str(SOURCE / "river-terraces.py"))
@@ -36,8 +34,8 @@ WINGATE = (
     (5421, 29, 112),
     (5440, 23, 119),
     (5453, 24, 119),
-    (5467, 30, 109),
-    (5482, 23, 114),
+    (5467, 26, 116),
+    (5482, 24, 118),
     (5493, 25, 115),
     (5511, 32, 118),
     (5535, 28, 128),
@@ -121,6 +119,22 @@ CONTACTS = (
     (124.0, 1.14),
     (124.6, -0.4),
     (134.0, 0),
+)
+
+# Outcrop survey in the unrolled cut. Relief changes abruptly on the two
+# sides of the broken lower member. Near 5499 the upper unit
+# has fallen away into a wide triangular notch with a gravel fan below it.
+# Station, lip setback, lost cap height, depth of talus at the contact.
+BREAKS = (
+    (5265, 0, 0, 0), (5303, -3.3, 1.7, .6), (5319, -2.6, .1, 1.9),
+    (5340, 2.7, 3.7, .2), (5365, -2.1, 2, 1.6), (5370, -5.8, .3, .7),
+    (5386, -3, 1, 1.1), (5409, 1.9, 4.1, .2), (5416, -2.1, 5.3, 1.8),
+    (5439, -4.3, .3, .6), (5455, -3.4, .5, 1.3), (5466, 1.9, 5, 1.2),
+    (5472, -4.1, 1.8, .8), (5478, -5.5, 1.1, 1.3), (5484, -4.6, 2.3, 1.8),
+    (5492, -1.3, 4.7, 1.1), (5499, 1.8, 7.1, 1.9), (5509, 2.7, 4.2, 1.6),
+    (5518, -5.4, 1.2, 1.2), (5526, -5.1, .7, .7), (5545, -2, 2.8, 1.7),
+    (5551, -5.2, 1, .3), (5578, 1.2, 1.9, .7), (5605, 3.5, 4.6, 1.7),
+    (5613, -1.3, 1.8, 1.1), (5632, -4.8, .2, .8), (5666, 0, 0, 0),
 )
 
 
@@ -218,19 +232,9 @@ def transect(s, side, low):
     fracture = 4.2 * grain(u * 0.071, 104) + 2.13 * grain(u * 0.162, 8)
     # Different depths of stripping expose the lower member on the two
     # faces of the pass. Below each ruined buttress the face steps forward.
-    cutback = 0.0
-    for centre, half_width, depth in (
-        (5321, 14.0, 3.61),
-        (5363, 15.0, 4.72),
-        (5396, 12.0, 6.18),
-        (5429, 15.0, 5.15),
-        (5457, 14.0, 5.67),
-        (5487, 15.0, 6.9),
-        (5527, 17.0, 5.27),
-        (5553, 16.0, 6.1),
-        (5618, 18.0, 5.23),
-    ):
-        cutback = max(cutback, depth * ease(half_width, 0.31 * half_width, abs(centre - u)))
+    offset, stripped, gravel_depth = profile(BREAKS, u)
+    if not cut:
+        offset, stripped, gravel_depth = offset * .64, 0., 0.
     worn = (
         max(
             ease(5301, 5315, s) * ease(5373, 5340, s),
@@ -242,13 +246,14 @@ def transect(s, side, low):
         if not cut
         else 0.0
     )
-    bank = max(17.5, bank + fracture + 3.5 * cleft - cutback)
+    bank = max(17.5, bank + .73 * fracture + 2.2 * cleft + offset)
     # Truncated, sloping siltstone on the inside of the pass. The resistant
     # underlayer is exposed where the overlying marl is washed out.
     lip = 17.7 + 3.90 * grain(s * 0.041, 0.57) + 1.16 * grain(s * 0.22, 8.0) + 5.62 * cleft
     bank = mix(bank, max(15.48, lip), worn)
     toe = ground(bank) + max(0.68, 1.60 + 0.96 * grain(u * 0.103) - 0.51 * cleft - 0.47 * worn)
-    rise = max(2.3, rim - y - toe + 4.1 * grain(u * 0.051, 45) + 1.42 * grain(u * 0.28))
+    toe += gravel_depth*(.94-.57*cleft)
+    rise = max(2.3, rim - y - toe - stripped + 2.1 * grain(u * 0.051, 45) + 1.42 * grain(u * 0.28))
     slump = ease(-0.31, 0.4, grain(u * 0.034, 8) + 0.31 * grain(u * 0.083, 57))
     rise *= 1 - 0.42 * trench(8.2)
     rise *= 1.0 - 0.19 * slump
@@ -257,16 +262,17 @@ def transect(s, side, low):
         # The upper marl step is absent on the uphill side of the dry gully.
         cutout = ease(5439, 5468, s) * ease(5502, 5483, s)
         rise *= 1.0 - 0.26 * cutout
-    fluted = (
-        max(
-            ease(5346, 5374, s) * ease(5392, 5386, s),
-            ease(5468, 5483, s) * ease(5517, 5498, s),
-            ease(5537, 5549, s) * ease(5594, 5571, s),
-        )
-        if cut
-        else 0.0
-    )
-    rise += fluted * (2.85 + 3.74 * grain(u * 0.132))
+    # The harder courses fracture on inclined joints. A gap continues
+    # through the skyline only when the adjacent course has been removed.
+    def joint_cut(h):
+        skew = u - .18*h + .88*grain(u*.042, h*.16)
+        fold = grain(.091*skew, 1.15 + .019*h) + .05*grain(u*.41,h*.34)
+        gap = ease(.112,.009,abs(fold)) * ease(-.41,.19,grain(u*.041,10))
+        return gap, ease(-.035,.019,fold)
+
+    if cut:
+        gap, step = joint_cut(rise)
+        rise = max(1.6, rise + 1.35*step - gap*4.8)
     points = []
 
     def add(d, h, stone, channel, rubble, iron, fade=1.0):
@@ -306,6 +312,11 @@ def transect(s, side, low):
         # Ribs and rills of the weak red member emerge near the foot.
         rib = ease(0.50, 0.05, abs(grain(u * 0.17 + d * 0.077, d * 0.10) + 0.33 * grain(s * 0.51, d * 0.09)))
         h += (0.15 + 0.83 * rib) * ease(0.22, 0.83, t) * ease(1.05, 0.66, t) * (1.0 - 0.53 * worn)
+        if cut:
+            finger = abs(grain(.19*u+.17*d,.074*d)+.21*grain(.52*u,.22*d))
+            gullies = ease(.13,.008,finger)
+            h += (.56 - .86*gullies + gravel_depth*(.79-.91*runoff))*ease(.09,.44,t)*ease(1,.73,t)
+            runoff=max(runoff,.61*gullies*ease(.1,.53,t))
         gravel = ease(-0.15, 0.65, t + 0.59 * fan_mask - 0.63 * runoff + 0.53 * grain(0.283 * s, 0.28 * d))
         bed = 0.19 + 0.38 * grain(s * 0.041, t * 3.1)
         stone = ease(0.41, 0.97, t) * (0.54 + bed) + 0.55 * rib * ease(0.15, 0.70, t)
@@ -314,7 +325,12 @@ def transect(s, side, low):
     m = (16 if low else 31) if cut else (14 if low else 28)
     prev = bank
     crown = toe + rise
-    tilt = grain(u * 0.043, 5) * 0.35 + 0.11 + 0.44 * slump
+    # The lower lens pinches out at the head of the slide. A fixed
+    # horizontal undercut per contour produced a knife edge as the beds
+    # thinned. Constrain the reach of that weak rock per metre of rise,
+    # with the same physical angle on either mesh tier.
+    slide = ease(5478, 5485, s) * ease(5505, 5498, s) if cut else 0.
+    undercut = mix(.91, min(.91, .41 * rise / m), slide)
     for j in range(1, m + 1):
         t = j / m
         h = toe + rise * t
@@ -322,31 +338,8 @@ def transect(s, side, low):
         band = y + h - 0.036 * (s - 5420) + 1.71 * grain(0.028 * u, 8.0) + 0.28 * grain(0.14 * u, h * 0.22)
         lens = profile(CONTACTS, band)[0]
         recess = joint * (6.07 if cut else 4.25)
-        # The cumulative cut varies with the erosion resistance of one
-        # member. Sloping marl is exposed where the sandstone pinches out.
-        run = (2.94 + rise * tilt) * (1.0 - 0.76 * fluted) if cut else 2.83 + (0.62 + slump) * rise
-        # Large blocks split on upright joints. Bottom ledges support
-        # recesses while tilted fallen remnants expose new vertical faces.
-        retreat = run * t + 1.59 * ease(0.86, 1.0, t) + 0.98 * ease(0.01, 0.28, t)
-        # Break the leading weak-bed scarp obliquely across the landslip.
-        step = 0.44 + 0.29 * grain(s * 0.045, 7.0) + 0.081 * grain(0.118 * s, t * 0.36)
-        shaly = ease(0.04, 0.34, t) * 0.82 + ease(step - 0.09, step + 0.03, t) * 2.24
-        shaly += 0.29 * rise * t + 4.87 * ease(0.76, 0.98, t)
-        retreat = mix(retreat, shaly, worn)
-        retreat += 2.74 * grain(u * 0.033, 0.058 * h) * ease(0, 0.73, t)
-        block = grain(u * 0.129 + 0.019 * h, 0.036 * h)
-        vertical = 2.17 * ease(0.061, 0.145, block) + 1.66 * ease(-0.38, -0.25, block)
-        vertical += 0.69 * grain(0.28 * u + 0.042 * h, 0.143 * h) - 1.63
         flutes = 1.38 * grain(u * 0.29, h * 0.053) + 0.73 * grain(u * 0.63, h * 0.26)
         sample = rock_scan(s, h + y)
-        weather = (
-            (0.87 + 0.46 * worn) * lens * (0.67 + grain(u * 0.059, h * 0.047))
-            + 1.29 * flutes
-            - 12.53 * sample
-            + vertical
-            + recess * (0.81 + 0.47 * fluted)
-            + 0.54 * grain(u * 0.81, h * 0.68)
-        )
         # Recessed pockets below the upper sandstone are sampled from
         # full front-view 20.23 m scan windows and fade into weaker bands.
         survey_depth = 0.0
@@ -372,14 +365,58 @@ def transect(s, side, low):
                         ease(0.47, 0.35, abs(local_x)) * ease(0.02, 0.07, local_y) * ease(0.33, 0.28, local_y)
                     )
                     survey_depth += weight * (hit.y - 0.052) * 20.23 * pitch
-        weather = weather * (1.0 - 0.39 * worn) - 0.61 * survey_depth
+        if cut:
+            # A distinct wall plane for each side of a fracture. Resist
+            # only the mapped beds here, not each entire rounded outcrop.
+            slit, throw = joint_cut(h-toe)
+            broken = grain(.046*s-.014*h, 8.1)
+            run = rise*(.045+.19*slump)+stripped*1.17
+            dip = band + .18*grain(u*.32,h*.07)
+            break_height = 110.3 + 3.48*broken
+            bench = ease(break_height-.42,break_height+.37,dip)
+            # A lower sandstone lens dips beneath the fan north of the
+            # tributary. Its contact is fractured by the same tilted cuts.
+            subunit = ease(102.4,103.2,dip) - ease(104.1,105.6,dip)
+            stepout = subunit*(.97+1.35*step)*ease(5451,5468,s)*ease(5515,5491,s)
+            retreat = run*t + (1.7+2.4*slump)*bench + 1.6*ease(.91,.97,t) - stepout
+            retreat += .68*ease(.03,.14,t) + .74*grain(u*.071,h*.017)
+            plane = .29*flutes + (throw-.46)*1.59 + 1.92*slit + 1.13*broken
+            weather = (plane + .73*recess - .78*lens - 12.5*sample
+                       + .51*grain(s*.65,h*.78) - .94*survey_depth)
+            joint = max(joint,.86*slit)
+        else:
+            # Sloping marl is exposed where the sandstone pinches out.
+            run = 2.83 + (0.62 + slump) * rise
+            # Large blocks split on upright joints. Bottom ledges support
+            # recesses while tilted fallen remnants expose new vertical faces.
+            retreat = run * t + 1.59 * ease(0.86, 1.0, t) + 0.98 * ease(0.01, 0.28, t)
+            # Break the leading weak-bed scarp obliquely across the landslip.
+            step = 0.44 + 0.29 * grain(s * 0.045, 7.0) + 0.081 * grain(0.118 * s, t * 0.36)
+            shaly = ease(0.04, 0.34, t) * 0.82 + ease(step - 0.09, step + 0.03, t) * 2.24
+            shaly += 0.29 * rise * t + 4.87 * ease(0.76, 0.98, t)
+            retreat = mix(retreat, shaly, worn)
+            retreat += 2.74 * grain(u * 0.033, 0.058 * h) * ease(0, 0.73, t)
+            block = grain(u * 0.129 + 0.019 * h, 0.036 * h)
+            vertical = 2.17 * ease(0.061, 0.145, block) + 1.66 * ease(-0.38, -0.25, block)
+            vertical += 0.69 * grain(0.28 * u + 0.042 * h, 0.143 * h) - 1.63
+            weather = (
+                (0.87 + 0.46 * worn) * lens * (0.67 + grain(u * 0.059, h * 0.047))
+                + 1.29 * flutes
+                - 12.53 * sample
+                + vertical
+                + recess * 0.81
+                + 0.54 * grain(u * 0.81, h * 0.68)
+            )
+            weather = weather * (1.0 - 0.39 * worn) - 0.61 * survey_depth
         d = bank + retreat + weather * ease(0, 0.21, t) * ease(1.20, 0.81, t)
         # Limit sudden steps between adjacent contours of a single face.
-        d = max(14.1, max(prev - 0.91, min(d, prev + 1.69)))
+        d = max(14.1, max(prev - undercut, min(d, prev + 1.69)))
         prev = d
         iron = ease(
             -0.4, 0.48, 0.62 * grain(s * 0.19, h * 0.045) + 0.34 * grain(s * 0.09, h * 0.28) + 0.31 * joint
         )
+        if cut:
+            iron = min(1,max(0,.66*iron+.15-.26*lens+.34*joint))
         stone = (0.99 - 0.13 * joint) * (0.88 + 0.12 * ease(0, 0.08, t)) * (1.0 - 0.16 * ease(0.91, 1.0, t))
         add(d, h, stone, joint, (1.0 - stone) * 0.65, iron)
     # Taper back into the survey in the lee of each exposure.
@@ -408,43 +445,7 @@ def section(index, side, low):
     return arrays
 
 
-def clast_forms(low):
-    """Simplify each closed stone once, retaining its measured aspect ratio."""
-    forms = []
-    for name in ("rocks-01-a", "rocks-01-b", "rocks-01-c", "rocks-01-d", "boulder-02", "boulder-05"):
-        path = Path.cwd() / f"assets/terrain/mesa-outcrops/{name}-far.geo.gz"
-        raw = gzip.decompress(path.read_bytes())
-        magic, n, ni, width, extent = unpack_from("<4sIIIf", raw)
-        assert magic == b"MSO1" and width == 2
-        coords = []
-        for i in range(n):
-            x, y, z = unpack_from("<hhh", raw, 20 + 13 * i)
-            coords.append((x * extent / 32767, -z * extent / 32767, y * extent / 32767))
-        index = unpack_from(f"<{ni}H", raw, 20 + 13 * n)
-        faces = [index[i : i + 3] for i in range(0, ni, 3)]
-        mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(coords, [], faces)
-        edit = bmesh.new()
-        edit.from_mesh(mesh)
-        bmesh.ops.remove_doubles(edit, verts=list(edit.verts), dist=0.0002)
-        edit.to_mesh(mesh)
-        edit.free()
-        obj = bpy.data.objects.new(name, mesh)
-        bpy.context.scene.collection.objects.link(obj)
-        reduce = obj.modifiers.new("Far silhouette", "DECIMATE")
-        reduce.ratio = (49 if low else (198 if name.startswith("boulder") else 87)) / len(mesh.polygons)
-        reduce.use_collapse_triangulate = True
-        bpy.context.view_layer.objects.active = obj
-        bpy.ops.object.modifier_apply(modifier=reduce.name)
-        mesh.validate()
-        mesh.update()
-        mesh.calc_loop_triangles()
-        points = [v.co.copy() for v in mesh.vertices]
-        faces = [tuple(f.vertices) for f in mesh.loop_triangles]
-        forms.append((points, faces, max(p.z for p in points)))
-        bpy.data.objects.remove(obj, do_unlink=True)
-        bpy.data.meshes.remove(mesh)
-    return forms
+clast_forms = TERRACES['clast_forms']
 
 
 def scree(index, side, shape, forms, low, *, sections=SECTIONS, origin=CENTRE,
@@ -560,37 +561,7 @@ def scree(index, side, shape, forms, low, *, sections=SECTIONS, origin=CENTRE,
     return points, colours, rock, fissure, gravel, faces
 
 
-def pack_with_occlusion(mesh, neighbours):
-    """Pack loose fraction and short-range sky loss into two half-byte fields."""
-    vertices, triangles = [], []
-    for obj in neighbours:
-        offset = len(vertices)
-        vertices.extend(v.co[:] for v in obj.vertices)
-        obj.calc_loop_triangles()
-        triangles.extend(tuple(offset + i for i in tri.vertices) for tri in obj.loop_triangles)
-    solid = BVHTree.FromPolygons(vertices, triangles, all_triangles=True)
-    up = Vector((0.0, 0.0, 1.0))
-    rays = []
-    for i in range(18):
-        r = ((i + 0.5) / 18) ** 0.5
-        rays.append(Vector((r * cos(i * 2.399963), r * sin(i * 2.399963), (1 - r * r) ** 0.5)))
-    archive = bytearray(TERRACES["pack"](mesh))
-    ambient = []
-    for point in mesh.vertices:
-        frame = up.rotation_difference(point.normal)
-        origin = point.co + point.normal * 0.046
-        penalty = 0.0
-        for ray in rays:
-            _, _, _, distance = solid.ray_cast(origin, frame @ ray, 3.7)
-            if distance is not None:
-                penalty += ease(3.7, 0.29, distance)
-        amount = penalty / len(rays)
-        ambient.append(amount)
-        j = 4 + point.index * 12 + 11
-        archive[j] = (round(amount * 15) << 4) | round(archive[j] / 17)
-    field = mesh.attributes.new("Short range occlusion", "FLOAT", "POINT")
-    field.data.foreach_set("value", ambient)
-    return bytes(archive)
+pack_with_occlusion = TERRACES['pack_with_occlusion']
 
 
 def main():

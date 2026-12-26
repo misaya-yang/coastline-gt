@@ -101,6 +101,23 @@ for(const site of innerHarbourBuildings){
  }
 }
 
+assert.equal(innerHarbourPack(innerHarbourBuildings.find(p=>p.id==='north-inlet-repair-street')),'inner-ropeworks');
+for(const model of cache.get('inner-ropeworks')){
+ model.updateMatrixWorld(true);
+ const throughWall=(y,z)=>new T.Raycaster(new T.Vector3(-20,y,z),new T.Vector3(1,0,0),0,15)
+  .intersectObject(model,true)[0];
+ const window=throughWall(8.22,2.21);
+ assert.equal(window.object.name,'glass','Street facade has its own glazed upper floor');
+ assert(window.point.x> -16.02,'A solid masonry return shelters the industrial sash');
+ assert(throughWall(2.3,2.71).distance>7.8,'Ground floor is open for crane access');
+ assert(throughWall(2.3,0).distance<4,'Brick bearing remains between openings');
+ const roof=x=>new T.Raycaster(new T.Vector3(x,24,2.13),new T.Vector3(0,-1,0),0,16)
+  .intersectObject(model,true)[0]?.point.y;
+ assert(roof(-15)-roof(-7)>2.6&&roof(-4)-roof(5)>2.6,'Two north-light teeth survive both tiers');
+}
+for(const model of cache.get('inner-open-workshop')){
+ assert(new T.Box3().setFromObject(model).max.y>19.8,'Frame-supported extraction plant rises above the shop roof');
+}
 for(const model of cache.get('inner-wool-bond')){
  model.updateMatrixWorld(true);
  const cast=(x,y)=>new T.Raycaster(new T.Vector3(x,y,19),new T.Vector3(0,0,-1),0,31)
@@ -115,7 +132,8 @@ for(const model of cache.get('inner-wool-bond')){
  const backing=new T.Raycaster(new T.Vector3(8.48,16.94,19),new T.Vector3(0,0,-1),0,31)
   .intersectObject(model.getObjectByName('steel'),false)[0];
  assert(backing.distance-pane.distance>.11,'The full glass cavity survives both distance tiers');
- assert(new T.Box3().setFromObject(model).max.y>26,'Loft and water tower retained');
+ assert(new T.Box3().setFromObject(model).max.y>30,'Tank clears the windings and full loft');
+ assert.equal(cast(.36,21.09).object.name,'glass','Winding loft has a recessed front opening');
 }
 for(const model of cache.get('belt-scale-recovery')){
  model.updateMatrixWorld(true);

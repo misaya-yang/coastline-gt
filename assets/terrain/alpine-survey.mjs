@@ -120,6 +120,22 @@ export function alpineCuts(sample,x,z,elevation,clearance) {
   return graded*weight+groundCut;
 }
 
+// Two joint sets cut across the measured ribs. The signed distance to a
+// break is interpolated in world metres, never in station or texture space.
+// Piecewise-linear interpolation keeps a foothill from inflating into an
+// ellipsoid when the outer grid is decimated.
+function fractureBand(x,z,seed) {
+  const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j;
+  function h(a,b){
+    let n=Math.imul(a,0x19c9b5)^Math.imul(b,0x2b7ba1)^seed;
+    n=Math.imul(n^(n>>>16),0x7feb352d);
+    n=Math.imul(n^(n>>>15),0x846ca68b);
+    return ((n^(n>>>16))>>>0)/4294967296;
+  }
+  const a=h(i,j),d=h(i+1,j+1);
+  return u>v?a*(1-u)+h(i+1,j)*(u-v)+d*v:a*(1-v)+h(i,j+1)*(v-u)+d*u;
+}
+
 export function alpineHeadwall(sample,x,z,elevation,clearance) {
   const weight=cubic(122,235,clearance)*cubic(56,160,elevation);
   if(weight<.0001)return 0;
@@ -131,10 +147,13 @@ export function alpineHeadwall(sample,x,z,elevation,clearance) {
   // Preserve the hard aretes between two chutes instead of averaging the
   // whole escarpment together. Leave the approach and planar slopes intact.
   const patch=1-cubic(.34,1,((x-919)/136)**2+((z+751)/174)**2);
-  const exposed=.105*x+.061*z+.54*Math.sin(z*.038+x*.023);
-  const rib=Math.abs(Math.cos(exposed))**1.54;
-  const fracture=Math.sin(.16*x-.091*z+.69*Math.sin(z*.071));
-  const lateIce=patch*(14.1*(rib-.46)+3.6*fracture*fracture*Math.sign(fracture));
+  const strike=.82*x+.57*z,down=.82*z-.57*x;
+  const plate=fractureBand(strike/85,down/123,1717);
+  const joint=fractureBand((strike+24*plate)/26,down/61,613);
+  const crack=fractureBand((down-.38*strike)/34,(strike+down*.11)/12,451);
+  const rib=Math.abs(joint-.48);
+  const cleft=1-cubic(.005,.153,rib);
+  const lateIce=patch*(14.8*(.48-cleft)+8.7*(crack-.47)+5.4*(plate-.5));
   // The outer survey is decimated to 8–40 m. Sample across and then
   // along the actual fall line before that decimation erases a tributary.
   // A saddle drains into asymmetric incisions, while the higher shoulders
@@ -154,7 +173,14 @@ export function alpineHeadwall(sample,x,z,elevation,clearance) {
   const erosion=cliff*Math.max(-9,Math.min(6,-.68*flank-.29*bed))
        -channel*(7.2+5.8*cubic(2,21,bed))-cap*(2.3+7.9*cubic(7,26,-bed));
   const detail=cubic(182,346,clearance)*cubic(70,156,elevation);
-  return weight*(Math.min(9.6,Math.max(-11.8,ridge*.86+narrowRib*1.12))+lateIce+detail*erosion);
+  const breaks=cubic(1.2,6.8,Math.abs(shoulder)+Math.abs(bed)+Math.abs(flank));
+  const exposure=cubic(4,19,length);
+  const mass=breaks*exposure*(1-.76*patch)*(.51+.49*cliff);
+  const notch=1-cubic(.005,.18,Math.abs(.59*joint+.41*crack-.47));
+  // Drainage notches incise the uplifted blocks, without moving planar
+  // grades or the graded road shoulders. Retain the large IGN drainage.
+  const fault=mass*(22*(plate-.48)+19*(.32-cleft)+9*(.31-notch)+12*(crack-.5));
+  return weight*(Math.min(9.6,Math.max(-11.8,ridge*.86+narrowRib*1.12))+lateIce+detail*(erosion+fault));
 }
 
 export function bakeAlpineHeadwall(T, sample, low) {
@@ -247,8 +273,9 @@ ${grade?'uniform sampler2D galibierGrade;':''}${schist?'uniform sampler2D alpine
         float photoSnow=smoothstep(.034,.48,colCover.g);
         vec2 newHeadwall=vec2((wp.x-919.)/136.,(wp.z+751.)/174.);
         float headwallPatch=1.-smoothstep(.34,1.,dot(newHeadwall,newHeadwall));
-        float exposedRib=.105*wp.x+.061*wp.z+.54*sin(wp.z*.038+wp.x*.023);
-        float abradedWall=smoothstep(.39,.88,pow(abs(cos(exposedRib)),1.54)+.15*(rough96-.5));
+        vec2 ribAxis=mat2(.82,-.57,.57,.82)*wp.xz;
+        float exposedRib=rgNoise(ribAxis*vec2(.038,.016)+vec2(.37*veins96,.12*swale96));
+        float abradedWall=smoothstep(.08,.41,abs(exposedRib-.48)+.15*(rough96-.5));
         float snowHold=clamp(photoSnow*(1.-.83*smoothstep(.39,.71,angleProxy))+
           snow96*(.16+.39*photoSnow),0.,1.);
         snowHold*=1.-headwallPatch*(.42+.43*abradedWall);
@@ -393,6 +420,11 @@ ${grade?'uniform sampler2D galibierGrade;':''}${schist?'uniform sampler2D alpine
         ${schist ? galibierSchistFragment : ''}
         ${schist?`float meltZone=(1.-smoothstep(.055,.255,angleProxy))*
           (1.-smoothstep(41.,192.,length(vViewPosition)))*(1.-alpineHead);
+        vec4 massif=alpineMassif(wp,terrainAxis,foldRelief,.55*fractures+.45*sharpTalus,
+          max(snowTaper*alpineHead,snowRemnant),upperCover.r,max(couloir,hollow96));
+        float massBlend=galibierWeight*(.50+.31*alpineHead+.12*bedSlope);
+        terrainBase=mix(terrainBase,massif.rgb*mix(.78,1.19,sharpTalus),massBlend);
+        snowTaper=max(snowTaper,massif.a);
         vec3 contactGround=alpineFoot(wp,angleProxy,foldRelief,fractures);
         terrainBase=mix(terrainBase,contactGround*(.76+.24*chip96),meltZone*.87);`:''}
         diffuseColor.rgb=terrainBase*`)

@@ -29,7 +29,7 @@ export const northReturnBuildings=Object.freeze([
   title:'North returns / city parcel entrance and municipal freight loft',point:[708,1102],yaw:-2.42,range:748},
  {id:'north-river-mechanical-works',kind:'hydraulic',pack:'north',
   title:'North returns / quay-side gasworks and tower beyond the local customs branch',point:[675,1148],yaw:-2.47,range:765},
- {id:'north-inlet-repair-street',kind:'quay-store',
+ {id:'north-inlet-repair-street',kind:'ropeworks',
   title:'North returns / inshore rope and wire repair frontage',point:[472,847],yaw:1.64,range:645},
  {id:'north-inlet-mechanical',kind:'hydraulic',pack:'north',
   title:'North returns / inland pump and filtration house',point:[503,766],yaw:.32,range:678},

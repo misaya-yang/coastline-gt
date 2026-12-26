@@ -45,6 +45,26 @@ for(const layout of ['grand','classic'])for(const low of [false,true]){
     assert.equal(surface(...q),base.rendered(...q),'Raised terrain must not reach either drivable shoulder');
   }
   if(layout==='grand'){
+    // The eastern divide and its transverse spur have different strikes.
+    // A top-down colour change or the old 4 m soil sheet cannot supply
+    // either silhouette in the downhill view.
+    for(const [x,z] of [[352,192],[376,168],[424,144],[448,144],[472,96],[496,72],[544,144]]){
+      assert(surface(x,z)-base.rendered(x,z)>13,'Keep the broken divide above the old eastern slope in both tiers');
+    }
+    const shelves=new Set();
+    for(const tile of tiles){
+      const {position:p,alpineMantleDepth:depth,alpineSediment:soil}=tile.attributes;
+      for(let k=0;k<p.count;k++){
+        const x=p.getX(k),z=p.getZ(k);
+        if(p.getY(k)>110&&depth.getX(k)>12){
+          assert(tile.userData.highCrest,'A high skyline tile must be visible from across the basin');
+        }
+        if(x< -300||x> -110||z<613||z>715||soil.getY(k)<.4||depth.getX(k)<.43)continue;
+        const road=track.project(x,z),d=Math.hypot(road.x-x,road.z-z);
+        if(d>16&&d<26)shelves.add(Math.floor(x/16));
+      }
+    }
+    assert(shelves.size>=6,'The northern snow front reaches the apron in separate raised lobes');
     // Recomputed 1 m / 2 m escarpments share their 4 m / 8 m
     // surroundings. Sample actual fine and coarser transition triangles
     // away from the vertices. Sampling the old cell chord floats roots.

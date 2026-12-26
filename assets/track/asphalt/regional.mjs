@@ -1,3 +1,4 @@
+import {pavementField,wideField,vergeField,vergeNormal,courseBed} from './aggregate.mjs';
 import {ASPHALT_DETAIL_GLSL,withAsphaltCoordinates} from './detail.mjs';
 import {makeRepairTexture,surveyPavementRepairs} from './repairs.mjs';
 import {installShoulderGrit} from './shoulder-grit.mjs';
@@ -32,7 +33,7 @@ function detailedGrain(T,course){
  const load=new Promise(resolve=>{
   let closed=false;
   const finish=texture=>{closed=true;clearTimeout(deadline);resolve(texture);};
-  const deadline=setTimeout(()=>finish(null),3200);
+  const deadline=setTimeout(()=>finish(null),course.metres?3200:9000);
   new T.TextureLoader().load(course.url,texture=>{
    if(closed){texture.dispose();return;}
    texture.name='Pavement scan / '+course.url.split('/').pop();
@@ -65,9 +66,14 @@ float regionalRailContact(vec2 road){
   if(fromStart<0.||fromEnd<=0.)continue;
   float taper=smoothstep(0.,4.6,min(fromStart,fromEnd));
   float postPhase=mod(fromStart,4.2)-2.1;
-  float fromPost=lateral-(8.13+.75*(1.-taper));
-  float beam=.15*exp(-17.*fromPost*fromPost)*taper;
-  float post=.38*exp(-43.*fromPost*fromPost-24.*postPhase*postPhase)*step(1.3,fromEnd+postPhase);
+  // Evaluate the foot at the actual post station. The moving taper
+  // otherwise shears the contact into a stripe at either rail end.
+  float postInset=min(fromStart-postPhase,fromEnd+postPhase);
+  float fromPost=lateral-(8.13+.75*(1.-smoothstep(0.,4.6,postInset)));
+  float dx=lateral-(7.97+.75*(1.-taper));
+  float beam=.057*taper/(1.+7.*dx*dx);
+  vec2 footprint=max(vec2(0.),abs(vec2(fromPost,postPhase))-vec2(.0575,.085));
+  float post=.53*exp(-39.*dot(footprint,footprint))*step(1.3,fromEnd+postPhase);
   return beam+post;
  }
  return 0.;
@@ -187,6 +193,7 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
     float chips=(regionalClose.b-.5)*${wearing?'(1.68+.55*regionalCompaction.y)*(1.-.49*regionalTracks)':'1.73*(1.-.37*regionalTracks)'};
     diffuseColor.rgb*=1.+clamp(chips,-.29,.42)*regionalScanNear;
    }`:''}
+   ${detail?courseBed:''}
    float regionalCrack=0.;
    vec4 regionalRepair=vec4(0.);
    if(regionalNear>.002){
@@ -260,7 +267,7 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
 const NORMAL_GLSL=detail=>detail?`
    // The two measured world-space slopes are already rotated back into XZ.
    // The existing measured tangent normal takes over as the detail fades.
-   vec2 actualChips=regionalClose.rg*(.43+.37*regionalProfile.x)*(1.-.31*regionalTracks);
+   vec2 actualChips=regionalClose.rg*(.43+.37*regionalProfile.x)*(1.-.31*regionalTracks)+wideSlope*.96;
    vec3 measuredNormal=normalize(nonPerturbedNormal+mat3(viewMatrix)*vec3(actualChips.x,0.,actualChips.y));
    normal=normalize(mix(normal,measuredNormal,regionalScanNear*.69));`:`
    #ifdef USE_NORMALMAP_TANGENTSPACE
@@ -300,8 +307,9 @@ const VERGE_GLSL=`
    #endif
    diffuseColor.rgb*=1.-regionalRailContact(regionalLocal);`;
 
-function bind(T,material,track,profile,kind,grain,low,repairs){
+function bind(T,material,track,profile,kind,grain,low,repairs,field){
  const shoulder=kind==='shoulder';
+ if(shoulder&&field)field.addShoulder(material);
  const scales=paved[kind]??paved.asphalt;
  const rail=shoulder?railRuns(T,track):null;
  const wearing=shoulder?null:roadCourses[track.circuitId];
@@ -334,6 +342,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs){
   if(rail)shader.uniforms.regionalRailRuns={value:rail};
   else Object.assign(shader.uniforms,repairs,wearUniforms);
   const scanned=scanAvailable();
+  if(scanned&&field&&!shoulder)field.attach(shader);
   const detail=!shoulder&&!!grain.value;
   withAsphaltCoordinates(shader,'regionalRoadPoint','regionalMetres');
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
@@ -352,6 +361,11 @@ function bind(T,material,track,profile,kind,grain,low,repairs){
    const verge=scanned?VERGE_GLSL:'diffuseColor.rgb*=1.-regionalRailContact(regionalRoadPoint.zw);';
    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    ${verge}`);
+   if(field&&scanned){
+    shader.uniforms.vergeMeasured=field.gravel;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float vergeMeasured;')
+     .replace('#include <normal_fragment_maps>',vergeNormal);
+   }
   }else if(scanned){
    if(detail){
     shader.uniforms.regionalGrainMap=grain;
@@ -374,6 +388,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs){
      .046*liftedStone+.093*carriedGrit-.054*centralSeam+
      .048*regionalDistressMask.z-.029*regionalDistressMask.x`:''};
    float polished=clamp(roughAsphalt-.079*trafficGlaze,.04,1.);
+   ${detail?`polished=clamp(polished-.057*polish-.026*stoneExposure+.061*sandEdge+.072*coldJoint,.19,1.);`:''}
    // Average the unresolved cross-slopes of the aggregate at grazing view.
    // This conserves the energy of a rough surface as the normal map mips.
    float subpixelVariance=.035*smoothstep(.020,.116,aggregateFoot)*(1.-.64*trafficGlaze);
@@ -385,7 +400,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs){
   }
  };
  material.customProgramCacheKey=function(){
-  return key.call(this)+'|regional-pavement-7/'+track.circuitId+'/'+kind+'/'+Number(scanAvailable())+'/'+Number(!!grain.value&&!shoulder)+'/'+Number(low)+'/'+(rail?.length??0);
+  return key.call(this)+'|regional-pavement-8/'+track.circuitId+'/'+kind+'/'+Number(scanAvailable())+'/'+Number(!!grain.value&&!shoulder)+'/'+Number(low)+'/'+(rail?.length??0);
  };
  material.needsUpdate=true;
 }
@@ -444,11 +459,34 @@ export function installRegionalAsphalt(T,track,{low=false}={}){
   regionalRepairMap:{value:makeRepairTexture(T,survey)},
   regionalRepairPlan:{value:new T.Vector2(survey.pitch,survey.count)}
  };
- for(const [material,kind] of targets)bind(T,material,track,profile,kind,grain,low,repairs);
+ const field=closeQuality?pavementField():null;
+ // MeshStandardMaterial does not expose custom shader uniforms on
+ // material.uniforms. Track ownership on the material so releaseWorld
+ // finds these shared maps, deduplicates them and releases each once.
+ function own(key,texture){
+  if(texture)for(const [m,kind] of targets)if(kind!=='shoulder')m[key]=texture;
+ }
+ own('courseGrain',neutral);
+ own('courseRepairs',repairs.regionalRepairMap.value);
+ for(const [material,kind] of targets)bind(T,material,track,profile,kind,grain,low,repairs,field);
  const grainReady=closeQuality?detailedGrain(T,courses[profile.course])
-  .then(texture=>revealScan(grain,texture,neutral)):null;
- const firstPaint=Promise.resolve(track.scansReady).then(()=>targets.size>0);
- const result={firstPaint,ready:Promise.all([firstPaint,grainReady]).then(([available])=>available)};
+  .then(texture=>{
+   own('courseGrain',texture);
+   return revealScan(grain,texture,neutral);
+  }):null;
+ const firstPaint=Promise.resolve(track.scansReady).then(()=>{
+  for(const [m,kind] of targets)if(kind!=='shoulder')m.courseBase=m.userData.pavementWear;
+  return targets.size>0;
+ });
+ // Refine the existing low-bandwidth binders after base textures have
+ // decoded. These optional reads are not part of start-grid readiness.
+ const finish=field?firstPaint.then(()=>Promise.all([
+  detailedGrain(T,wideField).then(texture=>{
+   own('courseRelief',texture);field.surface(texture);
+  }),
+  detailedGrain(T,vergeField).then(field.stones)
+ ])):null;
+ const result={firstPaint,ready:Promise.all([firstPaint,grainReady,finish]).then(([available])=>available)};
  if(!low&&typeof window!=='undefined')installShoulderGrit(T,track,shoulder);
  installed.set(track,result);
  return result;

@@ -60,7 +60,20 @@ function surveyScene(T,terrain,track){
   // captured by this pass. Only shade their fine contacts in the near field.
   if(o.isInstancedMesh&&o.material.name.startsWith('Mesa photogrammetry /'))return;
   let depth=opaque;
-  if(src.alphaTest>0&&(src.map||src.alphaMap)){
+  const custom=o.customDepthMaterial;
+  if(custom?.isMeshDepthMaterial&&custom.onBeforeCompile!==T.Material.prototype.onBeforeCompile){
+   // A procedural cutout (including the coastal sprigs) can have no
+   // material.map at all. Reuse its actual clip and deformation hooks,
+   // without changing the live shadow pass or disposing its textures.
+   if(!cutouts.has(custom)){
+    const copy=custom.clone();
+    copy.onBeforeCompile=custom.onBeforeCompile;
+    copy.customProgramCacheKey=custom.customProgramCacheKey;
+    copy.colorWrite=false;copy.side=T.DoubleSide;
+    cutouts.set(custom,copy);
+   }
+   depth=cutouts.get(custom);
+  }else if(src.alphaTest>0&&(src.map||src.alphaMap)){
    if(!cutouts.has(src))cutouts.set(src,new T.MeshDepthMaterial({map:src.map,
     alphaMap:src.alphaMap,alphaTest:src.alphaTest,side:T.DoubleSide,colorWrite:false}));
    depth=cutouts.get(src);
@@ -106,6 +119,19 @@ const skyShader=`
    vec2 uv=(tile+size*(clip.xy*.5+.5))/vec2(4.,3.);
    float lit=texture(siteDepth,vec3(uv,clip.z*.5+.5));
    return mix(lit,1.,smoothstep(.86,.997,rim));
+ }
+ // Four short-range quadrature samples through the existing solar tile.
+ // Keep the sample centres close to the eye on long views. A branch can
+ // shade the first few metres of a valley, never the mountain behind it.
+ float columnSun(vec3 ray,float distanceM){
+   float span=min(distanceM,154.);
+   vec3 path=ray*(span/distanceM);
+   vec3 origin=cameraPosition+.28*siteDir[0].xyz;
+   float through=.25*(sector(0,origin+path*.125,vec2(0.),2.)+
+                     sector(0,origin+path*.375,vec2(0.),2.)+
+                     sector(0,origin+path*.625,vec2(0.),2.)+
+                     sector(0,origin+path*.875,vec2(0.),2.));
+   return mix(1.,through,span/distanceM*smoothstep(24.,62.,distanceM));
  }
  // The moving near shadow is an orthographic map. Let the static survey
  // carry the outer edge, including along cliffs at a grazing sun angle.
@@ -158,6 +184,13 @@ const skyShader=`
    float a=mix(solarTap(centre,vec2(0.,0.),slope,scale),solarTap(centre,vec2(1.,0.),slope,scale),f.x);
    float b=mix(solarTap(centre,vec2(0.,1.),slope,scale),solarTap(centre,vec2(1.,1.),slope,scale),f.x);
    float solar=mix(mix(a,b,f.y),1.,smoothstep(.86,.997,rim));
+   #ifdef SITE_LEAF
+    // The static survey uses the distant crown. Estimate how much of
+    // its shade lies in the last two metres of foliage. A distant cliff
+    // still blocks the beam, while the live shadow resolves local twigs.
+    float edge=texture(siteDepth,vec3((centre.xy+.5)*scale,centre.z-2./${span}.));
+    solar+=.44*max(0.,edge-solar);
+   #endif
    return mix(1.,solar,siteSun);
  }
  float skyAccess(vec3 p,vec3 n){
@@ -235,9 +268,9 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
  const daylight=weather==='clear'&&(track.circuitId!=='akina'||track.day);
  const photo=daylight?readDaySky(terrain.sky):null;
  const sectors=photo?skySectors(photo,layout):null;
- const crown=sectors&&track.circuitId==='forest'?new T.Vector3(...sectors.incident)
+ const crown=sectors?new T.Vector3(...sectors.incident)
   .multiplyScalar(scene.environmentIntensity*(terrain.sky.material.uniforms.level?.value??1)):null;
- const sky=daylight&&terrain.climate?cloudCover(T,track,terrain.sky,layout[0].direction,photo):null;
+ const sky=daylight&&(terrain.climate||photo?.sheet)?cloudCover(T,track,terrain.sky,layout[0].direction,photo):null;
  const bounce=weather==='clear'&&(track.day||['ginestre','city','alpine','bayin','forest'].includes(track.circuitId)||terrain.sky?.material?.uniforms?.layerHaze)?
   groundBounce(T,renderer,track,terrain.sun,layout[0],sky):null;
  const depth=new T.DepthTexture(size*4,size*3,T.UnsignedShortType);

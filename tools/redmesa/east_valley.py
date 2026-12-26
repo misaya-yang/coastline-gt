@@ -1,8 +1,11 @@
 """Blender survey sections from the sandstone saddle to the mine wash."""
-from math import cos, pi, sin
+from math import cos, floor, pi, sin
+from functools import lru_cache
+from pathlib import Path
 from random import Random
+import runpy
 
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 
@@ -26,16 +29,16 @@ WASHES = (
      (3793,35,10,-40), (3904,23,13,32), (4106,30,18,-52)),
 )
 MANTLES = (
-    ((2927,.25), (3077,.30), (3190,.245), (3378,.31), (3440,.17), (3550,.235),
+    ((2927,.25), (3077,.30), (3190,.245), (3341,.22), (3408,.19), (3459,.17), (3550,.235),
      (3657,.23), (3741,.21), (3981,.27), (4116,.31)),
-    ((2844,.29), (2951,.24), (3109,.18), (3202,.24), (3291,.22), (3408,.235),
+    ((2844,.29), (2951,.24), (3109,.18), (3202,.24), (3291,.22), (3417,.185),
      (3487,.18), (3659,.30), (3825,.32), (3971,.24), (4067,.235)),
 )
-FINE = (.444, .277, .162)
-DEBRIS = (.432, .232, .131)
-SANDSTONE = (.432, .222, .119)
-VARNISH = (.342, .172, .091)
-CAP = (.487, .274, .156)
+FINE = (.314, .167, .088)
+DEBRIS = (.273, .137, .072)
+SANDSTONE = (.271, .133, .079)
+VARNISH = (.123, .041, .023)
+CAP = (.363, .197, .098)
 
 
 def curve(a, b, x):
@@ -51,52 +54,170 @@ def palette(a, b, t):
     return tuple(blend(x, y, t) for x,y in zip(a,b))
 
 
-def deposit_rockfall(points, colours, strata, drains, debris, faces, begin, end, bank, low):
+# Strike sections of the lower member, in the coordinate system of the
+# survey panels. Each sample fixes the position of the exposed toe across
+# the bank, height above the older fan and down-dip retreat. The creek
+# crosses the formation twice, removing the entire member in the saddles.
+OUTCROP = (
+    ((2768,.35,0,.14), (2880,.30,3,.07), (2937,.23,10,.04), (2966,.20,14,.02),
+     (3012,.34,10,.11), (3083,.20,7,.06), (3123,.44,0,.17), (3200,.37,1,.17),
+     (3252,.25,10,.05), (3312,.21,14,.032), (3348,.16,17,.02), (3369,.23,12,.09),
+     (3403,.174,15,.026), (3423,.194,13,.035), (3476,.29,15,.051), (3518,.21,9,.12),
+     (3565,.16,16,.037), (3598,.187,18,.014), (3657,.21,12,.06), (3696,.39,0,.18),
+     (3744,.39,3,.08), (3790,.40,0,.17), (3937,.36,0,.17), (3998,.243,9,.09),
+     (4052,.17,17,.027), (4075,.22,16,.054), (4144,.35,5,.13), (4196,.42,0,.17)),
+    ((2768,.37,0,.17), (2851,.34,1,.16), (2900,.27,10,.07), (2942,.21,14,.034),
+     (2997,.155,15,.019), (3024,.209,17,.059), (3066,.22,13,.036), (3090,.33,4,.10),
+     (3162,.36,0,.12), (3243,.24,4,.10), (3292,.26,12,.065), (3331,.223,17,.026),
+     (3369,.31,11,.16), (3394,.29,14,.061), (3420,.235,18,.018), (3442,.19,16,.027),
+     (3454,.20,13,.069), (3492,.31,0,.18), (3603,.27,0,.22), (3689,.24,5,.15),
+     (3760,.32,2,.10), (3840,.29,6,.043), (3927,.24,13,.022), (3952,.27,14,.035),
+     (3991,.35,4,.12), (4047,.34,0,.22), (4121,.18,8,.071), (4196,.31,0,.15)),
+)
+
+
+def section_profile(s, bank):
+    samples = OUTCROP[bank]
+    for a,b in zip(samples,samples[1:]):
+        if s<=b[0]:
+            t=(s-a[0])/(b[0]-a[0])
+            return tuple(blend(x,y,t) for x,y in zip(a[1:],b[1:]))
+    return samples[-1][1:]
+
+
+def joint(x, z):
+    """Aperiodic absences and remnant planes, in survey metres."""
+    i,j = floor(x),floor(z)
+    u,v = curve(0,1,x-i),curve(0,1,z-j)
+    def sample(a,b):
+        return (sin(a*72.14+b*26.60+18.38)*14673.53)%1-.5
+    return blend(blend(sample(i,j),sample(i+1,j),u),blend(sample(i,j+1),sample(i+1,j+1),u),v)
+
+
+@lru_cache(maxsize=1)
+def cliff_form():
+    return runpy.run_path(str(Path(__file__).with_name('salt_return.py')))['source_cliff']()
+
+
+def ledge(s,bank,t,toe,wall,retreat):
+    """Unroll the steep face, then bend the horizontal coordinates back.
+
+    Attribute t parameterises rock height on the face and distance over the
+    gravel. Ten to fifteen rows remain available for steep or undercut rock.
+    """
+    x=s+bank*158.2
+    f=curve(.207,.476,t)
+    apron=curve(.02,.207,t)*(1-f)
+    crown=(1-.54*curve(.545,.838,t))*(1-curve(.80,.97,t))
+    shear=joint(.031*x,2.3)
+    relief=joint(.117*x-.087*f,1.3+f*.17)
+    level=joint(.047*x,3.5)
+    edge=.36+.49*level+.14*relief
+    seam=curve(edge-.051,edge+.065,f)
+    bedding=curve(edge-.24,edge-.08,f)-seam
+    broken=joint(.086*x+f*(.061+.11*shear),.09*f+6.4)
+    dislocation=curve(-.05,.035,broken)
+    crack=1-curve(.012,.15,abs(broken+.15*relief))
+    # Fissures taper below the joint. The runoff broadens, shifts down
+    # strike and separates into two lobes at the mouth of the fan.
+    source=joint(.027*x,2.78)
+    gully=1-curve(.0,.23,abs(source+.16*shear))
+    rill=1-curve(.015,.124,abs(joint(.10*x+.95*t,1.38+t)+.22*relief))
+    till=apron*(1-.79*rill)*(.48+.70*gully+.72*crack)
+    crumble=joint(.38*x,.87+13*t)
+    latent=curve(.07,5.8,wall)
+    width=toe+.064*shear+.057*relief+.018*dislocation+.044*gully
+    if t<=.207:
+        v=width*t/.207
+    elif t<.476:
+        v=width+retreat*(t-.207)/.269
+    else:
+        v=blend(width+retreat,1,(t-.476)/.524)
+    # Frontal rays into the actual Namaqualand Cliff 02 mesh. Keep the
+    # photograph and its AO out of the geometric relief calculation.
+    scan=0
+    if .04<f<.96 and wall>1:
+        section=floor(.037*x)
+        u=(x*.037-section-.5)*(.94 if section%2 else -.94)
+        z=.04+.254*f+.036*shear
+        hit=cliff_form().ray_cast(Vector((u,1,z)),Vector((0,-1,0)),1.7)[0]
+        if hit is not None:
+            scan=curve(.47,.31,abs(u))*curve(.02,.12,f)*(1-curve(.84,.98,f))*(hit.y-.06)
+    split=.024*crack+.021*seam+.009*bedding+.013*crumble-.12*scan
+    v+=split*curve(.0,.35,f)*(1-curve(.54,.73,t))
+    v=blend(t,v,latent)
+    seated=curve(.012,.231,t)
+    fill=(2.6+1.46*shear)*seated+1.76*till
+    fill+=(1.04*crumble+1.81*joint(.21*x+1.2*t,t*4)-1.6*rill)*apron
+    relief=wall*(1-.59*gully-.15*crack)*(.87+.32*level+.084*dislocation)
+    relief+=1.33*joint(x*.17,t*2.5)-1.48*crack
+    lift=latent*crown*(fill+f*relief)
+    texture=curve(.17,.245,t)*(1-curve(.46,.63,t))*latent
+    return v,lift,texture,apron*max(gully,rill),till,.44*bedding+.58*crack+.25*gully
+
+
+def deposit_rockfall(points, colours, strata, drains, debris, faces, begin, end, bank, low, forms):
     terrain = BVHTree.FromPolygons([Vector(p) for p in points],faces)
     down = Vector((0,0,-1))
     middle = (begin+end)*.5
+    occupied = []
+    up=Vector((0,0,1))
+    budget=21844-2*len(faces)
     for outlet,bankward in MANTLES[bank]:
-        if not begin+15 < outlet < end-15:
+        if not begin+8 < outlet < end-8:
             continue
         rng = Random(outlet+169*bank)
-        for fragment in range(4 if low else 11):
-            size = rng.uniform(.64,2.85) if fragment<3 else rng.uniform(.28,1.29)
-            x = outlet-middle + rng.uniform(-12,14)
-            z = WIDTH*(bankward + rng.uniform(-.06,.065) + (x+middle-outlet)*.003)
+        for fragment in range(13 if low else 26):
+            size = rng.uniform(2.1,5.85) if fragment<5 else rng.uniform(.56,2.24)
+            x = outlet-middle + rng.uniform(-20,21)
+            z = WIDTH*(bankward*.66 + rng.uniform(-.07,.069) + (x+middle-outlet)*.002)
             if not .1*WIDTH < z < .64*WIDTH:
                 continue
             base,normal,_,_ = terrain.ray_cast(Vector((x,z,75)),down,80)
-            if base is None or base.z<.21 or normal.z<.48:
+            if base is None or base.z<.21 or normal.z<.55:
                 continue
-            # Detached sandstone blocks have a slanted face, a narrower
-            # crown and an embedded base. Smaller pieces continue downslope.
-            direction = rng.uniform(-pi,pi)
-            ratio = rng.uniform(.47,.86)
-            stone = palette(DEBRIS,VARNISH,rng.uniform(.22,.75))
-            corners = [(cos(n*pi*.4)*rng.uniform(.64,1.02),
-                        sin(n*pi*.4)*rng.uniform(.71,1.09)) for n in range(5)]
-            first = len(points)
-            for level,scale,slip in ((-.27,.87,-.10),(.14,1,0),(.65,.55,.16)):
-                for a,b in corners:
-                    u = size*(a*scale+slip)
-                    v = size*b*scale*ratio
-                    points.append((x+u*cos(direction)-v*sin(direction),z+u*sin(direction)+v*cos(direction),
-                                   base.z+size*(level+.13*a-.10*b)))
-                    colours.append(tuple(c*(.95+.14*level) for c in stone))
-                    strata.append(.18)
-                    drains.append(.03)
-                    debris.append(.76)
-            for ring in range(2):
-                for n in range(5):
-                    a,b = first+ring*5+n,first+ring*5+(n+1)%5
-                    faces.append((a,b,b+5,a+5))
-            faces.append(tuple(range(first+10,first+15)))
+            # Use the same reduced Poly Haven clasts as the Chalk cut.
+            # Place each one on a triangle and embed its uphill underside.
+            if abs(x)>=(end-begin)*.5-size or base.z>9.5:
+                continue
+            if any((x-i)**2+(z-j)**2 < (.35*(r+size))**2 for i,j,r in occupied):
+                continue
+            verts,tri,top=forms[rng.randrange(4,6) if size>2.6 else rng.randrange(4)]
+            if budget<len(tri):
+                continue
+            spin=up.rotation_difference(normal) @ Quaternion(up,rng.uniform(-pi,pi))
+            centre=base-normal*(top*size*.56)
+            block=[centre+spin@(v*size) for v in verts]
+            gaps=[]
+            for pt in block:
+                floor_pt=terrain.ray_cast(Vector((pt.x,pt.y,75)),down,80)[0]
+                if floor_pt is not None:
+                    gaps.append(pt.z-floor_pt.z)
+            if not gaps:
+                continue
+            # The long bank bends over a coarser 8 m low-tier terrain.
+            # Only retain fragments with enough underground mass for
+            # that projection. Reject, rather than shrink, a marginal fit.
+            sink=max(0,min(gaps)+(.65 if low else .32))
+            if sink>size*.51:
+                continue
+            first=len(points)
+            stone=palette(DEBRIS,VARNISH,rng.uniform(.24,.87))
+            for v,pt in zip(verts,block):
+                points.append((pt.x,pt.y,pt.z-sink))
+                colours.append(tuple(c*(.59+.34*curve(.2,.7,v.z/top)) for c in stone))
+                strata.append(.91)
+                drains.append(.07)
+                debris.append(.18)
+            faces.extend(tuple(first+i for i in face) for face in tri)
+            occupied.append((x,z,size))
+            budget-=len(tri)
 
 
-def valley_section(begin, end, bank, low):
+def valley_section(begin, end, bank, low, forms):
     # All panels sample the same metre-station profile. Adjacent panel ends
     # lie on the same section and retain the same cross-section in each tier.
-    columns, rows = (44, 23) if low else (83, 41)
+    columns, rows = (85, 26) if low else (171, 50)
     length = end-begin
     crowns, washes = CROWNS[bank], WASHES[bank]
     points, colours, strata, drains, debris, faces = [], [], [], [], [], []
@@ -105,11 +226,18 @@ def valley_section(begin, end, bank, low):
         s = begin+distance
         shoulder = max(h*(1-curve(.18, 1, abs(s-mid)/radius)) for mid,radius,h in crowns)
         reach = curve(2768,2875,s)*(1-curve(4110,4196,s))
+        toe,wall,dip=section_profile(s,bank)
         fold = .035*sin(s*.012+bank*1.66) + .021*cos(s*.025-bank) + .011*sin(s*.061+bank)
         floodplain = .76 + .23*cos(s*.018+bank) + .16*sin(s*.051+.7*bank)
         front = .552 + fold
+        previous=0
         for j in range(rows+1):
-            v = j/rows
+            v,lift,cement,scour,talus_load,oxide = ledge(s,bank,j/rows,toe,wall,dip)
+            # Constrain the undercut where the road bends away and the
+            # surveyed width doubles. The weak contact may recess but its
+            # overhang must not fold back through the bed below.
+            v=max(previous-.00175,v)
+            previous=v
             transfer = curve(.04,.19,v)*(1-curve(.88,1,v))
             gravel, incision = 0,0
             for origin,width,drop,meander in washes:
@@ -143,6 +271,7 @@ def valley_section(begin, end, bank, low):
             rill = (.30*sin(s*.137+6*v) + .15*cos(s*.273-19*v))*gravel
             height += (old_bed + fill + rill)*(1-.79*min(1,wash_depth))
             height -= incision*curve(.14,.67,v)*(1-.46*retreat)
+            mine=0.
             if bank==0:
                 # Two unequal saddles leave the far wrinkle of the quarry
                 # valley visible. The mine floor recedes to the actual grade.
@@ -158,6 +287,21 @@ def valley_section(begin, end, bank, low):
                 # Keep the window in the older ridge visible on entry.
                 window = 1-curve(.45,1,abs(s-2844)/81)
                 height *= 1-.89*window*curve(.34,.62,v)
+            # Let the ledge emerge through the existing terrace. Rework
+            # the old berm into fragments between channels, then taper
+            # both ends into the untouched mine, saddle and floodplain.
+            contact=curve(.12,.74,cement)
+            height=height*(1-.27*contact)+lift*(1-mine)
+            height-=scour*1.47*curve(0,4,wall)
+            # A stepped upper surface with incipient channels, measured in
+            # metres across the existing 120 m bench, meets the rear cap.
+            tread=curve(.245,.56,v)*(1-curve(.85,.996,v))
+            block=joint(.046*s-.18*v,.021*v*WIDTH)
+            gouge=1-curve(.022,.17,abs(joint(s*.115+.19*v,v*2.17)+.21*block))
+            pocket=joint(.037*s+v*2,v*4.24)
+            breccia=1.5*joint(.263*s,v*21.2)+1.36*joint(.126*s,v*10)
+            caprock=(4.8*block-2.74*gouge+3.2*pocket+breccia)
+            height+=tread*caprock*curve(.09,.71,cap+.56*second_bed)*(1-mine)
             y = blend(-.44, height, transfer*reach)
             points.append((distance-length*.5, v*WIDTH, y))
 
@@ -167,13 +311,14 @@ def valley_section(begin, end, bank, low):
             rock = palette(SANDSTONE,CAP,.27+.46*second_bed)
             rock = palette(rock,VARNISH,bed_line*(.20+.18*min(1,wash_depth)))
             pigment = palette(pigment,rock,min(1,solid+.22*bed_line))
-            colours.append(pigment)
-            strata.append(transfer*solid*(1-.58*min(1,wash_depth)))
-            drains.append(transfer*min(1,wash_depth))
-            debris.append(transfer*min(1,.66*gravel+.44*old_riser+.20*lower_riser))
+            rock=palette((.35,.16,.074),(.117,.046,.025),min(1,oxide))
+            colours.append(palette(pigment,rock,cement))
+            strata.append(transfer*max(cement,solid*(1-.58*min(1,wash_depth))))
+            drains.append(transfer*min(1,max(scour,wash_depth)))
+            debris.append(transfer*min(1,max(talus_load,.66*gravel+.44*old_riser+.20*lower_riser)))
             if i and j:
                 lo = (i-1)*(rows+1)+j-1
                 hi = lo+rows+1
                 faces.append((lo,hi,hi+1,lo+1))
-    deposit_rockfall(points,colours,strata,drains,debris,faces,begin,end,bank,low)
+    deposit_rockfall(points,colours,strata,drains,debris,faces,begin,end,bank,low,forms)
     return points,colours,strata,drains,debris,faces

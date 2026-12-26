@@ -18,3 +18,7 @@
 ## 双布局冠层
 
 Coastline GT 重新制作云杉、冷杉、幼树和落叶松的内侧枝簇、下垂次枝与主枝衔接。沿用上表 Fir Tree 01 的 CC0 枝条、树皮与法线素材。高档近处保留承重枝，远档缩减末级枝片。经典线与长线按各自坡度、道路和空地独立排布，使用相同的两档 Blender 运行网格。[离线重建](../../../tools/alpine-biome/README.md)通过脚本和现有贴图生成可编辑文件、GLB 和游戏所需的几何包。
+
+## 针叶树顶梢和低处桤木带
+
+Coastline GT 继续使用本页所列 Rob Tuytel 与 Rico Cilliers 的 Fir Tree 01 及 Rico Cilliers 的 Tree Small 02（Poly Haven CC0）。两档针叶网格重建活顶芽、下垂侧枝和卷曲叶簇，远档留住外缘端枝。背风碎石坡与东侧谷地的桤木按高度和坡度调节冠幅与净空。没有引入额外摄影纹理。枝干源与导出步骤见[重建说明](../../../tools/alpine-biome/README.md)。

@@ -1,3 +1,4 @@
+import {hullShopExtraction} from './port-industrial/shipyard-roofs.mjs';
 import {shippingBox} from './estuary-yard.mjs';
 import {OUTER_HARBOUR} from './estuary-landform.mjs';
 
@@ -90,8 +91,11 @@ function openHall(k,at,{x,z,width,length,height,repair=false,fitting=false,detai
   if(detail&&i<sections-1)k.round('iron',steelLight,[a-.10,deck+.32,q-depth*.49],[a-.10,eave,q-depth*.49],.089);
  }
  if(repair){
-  k.slab('glass',0x5d7570,[x,top+.49,z+Z*.095],[3.68,.89,length*.62]);
-  k.slab('sheet',roof,[x,top+.95,z+Z*.095],[4.27,.22,length*.64]);
+  if(fitting)hullShopExtraction(k,{x,z,a,b,u,v,eave,top,detail});
+  else{
+   k.slab('glass',0x5d7570,[x,top+.49,z+Z*.095],[3.68,.89,length*.62]);
+   k.slab('sheet',roof,[x,top+.95,z+Z*.095],[4.27,.22,length*.64]);
+  }
   k.slab('concrete',0x827a6c,[b-.53,deck+height*.46,u+2.2],[4.78,height*.89,6.7]);
   k.slab('iron',oxide,[b-.53,deck+height*.89,u+2.16],[4.99,.34,6.91]);
  }

@@ -24,27 +24,54 @@ export function readDaySky(sky){
  ctx.drawImage(plate.image,0,0,w,h);
  const rgba=ctx.getImageData(0,0,w,h).data;
  const decode=Float32Array.from({length:256},(_,i)=>(2**(7.6*i/255)-1)*.2);
- return {rgba,decode,w,h,solar};
+ const sheet=u.daySheet?{...u.dayCondensate.value.image,profile:u.daySheet.value,
+  light:u.dayBeam.value,sun:u.sdir.value,level:u.level.value}:null;
+ return {rgba,decode,w,h,solar,sheet};
+}
+
+// Same cloud plane sampled by the camera and by the route's light field.
+// The CPU uses texel centres. The shadow raster is subsequently filtered
+// over the angular width of the sun, and the dome uses trilinear filtering.
+function sheetCell({width,height,profile},azimuth,elevation){
+ const u=azimuth+profile.x;
+ return 2*(Math.min(height-1,Math.floor(elevation*height))*width+Math.floor((u-Math.floor(u))*width));
 }
 
 // Each visibility ray represents one of two equal projected solid-angle
 // rings and one of four azimuth quadrants. Integrate its share of the
 // actual sky, excluding the direct disc as in the lighting probe. Only
 // weight visibility here. The probe still supplies the full irradiance.
-export function skySectors({rgba,decode,w,h,solar},views){
+export function skySectors({rgba,decode,w,h,solar,sheet},views){
  const energy=[],rgb=[0,0,0];
  for(const {direction:v} of views.slice(1)){
   const centre=Math.atan2(v.z,v.x)/(2*Math.PI)+.5+(solar?.x??0);
   const top=v.y>Math.SQRT1_2;
   let light=0;
   for(let j=0;j<8;j++){
-   let t=Math.asin(Math.sqrt((top ? .5 : 0)+(j+.5)/16))*2/Math.PI;
+   const alt=Math.asin(Math.sqrt((top ? .5 : 0)+(j+.5)/16));
+   let t=alt*2/Math.PI;
+   const sheetHeight=sheet?Math.atan(Math.tan(alt)*sheet.profile.y)*2/Math.PI:0;
    if(solar)t=t<solar.z?t*solar.y/solar.z:solar.y+(1-solar.y)*(t-solar.z)/(1-solar.z);
    const y=Math.min(h-1,Math.floor((1-t)*h));
    for(let i=0;i<8;i++){
     const u=centre+((i+.5)/8-.5)/4;
     const offset=4*(y*w+Math.floor((u-Math.floor(u))*w));
-    const r=Math.min(2.35,decode[rgba[offset]]),g=Math.min(2.35,decode[rgba[offset+1]]),b=Math.min(2.35,decode[rgba[offset+2]]);
+    let r=decode[rgba[offset]],g=decode[rgba[offset+1]],b=decode[rgba[offset+2]];
+    if(sheet){
+     const azimuth=u-(solar?.x??0);
+     const index=sheetCell(sheet,azimuth,sheetHeight);
+     const phi=(azimuth-.5)*2*Math.PI,dir=sheet.sun;
+     const mu=(dir.x*Math.cos(phi)+dir.z*Math.sin(phi))*Math.cos(alt)+dir.y*Math.sin(alt);
+     const d=Math.min(1,Math.max(0,(mu-.972)/.027)),disc=d*d*(3-2*d);
+     const parcel=sheet.data[index]/255;
+     const a=sheet.profile.w*parcel*(1-disc*(1-sheet.light.w));
+     const Y=2.4*(sheet.data[index+1]/255)**2;
+     const fill=(.23+.52*(1-parcel))*(1-disc),k=1/sheet.level;
+     r+=a*(fill*Math.min(r,k)+sheet.light.x*Y*k-r);
+     g+=a*(fill*Math.min(g,k)+sheet.light.y*Y*k-g);
+     b+=a*(fill*Math.min(b,k)+sheet.light.z*Y*k-b);
+    }
+    r=Math.min(2.35,r);g=Math.min(2.35,g);b=Math.min(2.35,b);
     rgb[0]+=r;rgb[1]+=g;rgb[2]+=b;
     light+=.2126*r+.7152*g+.0722*b;
    }
@@ -58,9 +85,11 @@ export function skySectors({rgba,decode,w,h,solar},views){
 
 export function cloudCover(T,track,sky,direction,daySky=readDaySky(sky)){
  const climate=sky?.userData?.cloudLayer??banks[track.circuitId];
- if(!climate||!daySky?.solar)return;
- const {w,h,solar,rgba,decode}=daySky,n=256,width=2250;
- const [above,contrast]=climate,origin=track.sample(0);
+ const sheet=daySky?.sheet;
+ if(sheet ? !sheet.light.w : !climate||!daySky?.solar)return;
+ const {w,h,solar,rgba,decode}=daySky,n=256,width=sheet?2860:2250;
+ const [above,contrast]=sheet?[sheet.profile.z,sheet.light.w]:climate;
+ const origin=sheet?{x:0,y:0,z:0}:track.sample(0);
  const shade=new Float32Array(n*n);
  const coordinates=new T.Vector2(direction.x/direction.y,direction.z/direction.y);
  let mean=0;
@@ -69,7 +98,16 @@ export function cloudCover(T,track,sky,direction,daySky=readDaySky(sky)){
   // altitude remapping applied by skyDome to align the sun.
   const dx=((x+.5)/n-.5)*width+above*coordinates.x;
   const dz=((z+.5)/n-.5)*width+above*coordinates.y;
-  const azimuth=Math.atan2(dz,dx)/(2*Math.PI)+.5+solar.x;
+  const bearing=Math.atan2(dz,dx)/(2*Math.PI)+.5;
+  if(sheet){
+   const elev=Math.atan2(above*sheet.profile.y,Math.hypot(dx,dz))*2/Math.PI;
+   const opacity=sheet.data[sheetCell(sheet,bearing,elev)]/255*sheet.profile.w;
+   // This is an absolute attenuation, unlike the original sky's
+   // chromaticity residual. Gaps keep the measured clear-sun intensity.
+   shade[x+n*z]=opacity;
+   continue;
+  }
+  const azimuth=bearing+solar.x;
   const ratio=Math.atan2(above,Math.hypot(dx,dz))*2/Math.PI;
   const alt=ratio<solar.z?ratio*solar.y/solar.z:
    solar.y+(1-solar.y)*(ratio-solar.z)/(1-solar.z);

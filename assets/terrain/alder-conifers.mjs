@@ -227,19 +227,23 @@ export function alderNeedles(T){
  return r;
 }
 const forestTextures=new WeakMap();
-const firTextures=new WeakMap();
-export function alderFirSprays(T){
+// Haruna's shorter hinoki fronds keep their registered atlas. Long
+// lateral boughs in the temperate forest have secondary branches.
+const firTextures=new WeakMap(),lateralTextures=new WeakMap();
+function sprayMap(T,cache,file){
  if(!canLoadCoastal())return Promise.resolve(null);
- if(!firTextures.has(T)){
-  const photo=coastalTexture(T,'woodland-v98/fir-sprays.webp').catch(error=>{
-   firTextures.delete(T);
-   console.warn('Alder fir sprays unavailable',error);
+ if(!cache.has(T)){
+  const photo=coastalTexture(T,file).catch(error=>{
+   cache.delete(T);
+   console.warn('Fir sprays unavailable',file,error);
    return null;
   });
-  firTextures.set(T,photo);
+  cache.set(T,photo);
  }
- return firTextures.get(T);
+ return cache.get(T);
 }
+export const alderFirSprays=T=>sprayMap(T,firTextures,'woodland-v98/fir-sprays.webp');
+export const alderFirLaterals=T=>sprayMap(T,lateralTextures,'woodland-v98/fir-laterals.webp');
 export function alderForestNeedles(T){
  if(!canLoadCoastal())return Promise.resolve(null);
  if(!forestTextures.has(T)){

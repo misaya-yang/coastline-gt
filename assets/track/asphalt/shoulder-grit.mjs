@@ -9,16 +9,33 @@ const districts={
  akina:{rate:.37,palette:[0x56534b,0x6c6a59,0x87836d,0x767274,0x514f49],size:.75},
  bayin:{rate:.25,palette:[0x786857,0xa49478,0x8c8061,0x9f8f82,0xb2a387],size:.79}
 };
-const sizes=[.017,.029,.047,.081];
+const sizes=[.018,.027,.046,.076];
+const formsURL=new URL('./gravel-shapes.bin',import.meta.url);
+
+export function surveyedFragments(buffer){
+ if(buffer.byteLength!==16*13*3)throw Error('Incomplete verge survey');
+ const raw=new Int8Array(buffer);
+ return Array.from({length:16},(_,shape)=>Array.from({length:13},(_,i)=>{
+  const k=(shape*13+i)*3;
+  return [raw[k]/84,raw[k+1]/84,raw[k+2]/120];
+ }));
+}
 const tick=60;
 
 function sequence(seed){
  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 }
 
-export function installShoulderGrit(T,track,shoulder){
+export async function installShoulderGrit(T,track,shoulder){
  const profile=districts[track.circuitId];
  if(!profile||!shoulder||typeof requestAnimationFrame!=='function')return;
+ let forms;
+ try{
+  const response=await fetch(formsURL);
+  if(!response.ok)return;
+  forms=surveyedFragments(await response.arrayBuffer());
+ }catch{return;}
+ if(!track.root.parent)return;
  const root=new T.Group();
  root.name='Shoulder / stone fragments at the swept verge';
  track.root.add(root);
@@ -35,6 +52,7 @@ export function installShoulderGrit(T,track,shoulder){
  if(!rows)return;
  const bands=surface.attributes.position.count/(2*(rows+1));
  const stride=(bands-1)*6;
+ let gradeX=0,gradeZ=0;
  function heightAt(s,hand,x,z){
   const guess=Math.floor(s*rows/track.length);
   const aRow=Math.max(0,guess-2),bRow=Math.min(rows-1,guess+2);
@@ -49,7 +67,12 @@ export function installShoulderGrit(T,track,shoulder){
    const det=ax*bz-bx*az;
    if(Math.abs(det)<1e-8)continue;
    const u=(rx*bz-bx*rz)/det,v=(ax*rz-rx*az)/det;
-   if(u>=0&&v>=0&&u+v<=1)height=Math.max(height,pos[i+1]+u*(pos[j+1]-pos[i+1])+v*(pos[l+1]-pos[i+1]));
+   if(u>=0&&v>=0&&u+v<=1){
+    const y0=pos[i+1],ya=pos[j+1]-y0,yb=pos[l+1]-y0,h=y0+u*ya+v*yb;
+    if(h>height){
+     height=h;gradeX=(ya*bz-yb*az)/det;gradeZ=(yb*ax-ya*bx)/det;
+    }
+   }
   }
   return height;
  }
@@ -65,26 +88,36 @@ export function installShoulderGrit(T,track,shoulder){
     if(drift>profile.rate*gather)continue;
     if(track.circuitId==='bayin'&&Math.abs(station-.171*track.length)<22)continue;
     if(track.gutterAt?.(station))continue;
-    const chipCount=2+Math.floor(rand()*5);
+    // Material accumulates in the lee of the rail, then fans into thinner
+    // fragments towards the swept edge. Each patch has its own centre.
+    const line=.32+1.49*rand()**.82;
+    const chipCount=2+Math.floor(rand()*6);
     for(let i=0;i<chipCount;i++){
      const s=Math.min(track.length-.05,station+(rand()-.5)*.29);
      const p=track.sample(s);
-     const rim=.197+.73*rand()**1.64+.155*Math.sin(s*.27+hand);
-     const lateral=hand*(track.width+Math.max(.16,rim));
+     const rim=Math.max(.21,line+(rand()-.5)*.68);
+     const lateral=hand*(track.width+rim);
      const x=p.x+Math.cos(p.yaw)*lateral,z=p.z-Math.sin(p.yaw)*lateral;
-     const r=sizes[Math.floor(rand()**2.1*sizes.length)]*profile.size* (.78+rand()*.52);
+     const r=sizes[Math.floor(rand()**1.85*sizes.length)]*profile.size* (.77+rand()*.53)*(.86+.24*rim);
      const y=heightAt(s,hand,x,z);
      if(!Number.isFinite(y))continue;
      const tone=palette[Math.floor(rand()*palette.length)],angle=rand()*Math.PI*2;
-     const height=r*(.25+.30*rand()),stretch=.63+.65*rand(),peak=positions.length/3;
-     positions.push(x-centre.x+r*(rand()-.5)*.6,y-centre.y+height,z-centre.z+r*(rand()-.5)*.6);
-     colors.push(tone.r,tone.g,tone.b);
-     for(let k=0;k<5;k++){
-      const t=angle+k*(2*Math.PI/5),extent=r*(.71+.36*rand()),shade=.58+.29*rand();
-      positions.push(x-centre.x+Math.cos(t)*extent*stretch,y-centre.y-height*.19,z-centre.z+Math.sin(t)*extent);
+     const height=r*(.24+.27*rand()),peak=positions.length/3;
+     const form=forms[Math.floor(rand()*forms.length)],full=r>.035;
+     const c=r*Math.cos(angle),t=r*Math.sin(angle);
+     for(let j=0;j<form.length;j++){
+      if(!full&&j%2===1)continue;
+      const [a,b,h]=form[j],dx=c*a-t*b,dz=t*a+c*b;
+      // Keep every toe on the neighbouring tilted shoulder triangle.
+      positions.push(x-centre.x+dx,y-centre.y+gradeX*dx+gradeZ*dz+height*h,z-centre.z+dz);
+      const shade=.56+.57*h;
       colors.push(tone.r*shade,tone.g*shade,tone.b*shade);
      }
-     for(let k=0;k<5;k++)indices.push(peak,peak+1+(k+1)%5,peak+1+k);
+     for(let k=0;k<6;k++){
+      const a=peak+1+k*(full?2:1),b=peak+1+(k+1)%6*(full?2:1);
+      indices.push(peak,b,a);
+      if(full)indices.push(a,b+1,a+1,a,b,b+1);
+     }
     }
    }
   }

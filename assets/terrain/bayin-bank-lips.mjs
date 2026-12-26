@@ -108,10 +108,16 @@ export function buildBayinBankLipCells(T,forms,patches,datum,track,surface,low){
    if(datum.near(x,z).d<track.width+6.8)break;
    const soilHeight=surface(x,z);
    const edgeFade=clamp((1-Math.abs(positions[i])*1.94)*4);
-   const y=soilHeight+positions[i+1]*p.height*(.57+.43*edgeFade)-.055;
+   // Keep intact peat lips at the waterline. Higher terraces expose
+   // broken sod, with only the surviving roots holding a small ledge.
+   const floodLip=.5+.5*Math.sin(.88*x-.51*z+1.29*Math.sin(.68*z+.21*x));
+   const shoulder=p.marsh?clamp((soilHeight-22.1)/2.8):0;
+   const mantle=p.marsh?.46+.43*floodLip-.27*shoulder:1;
+   const y=soilHeight+positions[i+1]*p.height*mantle*(.57+.43*edgeFade)-.055-.14*shoulder;
    if(!Number.isFinite(y))break;
    positionsWorld.push(x,y,z);
    const w=soil[i/3]/255*(.44+.56*edgeFade);
+   if(p.marsh)shade.setRGB(.055,.077,.021).lerp(pale,.38*floodLip+.14*shoulder);
    colors.push(shade.r*(1-w)+exposed.r*w,shade.g*(1-w)+exposed.g*w,shade.b*(1-w)+exposed.b*w);
   }
   if(positionsWorld.length!==positions.length)continue;

@@ -105,6 +105,62 @@ def cluster(pieces, column, fir):
     return pad,normal
 
 
+def lateral_cluster(parts, column, conifer):
+    """Two generations of shoots. A contact point belongs to the parent
+    rachis. It is shared by its opacity, photograph and tangent normal map.
+    Keep the Haruna atlas independent of this much longer forest bough.
+    """
+    rng = random.Random(491741+861*column+int(conifer))
+    colour = Image.new('RGBA',(512,512))
+    normal = Image.new('RGB',colour.size,(128,128,255)) if conifer else None
+    ink = ImageDraw.Draw(colour)
+    side = (-1)**column
+    def stem(t):
+        return 256+side*(26.*t-41.*math.sin(5.*t+.4)*t),507-476*t
+    def shoot(start, angle, distance):
+        return start[0]-math.sin(angle)*distance, start[1]-math.cos(angle)*distance
+    def twig(start, end, width):
+        ink.line([start,end],(91,74,45,255),width)
+    for j in range(16):
+        twig(stem(j/16),stem((j+1)/16),max(2,round(7*(1-j/16))))
+    for j in range(11 if conifer else 9):
+        turn=side*(-1)**j
+        t=.061+j*(.068 if conifer else .081)+rng.uniform(-.027,.029)
+        pitch=turn*(1.22-.74*t+rng.uniform(-.16,.18))
+        start=stem(t)
+        # Broken lateral lengths open windows all the way to the midrib.
+        r=(125+62*math.sin((.11+t)*math.pi))*rng.uniform(.72,1.11)
+        r=min(r,(start[1]-16)/1.19)
+        end=shoot(start,pitch,r*.77)
+        twig(start,end,3)
+        for k in range(6 if conifer else 4):
+            angle=pitch+(-1)**k*turn*rng.uniform(.40,.85)
+            u=(k+.27)/(7.9 if conifer else 5.7)
+            base=shoot(start,pitch,min(.76,u)*r)
+            if abs(base[0]-256)>121 and abs(math.sin(angle))>.9:
+                angle-=.35*turn
+            size=r*rng.uniform(.37,.65)
+            if k==0:size*=.73
+            tint=(1.08,1.25,1.39) if conifer else (1.08,1.10,1.04)
+            light=rng.uniform(.77,1.18)*(.93+.22*u+.12*t)
+            attach(colour,normal,rng.choice(parts),base,angle,size,
+                   rng.uniform(.73,1.08),[x*light for x in tint])
+        attach(colour,normal,rng.choice(parts),shoot(start,pitch,.51*r),pitch-.16*turn,
+               .58*r,.88,(1.31,1.39,1.47) if conifer else (1.24,1.18,1.09))
+    attach(colour,normal,parts[column],stem(.65),.09*side,153,.98,
+           (1.37,1.46,1.47) if conifer else (1.25,1.21,1.12))
+    # Zero opacity along every border, including the gutter between shoots.
+    alpha=np.array(colour.getchannel('A'),dtype=np.float32)
+    x=np.minimum(np.arange(512),np.arange(511,-1,-1))
+    alpha*=np.clip((x-12)/24,0,1)[None,:]
+    alpha*=np.clip((x-7)/19,0,1)[:,None]
+    alpha=Image.fromarray(np.rint(alpha).astype('uint8'))
+    bg=Image.new('RGB',colour.size,(76,95,67) if conifer else (89,103,54))
+    bg.paste(colour,mask=alpha)
+    bg.putalpha(alpha)
+    return bg,normal
+
+
 def pack(cache):
     fir = source_sprays(cache)
     colour = Image.new('RGBA',(1024,512))
@@ -114,6 +170,11 @@ def pack(cache):
         colour.paste(c,(512*i,0))
         relief.paste(n,(512*i,0))
     colour.save(OUT/'fir-sprays.webp',quality=88,method=6,exact=True)
+    for i in range(2):
+        c,n = lateral_cluster(fir,i,True)
+        colour.paste(c,(512*i,0))
+        relief.paste(n,(512*i,0))
+    colour.save(OUT/'fir-laterals.webp',quality=90,method=6,exact=True)
     relief.resize((512,256),Image.Resampling.LANCZOS).save(OUT/'fir-sprays-normal.webp',quality=91,method=6)
 
     # A single photographed leaf on a three metre alder branch reads as
@@ -125,7 +186,7 @@ def pack(cache):
         parts.append((tile.convert('RGB'), tile.getchannel('A'), None,96,184))
     atlas = Image.new('RGBA',(1536,384))
     for i in range(4):
-        c,_ = cluster(parts,i,False)
+        c,_ = lateral_cluster(parts,i,False)
         atlas.paste(c.resize((384,384),Image.Resampling.LANCZOS),(384*i,0))
     atlas.save(OUT/'alder-boughs.webp',quality=88,method=6,exact=True)
 

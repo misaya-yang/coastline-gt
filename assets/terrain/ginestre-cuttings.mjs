@@ -63,34 +63,62 @@ export function bedGinestreScan(T,geo,sites,material,ground,{low=false}={}){
 // On a convex bluff the edge of a scan can hang outside the slope even with
 // its entire bottom row buried. Taper the cut perimeter into the receiving
 // terrain. Keep the photographed core, metre UVs and source meshes intact.
-export function blendGinestreCuttings(T,planted,ground){
+export function blendGinestreCuttings(T,planted,ground,{groundMat,groundVertexAt}={}){
  const source=planted.geometry,p=source.attributes.position,uv=source.attributes.uv;
  const count=p.count,idx=source.index.array,box=source.boundingBox;
  const vertices=new Float32Array(count*planted.count*3);
  const coordinates=new Uint16Array(count*planted.count*2);
  const indices=new Uint32Array(idx.length*planted.count);
+ const colour=groundMat?new Float32Array(vertices.length):null;
+ const facies=groundMat?new Float32Array(count*planted.count*2):null;
+ const sample={};
  const pose=new T.Matrix4(),v=new T.Vector3();
  const halfWidth=(box.max.x-box.min.x)/2,height=box.max.y-box.min.y,depth=box.max.z-box.min.z;
+ // The deepest recess is not the same datum in all three scans.
+ // Reference the median captured face to the bank. In particular the
+ // undercut's front lies almost at its AABB centre, behind the others.
+ const offsets=new Float32Array(count);
+ for(let i=0;i<count;i++)offsets[i]=p.getZ(i);
+ const seat=Math.max(.015*depth,.28*depth-offsets.sort()[count>>1]);
  for(let n=0;n<planted.count;n++){
   planted.getMatrixAt(n,pose);
   const m=pose.elements,upScale=Math.hypot(m[4],m[5],m[6]);
   const outward=Math.hypot(m[8],m[10]),dx=m[8]/outward,dz=m[10]/outward;
+  const spanScale=Math.hypot(m[0],m[1],m[2]);
+  // The scan lies against a sloping receiving plane. Its vertical axis
+  // follows the local rise, so one metre of scan stays close to one
+  // metre of exposed rock on steep sections as well as gentle slopes.
+  const r=Math.max(2.5,.29*height*upScale),x0=m[12],z0=m[14];
+  const gradient=(ground(x0-r*dx,z0-r*dz)-ground(x0+r*dx,z0+r*dz))/(2*r);
+  const sine=Math.sin(Math.atan(Math.max(0,Math.min(2.25,gradient))));
+  const cosine=Math.sqrt(1-sine*sine);
   for(let i=0;i<count;i++){
    v.fromBufferAttribute(p,i);
    const cross=v.x/halfWidth,up=(v.y-box.min.y)/height,back=(v.z-box.min.z)/depth;
-   // Use the scan's up axis along the dip of the receiver. This keeps the
-   // stone ledges continuous on steep slopes without presenting a flat,
-   // rectangular rear cut to a car turning around the opposite flank.
-   const dip=(.52-up)*height*upScale+.61*Math.sin(.61*v.x)+.26*v.z;
-   const x=m[12]+v.x*m[0]+dx*dip,z=m[14]+v.x*m[2]+dz*dip;
-   const toe=ground(x,z);
-   const edge=Math.max(0,1-Math.hypot(cross,1.96*(up-.49)));
-   const t=Math.min(1,Math.max(0,(Math.min(edge,back)-.047)*3.7));
+   const dip=(.50-up)*height*upScale*cosine;
+   const footX=x0+v.x*spanScale*dz+dx*dip,footZ=z0-v.x*spanScale*dx+dz*dip;
+   const edge=1-Math.hypot(cross,2*up-1);
+   const t=Math.min(1,Math.max(0,(Math.min(edge,back)-.018)*2.67));
    const cover=t*t*(3-2*t);
-   // Preserve actual recesses, projecting beds and their photographic UVs.
-   // The outer perimeter and the back of the mesh meet below the soil.
-   const rise=(v.z+.58*depth*(up-.27))*outward;
-   v.set(x,toe-.48+(.48+rise)*cover,z).toArray(vertices,(n*count+i)*3);
+   const rise=(v.z+seat)*outward;
+   const x=footX+dx*sine*rise*cover,z=footZ+dz*sine*rise*cover;
+   const rock=ground(footX,footZ)+rise*cosine;
+   const soil=ground(x,z)-.52;
+   const y=soil+(rock-soil)*cover,k=n*count+i;
+   v.set(x,y,z).toArray(vertices,k*3);
+   if(groundMat){
+    // Deformation changes the face aspect. Carry the underlying metre
+    // projection across the contact instead of stretching a photographed
+    // patch over the buried perimeter of the scan.
+    groundVertexAt(x,z,sample);
+    const open=Math.min(1,Math.max(0,(y-sample.y)*.60));
+    const stone=.155+.08*back;
+    colour[3*k]=sample.r+(stone-sample.r)*open;
+    colour[3*k+1]=sample.g+(.88*stone-sample.g)*open;
+    colour[3*k+2]=sample.b+(.71*stone-sample.b)*open;
+    facies[2*k]=Math.min(1,.55+.48*open);
+    facies[2*k+1]=sample.hab;
+   }
   }
   coordinates.set(uv.array,n*count*2);
   for(let i=0;i<idx.length;i++)indices[n*idx.length+i]=idx[i]+n*count;
@@ -98,29 +126,99 @@ export function blendGinestreCuttings(T,planted,ground){
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.BufferAttribute(vertices,3));
  g.setAttribute('uv',new T.BufferAttribute(coordinates,2,true));
+ if(groundMat){
+  g.setAttribute('color',new T.BufferAttribute(colour,3));
+  g.setAttribute('coastalHabitat',new T.BufferAttribute(facies,2));
+ }
  g.setIndex(new T.BufferAttribute(indices,1));
  g.computeVertexNormals();g.computeBoundingSphere();
- const fitted=new T.Mesh(g,planted.material);
+ const fitted=new T.Mesh(g,groundMat??planted.material);
  fitted.receiveShadow=true;fitted.castShadow=planted.castShadow;
  return fitted;
 }
 
-export async function mountGinestreCuttings(T,group,ground,distance,{low,grand,width}){
+// Plans follow geological contacts in map coordinates, well outside
+// cultivated sites. Pick only the exposed portions of each contact.
+// Each control edge has a different step and scale as the formation
+// thins. Neighbouring cuts overlap in strike but split across gullies.
+const escarpments=[
+ ['Sorgenti',[[552,-812],[586,-746],[636,-691],[648,-624],[669,-555],[692,-499]]],
+ ['Rio',[[321,72],[385,103],[435,135],[496,155],[524,182],[526,235],[549,272]]],
+ ['Tramontana',[[192,597],[246,627],[321,684],[398,701],[480,663],[543,632]]],
+ ['Croce Alta',[[758,-439],[816,-391],[857,-334],[870,-263],[919,-196]]],
+];
+
+export function divideSections(ground,distance,{grand,low}){
+ const plans=[];
+ for(const [ridge,line] of escarpments){
+  if(!grand&&ridge!=='Tramontana'&&ridge!=='Rio')continue;
+  const shapes={};
+  for(let j=1;j<line.length;j++){
+   const [a,b]=line[j-1],[c,d]=line[j],span=Math.hypot(c-a,d-b);
+   const n=Math.round(span/(low?31:23));
+   for(let i=0;i<n;i++){
+    const t=(i+.5)/n,u=a+t*(c-a),v=b+t*(d-b);
+    // Find the rock face rather than the broad shelf above or below it.
+    let grade=.54,site;
+    for(const h of [-19,-11,-4,3,11,19]){
+     const x=u+h*(d-b)/span,z=v-h*(c-a)/span;
+     if(distance(x,z)<75||ground(x,z)<61)continue;
+     const dx=(ground(x-6,z)-ground(x+6,z))/12;
+     const dz=(ground(x,z-6)-ground(x,z+6))/12;
+     const slope=Math.hypot(dx,dz);
+     if(slope<=grade||slope>2.4)continue;
+     grade=slope;
+     const az=Math.atan2(dx,dz);
+     const scale=1.36+.53*Math.sin(.12*u+.17*v)**2;
+     site=[x,z,az,scale*1.32,scale*(.94+.34*Math.cos(.16*v)**2),.49+scale*.19,1.4];
+    }
+    if(!site)continue;
+    const cut=grade>1.2?'headland':(i+j)%3===0?'undercut':'rib';
+    (shapes[cut]??=[]).push(site);
+   }
+  }
+  if(Object.keys(shapes).length)plans.push([ridge+' / exposed divide',shapes,true]);
+ }
+ return plans;
+}
+
+// Every divide is at least 75 m from the road. The compact mesh carries
+// its surveyed dimensions and uses the ground material, so a high-tier
+// driver never downloads the low-tier albedo, roughness or normal maps.
+async function divideSource(T,kind){
+ const [{coastalSections},{decodeOutcrop}]=await Promise.all([
+  import('./scanned-outcrops/catalog.mjs'),import('./mesa-outcrops/loader.mjs')
+ ]);
+ const part=coastalSections.find(o=>o.id===kind);
+ const response=await fetch(new URL('scanned-outcrops/'+part.far,import.meta.url),{signal:AbortSignal.timeout(15000)});
+ if(!response.ok)throw Error('Ligurian divide '+response.status);
+ const decoded=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const size=Math.max(part.sourceSize[0],part.sourceSize[2]);
+ return decodeOutcrop(T,decoded).scale(size,size,size);
+}
+
+export async function mountGinestreCuttings(T,group,ground,distance,{low,grand,width,groundMat,groundVertexAt}){
  if(!canLoadCoastal())return;
- const districts=grand?coastalBeds:[ponente];
+ const districts=grand?coastalBeds:[ponente],ridges=divideSections(ground,distance,{grand,low});
  const {loadScannedOutcrop}=await import('./scanned-outcrops/loader.mjs');
  const shapes=new Set(districts.flatMap(([,shapes])=>Object.keys(shapes)));
  await Promise.all([...shapes].map(async kind=>{
   const scan=await loadScannedOutcrop(T,kind,{low});
-  const {geometry}=scan;
-  for(const [label,clusters,projectOntoSlope] of districts){
-   const sites=clusters[kind]?.filter(([x,z])=>distance(x,z)>width+17);
-   if(!sites?.length)continue;
-   const rigid=bedGinestreScan(T,geometry,sites,scan.material,ground,{low});
-   const batch=projectOntoSlope?
-     blendGinestreCuttings(T,rigid,ground):rigid;
-   batch.name=label+' '+kind;
-   group.add(batch);
+  function mount(plans,geometry,remote){
+   for(const [label,clusters,projectOntoSlope] of plans){
+    const sites=clusters[kind]?.filter(([x,z])=>distance(x,z)>width+17);
+    if(!sites?.length)continue;
+    const rigid=bedGinestreScan(T,geometry,sites,scan.material,ground,{low:remote||low});
+    const batch=projectOntoSlope?
+      blendGinestreCuttings(T,rigid,ground,{groundMat,groundVertexAt}):rigid;
+    batch.name=label+' '+kind;
+    group.add(batch);
+   }
   }
+  mount(districts,scan.geometry,false);
+  if(!ridges.some(([,clusters])=>clusters[kind]))return;
+  const source=low?scan.geometry:await divideSource(T,kind);
+  mount(ridges,source,true);
+  if(!low)source.dispose();
  }));
 }

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 TAU = math.tau
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +24,7 @@ class Model:
         self.normals = []
         self.uv = []
         self.tris = []
+        self.exposure = []
 
     def vertex(self, point, normal, uv):
         self.points.append(tuple(point))
@@ -95,14 +97,34 @@ class Model:
                 self.tris.extend([(i - 3, i - 2, i), (i - 2, i + 1, i),
                                   (i - 2, i - 1, i + 1), (i - 1, i + 2, i + 1)])
 
+    def crown_exposure(self, canopy=None):
+        """Sky gap across each folded spray. Only the first intercepted
+        bough attenuates a ray. The partial leaf coverage is applied in GT.
+        CLDG byte nine is spare on the other (non-foliage) meshes.
+        """
+        # Use the mature geometry to test gap fraction in both tiers.
+        # Measuring the holes in a reduced model would brighten it at range.
+        source = canopy or self
+        tree = BVHTree.FromPolygons(source.points, source.tris, all_triangles=True)
+        rays = []
+        for i in range(16):
+            z = (i + .5) / 16.
+            rays.append(polar(2.399963 * i, math.sqrt(1. - z * z), z))
+        self.exposure = []
+        for point in self.points:
+            vertex = Vector(point)
+            gaps = sum(tree.ray_cast(vertex + ray * .013, ray, .39)[0] is None for ray in rays)
+            self.exposure.append(1 + round(254 * gaps / len(rays)))
+
     def pack(self):
         assert len(self.points) < 65536
         result = bytearray(struct.pack('<4sII', b'CLDG', len(self.points), len(self.tris) * 3))
-        for v, n, uv in zip(self.points, self.normals, self.uv):
+        for i, (v, n, uv) in enumerate(zip(self.points, self.normals, self.uv)):
             # Blender Z up to Three Y up. This is a rotation about X.
             result.extend(struct.pack('<hhhbbbBHH',
                 round(v[0] * 3000), round(v[2] * 3000), -round(v[1] * 3000),
-                round(n[0] * 127), round(n[2] * 127), -round(n[1] * 127), 0,
+                round(n[0] * 127), round(n[2] * 127), -round(n[1] * 127),
+                self.exposure[i] if self.exposure else 0,
                 round(min(1, max(0, uv[0])) * 65535), round(min(1, max(0, uv[1])) * 65535)))
         for tri in self.tris:
             result.extend(struct.pack('<HHH', *tri))
@@ -116,6 +138,9 @@ class Model:
         data = bpy.data.meshes.new(name)
         data.from_pydata(self.points, [], self.tris)
         data.update()
+        if self.exposure:
+            light = data.attributes.new("Canopy sky gap", "FLOAT", "POINT")
+            light.data.foreach_set("value", [(n - 1) / 254 for n in self.exposure])
         uv_layer = data.uv_layers.new()
         for loop in data.loops:
             uv_layer.data[loop.index].uv = self.uv[loop.vertex_index]
@@ -154,11 +179,18 @@ def broadleaf(kind, simpler):
         progress = branch / (limb_count - 1)
         angle = azimuth + branch * 2.39996 + rng.uniform(-.42, .42)
         height = start + .50 * progress + rng.uniform(-.045, .039)
-        span = spread * math.sin(math.pi * (.125 + .71 * progress)) ** .58 * rng.uniform(.82, 1.22)
-        fork = spine(height)
-        elbow = fork + polar(angle, span * .36, span * (.67 if kind == 0 else .86))
-        tip = elbow + polar(angle + rng.uniform(-.42, .42), span * .66, .112 + .061 * math.sin(branch * 2.84))
-        corner = elbow.lerp(tip, .62) + polar(angle + 1.4, span * .11, -.043 * progress)
+        span = spread * math.sin(math.pi * (.23 + .70 * progress)) ** .63 * rng.uniform(.81, 1.16)
+        # The lit and crowded flanks of an oak form unequal lobes. The
+        # lower branches turn up after spreading outwards, while younger
+        # leaders compete for the opening above the parent bole.
+        sunward = math.cos(angle - azimuth)
+        span *= .90 + .17 * sunward + .099 * math.sin(3. * angle)
+        a, b = next((a, b) for a, b in zip(heights, heights[1:]) if a <= height <= b)
+        fork = spine(a).lerp(spine(b), (height - a)/(b - a))
+        elbow = fork + polar(angle, span * .46, span * (.23 + .21 * progress))
+        tip = elbow + polar(angle + rng.uniform(-.51, .54), span * .59,
+                            .16 + .093 * math.sin(branch * 2.84) + .057 * progress)
+        corner = elbow.lerp(tip, .53) + polar(angle + 1.4, span * .16, -.049 + .054 * progress)
         taper = radius * (.68 - .40 * progress)
         wood.tube([fork, elbow, corner, tip], [taper, taper * .67, taper * .38, .002], 4 if simpler else 7, branch)
         for twig in range(7):
@@ -167,8 +199,8 @@ def broadleaf(kind, simpler):
             stem = (fork.lerp(elbow,t*2) if t < .5 else
                     elbow.lerp(corner,(t-.5)/.31) if t < .81 else corner.lerp(tip,(t-.81)/.19))
             bearing = angle + wing * rng.uniform(.48, 1.38)
-            extension = rng.uniform(.085, .156) * (1 - .39 * progress) * (1.0 if kind != 2 else .82)
-            bud = stem + polar(bearing, extension, rng.uniform(.032, .104))
+            extension = rng.uniform(.10, .184) * (1 - .30 * progress) * (1.0 if kind != 2 else .86)
+            bud = stem + polar(bearing, extension, rng.uniform(-.036, .164) + .03 * progress)
             bend = stem.lerp(bud, .61) + polar(bearing, .011, -.017)
             if simpler:
                 bend = stem.lerp(bud, .61)
@@ -180,7 +212,7 @@ def broadleaf(kind, simpler):
                 turn = bearing + rng.uniform(-1.94, 1.94)
                 roll = rng.uniform(-1.20, 1.32)
                 length = rng.uniform(.073, .138)
-                rise = rng.uniform(-.44, .72) * length
+                rise = (rng.uniform(-.81, .90) + .46 * progress) * length
                 foot = bend.lerp(bud, .12 + shoot * .134 + rng.uniform(-.046, .046))
                 tile = (kind + branch + twig + shoot) % 4
                 if simpler and (shoot + twig) % 3:
@@ -191,7 +223,9 @@ def broadleaf(kind, simpler):
     for i in range(9):
         a = azimuth + i * 2.39996
         b = spine(.822).lerp(spine(.95), .12 + .097*i)
-        leaves.shoot(b, b + polar(a, .12, .101), .077, .48 * math.sin(i), i % 4, 4, simpler)
+        # Originate the terminal shoot at the surface of the leader.
+        socket = b + polar(a, .010 - .00095 * i)
+        leaves.shoot(socket, b + polar(a, .12, .101), .077, .48 * math.sin(i), i % 4, 4, simpler)
     return wood, leaves
 
 
@@ -211,11 +245,12 @@ def conifer(kind, simpler=False):
     for level in range(19):
         t = level / 19
         height = start + (.97 - start) * t
-        profile = (.85 + .19 * math.sin(t * math.pi)) * (1 - t) ** (.82 if kind == 0 else .63)
+        profile = (.74 + .34 * math.sin(t * math.pi)) * (1 - t) ** (.82 if kind == 0 else .65)
         branches = 5 - math.floor(t * 2)
         for branch in range(branches):
             angle = offset + level * 2.39996 + (branch + rng.uniform(-.23, .22)) * TAU / branches
             span = (.275 if kind == 0 else .325) * profile * rng.uniform(.69, 1.25)
+            span *= .84 + .13 * math.sin(2.7 * angle + offset) + .19 * math.cos(1.76 * level + angle)
             center = spine(height + rng.uniform(-.021, .032))
             elbow = center + polar(angle, span * .43, -.17 * span)
             tip = center + polar(angle, span, (.23 if kind == 0 else -.11) * span)
@@ -224,7 +259,7 @@ def conifer(kind, simpler=False):
                 root = center.lerp(elbow, .46+.33*leaf) if leaf<2 else elbow.lerp(tip, .02+.21*(leaf-2))
                 a = angle + (-1 if leaf % 2 else 1) * rng.uniform(.30, 1.31)
                 length = span * rng.uniform(.51, .99) * (1.07 - leaf * .075)
-                rise = length * rng.uniform(-.74, .87)
+                rise = length * (rng.uniform(-.93, .42) + .52*t + (.29 if leaf==5 else 0.))
                 roll = rng.uniform(-1.26, 1.27)
                 if simpler and (leaf + branch) % 2:
                     continue
@@ -294,6 +329,8 @@ def main():
         for tier, meshes in enumerate([parts, build(True)]):
             for channel, mesh in zip(['wood', 'leaf'], meshes):
                 mesh.height_scale(height_scale)
+                if channel == 'leaf':
+                    mesh.crown_exposure(parts[1])
                 payload = mesh.pack()
                 packs[tier].extend(struct.pack('<I', len(payload)))
                 packs[tier].extend(payload)
@@ -303,7 +340,9 @@ def main():
         build = cedar if kind == 0 else lambda light: conifer(kind, light)
         parts = build(False)
         for tier, meshes in enumerate([parts, build(True)]):
-            for mesh in meshes:
+            for j, mesh in enumerate(meshes):
+                if j == 1:
+                    mesh.crown_exposure(parts[1])
                 payload = mesh.pack()
                 packs[tier].extend(struct.pack('<I', len(payload)))
                 packs[tier].extend(payload)

@@ -138,3 +138,20 @@ The eastern reach uses the same original bank meshes and scans. Its sixth water 
   --input assets/terrain/bayin/rebuild/bank-lips.blend \
   --output assets/terrain/bayin/vegetation
 ```
+
+## Folded slopes and riverbank shelter
+
+Coastline GT contributors built the long-route foothills on the final valley mesh after incorporating the road, surveys, watershed and editable terrace sheets. The input retains the SRTM and Copernicus WorldDEM-30 credits and licence above. The Blender shape key represents local weathering and deposition. Eight downhill directions share the flow and loose material settles as the slope eases. The 24 m road envelope and the lowest floodplain are protected. Only the signed height change and a pair of alternative-resolution surface maps ship. Both tiers resample the same nonuniform mesh in metres. Red and green encode the horizontal normal components, and blue encodes local convexity. These are linear data. On the long route they take the place of the earlier survey normal map.
+
+The weathering uses the height channel of Rob Tuytel’s [Aerial Rocks 02](https://polyhaven.com/a/aerial_rocks_02) with the [existing capture and hashes](../regions/AERIAL-SOURCES.json). Near the course, the existing [Mountainside](https://polyhaven.com/a/mountainside) scan by Dario Barresi and Rico Cilliers is reoriented along contour breaks. The exposed surface retains its original UVs. Its outer edges roll into the hillside. Both are [CC0](https://polyhaven.com/license). Rocky Terrain 02, Withered Grass and Rocky Gravel retain the attributions above. The sky reflection in the abandoned channels uses four terrain elevation samples per distance to estimate the surrounding bank cover. The water stage, roads and driving inputs are unchanged.
+
+Rebuild with Node, Blender 5.3 and a Python package directory containing SciPy and Pillow compatible with Blender’s Python. Pass a writable directory outside the served game for the intermediate files. Regenerate the reference after editing the source valley or road.
+
+```sh
+node tools/bayin/slope-reference.mjs "$WORK/grade.bin"
+"$BLENDER" --background --factory-startup --python-exit-code 1 \
+  --python tools/bayin/foothills.py -- "$WORK/grade.bin" \
+  --site-packages "$SITE_PACKAGES" --blend "$WORK/basin.blend"
+```
+
+In Blender, edit the height of the Dissected turf and talus key. Keep the horizontal lattice and the underlying assembled reference unchanged. To repack the edited mesh, replace `--blend` with `--input`. The resulting `foothills.bin.gz` stores the BYF1 header, axis length, metre coordinates and signed displacements at 1/16 metre per unit. The high and low maps are `foothills.jpg` and `foothills-lo.jpg`. The standalone Python path regenerates the default geometry directly when no Blender editing options are supplied.

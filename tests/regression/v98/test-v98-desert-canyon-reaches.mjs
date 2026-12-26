@@ -1,3 +1,4 @@
+import {fragments,surface} from './desert-bed-contact.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -65,14 +66,43 @@ for(const low of [false,true]){
  }
  const valley=meshes.filter(mesh=>mesh.userData.formation==='sandstone-valley');
  assert.equal(valley.length,10,'both valley banks span five connected survey segments');
- const edgeVertices=low?24:42;
- const surfaceVertices=edgeVertices*(low?45:84);
+ const edgeVertices=low?27:51;
+ const surfaceVertices=edgeVertices*(low?86:172);
  for(const side of [-1,1]){
   const bank=valley.filter(mesh=>mesh.userData.side===side);
   assert.equal(bank.at(-1).userData.range[1]-bank[0].userData.range[0],1428);
   for(const [i,panel] of bank.entries()){
    assert(panel.userData.lift>5,'the valley bank forms raised, visible rock and its own toe');
+   const {position,normal,localOcclusion, chalkBeds}=panel.geometry.attributes;
+   assert.equal(chalkBeds.count,position.count);
+   assert(localOcclusion.normalized&&localOcclusion.array.some(t=>t>0),'scanned rock and channels carry baked occlusion');
+   const [bed,...clasts]=fragments(panel);
+   assert.equal(bed.length,surfaceVertices);
+   assert(clasts.length>0);
+   const support=surface(panel,6*(edgeVertices-1)*(surfaceVertices/edgeVertices-1));
+   for(const piece of clasts){
+    assert(piece.some(k=>{
+     const x=position.getX(k),z=position.getZ(k);
+     return position.getY(k)<=Math.max(support(x,z),floodplain(x,z));
+    }),'detached fragment must be seated after bending the survey at '+panel.name);
+   }
+   if(i===2){
+    // On the mine approach, inspect the actual walls in the near and
+    // middle field, not the optional detached fragments or far skyline.
+    let exposed=0;
+    for(const k of bed){
+     const x=position.getX(k),z=position.getZ(k);
+     if(Math.abs(normal.getY(k))<.42&&position.getY(k)>floodplain(x,z)+1.6&&datum.near(x,z).d<45)exposed++;
+    }
+    assert(exposed>(low?25:140),'both banks expose real steep faces within 45 m on the mine approach');
+   }
    if(i===0)continue;
+   for(const lane of ['normal','localOcclusion']){
+    const prior=bank[i-1].geometry.attributes[lane],now=panel.geometry.attributes[lane];
+    const width=prior.itemSize;
+    assert.deepEqual(prior.array.slice(width*(surfaceVertices-edgeVertices),width*surfaceVertices),
+     now.array.slice(0,width*edgeVertices),'the connected survey must have continuous '+lane);
+   }
    const west=bank[i-1].geometry.attributes.position.array;
    const east=panel.geometry.attributes.position.array;
    assert.deepEqual(west.slice(3*(surfaceVertices-edgeVertices),3*surfaceVertices),east.slice(0,edgeVertices*3),

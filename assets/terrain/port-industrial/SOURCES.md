@@ -213,3 +213,19 @@ done
 ```
 
 The game places the tender at the harbour's tide datum and the crane wheels on their rail heads. `exchange-roofs.mjs` builds the office and mill roofs on the existing classic and grand parcels. The estuary modules assemble the station, overhead goods gallery, berth cladding, hull section, rail and flue works. Wind perturbations and approximate reflection sections share the same local tide across the outer basins.
+
+## Rope works, winding floors and ship-repair skyline
+
+Coastline GT contributors authored the new mill, gallery, extraction plant, exchange crowns, headlands and terraced housing under the project's PolyForm Strict licence. The [Belfast harbour photograph](https://discovernorthernireland.com/things-to-do/harland-and-wolff-cranes-samson-and-goliath-p677211) informed the proportions of the crane halls against the hills. The photograph itself is excluded. The building packs reuse the [photographic finishes credited above](#photographic-surfaces), including the existing CC0 brick, concrete and corrugated iron scans. No additional third-party image or model is distributed.
+
+Blender 5.3.1 rebuilds the wired north lights, full-depth door pockets, upper winding loft, tank and supported ventilation frames in metres. `inner_harbour.py` includes the previously shipped unmodified inner-port assets. `MERIDIAN_BLEND_DIR` holds editable copies outside the site. Near and far exports share their foundations and all major roof lines.
+
+```sh
+export MERIDIAN_BLEND_DIR=/tmp/meridian-mills
+for model in ropeworks woolstore inner_harbour
+do
+  blender --background --factory-startup --python-exit-code 1 --python "tools/port-works/$model.py"
+done
+```
+
+[Outer headlands](outer-headlands.mjs) reprojects three sections of the existing [NASA/NGA SRTM field distributed by Mapzen](../regions/SURVEY95-SOURCES.json) under the [original survey and public-domain attribution](../regions/README.md). The source sample is the N42E084 tile. The three fictional harbour profiles retain local drainage ridges and taper into the tidal plane. No new survey file is bundled. [Shipyard roof structures](shipyard-roofs.mjs) follow the installed slipway bents. [Glazing and ambient contact](quay-light.mjs) use a two-metre plan sampled from the final far-tier roof meshes on high quality. This is an approximate height lookup with no hardware ray tracing.

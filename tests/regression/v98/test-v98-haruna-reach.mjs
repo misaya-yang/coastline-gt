@@ -5,7 +5,7 @@ import * as T from '../../../vendor/three/build/three.module.js';
 import {createTrack} from '../../../src/world/track.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
 import {decodeHarunaElevation} from '../../../assets/terrain/haruna-geology/elevation.mjs';
-import {harunaReachSites,reachGround,clearHarunaReach} from '../../../assets/terrain/haruna-reach-plan.mjs';
+import {harunaReachSites,reachPoint,reachGround,clearHarunaReach} from '../../../assets/terrain/haruna-reach-plan.mjs';
 import {installHarunaReach} from '../../../assets/terrain/haruna-reach.mjs';
 
 const bytes=gunzipSync(readFileSync(new URL('../../../assets/terrain/haruna-geology/haruna-elevation.bin.gz',import.meta.url)));
@@ -28,6 +28,14 @@ for(const low of [false,true]){
     if(Math.abs(q.lateral)<7.6)assert.equal(track.hasRail(q.s,Math.sign(q.lateral)),false,'Only the existing rail opening gets an access apron');
    }
   }
+ }
+ // Gully displacement after grading buried the lower half of the park
+ // office and lifted the parking bays across the front windows.
+ const gate=harunaReachSites[0];
+ for(const u of [0,4,8])for(const v of [-24,-18,-6,0,6,18,24]){
+  const expected=gate.grade+u*gate.crossfall+v*gate.pitch;
+  const y=terrain.renderedGroundY(...reachPoint(gate,u,v));
+  assert.ok(Math.abs(y-expected)<(low?.32:.05),'The park forecourt stays benched into the final terrain');
  }
  const p=track.sample(2220);
  update({position:new T.Vector3(p.x,p.y,p.z)});

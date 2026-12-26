@@ -1,10 +1,38 @@
 // Preserve the photographed needle clusters on the original folded boughs.
 // Local spray orientation modulates the crown volume; transmission follows the
 // current direct light rather than adding emission in the shaded interior.
-export function lightAlderNeedles(material) {
+export function lightAlderNeedles(material,branchSky=false) {
  const previous=material.onBeforeCompile, key=material.customProgramCacheKey;
  material.onBeforeCompile=function(shader,renderer){
   previous.call(this,shader,renderer);
+  if(branchSky){
+   // A narrow twig group sees openings in its own crown. Blend its local
+   // escape direction with the broader stand normal before the sky lookup.
+   shader.vertexShader=shader.vertexShader
+    .replace('#include <common>','#include <common>\nattribute vec4 branchSky;')
+    .replace('#include <normal_vertex>',`
+     #include <normal_vertex>
+     vec3 opening=branchSky.xyz*vec3(2.,.43,2.)-vec3(1.,.13,1.);
+     #ifdef USE_INSTANCING
+      opening=mat3(instanceMatrix)*opening/max(length(instanceMatrix[1].xyz),.01);
+     #endif
+     foliageVolume.xyz=normalize(foliageVolume.xyz+.86*normalMatrix*opening);
+     foliageVolume.w=mix(foliageVolume.w,.62+.38*branchSky.w,.72);
+    `);
+   // Three's default one-sided fwidth cuts the silhouette back by up to
+   // half a projected twig. Centre the MSAA ramp on the measured cutoff.
+   // Coarse mips below the mean coverage still discard instead of exposing
+   // the rectangular border when a branch shrinks to a couple of pixels.
+   shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
+    #if defined(USE_ALPHATEST) && defined(ALPHA_TO_COVERAGE)
+     float edgeWidth=clamp(.48*fwidth(diffuseColor.a),.026,.26);
+     diffuseColor.a=smoothstep(alphaTest-edgeWidth,alphaTest+edgeWidth,diffuseColor.a);
+     if(diffuseColor.a<.075)discard;
+    #else
+     #include <alphatest_fragment>
+    #endif
+   `);
+  }
   // The negative UV is the inward fold of the same shoot. Resolve it
   // before constructing the tangent frame for the photographed needles.
   shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
@@ -21,7 +49,7 @@ export function lightAlderNeedles(material) {
     // outer shoots. Use an upper-hemisphere cluster normal across the
     // needle cylinders. Preserve the directional shadow from real branches.
     vec3 upDirection=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));
-    vec3 branchNormal=mix(canopyNormal,sprayNormal,.52);
+    vec3 branchNormal=mix(canopyNormal,sprayNormal,${branchSky?'.38':'.52'});
     float upward=dot(branchNormal,upDirection);
     normal=normalize(branchNormal+upDirection*(.19-.69*min(0.,upward)));
    `).replace('float exitance = saturate(-dot(canopyNormal, directLight.direction));',`
@@ -36,12 +64,24 @@ export function lightAlderNeedles(material) {
     #include <lights_physical_fragment>
    `).replace('reflectedLight.indirectDiffuse *= mix(.24,1.,foliageVolume.w);',`
     float crownSky=smoothstep(.60,1.,foliageVolume.w);
-    reflectedLight.indirectDiffuse*=mix(.72,1.,crownSky);
+    reflectedLight.indirectDiffuse*=mix(${branchSky?'.75':'.72'},1.,crownSky);
+    ${branchSky?`// Only direct light at the shaded crotches is attenuated.
+    reflectedLight.directDiffuse*=mix(.77,1.06,crownSky);
+    // Daylight already integrates transmitted sky in the site atlas.
+    // Overcast light has no measured rear hemisphere. Recover the part
+    // scattered by the underside of the drooping fronds from the actual
+    // sky light. Leave the upper sunlit tips and the road untouched.
+    #if !defined(SITE_LEAF) && NUM_HEMI_LIGHTS > 0
+     float underside=1.-smoothstep(.10,.91,dot(normal,upDirection));
+     float throughShoots=(.12+.48*underside)*(.68+.32*sprayCoverage);
+     reflectedLight.indirectDiffuse+=material.diffuseColor*hemisphereLights[0].skyColor
+       * vec3(.92,1.,.72)*(RECIPROCAL_PI*throughShoots*foliageVolume.w);
+    #endif`:''}
    `).replace('reflectedLight.indirectSpecular *= foliageVolume.w;',`
     reflectedLight.indirectSpecular*=mix(.16,.74,crownSky)*mix(.45,1.,sprayCoverage);
    `);
  };
- material.customProgramCacheKey=function(){return key.call(this)+'|alder-needle-response-2';};
+ material.customProgramCacheKey=function(){return key.call(this)+'|alder-needle-response-3'+(branchSky?'|local-sky':'');};
  material.needsUpdate=true;
 }
 
@@ -66,10 +106,15 @@ export function shapeAlderCrown(T,material){
      float gap=1.-smoothstep(.015,.181,abs(level-.22-.45*habit.z-.14*position.z));
      float side=smoothstep(-.15,.14,position.x-.38*position.z);
      float outer=smoothstep(.035,.20,length(position.xz))*smoothstep(.07,.20,level);
-     float skirt=mix(.82,1.10,habit.x)+(level-.43)*(.57-.81*habit.x);
+     float skirt=mix(.80,1.18,habit.x)+(level-.43)*(.70-1.08*habit.x);
+     // Different storms expose different whorls. Do the bending in
+     // model space, before instancing, for both foliage and its scaffold.
+     float windward=smoothstep(-.21,.23,position.z+position.x*(habit.x-.5));
+     float torn=1.-smoothstep(.018,.156,abs(level-.27-.39*habit.x));
+     float release=1.+.24*(habit.y-.5)-.31*windward*torn;
      float thinning=(1.-.51*gap*side)*mix(.85,1.12,mix(habit.y,1.-habit.y,side));
-     transformed.xz*=mix(1.,skirt*thinning,outer);
-     transformed.y+=outer*(.29*(habit.y-.58)*position.x-.056*gap*side);
+     transformed.xz*=mix(1.,skirt*thinning*release,outer);
+     transformed.y+=outer*(.34*(habit.y-.56)*position.x-.054*gap*side-.062*torn*windward);
      transformed.xz+=stalk*stalk*(habit.xy-.5)*vec2(.214,.125);
     #endif
   `);

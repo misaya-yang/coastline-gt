@@ -5,7 +5,7 @@ from math import cos, pi, sin
 STONE, TIMBER, LIME, TILE = 1, 4, 8, 9
 WALLS = (0xD9C1A7, 0xBB8A72, 0xC9B79C, 0xAD9179, 0xD5C698, 0xA98B83)
 STONE_TONES = (0x9D9282, 0xAA9B85, 0xA7A18D, 0x8E8D81)
-SHUTTERS = (0x465248, 0x4B5C55, 0x766758, 0x62705E, 0x526458)
+SHUTTERS = (0x42645B, 0x567468, 0x806952, 0x687E73, 0x486664)
 
 
 def frame(x, z, bearing):
@@ -32,24 +32,72 @@ def reveal(fabric, face, a, b, y, head, thickness, colour):
         fabric.face(STONE,[front[i],front[j],back[j],back[i]],colour,.85+.05*i)
 
 
+def moulding(fabric,face,a,b,y,thickness,projection,colour,low):
+    """A sloped cap, lower bevel and shaded soffit on a horizontal ledge."""
+    outer=-projection
+    top=y+thickness
+    profile=[(0,y),(outer,y+.03),(outer,top-.024),(0,top)]
+    for i,((d,h),(dd,hh)) in enumerate(zip(profile,profile[1:])):
+        fabric.face(LIME,[face(a,h,d),face(a,hh,dd),face(b,hh,dd),face(b,h,d)],colour,(.54,.99,1.11)[i])
+    if not low:
+        for edge in [a,b]:
+            side=[face(edge,h,d) for d,h in profile]
+            fabric.face(LIME,side if edge==b else side[::-1],colour,.78)
+
+
+def persiana(fabric,face,a,b,sill,head,colour,variation,low):
+    """Independently hinged pairs with a projecting stile and louvres."""
+    for left in [True,False]:
+        side=-1 if left else 1
+        hinge=(a if left else b)+side*.018
+        turn=(.12,.37,.16,.08,.65,.19,1.0,.17,.06,2.64,.27,.11)[(variation+4*side)%12]
+        width=(b-a)*.49
+        def at(t,h,offset=0):
+            return face(hinge+side*t*cos(turn),h,-.085-t*sin(turn)-offset)
+        def panel(points,tint,exposure):
+            fabric.face(TIMBER,points[::-1] if left else points,tint,exposure)
+        y0,y1=sill+.028,head-.03
+        panel([at(0,y0),at(0,y1),at(width,y1),at(width,y0)],colour,.84)
+        panel([at(width,y0),at(width,y1),at(width,y1,-.04),at(width,y0,-.04)],colour,.62)
+        if low:continue
+        if turn>1.57:
+            # The back face of a partly closed leaf faces the viewer.
+            panel([at(width,y0,-.04),at(width,y1,-.04),at(0,y1,-.04),at(0,y0,-.04)],colour,.73)
+        else:
+            panel([at(0,y0,.014),at(0,y1,.014),at(.055,y1,.014),at(.055,y0,.014)],colour,1.22)
+            for i in range(1,8):
+                y=y0+(y1-y0)*i/8
+                panel([at(.045,y,.032),at(.045,y+.06),at(width-.036,y+.06),at(width-.036,y,.032)],colour,.66)
+
+
 def opening(fabric,face,centre,sill,head,half,depth,colour,shutter,front,door,low,variation):
     a,b=centre-half,centre+half
     reveal(fabric,face,a,b,sill,head,depth,colour)
-    wall_section(fabric,face,a+.055,b-.055,sill,head-.02,depth,TIMBER,0x544741 if door else 0x343B38)
-    wall_section(fabric,face,a-.075,b+.075,sill-.09,sill+.016,-.09,STONE,colour)
-    wall_section(fabric,face,a-.061,b+.061,head-.01,head+.087,-.04,STONE,colour)
+    if door:
+        wall_section(fabric,face,a+.055,b-.055,sill,head-.02,depth,TIMBER,0x604E3F)
+    else:
+        shade=(0x5D7375,0x444F51,0x756F62,0x586866,0x465961)[variation%5]
+        fabric.face(TIMBER,[face(a+.055,sill,depth),face(a+.055,head-.02,depth),
+                            face(b-.055,head-.02,depth),face(b-.055,sill,depth)],shade,
+                    corner_variation=(.89,.52,.55,.91),roughness=.14+.03*(variation%3))
+    trim=(0xD9C9AD,0xCDBB9D,0xCFBEA9,0xBFAA91)[variation%4]
+    moulding(fabric,face,a-.117,b+.117,sill-.12,.135,.182,trim,low)
+    if front:
+        moulding(fabric,face,a-.13,b+.13,head-.009,.15,.118,trim,low)
+    else:
+        wall_section(fabric,face,a-.061,b+.061,head-.01,head+.087,-.04,LIME,trim)
     if not door and front:
-        wing=.22+.12*(variation%3)
-        wall_section(fabric,face,a-wing,a+.013,sill+.045,head-.05,-.10,TIMBER,shutter)
-        wall_section(fabric,face,b-.012,b+wing,sill+.045,head-.05,-.073,TIMBER,shutter)
+        persiana(fabric,face,a,b,sill,head,shutter,variation,low)
+    if not door:
+        wall_section(fabric,face,centre-.03,centre+.03,sill+.015,head-.015,depth-.043,TIMBER,0xC8BBA1)
     if not low:
-        for u in (a+.11,centre,b-.11):
-            wall_section(fabric,face,u-.025,u+.025,sill+.10,head-.092,depth-.043,TIMBER,0x8C8274)
-        wall_section(fabric,face,a+.094,b-.09,sill+.43,sill+.472,depth-.042,TIMBER,0x857E71)
-        if front and not door:
-            for y in (sill+.24,sill+.46,sill+.68):
-                wall_section(fabric,face,a-.19,a-.011,y,y+.023,-.109,TIMBER,0x393F37)
-                wall_section(fabric,face,b+.01,b+.18,y,y+.022,-.082,TIMBER,0x464138)
+        for u in (a+.092,b-.092):
+            wall_section(fabric,face,u-.037,u+.037,sill,head-.017,depth-.043,TIMBER,0xAF9D85)
+        y=sill+(head-sill)*.64
+        wall_section(fabric,face,a+.094,b-.09,y,y+.058,depth-.046,TIMBER,0xB7AB96)
+        if front or door:
+            for l,r in [(a-.088,a+.008),(b-.008,b+.088)]:
+                wall_section(fabric,face,l,r,sill,head,-.027,LIME,trim)
 
 
 def radius_arch(fabric,face,a,b,spring,top,depth,material,colour,low):
@@ -195,10 +243,10 @@ def habitable(fabric, datum, point, width, depth, floor, levels, family, low, in
             if door or stair or terrace:sill=lo-.17
             if terrace:
                 wine_balcony(fabric,point,width,depth,sill,low)
-            columns=1 if door or (side==2 and store) or length<6.7 else 2
+            columns=1 if door or (side==2 and store) or length<5.9 else 2
             if gallery and not door and length>7.5:
                 columns=3
-            half=.55 if door or stair else .405+.037*((index+level)%3)
+            half=.55 if door or stair else .45+.038*((index+level)%3)
             wall_section(fabric,face,-edge,edge,lo,sill,0,walls,face_tint,wall_light)
             cursor=-edge
             for column in range(columns):
@@ -206,12 +254,22 @@ def habitable(fabric, datum, point, width, depth, floor, levels, family, low, in
                 a,b=centre-half,centre+half
                 wall_section(fabric,face,cursor,a,max(sill,lo),head,0,walls,face_tint,wall_light)
                 opening(fabric,face,centre,sill,head,half,.48 if door or stair else .32,brick,
-                        SHUTTERS[(index+side)%len(SHUTTERS)],side<2 or gallery,door or stair,low,index+column)
+                        SHUTTERS[index%len(SHUTTERS)],side<2 or gallery or wash,door or stair,low,
+                        index*11+column*5+level*3+side)
                 cursor=b
             wall_section(fabric,face,cursor,edge,max(sill,lo),head,0,walls,face_tint,wall_light)
             wall_section(fabric,face,-edge,edge,head,floor+story*(level+1)+(.27 if level+1==levels else .18),0,walls,face_tint,wall_light)
-        lip=top-.14 if wash else top-.065
-        wall_section(fabric,face,-edge,edge,lip,top+.04,-.085,STONE,brick)
+        if wash:
+            cornice=(0xD0BF9C,0xDBCBB5,0xC4AB8F)[index%3]
+            moulding(fabric,face,-edge-.14,edge+.14,top-.29,.26,.16,cornice,low)
+            if levels>1 and (gallery or index%3==0):
+                moulding(fabric,face,-edge-.06,edge+.06,floor+story-.13,.15,.064,cornice,low)
+            for direction in [-1,1]:
+                x0=direction*edge
+                x1=x0-direction*(.26+.065*(index%3))
+                wall_section(fabric,face,min(x0,x1),max(x0,x1),floor+.42,top-.26,-.024,LIME,cornice,wall_light)
+        else:
+            wall_section(fabric,face,-edge,edge,top-.065,top+.04,-.085,STONE,brick)
     peak=depth*(.25 if family in ('doppia','intonaco') else .195)+.24
     hip=width*(.33 if wash and not secondary else .115)
     if gallery:
@@ -223,15 +281,11 @@ def habitable(fabric, datum, point, width, depth, floor, levels, family, low, in
     if not secondary:
         fabric.solid(STONE,point,chimney-.30,top+.12,-.63,chimney+.32,top+peak+.52,.11,brick)
         fabric.solid(STONE,point,chimney-.40,top+peak+.46,-.74,chimney+.39,top+peak+.60,.18,0x8E8577)
-    if gallery:
+    if wash:
         # The continuous underside of the cantilever meets the wall below
         # the hip. Return the projecting sill under each end of the cornice.
         fabric.solid(TIMBER,point,-width*.5-.30,top-.19,-depth*.5-.30,
                      width*.5+.30,top-.14,depth*.5+.30,0x6B5345)
-        for side in (-1,1):
-            q=side*(width*.5-.14)
-            fabric.solid(LIME,point,q-.095,floor+.36,-depth*.5-.047,
-                         q+.095,top-.18,-depth*.5,0xDCC19E)
     if family=='ballatoio' and levels>1:
         y=floor+story+.01
         landing=-depth*.50

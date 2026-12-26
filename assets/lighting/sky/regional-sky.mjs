@@ -13,8 +13,13 @@ const plates=Object.freeze({
 
 export function regionalPlateFile(id){return plates[id][0];}
 
+export function solarCentre(id){
+ const [,x,y]=plates[id];
+ return {x,y};
+}
+
 export function solarRegistration(T,id,sun){
- const [,u,elevation]=plates[id];
+ const {x:u,y:elevation}=solarCentre(id);
  const azimuth=Math.atan2(sun.z,sun.x)/(2*Math.PI)+.5;
  return new T.Vector3(u-azimuth,elevation,Math.asin(sun.y)/(Math.PI/2));
 }

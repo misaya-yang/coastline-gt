@@ -28,8 +28,8 @@
     "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/industrial_sunset_02_puresky_4k.hdr",
     "license": "CC0-1.0",
     "originalSHA256": "79c8cbb67b306a04ae8e5aa17536f8f5fb71b2219c09b39793890bc53b1ef9f7",
-    "sha256": "e086bd6c9416829530f59e532858e94edad7a21ddb7434decb5623a746761a15",
-    "bytes": 94700,
+    "sha256": "51210b3fa4d0d49a203828f52aa2fd1617596a7c351616ed22f0b7d0b32b74d0",
+    "bytes": 1112738,
     "width": 4096,
     "height": 1024,
     "sourceAzimuthUV": 0.5997314453125,
@@ -41,8 +41,8 @@
       "file": "city.sky-low.webp",
       "width": 2048,
       "height": 512,
-      "sha256": "5fe2ff12e512143f7044729419c6c55db1937c87cd59583a59571a18c9555648",
-      "bytes": 31552
+      "sha256": "18034741d920f9465265913a36a2f8ae7c3f3705db57cb310fa52553165fe0a8",
+      "bytes": 279166
     }
   },
   "akina": {

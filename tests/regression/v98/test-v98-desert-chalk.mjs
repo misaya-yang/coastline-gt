@@ -1,3 +1,4 @@
+import {fragments,surface} from './desert-bed-contact.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -13,54 +14,6 @@ const files=new URL('../../../assets/terrain/desert-survey/',import.meta.url);
 const read=name=>gunzipSync(readFileSync(new URL(name,files)));
 function contents(bytes){return bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);}
 const survey=decodeRedCanyon(contents(read('red-canyon-height.bin.gz')));
-
-function fragments(mesh){
- const {attributes:{position},index}=mesh.geometry;
- const parent=Int32Array.from({length:position.count},(_,i)=>i);
- function root(k){
-  while(parent[k]!==k){parent[k]=parent[parent[k]];k=parent[k];}
-  return k;
- }
- for(let k=0;k<index.count;k+=3){
-  const a=root(index.array[k]);
-  parent[root(index.array[k+1])]=parent[root(index.array[k+2])]=a;
- }
- const groups=new Map();
- for(let i=0;i<position.count;i++){
-  const a=root(i);
-  if(!groups.has(a))groups.set(a,[]);
-  groups.get(a).push(i);
- }
- return [...groups.values()];
-}
-
-// Bucket the actual drawn triangles in 2-metre squares. Cast only to the
-// matching section of bank, not to other clasts that might mask a gap.
-function surface(mesh){
- const {attributes:{position:p},index}=mesh.geometry;
- const cells=new Map(),key=(x,z)=>x*4096+z,vertices=Array.from(
-  {length:p.count},(_,k)=>new T.Vector3().fromBufferAttribute(p,k));
- for(let k=0;k<index.count;k+=3){
-  const tri=new T.Triangle(...[0,1,2].map(offset=>vertices[index.array[k+offset]]));
-  const box=new T.Box3().setFromPoints([tri.a,tri.b,tri.c]);
-  for(let x=Math.floor(box.min.x/2);x<=Math.floor(box.max.x/2);x++){
-   for(let z=Math.floor(box.min.z/2);z<=Math.floor(box.max.z/2);z++){
-    const id=key(x,z);
-    if(!cells.has(id))cells.set(id,[]);
-    cells.get(id).push(tri);
-   }
-  }
- }
- const ray=new T.Ray(new T.Vector3(),new T.Vector3(0,-1,0)),hit=new T.Vector3();
- return (x,z)=>{
-  ray.origin.set(x,300,z);
-  let h=-Infinity;
-  for(const tri of cells.get(key(Math.floor(x/2),Math.floor(z/2)))??[]){
-   if(ray.intersectTriangle(tri.a,tri.b,tri.c,true,hit))h=Math.max(h,hit.y);
-  }
-  return h;
- };
-}
 
 function checkClaron(track,terrain,low){
  const ground=terrain.renderedGroundY;
@@ -167,6 +120,23 @@ for(const low of [false,true]){
   const begin=[],end=[],local=rawShapes[i].p;
   let count=1;
   while(local[count*3]===local[0])count++;
+  if(a===5466&&side<0){
+   // The weak member thins under the slide. A fixed retreat per row
+   // previously formed a thin cantilever above the gap in both tiers.
+   const toe=low?10:19,crown=toe+(low?16:31);
+   let rows=0;
+   for(let k=0;k<position.count;k+=count){
+    const station=5465.5+local[3*k];
+    if(station<5485||station>5498)continue;
+    rows++;
+    for(let j=toe;j<crown;j++){
+     const p=(k+j)*3,rise=local[p+4]-local[p+1];
+     const projection=local[p+2]-local[p+5];
+     assert(projection<=.41*rise+.025,'unsupported sandstone lens at '+station);
+    }
+   }
+   assert(rows>5,'missing the slide transects');
+  }
   for(const mesh of [bank,talus]){
    triangles+=mesh.geometry.index.count/3;
    const {position:p,normal:n}=mesh.geometry.attributes;

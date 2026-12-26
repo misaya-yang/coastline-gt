@@ -131,6 +131,34 @@ def open_workshop(detail):
     box("Trolley machinery",STEEL,(4.44,6.13,2.30),(1.64,.72,.98),.055)
     tube("Suspended chain",ZINC,(4.44,6.01,2.34),(4.44,3.67,2.34),.046,10)
     gable(28.61,30.28,6.89,1.82,detail=detail,tint=SHEET)
+    # A raised ventilation monitor over the working pit and exhaust
+    # scrubbers carried by independent frames on the outer two bents.
+    box("Daylight curb",SLATE,(0,8.66,0),(10.8,1.49,27.29),.034)
+    for side in (-1,1):
+        box("Strip clerestory",G,(side*5.18,10.66,0),(.18,2.52,26.91),.018)
+        box("End clerestory",G,(0,10.66,side*13.49),(10.41,2.52,.17),.018)
+        for zpost in (-13.51,-9.53,-5.2,0,5.2,9.53,13.51):
+            box("Riveted upright",STEEL,(side*5.28,10.46,zpost),(.27,3.05,.21))
+        for xpost in (-3.51,-1.13,1.13,3.51):
+            box("Daylight sash",STEEL,(xpost,10.65,side*13.61),(.16,2.62,.22))
+        for ht in (9.46,11.71):
+            box("Head and sill rail",ZINC,(0,ht,side*13.58),(10.76,.20,.35))
+    gable(11.66,27.89,11.82,1.91,detail=detail,tint=SLATE)
+    for row in (-11.30,-3.75,3.97,11.84):
+        for side in (-1,1):
+            beam("Daylight roof seat",STEEL,(side*5.07,6.63,row),(side*5.07,9.36,row),.25)
+    for i,x in enumerate((-8.69,-11.66)):
+        top=20.17-i*2.65
+        for row in (-11.30,-3.75):
+            beam("Scrubber upright",STEEL,(x,6.61,row),(x,12.48,row),.32)
+            beam("Process wind brace",STEEL,(x,9.31,row),(x,12.35,-7.52),.195)
+        beam("Cleaning stage support",STEEL,(x,12.38,-11.49),(x,12.38,-3.46),.61,.45)
+        tube("Fume collector",OXIDE,(x,12.41,-7.52),(x,top-3.18,-7.52),1.31,16 if detail else 9)
+        tube("Flue",STEEL,(x,top-3.18,-7.52),(x,top,-7.52),.64,12)
+        for h in (12.72,top-3.26):
+            tube("Hopper weld",ZINC,(x,h,-7.52),(x,h+.19,-7.52),1.39,12)
+        tube("Duct",ZINC,(x,13.46,-7.52),(x,13.46,-3.76),.46,10)
+        tube("Duct bend",ZINC,(x,13.46,-3.76),(x,7.01,-3.76),.46,10)
     facade("z",-1,z,w,6.94,[(-6.93,4.48,6.35,5.46,"window",0),
                               (6.87,4.5,6.35,5.44,"window",0)],SHEET,.34)
     facade("z",1,z,w,6.93,[(-8.62,.35,5.28,5.72,"shut",0x677874),

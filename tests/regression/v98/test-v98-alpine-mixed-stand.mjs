@@ -15,6 +15,9 @@ for(const plan of [sites,low]){
   assert.deepEqual([...new Set(plan.map(s=>s.variation))].sort(),[0,1,2]);
   assert(Math.min(...plan.map(o=>o.height))<3.7&&Math.max(...plan.map(o=>o.height))>6.5);
   assert(plan.some(o=>o.station<6975)&&plan.some(o=>o.station>7350));
+  for(const [lo,hi] of [[650,1290],[2870,3690],[4490,4750],[6300,6700]]){
+    assert(plan.some(o=>o.station>lo&&o.station<hi),'Sheltered alder extends beyond the return run');
+  }
   for(const o of plan){
     assert(o.station<7460&&datum.near(o.x,o.z).d>track.width+11.299);
     assert(Math.abs(floor(o.x,o.z)-o.y-.14-.17*o.grade)<1e-7);

@@ -112,6 +112,135 @@ export function bayinOutcropPlan(T,track,datum,ground,geometry,{low=false}={}){
  return rows;
 }
 
+// A thin rocky bed exposed on the hillside, from the same Mountainside
+// mesh. Keep the original UVs, compression, folds and chipped centre. Roll
+// the open edges below the ground to avoid rectangular cut-outs. The scan's
+// rear leans back by about .17 m per metre of height in its source frame.
+export function bayinBedScan(source){
+ const g=source.clone(),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),up=p.getY(i)-.51,depth=p.getZ(i)+.17*up;
+  // The trailing edge is cut through the inclined fracture, exposing
+  // broken teeth along it. Protect the whole rim including the corners.
+  const edge=Math.max(Math.abs(x)*1.89,Math.abs(up)*1.86);
+  const fray=Math.min(.11,Math.abs(depth-.04)*.67);
+  const u=Math.max(0,Math.min(1,(edge-.44-fray)/(.43-fray)));
+  const roll=u*u*(3-2*u);
+  p.setXYZ(i,x,(depth-.017)*(1.-.78*roll)-.62*roll,-up);
+ }
+ g.deleteAttribute('normal');
+ g.computeVertexNormals();
+ g.computeBoundingBox();
+ g.computeBoundingSphere();
+ return g;
+}
+
+// Find convex breaks in the actual terrain, then trace a short uneven
+// exposure along the contour. The windward benches are discontinuous.
+// The marsh, shoulder, and low-gradient pasture remain free of blocks.
+export function bayinBedPlan(T,track,datum,ground,low){
+ if(track.layout!=='grand')return [];
+ const sites=[],rows=[],pose=new T.Object3D();
+ const dx=(x,z)=>(ground(x+4,z)-ground(x-4,z))/8;
+ const dz=(x,z)=>(ground(x,z+4)-ground(x,z-4))/8;
+ for(let s=5;s<track.length;s+=13){
+  const p=track.sample(s),vx=Math.cos(p.yaw),vz=-Math.sin(p.yaw);
+  for(const sign of [-1,1])for(const reach of [27,42,61,83,106]){
+   const x=p.x+sign*reach*vx,z=p.z+sign*reach*vz,y=ground(x,z);
+   if(y<27||y<p.y-3)continue;
+   const a=dx(x,z),b=dz(x,z),slope=Math.hypot(a,b);
+   const toward=sign*(a*vx+b*vz);
+   if(slope<.37||slope>1.45||toward<.21)continue;
+   const u=a/slope,v=b/slope;
+   const ledge=y-(ground(x+12*u,z+12*v)+ground(x-12*u,z-12*v))*.5;
+   if(ledge<.13||datum.near(x,z).d<24)continue;
+   const score=.46*slope+.39*toward+.23*Math.min(3.,ledge)-.0027*reach;
+   sites.push({s,x,z,u,v,reach,score});
+  }
+ }
+ const accepted=[];
+ sites.sort((a,b)=>b.score-a.score);
+ const up=new T.Vector3(),down=new T.Vector3(),along=new T.Vector3(),basis=new T.Matrix4();
+ const corner=new T.Vector3(),edge=[[-.43,-.43],[0,-.43],[.43,-.43],[-.43,0],[.43,0],[-.43,.43],[0,.43],[.43,.43]];
+ for(const site of sites){
+  if(site.score<.39||accepted.length>=92)break;
+  if(accepted.some(p=>(site.x-p.x)**2+(site.z-p.z)**2<41*41))continue;
+  accepted.push(site);
+  let seed=3+Math.floor(site.s*321+site.reach*67);
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  for(const k of [0,-1,1,-2,2]){
+   const shift=k*(5.9+2*rnd()),offset=(rnd()-.62)*4.8-2.2;
+   const x=site.x+shift*site.v+offset*site.u,z=site.z-shift*site.u+offset*site.v;
+   const span=(13.6+10.7*rnd())*(1.-.175*Math.abs(k));
+   const width=span*(.41+.23*rnd()),rise=span*(.36+.17*rnd()),turn=(rnd()-.5)*.71+(rnd()<.36?Math.PI:0);
+   if((low&&k!==0)||(Math.abs(k)===2&&span<12))continue;
+   const a=dx(x,z),b=dz(x,z),y=ground(x,z);
+   if(Math.hypot(a,b)<.29||y<25||datum.near(x,z).d<track.width+7+.91*span)continue;
+   up.set(-a,1,-b).normalize();
+   along.set(-b,0,a).normalize().applyAxisAngle(up,turn);
+   down.crossVectors(along,up);
+   basis.makeBasis(along,up,down);
+   pose.quaternion.setFromRotationMatrix(basis);
+   pose.position.set(x,y,z);pose.scale.set(span,rise,width);pose.updateMatrix();
+   let drop=span*.032;
+   for(const [u,v] of edge){
+    corner.set(u,-.36,v).applyMatrix4(pose.matrix);
+    drop=Math.max(drop,corner.y-ground(corner.x,corner.z)+.12);
+   }
+   if(drop>rise*.143)continue;
+   pose.position.y-=drop;pose.updateMatrix();
+   rows.push({matrix:pose.matrix.clone(),s:site.s,x,z,span,tint:rockTints[(rows.length+1)%rockTints.length]});
+  }
+ }
+ return rows;
+}
+
+function installBeds(T,parent,material,geometry,rows,low){
+ if(!rows.length)return;
+ const survey=bayinBedScan(geometry),cells=new Map();
+ const bed=material.clone();
+ bed.name='Bayin / folded limestone and soil mantle';
+ bed.aoMapIntensity=.29;
+ bed.envMapIntensity=.70;
+ bed.customProgramCacheKey=()=> 'bayin-folded-limestone-'+low;
+ bed.onBeforeCompile=shader=>{
+  // Return small outcrops gradually to the terrain ahead of their cell
+  // cutoff. A distant cluster never switches directly from its full size.
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   vec3 bedOrigin=(modelMatrix*instanceMatrix[3]).xyz;
+   float bedRange=length(cameraPosition-bedOrigin);
+   transformed.y-=.62*smoothstep(${low?'158.,228.':'275.,394.'},bedRange);`);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+   float carbonate=dot(diffuseColor.rgb,vec3(.213,.715,.072));
+   vec3 chalk=vec3(.123,.106,.084)*clamp(.46+4.0*carbonate,.39,1.52);
+   diffuseColor.rgb=mix(diffuseColor.rgb,chalk,.74);`);
+ };
+ for(const row of rows){
+  const key=Math.floor(row.x/126)+','+Math.floor(row.z/126);
+  if(!cells.has(key))cells.set(key,[]);
+  cells.get(key).push(row);
+ }
+ const temp=new T.Matrix4(),tint=new T.Color(),white=new T.Color(0xf4f6f7);
+ for(const cell of cells.values()){
+  const mesh=new T.InstancedMesh(survey,bed,cell.length);
+  const lod=new T.LOD(),centre=new T.Vector3();
+  for(const row of cell)centre.add(new T.Vector3().setFromMatrixPosition(row.matrix));
+  centre.divideScalar(cell.length);
+  const inverse=new T.Matrix4().makeTranslation(-centre.x,-centre.y,-centre.z);
+  for(const [i,row] of cell.entries()){
+   mesh.setMatrixAt(i,temp.multiplyMatrices(inverse,row.matrix));
+   mesh.setColorAt(i,tint.setHex(row.tint).lerp(white,.84).multiplyScalar(1.21));
+  }
+  mesh.name='Bayin / limestone beds on the exposed watershed';
+  mesh.computeBoundingSphere();
+  mesh.receiveShadow=true;
+  lod.position.copy(centre);
+  lod.addLevel(mesh,0);
+  lod.addLevel(new T.Group(),(low?280:467)+mesh.boundingSphere.radius,.09);
+  parent.add(lod);
+ }
+}
+
 export async function installBayinPhotogrammetry(T,parent,{track,datum,groundY,low}){
  const root=new URL('./alpine-outcrops/catalog.mjs',import.meta.url).href;
  const [source]=await loadOutcrops(T,{root,catalog:outcropCatalog,ids:['mountainside'],far:!low,low});
@@ -133,6 +262,8 @@ export async function installBayinPhotogrammetry(T,parent,{track,datum,groundY,l
    diffuseColor.rgb=.88*rockColour+.36*brokenBed;
   `);
  };
+ const beds=bayinBedPlan(T,track,datum,groundY,low);
+ installBeds(T,parent,material,source.farGeometry??source.geometry,beds,low);
  const tint=new T.Color(),freshFace=new T.Color(0xece8d9);
  const regions=new Map();
  for(const row of rows){

@@ -2,7 +2,7 @@
 // Each full-quality crown grows in depth around a bole. The low tier uses
 // the smaller stand atlas baked from the roadside models.
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
-import {alderFirSprays,alderForestNeedles} from './alder-conifers.mjs';
+import {alderFirLaterals,alderForestNeedles} from './alder-conifers.mjs';
 import {shapeAlderCrown} from './woodland-v98/alder-needle-light.mjs';
 import {alderDrainageAt} from './alder-relief.mjs';
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -208,11 +208,22 @@ export function alderRidgeCrown(T,kind,far=false,divide=false,form=0){
  const total=divide?9:far?12:14,branches=divide?4:far?5:6;
  const storm=form===1,broken=storm&&kind!==1;
  const start=[.24,.084,.19][kind]+(storm&&kind===0?.105:0);
- const spread=[.52,.448,.53][kind]*(divide?.83:far?.93:1);
- const phase=kind*2.41+form*1.36,lean=kind===2?.079:storm?.090:.026;
+ const spread=[.52,.448,.49][kind]*(divide?.79:far?.91:1);
+ const phase=kind*2.41+form*1.36,lean=kind===2?.058:storm?.076:.026;
  const bent=y=>[lean*(y*y+.17*Math.sin(y*5.8)),.63*lean*Math.sin(y*6.1)];
  const crownTop=broken?.84:.973;
  function vertex(x,y,z,nx,ny,nz,u,v,r,g,b){
+  // Heavy laterals bow outward, then turn back before the duff.
+  // Cap only the peripheral shoots so no branch dives under the soil
+  // and far-tier needle fans cannot exceed the parent crown envelope.
+  if(v!==-1){
+   if(y<.20)y=.20+.153*Math.tanh((y-.20)/.153);
+   const radius=Math.hypot(x,z),rim=kind===1?.33:.39;
+   if(radius>rim){
+    const weight=(rim+.15*Math.tanh((radius-rim)/.15))/radius;
+    x*=weight;z*=weight;
+   }
+  }
   positions.push(x,y,z);normals.push(nx,ny,nz);uv.push(u,v);colors.push(r,g,b);
  }
  const trunkSides=divide?3:5,trunkRings=divide?[[-.035,.026],[.42,.011],[.96,.0018]]:
@@ -230,10 +241,13 @@ export function alderRidgeCrown(T,kind,far=false,divide=false,form=0){
   }
  }
  for(let level=0;level<total;level++){
-  const f=level/(total-1),shift=(hash(level+22,kind+3+form*98)-.5)*.054*(1-f);
-  const y=mix(start,crownTop,f)+shift,a0=phase+level*2.399963;
+  // The internodes shorten towards the terminal bud. On the skyline,
+  // pressure from the adjacent whorl closes gaps around the leader.
+  const f=1-(1-level/(total-1))**1.23,shift=(hash(level+22,kind+3+form*98)-.5)*.054*(1-f);
+  const shelter=hash(level+15,kind+23+form*13);
+  const y=mix(start,crownTop,f)+shift,a0=phase+level*2.399963+.89*shelter;
   const skirt=[.87+.23*Math.sin(f*5.3),.89+.15*Math.sin(f*4.5),1.12-.26*f][kind];
-  const width=spread*skirt*(1-f*.94)**[.63,.88,.96][kind];
+  const width=spread*skirt*(1-f*.90)**[.64,.82,.76][kind]*(.87+.31*shelter);
   const n=branches-(f>.68?1:0),notch=.32+.37*Math.sin(8.1*f+kind);
   for(let j=0;j<n;j++){
    const a=a0+(j+.46*hash(j+27,level+kind*13))*TAU/n;
@@ -242,10 +256,12 @@ export function alderRidgeCrown(T,kind,far=false,divide=false,form=0){
    const killed=!divide&&((broken&&windFace>.48&&f>.24&&f<.74)||
      (kind===0&&f<.41&&hash(j+20,level*5+form)>.92));
    const length=width*(.70+.54*hash(j+5,level+kind*19))*(1-windFace*(storm?.46:.28)*notch);
-   const wide=length*(far?.58:.47)*(kind===1?.89:1);
+   const wide=length*(far?.62:.52)*(kind===1?.89:1);
    const crownY=y+(hash(j-11,level*5+kind)-.5)*.082*(.52+.48*(1-f));
-   const rise=mix(.018,.087,(.45+.55*hash(j*3,level-43))*(1-f))*(kind===2?-.95:1)
-    +length*(hash(j+20,11*level+kind)-.56)*.29;
+   // Mature stands carry pendant side branches below the upturned
+   // leaders. Do not repeat a stack of identical horizontal shelves.
+   const pitch=hash(j+20,11*level+kind);
+   const rise=length*((kind===2?-.36:kind===1?-.18:-.20)+.46*f+.49*(pitch-.45));
    const [rootX,rootZ]=bent(crownY);
    if(killed){
     const n=positions.length/3,len=length*(.31+.17*angleShade),r=.008*(1.02-.66*f),peak=.011*(1-f);
@@ -257,15 +273,18 @@ export function alderRidgeCrown(T,kind,far=false,divide=false,form=0){
     continue;
    }
    const tile=(level+j+kind)%2,first=positions.length/3;
-   const rows=far?[[.01,divide?.91:.53,0],[1.06,divide?1.18:.95,1]]:[[.00,.52,0],[.53,1,.52],[1.06,.65,1]];
+   const rows=far?[[.01,divide?.81:.69,0],[1.06,divide?1.12:.97,1]]:
+    [[.00,.54,0],[.54,1.15,.51],[1.06,.81,1]];
    const volumetric=divide&&j%2===0;
    for(const [dist,span,v] of rows){
     for(const edge of [-1,0,1]){
-     const s=length*dist,k=wide*span*edge,fold=edge*(.031+.054*hash(j+3,level+83))*(1-f);
+     const s=length*dist,k=wide*(span*edge+.48*dist*dist*(shelter-.5));
+     const fold=length*edge*(.49*hash(j+3,level+83)-.19);
      // Each whorl contains offset pendant flanks rather than a flat row
      // of triangles viewed against the opposite side of the valley.
-     const drape=length*(-.23*Math.abs(edge)*dist+.41*edge*Math.sin(level*1.17+j*4.1))*(divide?.70:.51);
-     const cx=rootX,crest=dist*rise+(edge===0?.016:fold)+drape+(kind===2?-.036*Math.sin(dist*2.20)*(1-f):0);
+     const drape=length*(-.31*Math.abs(edge)*(.48+.52*dist)+.23*edge*Math.sin(level*1.17+j*4.1))
+      -.086*f*f*Math.abs(edge)*(.68+.65*angleShade);
+     const cx=rootX,crest=dist*rise+(edge===0?.061*length:fold)+drape-.10*length*Math.sin(dist*2.99);
      const lift=(.54+.33*f+.14*v)*angleShade*(edge?.88:1.04);
      vertex(cx+x*s-z*k,crownY+crest,rootZ+z*s+x*k,x*.61-z*edge*.16,.78,z*.61+x*edge*.16,
       (tile+.035+.93*(edge+1)*.5)*.50,.085+v*.88,lift*.91,lift,lift*.90);
@@ -282,10 +301,10 @@ export function alderRidgeCrown(T,kind,far=false,divide=false,form=0){
     // tips. They retain the broken crown in silhouette when alpha mipmaps
     // average away individual twiglets on the outer watershed.
     const q=positions.length/3;
-    const spread=length*(.23+.08*angleShade),base=crownY+rise*.46;
+    const spread=length*(.14+.06*angleShade),base=crownY+rise*.42;
     const tint=(.52+.25*f)*angleShade;
-    for(const [d,v,y] of [[0,0,crownY],[.28,-.69,base-.067*length],[.71,.28,base+.29*rise],
-           [.34,.39,base+.28*length]]){
+    for(const [d,v,y] of [[0,0,crownY],[.27,-.69,base-.049*length],[.63,.24,base+.27*rise],
+           [.29,.31,base+.117*length]]){
      vertex(rootX+x*length*d-z*v*spread,y,rootZ+z*length*d+x*v*spread,
        x*.54,y>base?.92:.44,z*.54,0,-1.35,tint*.124,tint*.181,tint*.084);
     }
@@ -296,7 +315,7 @@ export function alderRidgeCrown(T,kind,far=false,divide=false,form=0){
     // Their mottled sides occlude each other and leave gaps between whorls.
     const size=(.60+.35*hash(j+53,level+4))*length,foot=positions.length/3;
     const lateral=wide*(.53+.37*hash(j-22,level+1));
-    const deep=.025+.075*(1-f)*hash(j,level+6);
+    const deep=length*(.13+.24*hash(j,level+6))+.058*f*f;
     const tint=(.62+.32*f)*angleShade;
     const cx=rootX;
     const parts=[[-.08,0,-.17],[.37,-.83,-.04],[.37,.83,-.02],[.46,0,.81],
@@ -354,14 +373,14 @@ export function alderDivideCrown(T,kind){
  }
  for(let k=0;k<19;k++){
   const t=k/18,y=mix(low,.92,t),a=k*2.399963+.77*kind;
-  const r=(1-.78*t**1.63)*(.411+.101*hash(k+14,kind+3));
+  const r=(1-.78*t**1.40)*(.34+.162*hash(k+14,kind+3));
   const c=.72+.34*hash(k-7,kind-23);
-  const droop=r*(.036+.18*hash(k,kind));
+  const droop=r*(.092+.32*hash(k,kind))*(kind===2?1.14:.79);
   const offset=pos.length/3;
-  vertex(y+.141-.069*t,a,.015,[.099*c,.132*c,.069*c]);
+  vertex(y+.133-.089*t,a,.015,[.074*c,.109*c,.066*c]);
   vertex(y-droop,a-.61,r*.70,dark);
-  vertex(y-droop*.72,a,r,[.087*c,.118*c,.070*c]);
-  vertex(y+.036-droop*1.2,a+.76,r*.51,[.062*c,.096*c,.046*c]);
+  vertex(y-droop*.82,a,r,[.072*c,.099*c,.061*c]);
+  vertex(y+.031-droop*1.4,a+.76,r*.53,[.056*c,.079*c,.042*c]);
   vertex(y-.02,a,.017,dark);
   index.push(offset,offset+1,offset+2,offset,offset+2,offset+3,offset+1,offset+2,offset+4);
  }
@@ -390,7 +409,7 @@ export function mountAlderRidge(T,group,sites,low){
    #ifdef USE_MAP
     if(vMapUv.y>=0.) {
      vec4 spray=texture2D(map,vMapUv);
-     diffuseColor.rgb*=mix(vec3(.092,.141,.064),spray.rgb,.56);
+     diffuseColor.rgb*=mix(vec3(.066,.112,.060),spray.rgb,.75);
      diffuseColor.a*=spray.a;
     }
     else if(vMapUv.y>-.9){
@@ -399,12 +418,22 @@ export function mountAlderRidge(T,group,sites,low){
      diffuseColor.a*=.079+.91*spray.a;
     }
    #endif`)
+   .replace('#include <alphatest_fragment>',`
+    #if defined(USE_ALPHATEST) && defined(ALPHA_TO_COVERAGE)
+     float halfPixel=clamp(.42*fwidth(diffuseColor.a),.022,.21);
+     diffuseColor.a=smoothstep(alphaTest-halfPixel,alphaTest+halfPixel,diffuseColor.a);
+     if(diffuseColor.a<.085)discard;
+    #else
+     #include <alphatest_fragment>
+    #endif`)
    .replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
     #ifdef USE_MAP
     if(vMapUv.y>-.9) {
      vec3 skyDirection=normalize(mat3(viewMatrix)*vec3(0.02,.999,.02));
-     normal=normalize(normalize(vNormal)*.58+skyDirection*.62);
+     // Keep lateral boughs directional. A constant sky normal on
+     // every tier erased the shaded side of whole hillsides.
+     normal=normalize(normalize(vNormal)*.81+skyDirection*.32);
     }
     #endif`);
  };
@@ -412,15 +441,18 @@ export function mountAlderRidge(T,group,sites,low){
   vertexColors:true,side:T.DoubleSide,forceSinglePass:true,envMapIntensity:.24});
  const colors=low?[0xd3d6b8,0xe1dfba,0xb8cbb8]:[0xb9c7a8,0xd1d6aa,0xa7baaa];
  let ready=false,disposed=false;
- if(!low)shapeAlderCrown(T,material);
+ if(!low){
+  shapeAlderCrown(T,material);
+  shapeAlderCrown(T,divideMaterial);
+ }
  const photo=canLoadCoastal()&&(low?coastalTexture(T,'woodland-v98/ridge-crowns.webp'):
-  alderFirSprays(T).then(atlas=>atlas??alderForestNeedles(T)));
+  alderFirLaterals(T).then(atlas=>atlas??alderForestNeedles(T)));
  const loaded=photo?photo.then(atlas=>{
   if(disposed||!atlas){if(low)atlas?.dispose();return;}
   if(!low){
    // Coarsest mip averages ~.29 coverage. A smaller cut threshold makes
    // every distant triangle opaque, even outside the projected needles.
-   material.alphaTest=atlas.name==='woodland-v98/fir-sprays.webp'?.347:.244;
+   material.alphaTest=atlas.name==='woodland-v98/fir-laterals.webp'?.412:.244;
    material.color.setRGB(.82,.73,.91);
   }
   material.map=atlas;

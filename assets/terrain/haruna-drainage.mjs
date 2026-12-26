@@ -215,8 +215,62 @@ function inlet(drain,surface,concrete,invert){
  }
 }
 
+// Key a course of broken volcanic stone into each shoulder of the spillway.
+// Space courses by inclined length. A horizontal grid would make stones on
+// a 70 degree bank almost three times larger than the blocks at its foot.
+function stoneLining(drain,ground,stone,low){
+ const {path,width,s}=drain;
+ const distance=[0];
+ for(let j=1;j<path.length;j++){
+  const a=path[j-1],b=path[j];
+  distance.push(distance.at(-1)+Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]));
+ }
+ const length=distance.at(-1);
+ const center=u=>{
+  const i=Math.min(distance.length-1,Math.max(1,distance.findIndex(d=>d>=u)));
+  const f=clamp((u-distance[i-1])/(distance[i]-distance[i-1]),0,1);
+  return [mix(path[i-1][0],path[i][0],f),mix(path[i-1][2],path[i][2],f)];
+ };
+ function corner(u,t,h){
+  const [x,z]=center(u),[ax,az]=center(Math.max(0,u-.31)),[bx,bz]=center(Math.min(length,u+.31));
+  const scale=t/Math.max(.01,Math.hypot(bx-ax,bz-az));
+  const px=x-(bz-az)*scale,pz=z+(bx-ax)*scale;
+  return [px,ground(px,pz)+h,pz];
+ }
+ for(const side of [-1,1]){
+  // The tail of each revetment dies into the bank before the cast pit.
+  let row=0;
+  for(let u=2.06;u<length-.30;row++){
+   const v=Math.min(length-.035,u+(.32+.26*marks(row*.91,s))*(low?1.73:1));
+   const ramp=ease((u-2.06)/2.3)*ease((length-u)/2.2);
+   const half=width*.61;
+   const border=half+ramp*(1.21+.56*marks(u*.19,s*.87+side));
+   let i=0;
+   for(let d=half;d<border-.17;i++){
+    const e=Math.min(border,d+(.39+.48*marks(u,i+side))*(low?1.62:1));
+    const chipped=marks(i+side*s,u);
+    const rim=(.075+.037*chipped)*ramp;
+    const outer=e>=border-.06;
+    const lip=outer?-.025-.043*marks(s,u):rim;
+    const tint=chipped<.21?0x43493b:chipped<.53?0x58594c:chipped<.74?0x545449:0x65635e;
+    const face=(a,b,h)=>corner(mix(u,v,a),side*mix(d,e,b),h);
+    const base=[face(0,0,-.13),face(1,0,-.13),face(1,1,-.13),face(0,1,-.13)];
+    const top=[face(.04,.04,rim*.78),face(.95,.052,rim),face(.87+.10*chipped,.96,lip*1.12),
+      face(.06+.12*chipped,.89+.083*chipped,lip*.90)];
+    stone.quad(...top,tint,[.77,1,.91,.72]);
+    for(let k=0;k<4;k++){
+     const next=(k+1)%4;
+     stone.quad(base[k],base[next],top[next],top[k],tint,[.31,.38,.72,.76]);
+    }
+    d=e;
+   }
+   u=v;
+  }
+ }
+}
+
 function drainMeshes(T,drain,surface,low,wet){
- const concrete=meshWriter(T),iron=meshWriter(T),invert=meshWriter(T);
+ const concrete=meshWriter(T),iron=meshWriter(T),invert=meshWriter(T),stone=meshWriter(T);
  const row=crossSections(drain,surface);
  for(let i=1;i<row.length;i++){
   const a=row[i-1],b=row[i],joint=(i+Math.floor(drain.s))%(low?3:6)===0;
@@ -234,7 +288,8 @@ function drainMeshes(T,drain,surface,low,wet){
  }
  basin(drain,surface,concrete,iron,low);
  inlet(drain,surface,concrete,invert);
- return [concrete.geometry(),iron.geometry(),invert.geometry()];
+ stoneLining(drain,surface,stone,low);
+ return [concrete.geometry(),iron.geometry(),invert.geometry(),stone.geometry()];
 }
 
 function wallMeshes(T,track,wall,drains,low){
@@ -320,6 +375,15 @@ export function installHarunaDrainage(T,parent,{track,ground,datum,aggregate=nul
       diffuseColor.rgb *= .72 + .51 * smoothstep(.077,.45,dot(drainGrit,vec3(.2126,.7152,.0722)));
     #endif`);
  };
+ const stone=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,
+  roughness:wet?.78:.93,envMapIntensity:.28,normalScale:new T.Vector2(.58,.58)});
+ stone.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   #ifdef USE_MAP
+    vec3 rock=texture2D(map,vMapUv).rgb;
+    diffuseColor.rgb*=clamp(.23+2.75*rock,vec3(.36),vec3(1.36));
+   #endif`);
+ };
  const iron=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:wet?.57:.73,metalness:.39,envMapIntensity:.24});
  const invert=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:wet?.43:.95,envMapIntensity:wet?.28:.18});
  function add(geometries,names,mats,range){
@@ -333,11 +397,11 @@ export function installHarunaDrainage(T,parent,{track,ground,datum,aggregate=nul
   batches.push({bounds,meshes,range});
  }
  for(const drain of plan.drains)add(drainMeshes(T,drain,ground,low,wet),
-  ['Haruna / open precast U chute and catch box','Haruna / open iron grating','Haruna / damp channel invert'],[concrete,iron,invert],low?76:132);
+  ['Haruna / open precast U chute and catch box','Haruna / open iron grating','Haruna / damp channel invert','Haruna / embedded volcanic spillway revetment'],[concrete,iron,invert,stone],low?76:132);
  for(const wall of plan.walls)add(wallMeshes(T,track,wall,plan.drains,low),
   ['Haruna / cast retaining panels and coping','Haruna / weep pipe collars','Haruna / recessed movement joints'],[concrete,iron,concrete],low?101:168);
  parent.add(root);
- return {root,plan,update(camera){
+ return {root,plan,stone,update(camera){
   const p=camera?.position;
   if(!p)return;
   for(const {bounds:{center,radius},meshes,range} of batches){

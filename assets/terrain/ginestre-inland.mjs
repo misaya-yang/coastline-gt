@@ -121,6 +121,10 @@ const belts=[
  [378,-674,118,72,.19,.86,0],[278,-625,103,66,-.57,.81,1],
  [288,-837,122,84,-.08,.92,0],[376,-898,156,80,-.31,.84,1],[526,-783,119,74,.48,.89,0],
  [197,-560,126,83,.57,.86,0],[264,-461,92,64,-.32,.81,1],
+ // Maritime oak occupies the lee side of the Sorgenti ridge.
+ [616,-592,102,51,-.84,.96,0],[589,-716,92,47,-1.03,.83,1],
+ [524,-748,78,34,.12,.77,1],[544,-678,68,32,-.53,.71,0],
+ [456,106,96,38,.30,.90,0],[491,190,74,41,.71,.87,1],
 ];
 const woods=belts.map(([x,z,a,b,yaw,cover,kind])=>({
  x,z,a,b,cos:Math.cos(yaw),sin:Math.sin(yaw),cover,kind
@@ -198,10 +202,10 @@ export function paintGinestreInland(T) {
  };
 }
 
-export function finishGinestreInlandMaterial(material) {
+export function finishGinestreInlandMaterial(material,low=false) {
  const original=material.onBeforeCompile;
  const previous=material.customProgramCacheKey();
- material.customProgramCacheKey=()=>previous+'-worked-catchments';
+ material.customProgramCacheKey=()=>previous+(low?'-raised-strata-low':'-raised-strata');
  material.onBeforeCompile=shader=>{
   original.call(material,shader);
   shader.fragmentShader=shader.fragmentShader
@@ -210,7 +214,10 @@ export function finishGinestreInlandMaterial(material) {
     basin=max(basin,.91*smoothstep(70.,175.,landPos.x)*smoothstep(-1205.,-1015.,landPos.z)*(1.-smoothstep(-456.,-356.,landPos.z)));
     float valley=smoothstep(106.,203.,landPos.x)*smoothstep(36.,101.,landPos.z)*(1.-smoothstep(305.,417.,landPos.z));
     basin=max(basin,valley);
-    float cliffs=mix(max(smoothstep(.13,.9,coastHabitat.x),slopeRock),smoothstep(.17,.83,coastHabitat.x),basin);
+    // Transition from cultivated soil into fractured shale on the steep
+    // faces. The old basin mask discarded the geometric normal entirely.
+    float cliffs=mix(max(smoothstep(.13,.9,coastHabitat.x),slopeRock),
+      max(smoothstep(.17,.83,coastHabitat.x),smoothstep(.18,.49,1.-nLand.y)),basin);
     float m=coastHabitat.y-.5;`)
    .replace('diffuseColor.rgb*=mix(vec3(.80),alb*1.36,.9)*mix(.83,1.12,macro);',`
     // A second, rotated metre grid avoids stretching the bedrock detail
@@ -232,14 +239,49 @@ export function finishGinestreInlandMaterial(material) {
     sod*=1.-.22*clay;
     float ochre=coastNoise(vec2(fold.x*.061,(fold.y+fold.z*.22)*.22));
     vec3 band=mix(vec3(.69,.72,.75),vec3(1.03,.99,.91),smoothstep(.18,.83,ochre));
-    float distant=smoothstep(56.,194.,length(vViewPosition));
-    float fleck=mix(mix(.71,1.15,smoothstep(.24,.86,grain)),.94,distant*.81);
-    float edge=mix(.68,1.21,smoothstep(.22,.87,coarse));
-    diffuseColor.rgb*=mix(sod,band,cliffs)*edge*fleck*(.86+.27*macro);`)
+    float distant=smoothstep(66.,320.,length(vViewPosition));
+    float fleck=mix(mix(.64,1.23,smoothstep(.23,.88,grain)),.94,distant*.62);
+    float edge=mix(.54,1.27,smoothstep(.17,.81,coarse));
+    // A joint follows the strike in metres; a second family cuts across
+    // the beds. Use the actual scans on the inclined faces, with the
+    // same coordinate basis for the roughness and relief below.
+    vec3 dip=vec3(fold.x,fold.y+.14*fold.x+.042*fold.z,fold.z);
+    vec3 massUV=dip*vec3(.016,.030,.017)+vec3(.32,.16,.88)*.23*flow;
+    vec3 outcrop=${low?'macroRock':'triRock(shoreColor,massUV,foldW)'};
+    float ledge=dot(outcrop,vec3(.213,.715,.072));
+    float seam=coastNoise(vec2(fold.z*.079+flow*.31,dip.y*.27+fold.x*.027));
+    float fracture=coastNoise(vec2(.107*fold.x-.026*fold.y,.117*fold.z+.036*fold.y));
+    float ravine=smoothstep(.27,.72,.38*flow+.36*fracture+.26*macro);
+    float crag=smoothstep(.26,.71,ledge*.53+seam*.29+.18*fracture);
+    float maquisCover=smoothstep(.34,.73,.42*ravine+.33*crop+.25*(1.-seam));
+    float slope=smoothstep(.04,.40,1.-nLand.y);
+    float shoulder=smoothstep(14.,66.,landPos.y);
+    float brush=maquisCover*(1.-smoothstep(.18,.43,1.-nLand.y))*(1.-cliffs*.81);
+    vec3 scree=mix(vec3(.32,.38,.40),vec3(.95,.92,.87),crag);
+    vec3 exposed=mix(band,scree,.48+.41*shoulder);
+    vec3 soils=mix(sod,vec3(.35,.58,.37),brush*(.46+.46*shoulder));
+    float rock=max(cliffs,slope*smoothstep(.24,.71,crag));
+    diffuseColor.rgb*=mix(soils,exposed,rock)*edge*fleck*(.84+.29*macro);
+    float split=coastNoise(vec2(.084*fold.x-.032*fold.z,.314*dip.y+.63*seam));
+    float bedding=smoothstep(.26,.68,.43*split+.34*ledge+.23*grain);
+    diffuseColor.rgb*=mix(1.,.49+.45*crag+.31*bedding,shoulder*rock);`)
    .replace('float grazingFade=1.-smoothstep(32.,145.,length(vViewPosition));',`
     float grazingFade=1.-smoothstep(35.,190.,length(vViewPosition));`)
    .replace('vec2 pn=(pathNR.rg*2.-1.)*.40*grazingFade;',`
-    vec2 pn=(pathNR.rg*2.-1.)*.57*grazingFade;`);
+    vec2 pn=(pathNR.rg*2.-1.)*.57*grazingFade;`)
+   .replace('normal=normalize(mix(soilN,stoneN,cliffs));',low?'normal=normalize(mix(soilN,stoneN,rock));':`
+    normal=normalize(mix(soilN,stoneN,rock));
+    // Convert the low-frequency relief of the same formation back to
+    // view space. Let it survive beyond the short soil normal fade.
+    vec3 mX=texture2D(shoreSurface,massUV.zy).rgb;
+    vec3 mY=texture2D(shoreSurface,massUV.xz).rgb;
+    vec3 mZ=texture2D(shoreSurface,massUV.xy).rgb;
+    vec3 relief=landTangentFrame(normal,-vViewPosition,massUV.zy)*vec3(mX.rg*2.-1.,0.)*foldW.x+
+      landTangentFrame(normal,-vViewPosition,massUV.xz)*vec3(mY.rg*2.-1.,0.)*foldW.y+
+      landTangentFrame(normal,-vViewPosition,massUV.xy)*vec3(mZ.rg*2.-1.,0.)*foldW.z;
+    float sideWeight=rock*(1.-smoothstep(550.,1350.,length(vViewPosition)));
+    roughnessFactor=mix(roughnessFactor,.63+.35*dot(foldW,vec3(mX.b,mY.b,mZ.b)),sideWeight);
+    normal=normalize(normal+.82*sideWeight*relief);`);
  };
  material.needsUpdate=true;
 }

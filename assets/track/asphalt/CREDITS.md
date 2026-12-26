@@ -17,3 +17,21 @@ All three scans use [CC0 1.0](https://polyhaven.com/license). The [source manife
 Repairs, traffic wear, paint fraying and shoulder chips are original Coastline GT artwork. Their physical dimensions and placement follow the categories in the [FHWA distress guide](https://www.fhwa.dot.gov/publications/research/infrastructure/pavements/ltpp/13092/001.cfm) and the road's existing centreline, grade and cut profile. Repair settlement feeds the wet drainage field and the material uses the same chainage and lateral dimensions. Utility patches are centred on the cast-cover installations, with the same positions used by the furniture loader. The scene's road mesh and driving contact remain continuous.
 
 The six outlying routes use individual resurfacing intervals and asphalt wear. Ginestre has bleached fines, the high pass has transverse freeze-thaw fissures, and Alder Woods has more organic surface deposits off the swept tracks. Akina follows the original drainage cuts and the port has sealed utility joints with freight traffic wear. Bayin keeps its gravel and rolled seal as distinct materials. Swept tracks, windrows and residual binder at the sealed transition reference gravel wearing-course photographs in the [FHWA gravel roads guide](https://www.fhwa.dot.gov/construction/pubs/ots15002.pdf#page=21). The thin wet film uses the existing surveyed crossfall and depths, with diffuse cloud light between exposed grains and coherent reflections in connected water. The reference for texture, polishing and surface drainage is the [Austroads Guide to Road Design](https://austroads.gov.au/__data/assets/pdf_file/0020/701237/AGRD05A-23_Guide_to_Road_Design_Part_5_Drainage_Road_Surface_Networks_Basins_and_Subsurface.pdf#page=47).
+
+## Surveyed stone profiles and shoulder relief
+
+Coastline GT reconstructed sixteen pieces of loose stone from [Gravel Floor 02](https://polyhaven.com/a/gravel_floor_02) by Dimitrios Savva and Jenelle van Heerden. Rob Tuytel's [Aerial Asphalt 01](https://polyhaven.com/a/aerial_asphalt_01) supplies the wide asphalt survey. Both are published by Poly Haven under [CC0 1.0](https://polyhaven.com/license). The existing 30 m colour and roughness bake is an offline input. Its original source URLs and hashes are listed in the [pavement manifest](../mesa-pavement/SOURCES.json).
+
+For a local rebuild, place these inputs in the same directory. The [Blender exporter](../../../tools/bake-verge-scan.py) checks their SHA-256 hashes.
+
+- [Gravel Floor 02 albedo](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_floor_02/gravel_floor_02_diff_1k.jpg)
+- [Gravel Floor 02 normals](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_floor_02/gravel_floor_02_nor_gl_1k.jpg)
+- [Gravel Floor 02 roughness](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_floor_02/gravel_floor_02_rough_1k.jpg)
+- [Gravel Floor 02 displacement](https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/gravel_floor_02/gravel_floor_02_disp_1k.png)
+- [Aerial Asphalt 01 normals](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_asphalt_01/aerial_asphalt_01_nor_gl_2k.jpg)
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/bake-verge-scan.py -- /path/to/inputs --blend /tmp/shoulder.blend
+```
+
+The emitter follows the slope of each visible shoulder triangle. The profile library stores signed normalized coordinates and each selected gravel size sets the final scale in metres. The 512² shoulder map stores normal XY, relative albedo and roughness. The 896² asphalt map stores wear, two centred slope components and roughness. Both are linear data. They replace the normal and wear samplers in the high tier once ready. Low detail and the standalone canyon retain their own resource paths. No wheel collision or lane widths are changed.

@@ -293,15 +293,17 @@ bank-side grass placement in both layouts are original to Coastline GT.
 - [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) by Rob Tuytel
   (photography) and Rico Cilliers (model), [CC0](https://polyhaven.com/license).
   The high setting uses the 1K twig colour, opacity and OpenGL normal
-  photographs. The new two-column `fir-sprays.webp` places young forks
-  along distinct woody axes. `fir-sprays-normal.webp` rotates the sampled
-  tangent vectors with those forks. Roughness is estimated from coverage
-  and colour. These are conifer foliage proxies, not a species survey.
+  photographs. The two-column `fir-laterals.webp` registers two generations
+  of shoots along curved woody axes for the Alder forest. Its matching
+  `fir-sprays-normal.webp` rotates the sampled tangent vectors with those
+  forks. The original `fir-sprays.webp` stays on the shorter Haruna fronds.
+  Roughness is estimated from coverage and colour. These are conifer foliage
+  proxies, not a species survey.
   The low forest profile keeps the smaller Pine Tree 01 maps above.
 - [Tree Small 02](https://polyhaven.com/a/tree_small_02) by Rico Cilliers,
   [CC0](https://polyhaven.com/license). `alder-boughs.webp` groups the four
   existing [photographed leaf clusters](../regions/CANOPY-SOURCES.json)
-  into branched shoots. Smaller shrubs retain the first derivative. The
+  into second-order shoots. Smaller shrubs retain the first derivative. The
   larger hardwoods use the branch half of the [existing bark atlas](../port-industrial/street-tree.source.json).
 - Coastline GT authored the ditch sedges as bent individual blades with
   tapered tips, shaded roots and lighter exposed ends. The existing
@@ -309,6 +311,19 @@ bank-side grass placement in both layouts are original to Coastline GT.
   by Rob Tuytel and Rico Cilliers, [CC0](https://polyhaven.com/license).
 
 Run `python3 tools/alder-interior/bake-sprays.py /path/to/fir-cache` with
-Pillow and NumPy to rebuild the three WebP maps. It uses the same verified
+Pillow and NumPy to rebuild the four WebP maps. It uses the same verified
 Fir Tree 01 source files as the [Alpine texture packer](../../../tools/alpine-biome/pack-textures.py)
 and the existing local Tree Small 02 derivative.
+
+Coastline GT authored the new pendant lateral forks and asymmetric leaders
+in the hemlock and [East Fork](../../../tools/alder-interior/bake-east-fork-boughs.py) Blender generators. Both use [the shared branch generator](../../../tools/alder-interior/bake-hemlock.py).
+The revised red alder and sapling forks in both pine packs use the local
+[alder generator](../../../tools/bake-alder-pines.py) and retain the four
+existing CC0 pine models. [Source details and conversion steps](PINE-FOREST-SOURCES.md)
+cover the pine packs.
+
+The per-model branch sky field, clonal ground cover, hanging valley relief
+and forested ridge geometry are original Coastline GT work under the project
+license. The outer watershed extends the same credited USGS Skagit elevation
+field using fictional glacial spurs and drainage cuts. No additional survey
+or third-party imagery was incorporated.

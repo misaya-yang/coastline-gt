@@ -10,6 +10,12 @@
 
 地形设计沿用现有 Galibier 地质和高山风积雪[实景资料](../alpine-schist/CREDITS.md)。坡地视觉参考使用其地貌结构和比例。Blender 工程与独立重建流程在 [`tools/alpine-cirques`](../../../tools/alpine-cirques/README.md)。
 
+## 东侧分水岭与风积雪
+
+Coastline GT 在法国 IGN LiDAR HD 的既有配准网格上塑造斜交节理、东侧盆地上方的主分水岭和侧脊，并按地面曲率、坡向及路基净距重建融雪前缘。两档地貌复用上表 Rock Face、Rock Face 03，以及 Dario Barresi 和 Rico Cilliers 的 [Mountainside 扫描件](../alpine-strata/CREDITS.md)（Poly Haven CC0）。各层共用世界坐标下的倾角和覆雪判据。新增岩脊与积雪厚度属于原创游戏造型，不代表实测地形。
+
+沿路雪槽、裸岩脊和草甸的空间尺度参考 [My Cycling Challenge](https://www.cycling-challenge.com/col-du-galibier-a-complete-look/)、[Gerald Friederici](https://www.gerald-friederici.de/col-du-galibier.html) 和 [Alpenrouten](https://alpenrouten.de/Galibier-Col-du-Route-des-Grandes-Alpes_point174.html) 的 Galibier 山口公路照片。参考照片均未打包或用于制作纹理。
+
 ## 北坡冰碛与回程坡积
 
 北坡及回程的新冲沟剖面、坡积扇和雪槽依据同一实测地形重新雕刻。原生岩面颜色及法线使用上表 **Rock Face** CC0 摄影，沟道在实际坡面下切，覆盖网格按经修整的高度就位。两档 Blender 工程均保留空间定位、三角几何及沉积物点通道。未增加可视或驾驶道路的横向占用。

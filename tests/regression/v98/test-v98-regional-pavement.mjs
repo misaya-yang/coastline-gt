@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import * as Three from '../../../vendor/three/build/three.module.js';
 import {createTrack} from '../../../src/world/track.mjs';
 import {installRegionalAsphalt} from '../../../assets/track/asphalt/regional.mjs';
+import {releaseWorld} from '../../../src/render/lifetime.mjs';
 import {applyWeather} from '../../../src/weather/weather.mjs';
 import {buildWaterField,installWaterFilm} from '../../../src/weather/water-film.mjs';
 import {pavementRepairSettlement,surveyPavementRepairs} from '../../../assets/track/asphalt/repairs.mjs';
@@ -166,6 +167,14 @@ try{
    circuitId+' must reuse the sampled grain and roughness in the wet film');
   film.dispose();
   await track.furnitureReady;
+  const maps=[grain,shader.uniforms.pavementWearMap.value,shader.uniforms.regionalRepairMap.value,asphalt.userData.pavementWear];
+  assert.equal(new Set(maps).size,4);
+  assert.equal(asphalt.courseRelief,shader.uniforms.pavementWearMap.value);
+  assert.equal(shader.uniforms.courseLarge.value,1);
+  const released=maps.map(()=>0);
+  maps.forEach((map,i)=>map.addEventListener('dispose',()=>released[i]++));
+  releaseWorld(track.root.parent,{dispose(){}});
+  assert.deepEqual(released,[1,1,1,1],'each measured road texture is retired once, including shader-only uniforms');
  }
  assert.equal(closeGrain.size,3,'one of three measured road surfaces, shared by climate');
  // The Bayin scan replaces three's stock roughness and normal chunks.

@@ -36,6 +36,18 @@ assert.match(leaves.fragmentShader,/dot\(normal, directLight\.direction\)/);
 assert.match(leaves.fragmentShader,/reflectedLight\.indirectSpecular\*=mix\(\.16,\.74,crownSky\)/);
 assert.ok(leaves.fragmentShader.indexOf('float sprayCoverage')<leaves.fragmentShader.indexOf('#include <lights_physical_fragment>'));
 assert.deepEqual(leaves.uniforms,{});
+assert.doesNotMatch(leaves.vertexShader,/branchSky/,'the compact tier has no dependence on the extra vertex channel');
+const canopy=new T.MeshStandardMaterial({side:T.DoubleSide});
+lightFoliage(T,canopy,{center:.47,spread:1.93,transmission:.17});
+lightAlderNeedles(canopy,true);
+const crown=makeShader();
+canopy.onBeforeCompile(crown);
+assert.match(crown.vertexShader,/attribute vec4 branchSky/);
+assert.match(crown.vertexShader,/normalMatrix\*opening/);
+assert.match(crown.fragmentShader,/smoothstep\(alphaTest-edgeWidth,alphaTest\+edgeWidth/);
+assert.match(crown.fragmentShader,/!defined\(SITE_LEAF\) && NUM_HEMI_LIGHTS > 0/);
+assert.match(crown.fragmentShader,/indirectDiffuse\+=material\.diffuseColor\*hemisphereLights\[0\]\.skyColor/);
+assert.notEqual(canopy.customProgramCacheKey(),needles.customProgramCacheKey());
 console.log('Alder scan normals and roughness feed the physical lobe before lighting; canopy occlusion remains in reflected light.');
 
 const {shapeAlderCrown}=await import('../../../assets/terrain/woodland-v98/alder-needle-light.mjs');

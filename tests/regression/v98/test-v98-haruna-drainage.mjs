@@ -34,6 +34,18 @@ for(const low of [false,true]){
   assert.ok(panels.length>=5,'Each panelled wall has independently fitted movement joints');
  }
  const meshes=dr.root.children;
+ for(const mesh of meshes.filter(m=>m.material===dr.stone)){
+  const p=mesh.geometry.attributes.position;
+  let outside=0,inside=0;
+  for(let i=0;i<p.count;i+=7){
+   const gap=p.getY(i)-surface(p.getX(i),p.getZ(i));
+   if(gap>.02)outside++;
+   if(gap<-.02)inside++;
+   assert.ok(gap<.16,'The stones stay keyed to the bank');
+  }
+  assert.ok(outside&&inside,'Each course has visible and buried surfaces');
+ }
+ assert.equal(meshes.filter(m=>m.material===dr.stone).length,dr.plan.drains.length);
  assert.ok(meshes.some(m=>m.name.includes('open iron grating')));
  assert.ok(meshes.some(m=>m.name.includes('weep pipe collars')));
  assert.ok(meshes.some(m=>m.material.map===aggregate),'Reuse the selected Haruna aggregate');

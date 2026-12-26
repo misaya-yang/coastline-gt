@@ -302,6 +302,16 @@ export function alderGround(T,m){
  vec3 mossClump=mix(mossFloor*vec3(.45,.47,.29),vec3(.069,.100,.032)*
   clamp(mineralLuma*4.9,.31,1.76),.27+.42*lichens);
  woodland=mix(woodland,mossClump,carpet);
+ // Carry the forested slope through the texture mip transition. The
+ // high, open tills drain lighter than shaded draws, with a weathered
+ // mix of exposed gravel and moss. Reuse the local stone photograph.
+ float upland=smoothstep(94.,277.,alderRange)*smoothstep(34.,104.,wp.y);
+ float drawShade=smoothstep(.23,.78,.37*alderRunoff+.41*habitat+.32*stemCover);
+ float divideShelf=smoothstep(.37,.83,.42*alderSlope+.21*smallPatch+.37*alderGravel);
+ vec3 tillRib=alderColluvium*(.70+.74*alderGravel);
+ vec3 mossDraw=mix(alderSward*.72,bankMoss,.31+.45*drawShade);
+ vec3 uplandSoil=mix(mossDraw,tillRib,divideShelf*(1.-.72*drawShade));
+ woodland=mix(woodland,uplandSoil,upland*(.46+.39*alderSlope)*(1.-.43*stemCover));
  diffuseColor.rgb=mix(woodland*.82,terrainBase,.86*cliffMix${southCut?'*(1.-.82*southCutStone)':''});
  `).replace('#include <lights_physical_fragment>',`
   if(litterWeight>.005){

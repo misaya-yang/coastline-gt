@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import * as T from '../../../vendor/three/build/three.module.js';
 import {alderClassicRelief,alderClassicField,growAlderClassicRegrowth} from '../../../assets/terrain/alder-classic-regrowth.mjs';
+import {bakeBranchSky} from '../../../assets/terrain/woodland-v98/branch-sky.mjs';
+import {alderRidgeCrown} from '../../../assets/terrain/alder-ridge.mjs';
 import {decodeAlderHemlocks} from '../../../assets/terrain/woodland-v98/alder-hemlocks.mjs';
 import {decodeVineMaple} from '../../../assets/terrain/woodland-v98/vine-maple.mjs';
 import {alderSkirtSites,alderSuccession,alderSedgeSites,alderSedgeMesh} from '../../../assets/terrain/woodland-v98/forest-skirts.mjs';
@@ -14,10 +16,44 @@ async function mesh(name){
  const b=gunzipSync(await readFile(new URL('../../../assets/terrain/woodland-v98/'+name+'.bin.gz',import.meta.url)));
  return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);
 }
+for(const tier of ['near','far']){
+ const forms=decodeAlderHemlocks(T,await mesh('hemlock-'+tier));
+ const [young,old]=forms.map(([,leaf])=>leaf.boundingBox);
+ assert(old.min.y>.15&&young.min.y<.09,'mature hemlock has a clear bole while the sheltered sapling retains its basal skirt');
+ for(const [,leaf] of forms){
+  const p=leaf.attributes.position;
+  let upper=0;
+  for(let i=0;i<p.count;i++){
+   const radius=Math.hypot(p.getX(i),p.getZ(i));
+   if(radius>.16&&p.getY(i)>.62&&p.getY(i)<.87)upper++;
+  }
+  assert(upper>p.count*.011,'surviving upper laterals form an envelope around the hemlock leader');
+ }
+}
+for(const kind of [0,1,2])for(const [far,divide] of [[false,false],[true,false],[true,true]]){
+ const g=alderRidgeCrown(T,kind,far,divide),{position,uv}=g.attributes;
+ for(let i=0;i<position.count;i++){
+  if(uv.getY(i)===-1)continue; // bole and snapped wood
+  assert(position.getY(i)>.04,'the shelf ends turn out above the ground plane');
+  assert(Math.hypot(position.getX(i),position.getZ(i))<.541,'upland sprays stay within the active crown envelope');
+ }
+}
 for(const tier of ['near','mid','far']){
  const forms=decodeAlderHemlocks(T,await mesh('east-fork-conifers-'+tier));
  for(const [wood,leaf] of forms){
   assert(leaf.boundingBox.min.y>.025,'hanging hemlock shoots stop above the root plane');
+  bakeBranchSky(T,leaf);
+  const sky=leaf.attributes.branchSky,points=leaf.attributes.position;
+  assert(sky.normalized&&sky.array instanceof Uint8Array&&sky.itemSize===4);
+  let core=0,edge=0,n=0,m=0;
+  for(let i=0;i<points.count;i++){
+   const r=Math.hypot(points.getX(i),points.getZ(i)),y=points.getY(i);
+   if(r<.08&&y<.56){core+=sky.getW(i);n++;}
+   if(r>.22&&y>.20){edge+=sky.getW(i);m++;}
+  }
+  assert(edge/m>core/n+.35,'outer sprays see substantially more sky than the branch crotch');
+  bakeBranchSky(T,leaf);
+  assert.equal(leaf.attributes.branchSky,sky,'sky is reused per model, never allocated per instance or frame');
   const p=wood.attributes.position;
   for(let i=0;i<p.count;i++)if(p.getY(i)<.096){
    assert.ok(Math.hypot(p.getX(i),p.getZ(i))<.058,'no stilt roots protruding past the continuous trunk flare');

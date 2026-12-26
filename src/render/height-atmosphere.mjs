@@ -1,9 +1,10 @@
 /** Distance-and-altitude aerial perspective. Actual optical depth is integrated along each
  * view ray through a near-ground exponential aerosol layer and a thin upper-air background.
  * The region's photographic horizon and sun, not a new sky bill/texture, colour the haze.
- * No new lights, targets, draws, downloads, per-pixel raymarch or CPU frame hook. */
+ * No new lights, targets, draws or CPU frame hook. High quality samples the existing
+ * static sunlight tile along short clear-air sightlines. */
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const shaderKey='|coast-height-air-v5';
+const shaderKey='|coast-height-air-v6';
 const shaderSources=new Map();
 const sourceId=fn=>{const src=String(fn);if(!shaderSources.has(src))shaderSources.set(src,shaderSources.size+1);return shaderSources.get(src);};
 const PROFILE={
@@ -47,6 +48,7 @@ uniform vec3 coastAirSunDir;
 uniform float coastAirSunK;
 uniform float coastAirShelter;
 uniform float coastAirRho;
+uniform float coastAirBeam;
 vec3 coastAirBlend(vec3 surface,vec3 ray,float rho){
  float range=max(length(ray),.001);
  float cy=clamp((cameraPosition.y-coastAirLayer.x)*coastAirLayer.y,-1.35,12.);
@@ -65,6 +67,28 @@ vec3 coastAirBlend(vec3 surface,vec3 ray,float rho){
  // A sky ray over a distant ridge crosses the same cloud deck. At
  // optical saturation the boundary must match the cloud, even uphill.
  air*=1.-coastAirShelter*inStand;
+ if(coastAirBeam>0.){
+  // Keep the existing reference visibility but split its optical depth.
+  // Upper air is a mixture of aerosol and molecules. The molecular
+  // share follows inverse wavelength to the fourth power at mean Y=1.
+  float molecular=.46*coastAirLayer.z/mix(mean,1.,coastAirLayer.z);
+  vec3 extinction=mix(vec3(1.),vec3(.51,1.013,2.316),molecular);
+  vec3 fraction=1.-exp(-min(tau,12.)*extinction);
+  float cosine=clamp(dot(ray/range,coastAirSunDir),-1.,1.);
+  // Broad aerosol phase (g=.52) with a finite forward lobe.
+  // A sky opening brightens the air in front of a distant slope. The
+  // same segment below a tree canopy or in a rock shadow stays cooler.
+  float base=1.2704-1.04*cosine;
+  float haze=.48*inversesqrt(base)/base;
+  float phase=mix(min(2.25,haze),.75*(1.+cosine*cosine),molecular);
+  float direct=1.;
+  #ifdef STATIC_SITE_LIGHT
+   if(range>24.&&tau<2.)direct=columnSun(ray,range);
+  #endif
+  float single=1.-smoothstep(.12,2.,tau);
+  vec3 scatter=air*mix(1.,phase*direct,coastAirBeam*single);
+  return mix(surface,scatter,fraction);
+ }
  // In HDR this mix precedes the resolve. On the direct path both inputs
  // are display linear. Neither path mixes gamma-encoded values.
  return mix(surface,air,f);
@@ -81,6 +105,7 @@ export function installHeightAtmosphere(T,scene,terrain,track,{weather='clear'}=
  // Keep an independent snapshot and no mutation of the renderer fog's distance or sky.
  // Terrain's authored tint + HDR sample are stable even before asynchronous probe load.
  if(air)Object.assign(U,air.uniforms);
+ U.coastAirBeam={value:0};
  const colorA=new T.Color(),lamp=new T.Color(),dir=new T.Vector3();
  function lighting(){
   const p=PROFILE[mode],sky=terrain?.sky?.material?.uniforms,cloud=mode==='clear'?null:activeSky();
@@ -102,6 +127,11 @@ export function installHeightAtmosphere(T,scene,terrain,track,{weather='clear'}=
   const target=U.coastAirLight.value.copy(lamp).multiplyScalar(airY/Math.max(.02,lightY)*(night?1.08:1.16));if(cloud)target.copy(h);
   if(!night&&mode==='clear')target.lerp(colorA.setRGB(airY*1.58,airY*.97,airY*.58),.45);
   const micro=day?[78,.24,1,.36,-.018]:MICRO[id]||MICRO.ginestre,clear=mode==='clear';
+  // The fraction of radiance supplied by the beam falls as the sun
+  // approaches the horizon. Storm, night and the bespoke Fruita profile
+  // retain their own single-scattering model.
+  U.coastAirBeam.value=clear&&!night&&!air?.code ?
+   clamp(.74*Math.sqrt(Math.max(0,U.coastAirSunDir.value.y)),.19,.68):0;
   if(clear){ // chromatic adaptation of captured illumination at the horizon
    const w=micro[4];h.r*=1+w;h.g*=1+.11*w;h.b*=1-w*.94;}
   if(clear&&sky?.seaHaze){

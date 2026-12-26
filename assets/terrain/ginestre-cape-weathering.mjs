@@ -111,7 +111,8 @@ const coastalIncisions=[
 // soft beds. Footprints are taken from the approach sightlines. The tongue at
 // Capo Nord has two separate rock ribs with a recessed inlet between them.
 const capeScarpPackets=[
- [[-295,848,.72,89,29,16],[-367,912,.58,114,36,14],[-422,973,.71,126,39,18],[-491,1094,.45,134,46,20]],
+ [[-150,576,-.37,57,14,9],[-159,589,.23,40,10,6],
+  [-295,848,.72,89,29,16],[-367,912,.58,114,36,14],[-422,973,.71,126,39,18],[-491,1094,.45,134,46,20]],
  [[-298,-636,-.81,96,33,11],[-454,-796,-.65,138,46,14],[-586,-953,-.64,119,37,13]],
 ].map(arm=>arm.map(([x,z,az,span,depth,relief])=>({x,z,c:Math.cos(az),s:Math.sin(az),span,depth,relief})));
 

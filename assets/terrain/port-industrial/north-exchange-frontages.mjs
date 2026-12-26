@@ -12,7 +12,7 @@ function station(track,s,d){
 export const eastExchangeBuildings=Object.freeze([
  {id:'north-plate-powerhouse',title:'East exchange / rail plate works and compressor house',kind:'hydraulic',pack:'north',
   point:[839,899],yaw:-1.11,range:638},
- {id:'north-plate-warehouse',title:'East exchange / plate forwarding store and packing floor',kind:'quay-store',
+ {id:'north-plate-warehouse',title:'East exchange / plate forwarding store and packing floor',kind:'ropeworks',
   point:[878,866],yaw:-.79,range:665}
 ]);
 

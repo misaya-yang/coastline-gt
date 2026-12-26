@@ -16,8 +16,24 @@ const styles=['bedrock','mortar and slate','plaster','clay pan tiles','iron and 
 const roughness=[.94,.91,.94,.88,.79,.99,.96,.37,.94,.88];
 const MAGIC=0x47544d32;
 const padding=n=>(n+3)&~3;
-const finishMaterial=(T,i)=>new T.MeshStandardMaterial({name:'Ligurian '+styles[i],vertexColors:true,
- roughness:roughness[i],envMapIntensity:i===7?.56:.36,side:i===7?T.DoubleSide:T.FrontSide,metalness:i===4?.15:0});
+function finishMaterial(T,i){
+ const material=new T.MeshStandardMaterial({name:'Ligurian '+styles[i],vertexColors:true,
+  roughness:roughness[i],envMapIntensity:i===4?.88:i===7?.56:.36,side:i===7?T.DoubleSide:T.FrontSide});
+ if(i===4){
+  // The opaque fittings share a draw. A corner channel from Blender
+  // distinguishes panes, ironwork and painted timber without blending.
+  material.customProgramCacheKey=()=> 'ginestre-window-roughness';
+  material.onBeforeCompile=s=>{
+   s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    #ifdef USE_COLOR_ALPHA
+     roughnessFactor*=vColor.a;
+     diffuseColor.a=1.;
+    #endif`);
+  };
+ }
+ return material;
+}
 
 // Blender loop normals and UVs are retained. The stream is batched by district
 // and physical surface; each mesh can be culled independently of the coastline.
@@ -231,7 +247,27 @@ function districtMaterials(T,low){
   if(lime){
    const material=materials[8];
    material.map=lime;material.normalMap=limeDetail??null;material.normalScale.setScalar(.46);
-   material.color.setRGB(1.88,2.05,2.42);material.needsUpdate=true;
+   material.color.setRGB(1.88,2.05,2.42);
+   // The local Plastered Wall derivative stores XY relief and
+   // roughness in RGB. Blue is not a tangent-space normal component.
+   if(limeDetail&&path){
+    material.customProgramCacheKey=()=> 'ginestre-salt-limewash';
+    material.onBeforeCompile=s=>{
+     s.uniforms.erosion={value:path};
+     s.fragmentShader=s.fragmentShader
+      .replace('#include <common>','#include <common>\nuniform sampler2D erosion;')
+      .replace('#include <map_fragment>',`#include <map_fragment>
+       vec3 wear=texture2D(erosion,vMapUv*vec2(.45,.19)).rgb;
+       float patina=smoothstep(.15,.83,dot(wear,vec3(.21,.72,.07)));
+       diffuseColor.rgb*=mix(vec3(.78,.74,.71),vec3(1.06,1.05,1.03),patina);`)
+      .replace('#include <normal_fragment_maps>',`
+       vec3 plaster=texture2D(normalMap,vNormalMapUv).rgb;
+       vec2 detail=(plaster.xy*2.-1.)*normalScale;
+       normal=normalize(tbn*vec3(detail,sqrt(max(.01,1.-dot(detail,detail)))));
+       roughnessFactor=mix(plaster.b,.97,.29*(1.-patina));`);
+    };
+   }
+   material.needsUpdate=true;
   }
   if(tile){
    const material=materials[9];

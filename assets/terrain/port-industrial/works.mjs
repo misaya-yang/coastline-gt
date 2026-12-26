@@ -1,7 +1,10 @@
+import {roomSection} from '../port-interior.mjs';
 import {portBrickTextures,portConcreteTextures,portEnamelTextures,portSheetTextures} from '../region-light.mjs';
 import {meridianWorksFallback} from './works-sites.mjs';
 
 const files={
+ 'inner-ropeworks-near':new URL('./works-inner-ropeworks-near.bin.gz',import.meta.url),
+ 'inner-ropeworks-far':new URL('./works-inner-ropeworks-far.bin.gz',import.meta.url),
  'inner-wool-bond-near':new URL('./works-inner-wool-bond-near.bin.gz',import.meta.url),
  'inner-wool-bond-far':new URL('./works-inner-wool-bond-far.bin.gz',import.meta.url),
  'slip-tender-near':new URL('./works-slip-tender-near.bin.gz',import.meta.url),
@@ -157,12 +160,12 @@ async function read(T,kind){
  return run;
 }
 
-function finishes(T,wet){
+function finishes(T,wet,low=false){
  const mat=(name,roughness,metalness,lighting=.68)=>new T.MeshStandardMaterial({
   name:'Meridian works / '+name,vertexColors:true,roughness,metalness,envMapIntensity:lighting
  });
- const glass=mat('depth-set industrial glass',wet?.20:.265,.025,1.24);
- glass.customProgramCacheKey=()=>'meridian-glazing';
+ const glass=mat('depth-set industrial glass',wet?.155:.186,.018,1.11);
+ glass.customProgramCacheKey=()=>low?'meridian-base-glazing':'meridian-sectioned-glazing';
  glass.onBeforeCompile=s=>{
   s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
 attribute vec4 pane;
@@ -179,7 +182,8 @@ casementOrigin=vec2(abs(normal.x)>.92?position.z:position.x,position.y)-pane.xy+
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
 varying vec4 windowFrame;
 varying vec2 casementOrigin;
-varying vec3 windowEye;`)
+varying vec3 windowEye;
+${low?'':roomSection}`)
    .replace('#include <color_fragment>',`#include <color_fragment>
 vec2 paneExtent=max(windowFrame.zw,vec2(.1));
 vec2 paneUV=windowFrame.xy/paneExtent;
@@ -195,20 +199,35 @@ vec3 hash=fract(vec3(originCell.xyy)*vec3(.1053,.0981,.4631));
 hash+=dot(hash,hash.yzx+33.33);
 float sash=fract((hash.x+hash.y)*hash.z);
 float storey=fract(originCell.y*.1333);
-float liner=step(.54,sash)*smoothstep(.13+storey*.53,.19+storey*.53,viewed.y)*shade*reveal;
+float liner=step(.76,sash)*smoothstep(.19+storey*.52,.26+storey*.52,viewed.y)*shade*reveal;
+vec2 pitch=windowFrame.xy*vec2(1.31,1.15);
+vec2 paneId=floor(pitch);
+float replacement=fract(dot(paneId,vec2(.6911,.2127))+sash);
+float dew=.5+.5*sin(3.7*pitch.y+4.31*pitch.x+sin(1.37*pitch.x));
 float transom=1.-smoothstep(.012,.054+pixelPane.y,abs(viewed.y-.81));
 float warm=shade*transom*reveal*smoothstep(.52,.91,sash)*(1.-liner);
 vec2 bars=abs(fract(paneUV*vec2(4.,3.)+.5)-.5);
 vec2 line=(1.-smoothstep(vec2(.008),vec2(.028)+pixelPane,bars))*(1.-smoothstep(vec2(.035),vec2(.13),pixelPane));
 float frame=max(line.x,line.y)*reveal;
-diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.48,.62,.70)*(.38+.81*shade),reveal);
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.172,.13),liner*.61);
+diffuseColor.rgb*=mix(vec3(.48,.53,.54),vec3(.064,.10,.11)*(.71+.22*replacement+.12*shade),reveal);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.032,.029,.021),liner*.38);
 diffuseColor.rgb*=1.-.56*frame;`)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-roughnessFactor=mix(roughnessFactor+.12*sash*reveal,.68,frame);`)
+roughnessFactor=mix(roughnessFactor+(.077*replacement+.056*dew)*reveal,.68,frame);`)
    .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-vec3 bounced=vec3(.029,.042,.051)*(.24+.83*sash)*shade*reveal;
-totalEmissiveRadiance+=(bounced+vec3(.099,.071,.044)*warm+vec3(.076,.057,.036)*liner)*(1.-frame);`);
+vec3 bounced=vec3(.016,.026,.029)*(.24+.75*sash)*shade*reveal;
+${low?'':`
+if(reveal>.5&&length(vViewPosition)<167.){
+ vec2 inside=(paneUV-.5)*paneExtent;
+ vec2 travel=-windowEye.xy/max(.24,abs(windowEye.z));
+ vec3 interior=harbourInterior(inside,paneExtent+vec2(.54,.81),travel,sash,storey,pixelPane);
+ // Light from a clerestory falls off down the room. Dusty wire glass
+ // retains some of the sky, and an opaque shade hides the interior.
+ float covered=smoothstep(.0,.25,min(min(paneUV.x,1.-paneUV.x),min(paneUV.y,1.-paneUV.y)));
+ bounced=mix(bounced,interior*vec3(.46,.52,.58),(.28+.52*covered)*(1.-liner)
+  *(1.-smoothstep(109.,167.,length(vViewPosition))));
+}`}
+totalEmissiveRadiance+=(bounced+vec3(.043,.034,.021)*warm+vec3(.031,.026,.019)*liner)*(1.-frame);`);
  };
  return {brick:mat('aged clay salts and mortar',wet?.84:.93,0),
   concrete:mat('worn precast support',wet?.78:.92,0),
@@ -257,7 +276,13 @@ float wash=worksNoise(wall*vec2(.54,.18))+worksNoise(wall*vec2(2.17,.32))*.28;
 ${source==='brick'?`
 vec3 mud=clamp(scanned*vec3(2.35,4.59,7.47),vec3(.23),vec3(1.36));
 float lee=worksNoise(wall*vec2(1.12,.31)+vec2(1.6,4.9));
-diffuseColor.rgb*=mud*(.74+.26*wash-.28*runoff-.11*lee);
+// Salt leaches unevenly from the brickwork below sills and bonded courses.
+float foot=1.-smoothstep(.25,3.25,p.y);
+float purlin=worksNoise(wall*vec2(3.32,.27)+5.92);
+float efflorescence=smoothstep(.61,.88,lee*.51+.32*purlin+.26*foot);
+float soiling=worksNoise(wall*vec2(.22,.12)+vec2(3.86,1.63));
+diffuseColor.rgb*=mud*(.55+.24*wash-.24*runoff-.11*lee+.30*soiling);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.192,.166,.127)*mud,.36*efflorescence);
 float repairs=worksNoise(p.xz*.23+6.)*worksNoise(wall*vec2(.5,1.4));
 float seal=1.-smoothstep(.02,.83,abs(p.y-2.9));
 diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,1.19,1.18),repairs*.42*seal);
@@ -274,6 +299,10 @@ diffuseColor.rgb*=1.-.32*runoff-.105*streak;
 `:
 `float albedo=clamp(.51+luma*${source==='sheet'?'11.2':'2.02'},.46,1.28);
 ${source==='sheet'?`float stain=worksNoise(wall*vec2(1.1,.17))*.54+worksNoise(wall*vec2(.25,.15))*.46;
+float seamDist=abs(fract(wall.x*.814+.5)-.5);
+float panel=worksHash(vec2(floor(wall.x*.814+.5),1.2));
+float seam=(1.-smoothstep(.009,.022+.45*fwidth(wall.x),seamDist))*(1.-smoothstep(.068,.31,fwidth(wall.x)));
+albedo*=.83+.19*panel-.21*seam;
 diffuseColor.rgb=mix(diffuseColor.rgb,scanned*.97,smoothstep(.57,.93,stain+.24*runoff)*.69);
 albedo*=1.22-.36*stain;`:''}
 diffuseColor.rgb*=albedo*(.86+.12*wash-${wet?'.35':'.24'}*runoff);`}
@@ -360,7 +389,7 @@ export async function loadDockHouses(T,wet){
 }
 
 export function meridianRoadsideArt(T,wet,{low=false,scan=true}={}){
- const materials=finishes(T,wet);
+ const materials=finishes(T,wet,low);
  const ready=Promise.allSettled(low||!scan?[]:[
   kits(T,wet,false,materials),
   portEnamelTextures(T).then(pair=>applyFinish(materials.steel,pair,{source:'steel',repeat:2,wet,low:false}))
@@ -374,7 +403,7 @@ export function meridianRoadsideArt(T,wet,{low=false,scan=true}={}){
 }
 
 export async function installMeridianWorks(T,parent,track,plans,{wet=false,low=false}={}){
- const mats=finishes(T,wet);
+ const mats=finishes(T,wet,low);
  const textures=kits(T,wet,low,mats);
  const center=new T.Vector3();
  const installed=await Promise.allSettled(plans.map(async plan=>{

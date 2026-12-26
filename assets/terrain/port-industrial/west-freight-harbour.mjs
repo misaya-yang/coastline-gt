@@ -23,7 +23,7 @@ export const westFreightBuildings=Object.freeze([
   title:'Outer harbour town / compressor, signal tower and customs power',point:[-227,-642],yaw:-.97,range:775},
  {id:'return-coast-shift-workers',kind:'worker-street',
   title:'Outer harbour town / staggered shift-workers terraces',point:[-244,-610],yaw:1.51,range:745},
- {id:'return-coast-rail-goods',kind:'quay-store',
+ {id:'return-coast-rail-goods',kind:'ropeworks',
   title:'Outer harbour town / northern goods reception',point:[-205,-590],yaw:1.57,range:795}
 ]);
 

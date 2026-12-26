@@ -115,14 +115,14 @@ def plume(foliage, start, delta, half, roll, bow, tile, folded):
     first = len(vertices)
     rows = (0.,.51,1.) if folded else (0.,1.)
     for j,t in enumerate(rows):
-        angle = roll+(.73*t-.27)*(1 if tile else -1)
+        angle = roll+(.91*t-.39)*(1 if tile else -1)
         span = side*math.cos(angle) + up*math.sin(angle)
         lift = span.cross(along)
-        center = start+delta*t+up*(4*t*(1-t)*bow)
+        center = start+delta*t+up*(4*t*(1-t)*bow)+side*(t*t*.17*half*math.sin(roll*5.8))
         for i in (-1,0,1):
-            tilt = .065*i*t*half
-            edge = half*(.85+.21*math.sin(t*math.pi))*(1.+.16*i*math.sin(roll*4.+t*4.))
-            points = center+span*(i*edge)+lift*(tilt-abs(i)*half*(.42+.31*t))
+            tilt = .23*i*t*half*math.sin(roll*3.4+tile)
+            edge = half*(.87+.25*math.sin(t*math.pi))*(1.+.23*i*math.sin(roll*4.+t*4.))
+            points = center+span*(i*edge)+lift*(tilt-abs(i)*half*(.51+.38*t))
             vertices.append(points)
             uv.append(((tile+.018+.964*(i+1)/2)*.5,.012+.974*t))
         if j:
@@ -137,6 +137,7 @@ def grow_crown(name, tier):
     fir = 'Douglas' in name
     near, far = tier == 'near', tier == 'far'
     east = name.startswith('East')
+    veteran = name == 'old hemlock'
     rng = random.Random(seed)
     shelter = rng.uniform(0.,math.tau)
     for k in range(count):
@@ -144,29 +145,46 @@ def grow_crown(name, tier):
         # Unequal internodes and groups of overlapping branches keep light
         # windows through the crown. Retain the narrower East Fork profile.
         y = base+(.967-base)*t + rng.uniform(-.016,.017)
-        a = k*2.399963+shelter+rng.uniform(-.34,.34)
+        # Upper limbs group into broad fans. The tree does not grow on an
+        # axisymmetric cone, even with all the secondary shoots removed.
+        a = k*2.399963+shelter+rng.uniform(-.43,.43)+.41*math.sin(10.7*t+shelter)
         out = vec(math.cos(a),math.sin(a),0.)
         cross = vec(-out.y,out.x,0.)
         light = .5+.5*math.sin(a-shelter+.8*math.sin(9*t))
         # Long-lived solitary fir develop a broad upper crown while
         # understorey hemlock grows out over low side shoots. Groups of
         # limbs share a gap where wind damage exposed a side of the stem.
-        mature = min(1.,(.74 if fir else .93)+1.76*t)
+        mature = min(1.,(.82 if fir else .98)+1.38*t)
         hole = math.exp(-((t-(.39 if fir else .53))/.114)**2)*light**2
         if 'old' in name:
             hole += .58*math.exp(-((t-.13)/.11)**2)*(1.-light)
-        rough = .89+.11*math.sin(t*17.2+2.45*light+shelter)
+        rough = .96+.095*math.sin(t*22.6+3.1*light+shelter)
+        # Releases on the sunward side produce a lower, broader shoulder.
+        # A narrow live core continues through the old windthrow scar.
+        rough *= (.91+.15*light) * (1.+.085*math.cos(2*a+.76))
         mature *= rough*(1-.52*hole)
-        radial = span*mature*(1-.887*t**(1.93 if fir else 1.48))
+        radial = span*mature*(1-.84*t**(1.68 if fir else 1.57))
         reach = radial*rng.uniform(.78,1.10)*(.85+.23*light)
+        if veteran:
+            # Wind-pruned adults retain the long weight-bearing limbs by
+            # the bole and lose lateral extent toward the hooked leader.
+            # Open a few off-axis windows without removing a single limb.
+            opening = math.exp(-((t-.43)/.087)**2)*(.05+.27*light)
+            shoulder = 1.06-.049*t-.62*t**4
+            reach *= shoulder*(1.-opening)*(.99+.16*math.sin(k*4.37+.52))
+            if reach > .29:
+                reach = .29+.055*math.tanh((reach-.29)/.055)
         root = stem(y)
         age = 1-t
-        dip = reach*(slump*(.48+.72*age)*rng.uniform(.61,1.23)-.32*t**3)
+        dip = reach*(slump*(.61+.67*age)*rng.uniform(.64,1.32)-.23*t**3)
         sweep = reach*rng.uniform(-.24,.24)
-        rise = reach*(rng.uniform(.06,.26) if fir else rng.uniform(.02,.21))
+        rise = reach*(rng.uniform(-.016,.23) if fir else rng.uniform(-.04,.16))
         # Weight bows a whole lower bough. The ends turn back up and the
         # next whorl can be seen below it through gaps in the finer shoots.
-        load = reach*(.004 if fir else .071)*age*(.43+light)
+        load = reach*(.034 if fir else .093)*age*(.43+light)
+        if veteran:
+            dip *= .63
+            load *= .71
         def branch(u):
             dy = -dip*u+rise*u**3-4*load*u*(1.-u)
             # A low primary bends back into the light as it approaches
@@ -191,61 +209,65 @@ def grow_crown(name, tier):
         # Near the camera the inner and outer shoots have different banks.
         # One broad spray down the whole limb would magnify the same few
         # twigs to several metres. Only the distant tier collapses this fork.
-        tail = branch(1.11)
-        shoot = branch(.045 if far else .45)
-        plume(foliage,shoot,tail-shoot,reach*(.47 if far else .305),
-              offset+.24*flip,.032*reach,tile,True)
+        tail = branch(1.09)+vec(0,0,(.042 if fir else -.042)*reach)
+        shoot = branch(.046 if far else .54)
+        # Older sprays separate into lobes rather than merging into a
+        # continuous skirt on the low-polygon, long-distance mesh.
+        vane = (.356 if far else .238) if veteran else (.515 if far else .285)
+        plume(foliage,shoot,tail-shoot,reach*vane,
+              offset+.39*flip,(.12 if fir else .07)*reach,tile,True)
         if not far:
             shoot = branch(.075)
-            end = branch(.671)+cross*(.087*reach*flip)
-            plume(foliage,shoot,end-shoot,reach*.309,
-                  offset-.64*flip,.036*reach,1-tile,False)
-        # A pair of pendulous sprays reaches either side of the stem.
-        # More distant boughs keep these two forks at the same azimuth;
-        # up close, subsidiary sprays fork independently from the wood.
-        for j in range(8):
+            end = branch(.693)+cross*(.133*reach*flip)
+            plume(foliage,shoot,end-shoot,reach*.331,
+                  offset-.76*flip,.060*reach,1-tile,False)
+        # Each bough carries a pair of lateral fans and a lower fringe.
+        # Keep the same growth points at all scales. The inner wood, the
+        # bowed tips and the upturned renewal shoots occupy different
+        # vertical layers even when viewed along the primary.
+        for j in range(10):
             sign = flip if j%2 else -flip
-            u = (.28,.43,.10,.16,.65,.59,.79,.86)[j]+rng.uniform(-.04,.05)
-            r = reach*rng.uniform(.49,.73)*(1.-.45*u)
-            yaw = sign*rng.uniform(.67,1.32)
-            angle = (rng.uniform(-.64,.06) if fir else rng.uniform(-.94,-.24))+.34*t
-            # Bent side branches catch skylight above, with older shoots
-            # draped below and a broken, rising fringe around the leader.
-            if j in (3,4):
-                angle = rng.uniform(.14,.78)
-            heading = (out*math.cos(yaw)+cross*math.sin(yaw))*.95+vec(0,0,angle)
+            u = (.26,.38,.12,.20,.51,.58,.71,.78,.84,.90)[j]+rng.uniform(-.044,.034)
+            r = reach*rng.uniform(.55,.76)*(1.-.41*u)
+            yaw = sign*rng.uniform(.70,1.25)
+            # Younger shoots replace the drooping outer growth. Douglas-
+            # fir has a shorter pendant fringe than western hemlock.
+            rise_angle = rng.uniform(-.70,-.16) if fir else rng.uniform(-1.13,-.30)
+            if j in (2,5,8):
+                rise_angle = rng.uniform(.17,.66)
+            heading = (out*math.cos(yaw)+cross*math.sin(yaw))*.95+vec(0,0,rise_angle+.26*t)
             start = branch(u)
             delta = heading*r
             if delta.z < 0:
-                spare = max(.008,start.z-.100)
+                spare = max(.008,start.z-.083)
                 delta.z = spare*math.tanh(delta.z/spare)
-            size = r*rng.uniform(.50,.64)
-            roll = sign*rng.uniform(.29,1.26)
-            if far and j>=2 or tier=='mid' and j>=5 or near and not east and j>=7:
+            size = r*rng.uniform(.49,.66)*(.73 if veteran else 1.)
+            roll = sign*rng.uniform(.37,1.31)
+            if far and j>=2 or tier=='mid' and j>=6 or near and not east and j>=8:
                 continue
-            plume(foliage,start,delta,size*(1.26 if far else 1.),
-                  roll,.12*r,(k+j)%2,not far and (j<5 or east and near))
+            plume(foliage,start,delta,size*(1.36 if far else 1.),
+                  roll,.16*r,(k+j)%2,not far and (j<3 or near and east and j<6))
             if near and j<4:
-                add_tube([start,start+delta*.73],[diameter*.44,.0004],3,wood)
-            if near and j<(5 if east else 2):
-                # Opposed hanging forks on old shaded limbs and upright
-                # young laterals on sunlit fir. No detached leaf planes.
-                fork = start+delta*.48
-                drop = (-.53 if fir else -.96)+.42*t+.23*math.sin(k*3.7+j*1.2)
-                direction = heading*.37 + out*.56 - cross*(.21*sign) + vec(0,0,drop)
-                plume(foliage,fork,direction*r*.71,r*.37,
-                      -.56*roll,.074*r,1-tile,east and j<3)
+                add_tube([start,start+delta*.74],[diameter*.41,.0004],3,wood)
+            if near and j<(8 if east else 3) or tier=='mid' and j==1:
+                fork = start+delta*(.43+.12*math.sin(k*2.54+j))
+                drop = (-.77 if fir else -1.12)+.52*t+.23*math.sin(k*3.7+j*1.2)
+                direction = heading*.26 + out*.61 - cross*(.44*sign) + vec(0,0,drop)
+                plume(foliage,fork,direction*r*.75,r*.38,
+                      -.76*roll,.11*r,1-tile,east and near and j<2)
     # A living leader and an upright plume hide the cut end of the trunk.
     for k in range(11):
         u = k/10
-        y = .814+.163*u
+        y = .769+.211*u
         a = k*2.399963+shelter
-        length = .092-.048*u
+        length = (.123-.082*u)*(.67 if veteran else 1.)
         delta = vec(math.cos(a),math.sin(a),.37+.45*u)*length
-        plume(foliage,stem(y),delta,length*.48,(-1)**k*.71,.007,k%2,not far)
+        plume(foliage,stem(y),delta,length*.65,(-1)**k*.71,.007,k%2,not far)
     # Lowest flexible tips turn outward instead of crossing the soil.
     for p in foliage[0]:
-        if p.z < .118:
+        if veteran and p.z < .32:
+            p.z = .32+.114*math.tanh((p.z-.32)/.114)
+        elif p.z < .118:
             p.z = .118+.084*math.tanh((p.z-.118)/.084)
     return [make_mesh(f'{name} wood / {tier}',wood,(.24,.19,.13,1)),
             make_mesh(f'{name} needles / {tier}',foliage,(.10,.24,.12,1))]

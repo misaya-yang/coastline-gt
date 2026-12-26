@@ -273,7 +273,53 @@ const divideSpurs=[
  [282,-936,150,110,-.83,21]
 ].map(([x,z,l,w,a,height])=>({x,z,l,w,c:Math.cos(a),s:Math.sin(a),height}));
 
+// Higher ribs follow the divides between the measured hanging valleys.
+// Axes start at a tapered toe, climb to a broken ridge then fade into
+// the headwater plateau. The southern spurs connect to the existing till
+// benches. Keep the *whole* new field beyond the surveyed road corridor.
+const hangingValleys=[
+ // toe X/Z, head X/Z, half-width, relief and lateral bend, in metres
+ [-1001,-862,-1255,-1368,208,72,-31],[-773,-1110,-895,-1662,177,91,56],
+ [-640,-1261,-489,-1624,171,53,29],[-196,-1037,-358,-1573,217,74,35],
+ [101,-1064,259,-1547,195,61,-58],[276,-897,514,-1306,136,48,23],
+ [429,-994,604,-1269,117,57,-17],[614,-898,948,-1369,181,69,-47],
+ [855,-1136,1094,-1585,171,87,-41],[1188,-958,1374,-1532,217,58,48],
+ [1244,-654,1723,-834,154,74,26],[1134,-333,1660,-480,151,48,-39],
+ [1321,-142,1697,-135,159,69,18]
+].map(([x,z,hx,hz,w,height,bend])=>{
+ const length=Math.hypot(hx-x,hz-z);
+ return {x,z,dx:(hx-x)/length,dz:(hz-z)/length,w,height,bend,length};
+});
+
+function hangingRelief(x,z){
+ if(z>0||x<1050&&z> -838)return 0;
+ let rib=0,wash=0;
+ for(const b of hangingValleys){
+  const x0=x-b.x,z0=z-b.z;
+  const t=(x0*b.dx+z0*b.dz)/b.length;
+  if(t<0||t>1.21)continue;
+  const transverse=x0*b.dz-z0*b.dx;
+  if(Math.abs(transverse)>2.1*b.w)continue;
+  const q=(transverse-b.bend*Math.sin(4.65*t))/b.w;
+  const spine=q+.105*Math.sin(11.*t+.64*q);
+  const shoulder=1-smooth(.046,1.15,Math.abs(spine));
+  const bed=1-smooth(.06,.43,Math.abs(spine-.69+.23*t));
+  const cut=1-smooth(.10,.26,Math.abs(spine+.47-.21*t));
+  const slope=smooth(0,.67,t)*(1-smooth(.72,1.21,t));
+  const rock=1-smooth(.015,.31,Math.abs(spine));
+  rib=Math.max(rib,b.height*slope*(.76*shoulder+.24*rock)*(.86+.23*noise(x*.012,z*.011)));
+  wash=Math.max(wash,b.height*slope*(.28*bed+.19*cut));
+ }
+ return (rib-wash)*(1-smooth(-91,0,z))*smooth(0,65,Math.max(x-1050,-838-z));
+}
+
 export function alderDivideShoulders(x,z,d){
+ if(d<113)return 0;
+ const distant=hangingRelief(x,z)*smooth(113,193,d);
+ return distant+tillShoulders(x,z,d);
+}
+
+function tillShoulders(x,z,d){
  if(x< -875||x>347||z< -1220||z> -711||d<113)return 0;
  let lift=0,cut=0;
  for(const b of divideSpurs){
@@ -297,7 +343,10 @@ const divideBlocks=[
  [-84,-1583,246,151,.42,2],[198,-1233,224,155,-.38,0],
  [415,-1219,197,152,.66,0],[622,-1365,217,193,.59,2],
  [855,-1236,254,151,-.29,0],[1136,-1460,277,171,-.41,0],
- [1369,-1315,238,156,.54,2]
+ [1369,-1315,238,156,.54,2],
+ [-902,-1093,131,91,-.13,1],[-605,-1262,126,91,.27,2],
+ [341,-1086,154,78,-.64,2],[656,-1078,161,91,-.86,0],
+ [1200,-804,113,83,.11,1],[1495,-537,151,84,-.29,2]
 ].map(([x,z,l,w,a,kind])=>({x,z,l,w,c:Math.cos(a),s:Math.sin(a),kind}));
 
 export function alderDivideForest(x,z,out={}){

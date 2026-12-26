@@ -19,9 +19,13 @@ export const alpineBedProjection=`
    point.y+=2.1*swell+.17*lamina;
    point.x+=1.78*alpineNoise(point.zy*.089);
    point.z+=1.74*strike;
-   xFace=mat2(.949,.315,-.315,.949)*point.zy*.066;
+   // The inclined datum keeps fractures from reading as perfectly
+   // horizontal bands. Let the strike change between the two valley arms.
+   float refold=alpineNoise(point.xz*.013+point.y*.004);
+   point.y+=4.7*refold+2.6*strike;
+   xFace=mat2(.82,.572,-.572,.82)*point.zy*.066;
    yFace=mat2(.788,-.616,.616,.788)*point.xz*.083+vec2(.82,.21);
-   zFace=mat2(.976,-.218,.218,.976)*point.xy*.072+vec2(.31,.69);
+   zFace=mat2(.87,-.493,.493,.87)*point.xy*.072+vec2(.31,.69);
    return vec3(swell,lamina,strike);
  }
 `;
@@ -29,6 +33,55 @@ export const alpineBedProjection=`
 // The graded ground and the rising scree meet with no extra texture.
 // Both use the same damp swales and summer snow front in world space.
 export const alpineFootProjection=`
+ // Both the LiDAR bed and the glacial deposits use this geological frame.
+ // The discontinuous dark layers run *through* a ridge. An oblique fracture
+ // opens runoff slots in the layers. Cover the broken material with either
+ // summer grass or retained snow according to aspect and angle of repose.
+ vec4 alpineMassif(vec3 p,vec3 n,vec3 bed,float grit,float ice,float water,float hollow){
+   float slope=1.-abs(n.y);
+   float lee=clamp(dot(n.xz,vec2(.62,-.78))+.49,0.,1.);
+   vec2 valley=mat2(.78,-.63,.63,.78)*p.xz;
+   float fold=alpineNoise(valley*vec2(.011,.018)+.002*p.y);
+   float separation=p.y+.28*p.x-.16*p.z+12.*fold+2.2*bed.z;
+   float beds=alpineNoise(vec2(.031*valley.x,.116*separation)+.22*bed.x);
+   float dip=alpineNoise(vec2(.092*valley.y,.43*separation)+.32*bed.y);
+   float run=alpineNoise(vec2((valley.x+.43*p.y+12.*fold)*.046,valley.y*.017)+.11*bed.z);
+   float gorge=1.-smoothstep(.018,.172,abs(.81*run+.19*bed.x-.53));
+   float strata=smoothstep(.17,.83,.37*beds+.21*dip+.42*grit);
+   float erosion=smoothstep(.26,.71,.53*grit+.27*bed.y+.20*bed.x);
+   float grain=clamp(.42+1.06*grit,.39,1.58);
+   float slot=smoothstep(.32,.75,.50*gorge+.30*hollow+.20*(1.-strata));
+   vec3 schist=mix(vec3(.075,.089,.101),vec3(.234,.231,.202),strata);
+   vec3 shale=mix(vec3(.109,.080,.061),vec3(.319,.251,.171),strata);
+   vec3 cliff=mix(schist,shale,.71*smoothstep(.32,.71,.63*fold+.37*dip));
+   cliff*=grain*(.73+.49*erosion)*(1.-.36*slot);
+   vec3 fan=mix(vec3(.075,.076,.063),vec3(.252,.222,.174),.43*grit+.57*beds);
+   float talus=smoothstep(.055,.29,slope+.09*(strata-.5)-.087*slot);
+   float wet=smoothstep(.24,.73,.38*water+.23*lee+.29*run+.25*fold);
+   vec3 meadow=mix(vec3(.166,.139,.050),vec3(.039,.096,.024),wet);
+   meadow*=.67+.46*bed.x+.12*dip+.20*grit;
+   float rim=p.y+31.*(1.-wet)+64.*slope-29.*hollow+24.*(dip-.45);
+   float soil=(1.-smoothstep(88.,161.,rim))*(1.-smoothstep(.029,.21,slope-.073*run+.08*(grit-.5)));
+   vec3 base=mix(mix(fan*grain,meadow,soil),cliff,talus);
+   // Ice in a shaded bowl extends below the snowline. The windward
+   // face sheds it, even on the adjoining summit at the same altitude.
+   float moraine=alpineNoise(vec2(.112*valley.x+.025*p.y,.052*valley.y)+.62*bed.z);
+   float elevation=p.y+17.*lee+16.*hollow+23.*slot+26.*(fold-.5)-62.*slope;
+   float retention=smoothstep(173.,258.,elevation)*(1.-smoothstep(.19,.60,slope));
+   // Within the surveyed snowline, keep the Blender accumulation field
+   // authoritative. A smoothed normal at a sharp ridge can face the sky
+   // despite the actual slope being much too steep to hold fresh snow.
+   retention*=smoothstep(155.,197.,p.y);
+   float accumulation=max(ice,retention*(.47+.53*max(slot,.63*lee+.37*run)));
+   float boundary=accumulation+.22*(bed.x-.51)+.21*(grit-.5)+.144*(dip-.5)+.27*(moraine-.5);
+   float cover=smoothstep(.19,.54,boundary)*(1.-smoothstep(.27,.63,slope))
+     *smoothstep(.112,.273,accumulation);
+   vec3 snow=mix(vec3(.415,.488,.545),vec3(.792,.830,.847),
+     clamp(.26*bed.x+.29*grit+.47*accumulation,0.,1.));
+   float melt=1.-smoothstep(.025,.119,abs(boundary-.19));
+   return vec4(mix(base*(1.-.19*melt),snow,cover),cover);
+ }
+
  vec3 alpineFoot(vec3 p,float slope,vec3 bed,float grit){
    vec2 drainage=mat2(.84,.54,-.54,.84)*p.xz;
    float wash=alpineNoise(drainage*vec2(.088,.037)+bed.z*.38);
@@ -37,12 +90,12 @@ export const alpineFootProjection=`
    float toe=smoothstep(.18,.64,.53*wash+.23*bed.x+.31*bed.y+.28*grit+.67*slope);
    float valley=1.-smoothstep(49.,126.,p.y);
    float turf=(1.-smoothstep(.07,.32,slope))*(1.-(.68-.37*valley)*toe);
-   vec3 dried=mix(vec3(.223,.137,.056),vec3(.101,.128,.041),pockets);
-   vec3 meadow=mix(dried,vec3(.056,.084,.028),smoothstep(.49,.98,pockets)*.71);
+   vec3 dried=mix(vec3(.161,.137,.056),vec3(.077,.129,.034),pockets);
+   vec3 meadow=mix(dried,vec3(.034,.080,.022),smoothstep(.49,.98,pockets)*.71);
    vec3 stone=mix(vec3(.092,.092,.081),vec3(.263,.217,.158),.63*grit+.37*bed.z);
    meadow*=mix(vec3(1.),vec3(.76,1.02,.91),valley);
    vec3 apron=mix(stone,meadow,turf);
-   float frost=smoothstep(126.,146.,p.y+20.*(wash-.47)+9.*(sand-.5)+6.*(bed.y-.5)-39.*slope);
+   float frost=smoothstep(135.,141.,p.y+31.*(wash-.47)+8.*(sand-.5)+5.*(bed.y-.5)-48.*slope);
    vec3 ice=mix(vec3(.253,.286,.291),vec3(.675,.685,.657),.43*grit+.26*bed.x+.31*sand);
    return mix(apron,ice,frost)*(.71+.40*sand+.16*grit);
  }

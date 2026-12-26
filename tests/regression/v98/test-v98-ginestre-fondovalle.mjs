@@ -5,7 +5,7 @@ import * as T from '../../../vendor/three/build/three.module.js';
 import {createTrack} from '../../../src/world/track.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
 import * as coastArt from '../../../assets/terrain/ginestre-outcoast.mjs';
-import {coastalBeds,bedGinestreScan} from '../../../assets/terrain/ginestre-cuttings.mjs';
+import {coastalBeds,bedGinestreScan,blendGinestreCuttings,divideSections} from '../../../assets/terrain/ginestre-cuttings.mjs';
 import {coastalSections} from '../../../assets/terrain/scanned-outcrops/catalog.mjs';
 import {decodeOutcrop} from '../../../assets/terrain/mesa-outcrops/loader.mjs';
 import {decodeGinestreTour} from '../../../assets/terrain/ginestre-tour-mesh.mjs';
@@ -30,6 +30,36 @@ for(const low of [false,true]){
  const world=createTerrain(T,new T.Scene(),track,{coastArt,low,quickArt:true});
  await world.scansReady;
  const bed=world.renderedGroundY;
+ const distance=(x,z)=>Math.abs(track.project(x,z).lateral);
+ const spurs=divideSections(bed,distance,{grand:true,low});
+ assert.ok(spurs.length>=3,'the eastern ridge, headwater valley and south flank have exposed beds');
+ const groundMat=world.group.getObjectByName('Stratified coastal escarpment / green terraces').material;
+ for(const [,rock] of spurs)for(const [name,sites] of Object.entries(rock)){
+  const source=coastalSections.find(o=>o.id===name);
+  const g=decodeOutcrop(T,read('scanned-outcrops/'+source.far));
+  const size=Math.max(source.sourceSize[0],source.sourceSize[2]);
+  const batch=bedGinestreScan(T,g.scale(size,size,size),sites,mat,bed,{low:true});
+  const face=blendGinestreCuttings(T,batch,bed,{groundMat,groundVertexAt:world.groundVertexAt});
+  assert.equal(face.material,groundMat,'the cut and mountain share the same projected rock finish');
+  const {position,coastalHabitat,color}=face.geometry.attributes;
+  assert.equal(position.count,coastalHabitat.count);
+  assert.equal(position.count,color.count);
+  let min=Infinity,max=-Infinity;
+  for(let k=0;k<position.count;k+=5){
+   p.fromBufferAttribute(position,k);
+   const relief=p.y-bed(p.x,p.z);
+   assert.ok(distance(p.x,p.z)>track.width+40,'far mesh stays beyond the field margins');
+   min=Math.min(min,relief);max=Math.max(max,relief);
+  }
+  assert.ok(min<-.3&&max>.6,'the scan projects above ground with a buried seam');
+ }
+ for(const name of ['Vigne del Frantoio','Vigna delle Sorgenti','Orti del Fosso']){
+  const field=world.group.getObjectByName('Ginestre / '+name+' / contour courses');
+  const a=field.geometry.attributes.position;
+  for(let i=0;i<a.count;i+=9){
+   assert.ok(distance(a.getX(i),a.getZ(i))>track.width+1.2,'new retaining course is outside the road');
+  }
+ }
  const homes=[];
  world.group.traverse(o=>{
   if(!o.isInstancedMesh||o.name!=='Plaster / fieldstone dwellings')return;

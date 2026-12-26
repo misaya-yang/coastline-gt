@@ -155,22 +155,28 @@ function regionFrame(track,station,side,setback,rotate){
  return (u,v)=>[ax+tx*u+ox*v,az+tz*u+oz*v];
 }
 
-export function terrainReach(T,site,shape,{track,datum,ground,material,pigment,verge=[10,18]},collector){
+export function terrainReach(T,site,shape,{track,datum,ground,material,pigment,verge=[10,18],stoneMaterial},collector){
  const [name,station,side,setback,angle,long,wide,tall]=site;
  const place=collector??regionFrame(track,station,side,setback,angle);
  const {p,pigment:stone,water,idx}=shape;
  const points=new Float32Array(p.length),colour=new Float32Array(p.length);
  const runoff=new Float32Array(p.length/3*2),curve=new Float32Array(p.length/3);
  const index=idx.slice(),anchor=ground(...place(0,0)),seat=new Float32Array(p.length/3);
- const adaptBeds=site[8]!=='sandstone-valley';
+ const valley=site[8]==='sandstone-valley';
+ const facies=valley||site[8]==='runoff-collector'?new Float32Array(seat.length*4):null;
+ const occlusion=facies?new Uint8Array(seat.length):null;
+ const contact=facies&&stoneMaterial?.isMaterial;
+ const soilGain=contact?.57:1;
+ const stoneGain=contact&&!valley?.69:1;
  let exposed=0,lift=0;
  for(let i=0;i<p.length;i+=3){
   const u=p[i]*long,v=p[i+2]*wide,h=p[i+1]*tall,[x,z]=place(u,v);
   const soil=ground(x,z),clearance=smooth(track.width+verge[0],track.width+verge[1],datum.near(x,z).d);
-  const feather=water[i]/255,channel=water[i+1]/255,scree=water[i+2]/255;
+  const feather=water[i]/255,channel=water[i+1]/255;
+  const scree=valley?(water[i+2]&15)/15:water[i+2]/255;
   // Hard sandstone shelf dip is independent of the v slope under it.
   // Limit the adjustment on a raised existing cut to avoid a floating cap.
-  const bedding=adaptBeds&&feather>0
+  const bedding=!valley&&feather>0
    ?clamp(.64*(ground(...place(u*.86,Math.min(0,v*.18)))-soil)+.10*(anchor-soil),-2.2,1.20)*feather
    :0;
   const delta=(h+bedding)*clearance-.45;
@@ -181,13 +187,23 @@ export function terrainReach(T,site,shape,{track,datum,ground,material,pigment,v
   if(delta>.4){exposed++;lift=Math.max(lift,delta);}
   const cover=smooth(.06,1.54,delta);
   const sample=pigment?.(x,z)??{r:.412,g:.225,b:.134,channel:0,deposit:0,curvature:0};
-  colour[i]=mix(sample.r,stone[i]/255,cover);
-  colour[i+1]=mix(sample.g,stone[i+1]/255,cover);
-  colour[i+2]=mix(sample.b,stone[i+2]/255,cover);
+  colour[i]=mix(sample.r*soilGain,stoneGain*stone[i]/255,cover);
+  colour[i+1]=mix(sample.g*soilGain,stoneGain*stone[i+1]/255,cover);
+  colour[i+2]=mix(sample.b*soilGain,stoneGain*stone[i+2]/255,cover);
   runoff[i/3*2]=mix(sample.channel,.19+.62*channel,cover);
   runoff[i/3*2+1]=mix(sample.deposit,.64*scree+.13*channel,cover);
   curve[i/3]=mix(sample.curvature,-.22*feather+.39*channel+.13*scree,cover);
   seat[i/3]=cover;
+  if(facies){
+   // Same measured sandstone, packed sediment and short-range occlusion
+   // as the Chalk cut. Only the in-situ rock receives vertical varnish.
+   const k=i/3,unit=4*k;
+   facies[unit]=valley?feather:.31*feather;
+   facies[unit+1]=channel;
+   facies[unit+2]=scree;
+   facies[unit+3]=cover;
+   occlusion[k]=valley?(water[i+2]>>4)*17:0;
+  }
  }
  if(exposed<p.length*.072||lift<1.3)return;
  if(side<0){
@@ -199,6 +215,10 @@ export function terrainReach(T,site,shape,{track,datum,ground,material,pigment,v
  mesh.setAttribute('arroyos',new T.BufferAttribute(runoff,2));
  mesh.setAttribute('landformCurvature',new T.BufferAttribute(curve,1));
  mesh.setAttribute('ridgeLight',new T.Uint8BufferAttribute(rgb,2,true));
+ if(facies){
+  mesh.setAttribute('chalkBeds',new T.BufferAttribute(facies,4));
+  mesh.setAttribute('localOcclusion',new T.BufferAttribute(occlusion,1,true));
+ }
  mesh.setIndex(new T.BufferAttribute(index,1));
  mesh.computeVertexNormals();
  const {normal}=mesh.attributes,terrainNormal=new T.Vector3(),rockNormal=new T.Vector3();
@@ -211,10 +231,33 @@ export function terrainReach(T,site,shape,{track,datum,ground,material,pigment,v
   normal.setXYZ(i,terrainNormal.x,terrainNormal.y,terrainNormal.z);
  }
  mesh.computeBoundingBox();mesh.computeBoundingSphere();
- const result=new T.Mesh(mesh,material);
+ const result=new T.Mesh(mesh,contact?stoneMaterial:material);
  result.name='Painted Rim / '+name;result.receiveShadow=true;
  result.userData={station,side,formation:site[8],lift};
  return result;
+}
+
+// Contiguous unrolled sections end before the first detached fragment.
+// Weld the lighting attributes after bending both sections onto the survey.
+function valleyJoin(T,previous,panel,shape){
+ let cols=1;
+ const p=shape.p;
+ while(3*cols<p.length&&p[cols*3]===p[0])cols++;
+ let end=cols;
+ while(3*end<p.length&&p[end*3]>p[3*(end-cols)])end+=cols;
+ const now=panel.geometry.attributes;
+ if(previous){
+  const {attributes:prior,offset}=previous;
+  const normal=new T.Vector3(),other=new T.Vector3();
+  for(let k=0;k<cols;k++){
+   normal.fromBufferAttribute(prior.normal,offset+k).add(other.fromBufferAttribute(now.normal,k)).normalize();
+   prior.normal.setXYZ(offset+k,normal.x,normal.y,normal.z);
+   now.normal.setXYZ(k,normal.x,normal.y,normal.z);
+   const a=prior.localOcclusion.array,b=now.localOcclusion.array;
+   a[offset+k]=b[k]=Math.max(a[offset+k],b[k]);
+  }
+ }
+ return {attributes:now,offset:end-cols};
 }
 
 function collectorFrame(T,track,spine,side,span){
@@ -258,7 +301,7 @@ export async function installCanyonReaches(T,group,{track,datum,ground,low,rockM
  const [archive,floor,scarps]=await Promise.all([loadTerraces(T,low),floodplain,chalk]);
  const pigment=surveySurface(group),terrain=floor??ground;
  const section=new T.Group();section.name='Painted Rim / bedrock reaches and connected deposits';
- const environment={track,datum,ground:terrain,material:rockMaterial,pigment};
+ const environment={track,datum,ground:terrain,material:rockMaterial,pigment,stoneMaterial:scarps?.children?.[0]?.material};
  const template=(family,revision)=>archive[2*families.indexOf(family)+revision];
  const {juniper,waterTower}=group.userData.topographicalSurvey??{};
  for(const site of reaches){
@@ -286,12 +329,17 @@ export async function installCanyonReaches(T,group,{track,datum,ground,low,rockM
   const channel=terrainReach(T,site,shape,environment,collectorFrame(T,track,trail,site[2],span));
   if(channel)section.add(channel);
  }
+ const previous=[];
  for(const [i,[begin,end]] of valleyPanels.entries())for(const bank of [0,1]){
   const station=(begin+end)/2,side=bank===0?-1:1,label=bank===0?'right':'left';
   const site=[`East valley / ${begin}–${end} m ${label} bank`,station,side,0,0,1,1,1,'sandstone-valley'];
   const shape=archive[2*(families.length+i)+bank];
   const panel=terrainReach(T,site,shape,environment,valleyFrame(track,station,bank));
-  if(panel){panel.userData.range=[begin,end];section.add(panel);}
+  if(panel){
+   panel.userData.range=[begin,end];
+   previous[bank]=valleyJoin(T,previous[bank],panel,shape);
+   section.add(panel);
+  }else previous[bank]=null;
  }
  group.add(section);
  if(scarps)group.add(scarps);

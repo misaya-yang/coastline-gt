@@ -157,6 +157,10 @@ export function ginestreTerraceSafe(x,z) {
 
 export function seatGinestreScarp(track,place,{low=false}={}){
  for(const [rank,[cx,cz,az,count,scale]] of scarps.entries()){
+  // Grand cuts a much steeper face into this spur. A horizontal
+  // Coast Land Rocks shelf there projected its cut underside over the
+  // village roofs. The fitted Coastal Cliff rib now spans that face.
+  if(track.layout==='grand'&&cx===310&&cz===138)continue;
   for(let i=0;i<count;i++){
    if(low&&i%3===2)continue;
    const u=(i-(count-1)/2)*(3.12+.72*Math.sin(rank*2.74+i*1.31));

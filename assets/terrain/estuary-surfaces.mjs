@@ -80,6 +80,15 @@ float slab=eHash(floor(panel+.5));
 filth*=clamp(.31+2.73*scanLum,.48,1.37)*(.83+.20*sand+.12*slab-.34*stain-.26*max(saw.x,saw.y)*upper-.37*heel);
 diffuseColor.rgb*=mix(vec3(1.),vec3(1.10,.87,.73),stain*.67);`}
 `:''}
+// Truck aprons and open roofs share the substrate but have different wear.
+${maps&&!enamel&&!sheet?`
+float lane=upper*(1.-smoothstep(.10,.21,dot(diffuseColor.rgb,vec3(.21,.72,.07))));
+float turning=eNoise(euv*vec2(.062,.193)+.72*wetting);
+float oilLift=eNoise(euv*.69+turning);
+float stainPatch=smoothstep(.46,.77,.63*turning+.37*oilLift);
+filth*=1.-lane*(.05+.31*stainPatch);
+diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.74,.80,.79),lane*stainPatch);
+wetting=clamp(wetting+.16*stainPatch,0.,1.);`:''}
 float pooled=${wet?'smoothstep(.41,.79,wetting)*upper':'0.'};
 diffuseColor.rgb*=filth*(1.-.22*pooled);`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -98,7 +107,41 @@ normal=normalize(normal+(tE*nE.x+sE*nE.y)*inversesqrt(max(1e-12,max(dot(tE,tE),d
   return mat;
 }
 
-export function estuaryMaterials(T,wet,wind){
+// Local rolled panes in control rooms and cranes. Use the same metre
+// basis as the cladding under each rotated roof, including in the rain.
+function controlRoomGlass(material){
+ material.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+varying vec3 vShopEye;
+varying vec2 vShopPane;`)
+    .replace('#include <begin_vertex>',`#include <begin_vertex>
+vec3 localShopEye=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix)-position;
+vShopEye=abs(normal.x)>.72?localShopEye.zyx:localShopEye;
+vShopPane=vec2(abs(normal.x)>.72?position.z:position.x,position.y);`);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vShopEye;
+varying vec2 vShopPane;
+${industrialNoise}`)
+   .replace('#include <color_fragment>',`#include <color_fragment>
+vec2 shopCell=vShopPane*vec2(.92,1.31);
+vec2 pixel=fwidth(shopCell);
+vec2 edge=abs(fract(shopCell+.5)-.5);
+vec2 bars=(1.-smoothstep(vec2(.009),vec2(.028)+.47*pixel,edge))*(1.-smoothstep(vec2(.06),vec2(.28),pixel));
+float guard=max(bars.x,bars.y);
+float hazing=eHash(floor(shopCell));
+vec2 behind=vShopPane-vShopEye.xy/max(.34,abs(vShopEye.z))*2.56;
+float lit=eNoise(behind*vec2(.49,.33));
+float screen=smoothstep(.24,.39,abs(fract(behind.x*.23)-.5));
+diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.074,.105,.112)*(.65+.51*hazing),vec3(.039,.044,.043),guard);`)
+   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+roughnessFactor=mix(roughnessFactor+.119*hazing,.75,guard);`)
+   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+totalEmissiveRadiance+=mix(vec3(.005,.012,.018),vec3(.063,.051,.032),lit*lit)*(.45+.53*screen)*(1.-guard);`);
+ };
+ return material;
+}
+
+export function estuaryMaterials(T,wet,wind,low=false){
   const solid=(name,roughness,metalness=0,extras={})=>new T.MeshStandardMaterial({
     name,vertexColors:true,roughness,metalness,envMapIntensity:.59,...extras
   });
@@ -110,11 +153,12 @@ export function estuaryMaterials(T,wet,wind){
     iron:weathering(T,'Estuary / oxidised and galvanized parts',{roughness:.60,metalness:.44,enamel:true,wet}),
     rail:solid('Estuary / polished rail crown',wet?.42:.36,.63),
     rubber:solid('Estuary / seals, hose and tyres',.90,.01),
-    glass:solid('Estuary / enclosure glazing',.22,.24),
+    glass:solid('Estuary / enclosure glazing',wet?.16:.21,.023,{envMapIntensity:1.12}),
     paint:solid('Estuary / worn pavement paint',.85),
     reeds:solid('Estuary / reed and salt grass blades',.95,0,{side:T.DoubleSide}),
     water:estuaryWater(T,wet,wind)
   };
+  if(!low)controlRoomGlass(materials.glass);
   return materials;
 }
 

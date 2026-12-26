@@ -19,6 +19,11 @@ for(const [i,shape] of high.entries()){
  assert.ok(shape.attributes.position.array.every(Number.isFinite));
  assert.ok(low.index.count<.59*shape.index.count,'Low models have fewer triangles');
  assert.ok(Math.abs(low.boundingBox.max.y-shape.boundingBox.max.y)<.17,'Reduced tiers maintain the profile');
+ if(i<8&&i%2===1)for(const g of [shape,low]){
+  const c=g.attributes.color;
+  assert.equal(c.count,g.attributes.position.count);
+  assert.ok(Math.max(...c.array)-Math.min(...c.array)>.55,'Interior and exposed shoots use the Blender sky gap');
+ }
  if(i<8&&i%2===0)assert.ok(shape.boundingBox.min.y<-.05,'Boles have buried root skirts');
 }
 
@@ -46,6 +51,10 @@ for(const low of [false,true]){
  const datum={near(x,z){const p=track.project(x,z);return {d:Math.hypot(p.x-x,p.z-z),y:p.y};}};
  const {stems}=planHarunaWoods(track,ground,datum);
  const plan=planHarunaWoodlandCloses(track,ground,datum,stems,low);
+ for(const [start,end] of [[925,1120],[1340,1500],[2060,2240],[3400,3600]]){
+  assert.ok(plan.positions.some(p=>p.coppice&&p.s>=start&&p.s<=end&&p.scale[1]<4.8),
+   'Understory reaches the low toe near '+start);
+ }
  for(const s of [2880,3160,3470,3710,3998]){
   const within=site=>Math.abs(site.s-s)<80;
   assert.ok(plan.positions.some(within)&&plan.stone.some(within),'Forest and rock coexist along the entire upper traverse');

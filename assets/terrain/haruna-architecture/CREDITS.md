@@ -44,3 +44,9 @@ blender --background --factory-startup --python-exit-code 1 \
 The new fictional visitor area uses a timber management building, separate shelter, original unbranded parked vehicles, marked hardstands and walking paths. Coastline GT authored the geometry, coloring and lettering. Three terrain-seated clearings join the existing forest and the existing guardrail opening. The nearest ridges carry separate cedar and mixed hardwood stands. The site organization draws on the real Ikaho Forest Park management building, lookout shelters and trailhead parking. [Shibukawa City park photographs](https://www.city.shibukawa.lg.jp/kankou-site/kankou/000391/000394/p000231.html) · [Gunma Prefecture facility inventory](https://www.pref.gunma.jp/uploaded/attachment/158041.pdf#page=1)
 
 The parking and walkway use the luminance of Rob Tuytel’s CC0 Forest Ground 01 already loaded for Akina. The buildings share the existing Rob Tuytel CC0 Wood Planks Grey map and normals. [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) · [Wood Planks Grey](https://polyhaven.com/a/wood_planks_grey)
+
+Coastline GT fitted the lodge plinths to the final park grade, rebuilt
+the exposed roof framing, fascia, side lights and gable joinery, and
+restored the terrain bench under the car park. These changes to
+`haruna-reach.mjs` use the original project licence and the credited CC0
+surface materials above. No third-party building geometry was added.

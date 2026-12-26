@@ -62,6 +62,14 @@ for(const kind of Object.keys(hi))for(let i=0;i<coniferSeeds[kind].length;i++){
     farFaces+=distant.index.count/3;
   }
   assert(hi[kind][i].geometry[0].boundingBox.min.y<-.35,'Trunk extends into the verified floor');
+  for(const model of [hi,lo]){
+    const [trunk,leaves]=model[kind][i].geometry;
+    assert(leaves.boundingBox.min.y>.3,'Hanging whorls stay above the root collar');
+    if(kind!=='spruce'||i!==2){
+      assert(leaves.boundingBox.max.y>trunk.boundingBox.max.y,
+        'Healthy conifers have a foliated leader in both LODs');
+    }
+  }
 }
 
 const result=installAlpineValleyStand(T,new T.Group(),{track,ground,datum,landmarks:{}});

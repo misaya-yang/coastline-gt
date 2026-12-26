@@ -165,11 +165,18 @@ export function alderSkirtSites(track,ground,datum,landmarks,stems,low){
  for(const side of [-1,1]){
   const random=generator(36298+side*131);
   for(let s=stationMin;s<track.length;s+=4.6+random()*7.1){
-   const p=track.sample(s),d=side*(track.width+7+11*random()**1.6);
+   const p=track.sample(s),d=side*(track.width+6.3+10.7*random()**1.77);
    const x=p.x+Math.cos(p.yaw)*d,z=p.z-Math.sin(p.yaw)*d;
    const hollow=.25*(ground(x+3,z)+ground(x-3,z)+ground(x,z+3)+ground(x,z-3))-ground(x,z);
    const wet=clamp(.52+hollow*1.35);
    colony(s,side,x,z,4.6+random()*4.1,.25,wet,Math.round(12135*s*side));
+   // Extend the lower clonal patch across damp openings below the old
+   // growth. Follow the contour and keep the hard clearances in colony().
+   if(!low&&wet>.38&&Math.abs(d)>track.width+10.5){
+    const foot=side*(track.width+6.4+1.9*wet);
+    colony(s,side,p.x+Math.cos(p.yaw)*foot,p.z-Math.sin(p.yaw)*foot,
+      3.8+2.1*wet,.09,wet,Math.round(76283*s*side));
+   }
   }
  }
  return group;
@@ -191,13 +198,16 @@ export function alderSedgeSites(track,ground,datum,landmarks){
    const water=clamp(.42+(ground(x+3,z)+ground(x-3,z)+ground(x,z+3)+ground(x,z-3))*.5-2*y);
    const opening=clamp(.50+.24*Math.sin(.077*x-.06*z)+.31*Math.cos(.18*x+.067*z));
    if(rng()>.40+.41*opening+.38*water)continue;
-   const length=3.6+6.8*rng(),yaw=q.yaw+.72*(rng()-.5),breadth=1.4+3.6*rng();
-   const count=8+Math.round(11*water+8*opening);
+   // Moist bunchgrass follows the hollow, then trails into shorter,
+   // sparser tufts on the outer gravel. A group has a footprint rather
+   // than a line of equally isolated plants along the pavement.
+   const length=3.6+6.8*rng(),yaw=q.yaw+.51*(rng()-.5),breadth=1.4+2.9*rng();
+   const count=13+Math.round(21*water+9*opening);
    for(let i=0;i<count;i++){
     const r=Math.sqrt(rng()),a=2.4*i+rng();
     const u=length*r*Math.sin(a),v=breadth*r*Math.cos(a);
     const px=x+u*Math.sin(yaw)+v*Math.cos(yaw),pz=z+u*Math.cos(yaw)-v*Math.sin(yaw);
-    const height=(.25+.42*rng()+.26*water+.18*opening)*(1.1-.47*r);
+    const height=(.31+.49*rng()+.32*water+.16*opening)*(1.18-.51*r);
     const clear=datum.near(px,pz).d;
     if(clear<track.width+3.54+height*1.36||mill&&Math.hypot(px-mill.x,pz-mill.z)<24)continue;
     if(grand&&(alderLandingIsClear(px,pz)||alderOnLandingSpur(px,pz,.9)||alderOutwashLandingAt(px,pz,2)))continue;

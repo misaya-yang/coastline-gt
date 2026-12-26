@@ -87,6 +87,36 @@ function switchHouse(k,{w,d,h,high,isPump=false}){
   }
   k.slab('enamel',0x8f9385,[-w*.28,h+.93,-f*.13],[2.41,.64,1.74]);
   k.slab('iron',0x63756f,[-w*.28,h+1.3,-f*.13],[2.62,.14,1.93]);
+  // The intake face borders the quay. Model the covered motor bay on
+  // the other side with full-depth piers, its own truss and window returns.
+  const head=h+4.61,lower=h+.74;
+  const nr=Math.max(3,Math.floor(w/4.53)),span=(w-1.88)/nr;
+  for(let i=0;i<=nr;i++){
+    const x=(i-nr*.5)*span;
+    k.slab('concrete',i%2===0?0x9e9079:0x8e816d,[x,head*.50,-f-.32],[.56,head,.82]);
+    k.slab('concrete',frame,[x,.77,-f-.37],[1.08,1.55,1.1]);
+    if(i===nr)continue;
+    const u=x+span*.5;
+    k.slab('glass',glass,[u,h*.64,-f-.09],[span-.52,2.89,.163]);
+    k.slab('iron',wetIron,[u,h*.64-1.55,-f-.19],[span-.35,.27,.42]);
+    if(high)for(const e of [-1,1])k.slab('iron',frame,[u+e*span*.172,h*.64,-f-.28],[.11,2.97,.15]);
+  }
+  const rise=isPump?1.83:1.31,peak=head+rise;
+  for(const sign of [-1,1]){
+   const x=sign*(w*.5-.91);
+   k.slab('sheet',0x687979,[x,(lower+head)*.5,-.18],[.32,head-lower,d-.6]);
+   k.slab('glass',glass,[x+sign*.21,head-1.57,-.16],[.19,1.94,d*.63]);
+   const z=sign*(f-.24);
+   k.slab('sheet',0x77837c,[0,lower+.56,z],[w-1.69,1.16,.36]);
+   k.slab('glass',glass,[0,head-1.38,z],[w-1.79,2.76,.27]);
+   for(let i=0;i<=nr;i++)
+    k.slab('iron',wetIron,[(i-.5*nr)*span,head-1.32,z+sign*.19],[.217,2.85,.28]);
+   k.slab('sheet',0x5e726f,[0,(head+peak)*.5,sign*f*.5],[w+.13,.273,Math.hypot(f,rise)+.95],
+    [sign*Math.atan2(rise,f),0,0]);
+   const gable=[[x,head,-f],[x,peak,0],[x,head,f]];
+   k.face('sheet',frame,sign>0?gable:gable.reverse());
+   k.slab('iron',0x874531,[0,head+.05,sign*f],[w,.33,.69]);
+  }
   if(!isPump)return;
   for(const x of [-w*.31,w*.12,w*.37]){
     const R=x>0?.41:.56;

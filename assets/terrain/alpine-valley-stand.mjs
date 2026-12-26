@@ -106,7 +106,7 @@ export function buildAlpineConifer(T,kind,height,seed,far=false,distant=false){
   const flagged=seed===coniferSeeds[kind][2];
   const phase=random()*TAU,windX=Math.cos(phase),windZ=Math.sin(phase);
   const crownRadius=height*profile.radius,aged=kind==='spruce',young=kind==='juvenile',fir=kind==='fir';
-  const tip=profile.snap?(.78+.069*random()):young?.78:fir?.94:1;
+  const tip=profile.snap?((flagged?.76:.894)+.069*random()):young?.78:fir?.94:1;
   const reach=flagged?(young?.81:aged?1.13:fir?1.0:.88):1;
   const end=height*tip, leaning=height*profile.lean*(flagged?2.37:1);
   const spine=y=>{
@@ -161,14 +161,15 @@ export function buildAlpineConifer(T,kind,height,seed,far=false,distant=false){
     const ex=b[0]-a[0],ey=b[1]-a[1],ez=b[2]-a[2],run=Math.hypot(ex,ez)||1;
     const nx=-ez/run,nz=ex/run,k=needles.positions.length/3,steps=far&&!(flagged&&young)?[0,1]:[0,.53,1];
     for(const t of steps)for(const v of [-1,0,1]){
-      const w=v*radius*(.62+.38*Math.sin(t*Math.PI)),dip=Math.sin(t*Math.PI)*bow;
-      let y=a[1]+ey*t+w*tilt+dip-.14*Math.abs(w);
-      if(young){
-        const cushion=height*(.046+.023*t),gap=y-cushion;
-        y=cushion+.5*(gap+Math.hypot(gap,height*.065));
-      }
+      const w=v*radius*(.74+.26*Math.sin(t*Math.PI)),dip=Math.sin(t*Math.PI)*bow;
+      // Fork the blade across the midrib and roll it toward its tip.
+      // A horizontal view through the tree sees the hanging laterals.
+      const roll=tilt*(1.16-.42*t)+.16*(side?1:-1);
+      let y=a[1]+ey*t+w*roll+dip-(aged?.43:fir?.32:.22)*Math.abs(w);
+      const cushion=height*(young?.046+.023*t:.087+.017*t),gap=y-cushion;
+      y=cushion+.5*(gap+Math.hypot(gap,height*(young?.065:.030)));
       needles.positions.push(a[0]+ex*t+nx*w,y,a[2]+ez*t+nz*w);
-      needles.colors.push(light*(.78+.22*t),light*(.88+.12*t),light*(.70+.25*t));
+      needles.colors.push(light*(.82+.36*t),light*(.88+.31*t),light*(.70+.29*t));
       needles.uv.push((side+.023+.953*(v+1)*.5)*.5,.025+.95*t);
     }
     for(let j=0;j<steps.length-1;j++)for(let i=0;i<2;i++){
@@ -176,23 +177,36 @@ export function buildAlpineConifer(T,kind,height,seed,far=false,distant=false){
       needles.indices.push(a,b,a+1,a+1,b,b+1);
     }
   }
-  const spare=aged?spine(end*.88):null;
-  if(spare)limb(spare,[spare[0]+windX*height*.104,end*1.11,spare[2]+windZ*height*.104],trunkRadius*.23,.012,.70);
+  if(aged&&flagged){
+    const spare=spine(end*.88);
+    limb(spare,[spare[0]+windX*height*.084,end*1.035,spare[2]+windZ*height*.084],trunkRadius*.23,.012,.70);
+  }
+  // The shoot leader and upper whorl share the same silhouette in both
+  // LODs. Only the wind-broken spruce has an exposed tip.
+  if(!(aged&&flagged)){
+    for(let i=0;i<5;i++){
+      const az=phase+i*2.41,r=height*(.017+i*.011);
+      const p=spine(end-height*(.086+i*.015)),tip=spine(end);
+      const y=end+height*(.036-.024*i);
+      spray(p,[tip[0]+Math.cos(az)*r,y,tip[2]+Math.sin(az)*r],
+        height*(.022+i*.003),.44*(i%2?1:-1),i%2,.94,-height*.005);
+    }
+  }
   let live=0,broken=0,bare=0;
   for(let j=0;j<profile.levels;j++){
     if(distant&&j%3===1)continue;
     const t=j/profile.levels;
     const n=profile.branches-(t>.68?1:0)-(fir&&j%5===2?2:0);
     const start=phase+j*2.31+.17*Math.sin(j*3);
-    const crownStart=profile.crown+(aged?.024:0)+(flagged?(aged?-.10:.10):0);
+    const crownStart=profile.crown+(aged?-.013:0)+(flagged?(aged?-.054:.056):0);
     const level=(crownStart+(1-crownStart-.037)*t)*end;
     for(let i=0;i<n;i++){
       const angle=start+(i+(random()-.5)*.61)*TAU/n,root=level+(random()-.5)*height*.053;
       const leeward=Math.cos(angle-phase);
       const distortion=flagged?(.87-.36*leeward+.22*Math.sin(8*t+phase)):1;
       const broad=fir?(.82+.21*Math.sin(3.62*j+.12*phase))*(1+.12*Math.cos(leeward*6.4)):1;
-      const radius=height*profile.radius*reach*distortion*broad*(1-t)**(young?.7:kind==='larch'?.93:.78)*(.73+.49*random());
-      const growth=(random()-.5)*radius*.41,shade=(.48+.35*random())*(.89+.28*t);
+      const radius=height*profile.radius*reach*distortion*broad*(1-t)**(young?.7:kind==='larch'?.72:.69)*(.73+.49*random());
+      const growth=(random()-.5)*radius*.52,shade=(.57+.32*random())*(.93+.26*t);
       const tilt=(i%2===0?1:-1)*(.58+random()*.96);
       const sector=Math.cos(angle-phase-.9);
       const flagGap=flagged&&t<.90&&(leeward>.41 || (aged&&j%4===2&&i%3!==1));
@@ -212,23 +226,37 @@ export function buildAlpineConifer(T,kind,height,seed,far=false,distant=false){
       // every limb empty when its twiglets filtered into distant mips.
       // Start the fan back at the collar, curl it across the next whorl.
       const collar=endpoint(.068+.12*(i%3),.04*growth,-.026*radius);
-      const spread=young?.54:aged?.42:fir?.46:.369;
+      const spread=young?.55:aged?.47:fir?.49:.405;
       const fan=radius*spread*(.96+.16*Math.cos(6.7*t+i+phase));
       spray(collar,terminal,fan,tilt*.81,i%2,shade,radius*.071);
+      if(!distant&&t>.43&&t<.92&&((i+j)%2===0||kind==='larch')){
+        // Live shoots rise against the light above the old branch.
+        // Their projection fills the hollow below the next whorl
+        // without widening the sheltered footprint at ground level.
+        const bud=endpoint(.81,-.10*radius,Math.min(.062*height,.39*radius));
+        spray(endpoint(.18),bud,fan*.78,-.52*tilt,(i+1)%2,shade*1.14,-radius*.08);
+      }
       if((aged||young||fir&&t<.81||kind==='larch'&&(j+i)%3!==2)&&t<.91){
         // Turn a second needle plane down into the branch shadow so a crown
         // viewed horizontally still shows its hanging growth below the twig.
         const hanging=endpoint(.89,.12*radius,-(aged?.43:young?.32:fir?.38:.27)*radius);
         spray(endpoint(.044),hanging,(young?.46:.397)*radius,-.73*tilt,(i+1)%2,shade*.97,-.069*radius);
       }
-      const branches=far?(distant?0:2):kind==='larch'?3:4;
-      for(let q=0;q<branches;q++){
+      const branches=kind==='larch'?3:4;
+      // Distant whorls retain the tips. Remove the *inner* secondary
+      // sprays, which are hidden, to avoid changing the crown's extent.
+      for(let q=distant?branches:far?branches-2:0;q<branches;q++){
         const sign=q%2?-1:1;
-        const section=.22+q*.126;
+        const section=.20+q*.136;
         const root=endpoint(section);
-        const tip=endpoint(Math.min(.98,section+.35),sign*radius*(.21+.05*Math.sin(j+q)),-radius*.044);
-        if((!far||flagged&&aged)&&q<2)limb(root,tip,trunkRadius*.071,trunkRadius*.019);
-        spray(root,tip,radius*(aged?.285:kind==='larch'?.259:.294),tilt*sign,q%2,shade*(1.04+.095*q),radius*.063);
+        const weight=aged?.27:kind==='larch'?.09:fir?.17:.12;
+        const rise=radius*(.097*Math.sin(1.77*(j+i)+q)-weight+q*.045);
+        const tip=endpoint(Math.min(1.02,section+.41),sign*radius*(.29+.07*Math.sin(j+q)),rise);
+        if(!far&&q<2){
+          const spur=endpoint(section+.26,sign*radius*.16,Math.max(rise*.55,-root[1]*.46));
+          limb(root,spur,trunkRadius*.071,trunkRadius*.019);
+        }
+        spray(root,tip,radius*(aged?.26:kind==='larch'?.233:.273),tilt*sign*.81,q%2,shade*(1.04+.095*q),-radius*.058);
       }
     }
   }
@@ -314,7 +342,7 @@ export function installAlpineValleyStand(T,parent,{track,ground,datum,landmarks,
   const leaves=Object.fromEntries(Object.entries(profiles).map(([key,profile])=>{
     const mat=new T.MeshStandardMaterial({color:profile.tint,vertexColors:true,roughness:.92,
       side:T.DoubleSide,forceSinglePass:true,alphaTest:low?.149:.116,alphaToCoverage:!low,envMapIntensity:.48});
-    lightFoliage(T,mat,{center:key==='juvenile'?2.25:3.8,spread:2.15,transmission:key==='larch'?.38:.32});
+    lightFoliage(T,mat,{center:key==='juvenile'?1.89:2.45,spread:2.38,transmission:key==='larch'?.48:.39});
     return [key,mat];
   }));
   const needleDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,alphaTest:.17,side:T.DoubleSide});

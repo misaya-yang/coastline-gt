@@ -190,9 +190,44 @@ function grainWorks(k,{width,detail,paint=0xa5a596,height=27,river=false}){
       k.round('vessel',0x999a8b,[centre,build-.44,z],[centre,build+.04,z],4.89);
     }
   }
-  k.slab('concrete',paint,[width*.456,height*.67,-1.8],[9.93,height*1.34,14.3]);
+  // An enclosed bucket elevator rises from the bank between cylindrical
+  // bins, with the access stair and head machinery on separate bearings.
+  const hx=width*.456,rise=height*1.34,side=width>62?-1:1;
+  k.slab('concrete',paint,[hx,rise*.5,-1.8],[9.93,rise,14.3]);
+  k.slab('sheet',0x576f73,[hx+side*2.09,rise+2.37,-2.72],[5.09,4.79,9.66]);
+  k.slab('iron',wetStone,[hx+side*2.09,rise+4.89,-2.72],[5.79,.35,10.51]);
+  for(const sign of [-1,1]){
+    const edge=hx+sign*5.03;
+    k.slab('sheet',0x6e7e77,[edge,rise*.51,-4.73],[.53,rise*.98,4.15]);
+    for(let j=0;j<Math.floor(rise/3.76);j++){
+      const y=2.49+3.76*j;
+      k.slab('glass',0x526f70,[edge,y,1.88],[.18,1.91,4.89]);
+      k.slab('iron',wetStone,[edge+.16*sign,y-1.05,1.88],[.63,.19,5.36]);
+    }
+    k.slab('iron',0x885339,[edge,rise*.51,5.39],[.67,rise*1.02,.77]);
+    const q=-1.8+sign*7.21;
+    k.slab('sheet',0x667c79,[hx+1.74,rise*.46,q],[2.64,rise*.88,.41]);
+    k.slab('iron',wetStone,[hx-1.29,rise*.81,q],[7.15,.37,2.16]);
+    for(let j=0;j<=4;j++){
+      const x=hx-4.52+j*1.61;
+      k.slab('iron',steel,[x,rise*.81+.58,q+sign*.95],[.12,1.11,.134]);
+    }
+    k.slab('iron',steel,[hx-1.29,rise*.81+1.12,q+sign*.95],[7.17,.13,.14]);
+  }
+  for(let i=0;i<n;i++){
+    const tx=x0+i*9.7;
+    if(river)continue;
+    const h=i?height:height+3.8;
+    const at=height+.90+(tx-x0)*(height*.31-.90)/(width*.46-x0);
+    for(const side of [-1,1]){
+     const z=side*5.15;
+     k.slab('sheet',steel,[tx,h+.41,z],[2.4,.88,1.83]);
+     k.beam('iron',wetStone,[tx,h+.8,z],[tx,at,0],.86,.72);
+     if(detail)k.round('iron',steel,[tx,h*.35,z],[tx,h*.35+.19,z],4.82);
+    }
+  }
   k.slab('glass',0x5c7372,[width*.456,height*1.28,5.41],[7.43,1.6,.17]);
-  k.slab('sheet',0x828f87,[width*.46,height*1.364,-1.78],[11.3,.39,15.54]);
+  k.slab('sheet',0x828f87,[width*.46,rise+.12,-1.78],[11.3,.39,15.54]);
   k.beam('sheet',0x91998c,[x0,height+.90,0],[width*.46,height*1.31,0],3.18,2.72);
   for(let i=0;i<n;i+=2){
     const x=x0+i*9.7;

@@ -1,5 +1,6 @@
 import {layout,cells} from './ginestre-uplands-data.mjs';
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
+import {ginestreTour} from './ginestre-tour-plan.mjs';
 
 const [left,front,step,nx,nz] = layout;
 const right=left+step*(nx-1),back=front+step*(nz-1);
@@ -68,6 +69,54 @@ function standPatch(x,z,scale,seed) {
  const u=x/scale,v=z/scale,i=Math.floor(u),j=Math.floor(v);
  return mix(mix(noise(i,j,seed),noise(i+1,j,seed),smooth(0,1,u-i)),
   mix(noise(i,j+1,seed),noise(i+1,j+1,seed),smooth(0,1,u-i)),smooth(0,1,v-j));
+}
+
+// Keep the two layouts on the same structural datum. Only the nearby
+// building sites can limit a cut, pre-index their bearings once.
+const bearings=new Map();
+const sector=(x,z)=>Math.floor(x/58)+Math.floor(z/58)*1024;
+for(const site of ginestreTour){
+ const homes=site.belfry?[...site.houses,site.belfry]:site.houses;
+ for(const [x,z] of homes){
+  for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){
+   const id=sector(x+58*i,z+58*j);
+   if(!bearings.has(id))bearings.set(id,[]);
+   bearings.get(id).push([x,z]);
+  }
+ }
+}
+
+// Keep the broad watershed from the 14 m survey. Between the working
+// benches and the ridge, cut smaller ravines across tilted sandstone.
+// The transverse joints break the ribs at a different spacing to the
+// drainage network. All distances are metres, including the shoulder
+// reserve. Never move a terrace or its trees relative to the final bed.
+export function weatherGinestreDivide(x,z,y,distance){
+ if(distance<=56||x<181||y<=51)return y;
+ let w=.78*smooth(56,111,distance)*smooth(181,302,x)*smooth(51,85,y);
+ const homes=bearings.get(sector(x,z));
+ if(homes){
+  let r2=42*42;
+  for(let i=0;i<homes.length;i++){
+   const p=homes[i];
+   r2=Math.min(r2,(x-p[0])**2+(z-p[1])**2);
+  }
+  if(r2<=22*22)return y;
+  w*=smooth(22,42,Math.sqrt(r2));
+ }
+ const u=.76*x+.65*z,v=.76*z-.65*x;
+ const warp=standPatch(.73*u,v,92,823)-.5;
+ const cross=u+74*warp+14*(standPatch(u,v*.63,31,154)-.5);
+ const along=v+21*(standPatch(u,v,61,635)-.5);
+ const cut=standPatch(cross,along*.39,29,417);
+ const joint=standPatch(cross+.6*along,.47*along-.68*cross,16,295);
+ const scarp=standPatch(.8*cross,along*.57,49,347);
+ const ravine=1-smooth(.025,.21,Math.abs(cut-.51));
+ const spine=smooth(.39,.72,scarp)*(1-.8*ravine);
+ const contact=standPatch(cross*.32,(y-.17*along+.09*cross)*1.5,13,572);
+ const plate=smooth(.38,.64,contact+.2*(joint-.5));
+ const flank=(joint-.48)*(3.5+4*spine);
+ return y+w*(spine*(10.5+9.5*plate)-ravine*(5.5+7.2*scarp)+flank+4.2*(plate-.5));
 }
 
 const woodlandAtlases=new WeakMap();

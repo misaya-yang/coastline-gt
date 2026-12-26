@@ -1,3 +1,6 @@
+import {readSurvey95} from './survey-relief.mjs';
+import {installOuterHeadlands} from './port-industrial/outer-headlands.mjs';
+import {lightWorkingQuays} from './port-industrial/quay-light.mjs';
 import {growBank} from './port-industrial/embankment.mjs';
 import {canLoadCoastal} from './coastal-scans.mjs';
 import {assembly} from './port-industrial/geometry.mjs';
@@ -14,6 +17,21 @@ import {buildLaunchApron} from './port-industrial/launch-apron.mjs';
 import {installMeridianRenewal} from './port-industrial/renewal.mjs';
 import {buildCanalArmour} from './port-industrial/canal-bank.mjs';
 import {buildInnerHarbourGround,installInnerHarbour} from './port-industrial/inner-harbour.mjs';
+
+// Start with the port, then allow only a short grace period after the
+// working districts are ready. An absent or late DEM uses the coastal profile.
+export function startHeadlandSurvey(){
+  const abort=new AbortController();
+  const survey=readSurvey95('bayin',abort.signal).catch(()=>null);
+  return async ()=>{
+    let timer;
+    const deadline=new Promise(resolve=>{
+      timer=setTimeout(()=>{abort.abort();resolve(null);},240);
+    });
+    try{return await Promise.race([survey,deadline]);}
+    finally{clearTimeout(timer);}
+  };
+}
 
 function clearEnvelope(T,track,bounds,origin,yaw){
   const [x,z]=origin;
@@ -44,7 +62,7 @@ export async function installEstuary(T,parent,{track,groundY,low=false,weather='
   if(track.circuitId!=='city'||track.layout!=='grand')return null;
   const group=new T.Group();
   group.name='Meridian Freight Belt / eastern reclaimed shore';
-  const materials=estuaryMaterials(T,weather==='rain',wind);
+  const materials=estuaryMaterials(T,weather==='rain',wind,low);
   const sites=[];
   const stats={sites,skipped:[],scans:0};
   group.userData.estuary=stats;
@@ -89,6 +107,7 @@ export async function installEstuary(T,parent,{track,groundY,low=false,weather='
   buildEstuaryPonds(context);
   buildEstuaryDyke(context);
   buildEstuaryHarbour(context);
+  const finishSurvey=scan?startHeadlandSurvey():null;
   buildEstuaryBerths(context);
   buildGrainReach(context);
   buildLaunchApron(context);
@@ -104,5 +123,7 @@ export async function installEstuary(T,parent,{track,groundY,low=false,weather='
     stats.scans=ranges.filter(v=>v.status==='fulfilled').length;
   }
   await Promise.all([renewal,planting,districts]);
+  if(scan&&!low)group.bindQuayGround=lightWorkingQuays(T,group,materials);
+  installOuterHeadlands(T,group,low,await finishSurvey?.());
   return group;
 }

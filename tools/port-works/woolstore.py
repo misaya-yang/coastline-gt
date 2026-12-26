@@ -124,8 +124,38 @@ def wool_bond(detail):
         if x in (-12.75,8.21):
             for k in range(2):
                 box('Pressed bale stack',('steel',0xb6a589),(x-.52+k*1.27,1.02,10.13),(1.21,1.16,1.57),.049)
-    for x in (-10.76,0,10.76):
+    # The middle gable is carried on the lift piers. Its enclosed
+    # winding floor and lookout rise above the adjoining sorting lofts.
+    for x in (-10.76,10.76):
         pitched_roof(x,10.75,h,3.56,d,detail)
+    for side in (-1,1):
+        box('Winding loft side return',BOND,(side*5.13,21.37,0),(.47,4.84,22.45))
+        front=side*(d-.24)
+        for x in (-4.85,-1.6,1.6,4.85):
+            box('Tall lift head pier',CLAY,(x,21.34,front),(.91,4.96,.54),.025)
+            box('Pier head',ASHLAR,(x,23.52,front),(1.05,.37,.87),.021)
+        for x in (-3.215,0,3.215):
+            box('Set-back lantern sash',G,(x,21.58,front-side*.37),(2.62,3.09,.16),.016)
+            for y in (20.46,21.67,22.95):
+                box('Loft transom',IRON,(x,y,front-side*.19),(2.53,.109,.17))
+            if detail:
+                for j in (-1,1):
+                    box('Loft casement mullion',IRON,(x+j*.46,21.67,front-side*.19),(.075,2.65,.17))
+        for y in (19.53,23.46):
+            box('Headwall string course',CLAY,(0,y,front),(10.7,1.14,.51))
+    pitched_roof(0,10.75,23.98,3.82,d,detail)
+    # The inspection galleries bear on the cast ties between the sashes.
+    for a,b,y in ((-16.19,-3.71,8.92),(-.42,16.31,15.44)):
+        box('Inspection catwalk floor',VERDIGRIS,((a+b)/2,y,d+.91),(b-a,.23,1.91),.024)
+        for offset in (.57,1.18):
+            beam('Guard rail',IRON,(a,y+offset,d+1.77),(b,y+offset,d+1.77),.071)
+        n=math.ceil((b-a)/2.37)
+        for j in range(n+1):
+            x=a+(b-a)*j/n
+            beam('Gallery stanchion',IRON,(x,y,d+1.77),(x,y+1.21,d+1.77),.095)
+            beam('Tie back to masonry',IRON,(x,y-1.03,d-.04),(x,y-.12,d+1.64),.142,.18)
+        for x in (a,b):
+            beam('Return guard',IRON,(x,y+1.17,d),(x,y+1.17,d+1.77),.074)
     for a,b in ((-15.78,-4.56),(.52,15.71)):
         canopy(3,a,b,d,4.31,4.89,VERDIGRIS,detail)
     show_lift(detail)
@@ -135,13 +165,16 @@ def wool_bond(detail):
     box('Accumulator tower',BOND,(x,21.68,z),(5.73,6.02,5.72),.06)
     box('Maintenance gallery corbel',ASHLAR,(x,24.31,z),(6.41,.43,6.31),.047)
     box('Inlet tank enclosure',IRON,(x,25.44,z),(5.21,1.87,5.28),.067)
+    tube('Riveted roof reservoir',VERDIGRIS,(x,26.58,z),(x,30.26,z),2.77,22 if detail else 14)
+    for y in (26.92,28.47,30.25):
+        tube('Reservoir hoop',IRON,(x,y,z),(x,y+.13,z),2.88,22 if detail else 14)
+    tube('Tank vent',GOLD,(x,30.26,z),(x,31.45,z),.187,10)
     for u in (-1,1):
         for v in (-1,1):
             box('Stone gallery upright',ASHLAR,(x+u*2.56,25.48,z+v*2.55),(.49,1.92,.47),.025)
         for j in range(4):
             box('Gallery air intake',VERDIGRIS,(x+u*2.66,24.87+.36*j,z),(.36,.13,4.7))
     box('Parapet drip cap',LEAD,(x,26.58,z),(6.31,.41,6.3),.041)
-    tube('Hydraulic breather',IRON,(x,26.69,z),(x,28.76,z),.14,10)
 
 
 if __name__ == '__main__':

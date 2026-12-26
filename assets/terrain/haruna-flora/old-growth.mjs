@@ -5,7 +5,8 @@ import {shadeHarunaCanopy} from '../haruna-cedar.mjs';
 import {noteCanopy} from '../../../src/render/ground-cover.mjs';
 import {lightFoliage} from '../../../src/render/foliage-light.mjs';
 import {clearHarunaPlanting} from './reserves.mjs';
-import {loadHarunaNeedles} from './models.mjs';
+import {harunaDrainageClear} from '../haruna-drainage.mjs';
+import {loadHarunaNeedles,tintHarunaShoots} from './models.mjs';
 import {switchbackChutes,switchbackGroves,switchbackShelves} from './switchback-woods.mjs';
 import {gorgeGroves,gorgeShelves} from '../haruna-geology/gorge-plan.mjs';
 import {westGroves,westToes} from '../haruna-geology/forest-ravine-plan.mjs';
@@ -207,6 +208,36 @@ export function planHarunaWoodlandCloses(track,ground,datum,stems,low=false){
    }
   }
  }
+ // Deciduous coppice grows out of the soil between the lower boulders.
+ // These shaded pockets cannot support a mature bole. The open drain and
+ // visitor aprons keep their full service clearance on both terrain grids.
+ const scrub=random(560651);
+ const pockets=[
+  [221,461,-1],[570,657,1],[741,822,1],[875,1142,-1],[920,1058,1],
+  [1295,1522,1],[1597,1830,-1],[2047,2219,1],[2112,2362,-1],
+  [2318,2379,1],[2515,2610,1],[2728,2795,-1],[2990,3150,1],
+  [3376,3620,-1],[3736,3812,-1],[3938,4068,1],
+ ];
+ for(const [first,last,side] of pockets){
+  for(let center=first;center<last;center+=12+16*scrub()){
+   const band=13.5+2.7*scrub(),age=scrub(),run=4.9+7.6*scrub(),facing=tau*scrub();
+   for(let j=0;j<12;j++){
+    const s=center+Math.cos(facing+j*2.4)*run*(.47+.56*scrub());
+    const d=side*(band+2.6*Math.sin(facing+j*2.4)+scrub()*1.35);
+    const h=1.65+1.64*age+1.42*scrub()**2,angle=tau*scrub();
+    const w=h*(.84+.41*scrub()),tint=.90+.25*scrub();
+    const [x,z,road]=pointAt(track,s,d),height=ground(x,z);
+    if(height<road-2.54||height>road+3.12||datum.near(x,z).d<track.width+4.77+.67*w)continue;
+    const q=track.project(x,z),r=.63*w;
+    if(!clearHarunaPlanting(q.s,q.lateral,r)||!harunaDrainageClear(q.s,q.lateral,r))continue;
+    const [u,v]=gradeAt(ground,x,z,.61);
+    if(Math.hypot(u,v)>1.21)continue;
+    const y=rootAt(ground,x,z,.067*h)-.046;
+    if(height-y>.54||!taken.add(x,z,1.08+.13*h))continue;
+    positions.push({x,y,z,s,kind:3,scale:[w,h,w],angle,tint,coppice:true});
+   }
+  }
+ }
  return {positions,stone,duff};
 }
 
@@ -219,6 +250,7 @@ export function decodeHarunaWoodlandCloses(T,buffer){
   cursor+=4;
   if(n<12||cursor+n>view.byteLength)throw Error('Invalid Haruna close mesh');
   parts.push(decodeCoastalGeometry(T,buffer.slice(cursor,cursor+n)));
+  if(i<8&&i%2)tintHarunaShoots(T,parts[i],view,cursor,i<4);
   cursor+=n;
  }
  if(cursor!==view.byteLength)throw Error('Unexpected Haruna close pack suffix');
@@ -235,7 +267,7 @@ async function load(T,url){
 }
 
 function materials(T,maps,low,day,wet){
- const [bark,grain,oak,needles,leaves,bedrock,bedNormal,mulch,mulchSurface]=maps;
+ const [bark,grain,oak,needles,leaves,bedrock,bedNormal,mulch,mulchSurface,needleNormal]=maps;
  const cedar=new T.MeshStandardMaterial({map:bark,bumpMap:low?null:grain,bumpScale:.081,color:0xe2ccbb,roughness:wet?.84:.98});
  cedar.onBeforeCompile=shader=>{
   shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
@@ -252,7 +284,8 @@ function materials(T,maps,low,day,wet){
  cedar.customProgramCacheKey=()=>'Haruna / world-scaled cedar bark v1';
  const hardwood=new T.MeshStandardMaterial({map:oak,color:0xc4bfb0,roughness:wet?.87:.97});
  const sprigs=[needles,leaves].map((map,i)=>{
-  const m=new T.MeshStandardMaterial({map,color:i?0xf8f8ed:0xcfdbc0,side:T.DoubleSide,roughness:.91,
+  const m=new T.MeshStandardMaterial({map,vertexColors:true,color:i?0xfffaef:0xd8ddc5,side:T.DoubleSide,
+    normalMap:i?null:needleNormal,normalScale:new T.Vector2(.53,.53),roughness:wet?.79:.91,
     alphaTest:i?.27:.35,alphaToCoverage:!low,envMapIntensity:.20});
   lightFoliage(T,m,{center:.53,spread:1.94,transmission:i?.41:.22});
   shadeHarunaCanopy(T,m,false,day);
@@ -292,7 +325,7 @@ export function drawStand(T,root,sites,forms,mats,low){
   origin.scale.set(...scale);
   origin.updateMatrix();
   const h=scale[1];
-  return {x,z,y:y+h*.56,radius:Math.max(scale[0],h)*.79+2.6,
+  return {x,z,y:y+h*.56,small:h<4.8,radius:Math.max(scale[0],h)*.79+2.6,
    matrix:origin.matrix.clone(),stem:new T.Color(stemColors[kind]).multiplyScalar(tint),
    leaves:new T.Color(sprigColors[kind]).multiplyScalar(tint),tier:-1};
  });
@@ -321,7 +354,7 @@ export function drawStand(T,root,sites,forms,mats,low){
   let dirty=false;
   for(const r of rows){
    const d2=(p.x-r.x)**2+(p.z-r.z)**2;
-   const limit=r.tier===0?39:34;
+   const limit=r.small?(r.tier===0?21:17):r.tier===0?39:34;
    let tier=-1;
    if(d2<(reach+r.radius)**2){
     sphere.center.set(r.x,r.y,r.z);
@@ -378,6 +411,7 @@ export function installHarunaWoodlandCloses(T,parent,{track,ground,datum,stems=[
   coastalTexture(T,'haruna-flora/hardwood-shoots.webp'),coastalTexture(T,'regions/bedrock-albedo.webp',true,true),
   coastalTexture(T,'regions/bedrock-normal.webp',false,true),coastalTexture(T,'woodland-v98/leaf-litter-color.webp',true,true),
   low?null:coastalTexture(T,'woodland-v98/leaf-litter-surface.webp',false,true),
+  low?null:coastalTexture(T,'woodland-v98/fir-sprays-normal.webp',false),
  ]);
  const stands=[],batches=[],last=new T.Vector3(Infinity,Infinity,Infinity);
  const view=new T.Frustum(),clip=new T.Matrix4(),look=new T.Quaternion();

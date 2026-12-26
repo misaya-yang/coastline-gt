@@ -94,3 +94,19 @@ derivatives and [planting plan](biomes.mjs). The same plan checks both
 road legs and the concrete drainage clearances. The reference for the
 woodland edge was [Japan Tohge Project's Haruna bend](https://www.tohge-project.jp/tohge/?id=7).
 The reference photo stays outside the game.
+
+### Crown exposure and coppice
+
+Coastline GT rebuilt the asymmetric oak, hornbeam and cedar branches,
+lower maple pockets and the ridge atlas with the Blender scripts above.
+The folded sprays in both geometry tiers measure sky visibility against
+the detailed crown over sixteen upper-hemisphere rays. The editable
+Blender mesh exposes this as the point attribute `Canopy sky gap`. Only
+Haruna foliar meshes use byte 9 of each CLDG vertex for this fraction.
+The new geometry and atlas derivatives retain [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+The close cedar branches also use the existing [Fir Tree 01](https://polyhaven.com/a/fir_tree_01)
+OpenGL normal derivative `woodland-v98/fir-sprays-normal.webp`, from the
+photography by Rob Tuytel and model by Rico Cilliers. See the [woodland
+source notes](../woodland-v98/CREDITS.md#forest-edges-and-understory).
+No new reference media is distributed.

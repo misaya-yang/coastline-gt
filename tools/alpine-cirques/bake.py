@@ -802,6 +802,21 @@ def scarp_footings(field,survey,origin,count,step):
                 scree=clamp(.36+.48*slip+.28*wash+.25*flake-.31*exposed)
                 snow=spec['snow']*clamp(.75*cut+.27*wash+.24*slip-.11*exposed)
                 wet=clamp(.16+.31*wash+.36*cut+.27*cleavage-.15*cliff)
+                if spec.get('ridge'):
+                    # One high, broken drainage divide over the suspended
+                    # eastern road. Follow the observed spur, resolving a
+                    # steep lee face above the shallower gravel runout.
+                    cross=axis+4.2*(flake-.46)+7.1*(cleavage-.50)
+                    fold=noise(x/47,z/51,seed+5)
+                    shoulder=clamp((cross+54)/54)
+                    lip=1-smooth(-4.8,6.7,cross+4*roll)
+                    talus=1-smooth(2,46,cross)
+                    face=shoulder*(.49*lip+.51*talus)
+                    relief=spec['lift']*face*(.54+.6*fold+.29*roll)*(1-.89*cut)
+                    target=max(0,rise)*.72+.67+relief
+                    snow=max(snow,smooth(.26,.79,wash)*spec['snow']*talus)
+                    scree=clamp(.63-.51*face+.33*wash+.24*flake)
+                    exposed=clamp(.17+.92*face-.56*wash)
                 if spec.get('fill'):
                     # A thin, soil-bearing mantle on the outer moraine.
                     wash=smooth(.20,.78,.56*wash+.22*roll+.25*flake)
@@ -929,6 +944,79 @@ def pluck_rock(field, survey, count, step, windows):
         field[i]=(h,lift,soil)
 
 
+def split_beds(field,survey,origin,count,step):
+    # The scan windows are only a few metres across. First break up the
+    # supporting slope into larger, oblique slabs, then let the scan remove
+    # smaller pieces at the free edges. The joints have a common strike
+    # across tiles and continue behind the scree and into the hanging valley.
+    top=[y+max(0,r) for y,r,_ in field]
+    for k,(y,r,soil) in enumerate(field):
+        d=abs(survey[k][2])
+        # Thin till joins the grade at protected transitions. It carries
+        # small clasts, not another exposed bed or a second snowbank.
+        if r<=1.26 or d<17 or not (2<k%count<count-3 and 2<k//count<count-3):
+            continue
+        x,z=origin+k%count*step,origin+k//count*step
+        h=top[k]
+        dx,dz=((top[k+i]-top[k-i])/(2*step) for i in (1,count))
+        grade=math.hypot(dx,dz)
+        flex=sum(top[k+a]+top[k-a]-2*h for a in (2,2*count))/(4*step)
+        rock,snow,gravel,wet=soil[:4]
+        stripe=noise((x-.29*z)/77,(z+.25*x)/88,1712)
+        across=.78*x+.63*z+12*stripe
+        along=.78*z-.63*x
+        middle=noise((across+.43*h)/15,(along-.15*h)/42,635)
+        seam=noise((along-.5*across)/21,(h+.28*x-.16*z)/8.7,73)
+        fault=abs(.68*middle+.32*seam-.47)
+        cut=1-smooth(.008,.124,fault)
+        split=smooth(.32,.52,seam+.18*(middle-.47))
+        vulnerable=smooth(17,34,d)*smooth(1.26,3.4,r)
+        hard=smooth(.19,.83,grade+.24*rock)*(1-.48*gravel)*(1-.78*snow)
+        lift=(1.15+2.2*stripe+2.8*smooth(54,145,d))
+        crown=lift*(.82*split+.75*middle+.17-.96*cut-.32*gravel)
+        mantle=hard*vulnerable*max(-.42*r,min(7.2,crown))
+        # Snow persists where a concave grade traps sluff. Flat lips have
+        # real thickness and the edges descend as separate advances.
+        wind=(.6*dx-.8*dz)/max(1,grade)
+        cold=smooth(116,148,h+10*wind+14*(stripe-.5))
+        lee=smooth(-.29,.52,flex+.23*wind+.37*cut)
+        snowDepth=cold*(1-smooth(.43,.98,grade))
+        pocket=clamp(snowDepth*(.14+.95*lee+.38*middle-.48*split))
+        advance=smooth(.19,.62,pocket+.54*snow)
+        front=smooth(17,25,d)*smooth(1.26,2.1,r)
+        drift=advance*front*snowDepth*(.67+1.61*lee+.79*middle)
+        firn=max(snow,pocket*front)
+        fractured=clamp(rock+.45*hard*split-.37*cut*hard)
+        loose=clamp(gravel+.29*cut*hard-.28*split*hard)
+        field[k]=(y,r+mantle+drift,(fractured,firn,loose,wet,*soil[4:]))
+
+
+def drift_lips(field,survey,origin,count,step):
+    # The windward lip breaks above the melt channel, while lee tongues
+    # descend towards the foreland. Keep the base of the pass registered
+    # with the same counter-slope and protect both sides of each hairpin.
+    top=[y+max(0,r) for y,r,_ in field]
+    for k,(y,r,soil) in enumerate(field):
+        d=abs(survey[k][2])
+        if not (130<y<184 and 16<d<55):
+            continue
+        x,z=origin+k%count*step,origin+k//count*step
+        if not (2<k%count<count-3 and 2<k//count<count-3):continue
+        drift=noise((x-.37*z)/19,(z+.19*x)/33,246)
+        edge=noise(x/11,z/8,117)
+        reach=d+7.7*(drift-.51)+3.1*(edge-.5)
+        shelf=smooth(14,22,reach)*(1-smooth(26,48,reach))
+        grade=math.hypot(top[k+1]-top[k-1],top[k+count]-top[k-count])/(2*step)
+        basal=smooth(130,144,y)*(1-smooth(169,184,y))
+        valid=smooth(16,21,d)*(1-smooth(.42,1.16,grade))*basal
+        cover=smooth(.02,.48,drift+.37*edge)*valid*shelf
+        if cover<=0:continue
+        ice=(.76+1.61*drift+.38*edge+max(0,-r))*cover
+        rock,firn,gravel,water=soil[:4]
+        bed=(rock,max(firn,cover*.91),gravel,max(water,cover*.77),*soil[4:])
+        field[k]=(y,r+ice,bed)
+
+
 def glacial_erosion(field, origin, count, step, windows):
     # Trace the upper surface of each scan in a frame tangent to the bank.
     # Remove the best-fit plane of each window before using its relief.
@@ -988,8 +1076,14 @@ def detailed_beds(field, sky, survey, origin, count, step, relief, quality):
         j=(z-origin)//pitch*skip
         if (i,j) in active: continue
         k=j*count+i
-        if all(field[n][1]>.27 and abs(survey[n][2])>20
-               for n in (k,k+skip,k+skip*count,k+skip*(count+1))):
+        corners=(k,k+skip,k+skip*count,k+skip*(count+1))
+        # The old all-rock gate left a four-metre diagonal across the
+        # toe of each melt fan. Resolve those lips down to the buried
+        # rim while retaining a full road clearance for every corner.
+        firn=any(field[n][2][1]>.22 for n in corners)
+        if all(field[n][1]>.27 and abs(survey[n][2])>20 for n in corners) or (
+                firn and all(abs(survey[n][2])>16.4 for n in corners)
+                and any(field[n][1]>.16 for n in corners)):
             active.add((i,j))
     from functools import lru_cache
 
@@ -1026,7 +1120,21 @@ def detailed_beds(field, sky, survey, origin, count, step, relief, quality):
         if all(q in active for q in cells):
             rock,snow,gravel,wet=cover[:4]
             weight=(.43+.57*rock)*(1-.62*snow)*(1-.27*gravel)
-            dr=max(-r*.72,min(4.3,relief.get((x,z),0)*weight))
+            # Joint steps cut across the tangent of the projected
+            # Mountainside scan. On fresh breaks a discontinuous toe
+            # remains instead of smoothing all relief into one cushion.
+            blade=noise((x+.7*z+.3*(a+r))/6.8,(z-.5*x)/14.3,119)
+            fissure=noise((z-.46*x)/5.7,(a+r+.22*x-.31*z)/2.94,93)
+            plate=smooth(.46,.62,.63*blade+.37*fissure)
+            slot=1-smooth(.015,.128,abs(fissure-.46))
+            slab=(1.19*plate+.61*blade-.56*slot-.47)*smooth(1.26,2.1,r)
+            dr=max(-max(0,r)*.66,min(4.3,(1.48*relief.get((x,z),0)+slab)*weight))
+            dr*=smooth(.04,.62,r)
+            if snow>.15 and r>.15:
+                # Wind rounds a snow margin that formerly followed a
+                # straight triangle. Use the surveyed depth on its rim.
+                wind=noise((x+.61*z)/5.2,(z-.26*x)/2.7,832)
+                dr+=smooth(.15,.58,snow)*(.18+.44*wind)*smooth(.15,.75,r)
         return a,r+dr,cover,openness
 
     def fine(x,z):
@@ -1242,6 +1350,9 @@ def main():
     stepped_lips(field,survey,count)
     windows=relief_windows()
     pluck_rock(field,survey,count,step,windows)
+    split_beds(field,survey,origin,count,step)
+    if not classic:drift_lips(field,survey,origin,count,step)
+    stepped_lips(field,survey,count)
     sky=sky_access(field,count,step)
     relief={} if classic else glacial_erosion(field,origin,count,step,windows)
     bpy.ops.wm.read_factory_settings(use_empty=True)

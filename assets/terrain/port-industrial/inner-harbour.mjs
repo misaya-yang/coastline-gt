@@ -35,7 +35,7 @@ export const innerHarbourBuildings=Object.freeze([
   point:[853,-266],yaw:-1.21,range:715},
  {id:'electric-repair',kind:'pump-exchange',title:'Mercantile electric repair works',point:[564,-511],yaw:quarter},
  {id:'machine-foundry',kind:'open-workshop',title:'Later fabrication hall and court',point:[566,-573],yaw:1.36},
- {id:'parts-warehouse',kind:'quay-store',title:'Reclaimed goods and stores',point:[546,-656],yaw:quarter},
+ {id:'parts-warehouse',kind:'ropeworks',title:'Reclaimed goods and stores',point:[546,-656],yaw:quarter},
  {id:'dock-court-market',kind:'market-hall',title:'South dyke market house',point:[-69,-691],yaw:.31},
  {id:'western-workers-homes',kind:'worker-street',title:'West steps and workers row',point:[-170,-691],yaw:-.21},
  {id:'pond-workers-homes',kind:'worker-street',title:'Pond gardens and workers row',point:[-137,-685],yaw:.32},
@@ -401,10 +401,35 @@ function northTransferBelt(context){
    k.beam('iron',iron,[.42+side*5.17,eave+2.24,-5.28],[.42+side*5.17,eave+.29,7.41],.21);
   }
   k.slab('sheet',0x637978,[.42,eave+6.28,1.05],[12.13,.41,14.73]);
-  k.slab('sheet',0x70847c,[2.89,eave+7.05,1.18],[3.92,1.18,6.55]);
-  k.slab('iron',iron,[2.89,eave+7.69,1.18],[4.13,.18,6.91]);
-  k.round('iron',zinc,[3.78,eave+7.67,3.66],[3.78,eave+11.36,3.66],.079);
-  k.slab('iron',iron,[3.78,eave+10.68,3.66],[.11,.11,2.73]);
+  // The weigh gallery's offset instrument floor continues around the
+  // enclosed stair. A window ribbon with real returns faces the basin.
+  const base=eave+6.52;
+  k.slab('concrete',sandstone,[.71,base+.51,-1.91],[8.94,1.14,7.17]);
+  k.slab('sheet',0x687873,[.76,base+4.09,-1.61],[9.72,.42,8.52]);
+  for(const side of [-1,1]){
+   const x=.71+side*4.28;
+   k.slab('glass',0x4b6466,[x,base+2.44,-1.89],[.14,2.79,6.69]);
+   k.slab('iron',iron,[x,base+3.81,-1.89],[.42,.27,7.39]);
+   for(const z of [-5.29,-3.04,-.78,1.46]){
+    k.slab('iron',iron,[x,base+2.41,z],[.34,2.93,.24]);
+   }
+   const z=-1.89+side*3.24;
+   k.slab('glass',0x4d6c71,[.69,base+2.39,z],[8.42,2.74,.16]);
+   for(let j=-2;j<=2;j++)k.slab('iron',iron,[.71+j*2.12,base+2.44,z+side*.16],[.19,2.86,.29]);
+   k.slab('iron',oxide,[.71,base+1.17,z+side*.28],[8.96,.31,.70]);
+   // Projecting access walk with a clear view beneath the upper windows.
+   k.slab('iron',iron,[.42,eave+3.04,1.05+side*7.55],[11.82,.26,1.83]);
+   for(const y of [3.67,4.29])k.slab('iron',zinc,[.42,eave+y,1.05+side*8.34],[11.83,.076,.092]);
+   for(let j=-5;j<=5;j+=2){
+    k.slab('iron',iron,[.42+j,eave+3.67,1.05+side*8.34],[.093,1.29,.093]);
+    k.beam('iron',iron,[.42+j,eave+2.93,1.05+side*8.32],[.42+j,eave+2.14,1.05+side*6.56],.17);
+   }
+  }
+  for(const dy of [.18,1.66])k.slab('iron',zinc,[.68,base+4.31+dy,-1.69],[6.03,.22,5.32]);
+  k.slab('sheet',0x70847c,[.68,base+5.11,-1.69],[5.72,1.59,5.15]);
+
+  k.round('iron',zinc,[2.71,base+6.06,-.36],[2.71,base+10.76,-.36],.079);
+  k.slab('iron',iron,[2.71,base+9.88,-.36],[.11,.11,2.73]);
   const office=footing(k,at,3.62,-4.82,5.08,10.77,.31);
   k.slab('concrete',0x968774,[3.62,office+2.08,-4.82],[4.91,4.16,10.15]);
   k.slab('sheet',0x848477,[3.62,office+4.23,-4.82],[5.38,.23,10.81]);

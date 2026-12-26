@@ -131,7 +131,8 @@ class Fabric:
         self.instances = defaultdict(list)
         self.smooth_vertices = defaultdict(dict)
 
-    def face(self, style, points, colour, variation=1, smooth=False, corner_variation=None, uvs=None):
+    def face(self, style, points, colour, variation=1, smooth=False, corner_variation=None, uvs=None,
+             roughness=None):
         vector = Vector(points[1]) - Vector(points[0])
         normal = vector.cross(Vector(points[2]) - Vector(points[0]))
         if normal.length_squared < 1e-10:
@@ -153,6 +154,11 @@ class Fabric:
                 if smooth:junctions[p]=j
             loops.append(j)
         tints=[rgb(colour,q) for q in corner_variation] if corner_variation else [rgb(colour,variation)]*len(loops)
+        # Tint.a in this opaque batch is the multiplier for the base
+        # roughness. Both the exported scene and the game read it.
+        if roughness is not None:
+            assert style==4 and 0<roughness<=ROUGHS[4]
+            tints=[(*rgb[:3],roughness/ROUGHS[4]) for rgb in tints]
         shades.append((tints,smooth,uvs))
         faces.append(loops)
 
@@ -1018,6 +1024,11 @@ def palette(assets):
         dx=nodes.get('Principled BSDF');dx.inputs['Roughness'].default_value=ROUGHS[i]
         co=nodes.new('ShaderNodeVertexColor');co.layer_name='Tint'
         colour=co.outputs['Color']
+        if i==4:
+            finish=nodes.new('ShaderNodeMath');finish.operation='MULTIPLY'
+            finish.inputs[1].default_value=ROUGHS[i]
+            links.new(co.outputs['Alpha'],finish.inputs[0])
+            links.new(finish.outputs[0],dx.inputs['Roughness'])
         for texture,is_normal in zip(maps.get(i,()),(False,True)):
             if not texture:continue
             image=bpy.data.images.load(str(assets/texture),check_existing=True)

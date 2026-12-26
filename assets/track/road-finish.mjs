@@ -1,3 +1,4 @@
+import {wearSample} from './asphalt/aggregate.mjs';
 // Surface dressing only: all position, yaw, camber and collision truth belongs to track.mjs.
 // Palettes are original art direction; road widths, rail position and contact are never modified.
 const regions={
@@ -183,17 +184,18 @@ export function installFinish(material,id){
   const wear=material.userData.pavementWear;
   if(!wear)return;
   shader.uniforms.pavementWearMap={value:wear};
+  shader.uniforms.courseLarge={value:0};
   shader.uniforms.pavementProfile={value:new Float32Array(pavementProfiles[id]??pavementProfiles.ginestre)};
   shader.vertexShader=shader.vertexShader
    .replace('#include <common>','#include <common>\nvarying vec3 pavementPt;')
    .replace('#include <begin_vertex>','#include <begin_vertex>\npavementPt=vec3(position.xz,uv.x*2.1);');
   shader.fragmentShader=shader.fragmentShader
-   .replace('#include <common>','#include <common>\nvarying vec3 pavementPt;uniform sampler2D pavementWearMap;uniform vec4 pavementProfile;')
+   .replace('#include <common>','#include <common>\nvarying vec3 pavementPt;uniform sampler2D pavementWearMap;uniform vec4 pavementProfile;\n'+wearSample)
    .replace('#include <map_fragment>',`#include <map_fragment>
 #define CGT_PAVING_SCAN
 vec2 pavementTile=pavementPt.xy/30.;
-vec4 pavementA=texture2D(pavementWearMap,mat2(.936,.352,-.352,.936)*pavementTile);
-vec4 pavementB=texture2D(pavementWearMap,mat2(.561,-.827,.827,.561)*pavementTile*1.17+vec2(3.18,9.67));
+vec4 pavementA=readRoadSurvey(mat2(.936,.352,-.352,.936),pavementTile,vec2(0.));
+vec4 pavementB=readRoadSurvey(mat2(.561,-.827,.827,.561),pavementTile*1.17,vec2(3.18,9.67));
 float pavementBlend=smoothstep(.22,.72,roadFP);
 vec4 pavementScan=mix(pavementA,pavementB,.20+.60*pavementBlend);
 float pavingVariation=clamp((pavementScan.r-.50)*1.48,-.52,.50);
@@ -211,7 +213,7 @@ diffuseColor.rgb*=pavementProfile.w*(1.+pavingVariation*pavementProfile.x-.36*ag
 roughnessFactor*=clamp(pavementScan.a/.78,.79,1.08);
 roughnessFactor=mix(roughnessFactor,.985,gritBand*.50*pavementProfile.y);`);
  };
- material.customProgramCacheKey=()=>key+'|dry-road-macro-grain-2'+(material.userData.pavementWear?'|aerial-scan':'');
+ material.customProgramCacheKey=()=>key+'|dry-road-macro-grain-3'+(material.userData.pavementWear?'|aerial-scan':'');
 }
 // A second coordinate on the shoulder stores the distance past the pavement edge
 // and local plant coverage. Same material/draw; reads the broad shoulder scan that

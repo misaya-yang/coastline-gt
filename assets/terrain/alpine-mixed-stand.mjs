@@ -1,6 +1,7 @@
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {seeded95} from './natural-cuts.mjs';
 import {lightFoliage} from '../../src/render/foliage-light.mjs';
+import {crownFits} from './alpine-reach.mjs';
 
 // Warm terrace margins hold the larger broadleaves. In the higher draws,
 // a lower growth form shelters beneath spruce and loose larch canopies.
@@ -9,6 +10,19 @@ const bands=[
   [7039,-1,60,37,12,53],[7095,-1,62,42,16,57],[7140,-1,51,36,15,39],
   [7189,-1,61,39,17,58],[7235,-1,48,35,13,51],[7258,-1,44,58,19,37],[7296,1,54,39,19,41],
   [7337,-1,45,41,18,35],[7392,1,42,36,15,32],
+  // Short, wind-pruned alder on the protected side of the till. Leave the
+  // active wall drains, high snow slopes and open side of the col bare.
+  [657,-1,69,38,17,27],[795,1,73,31,15,30],[919,1,61,35,19,27],
+  [1001,-1,76,29,11,34],[1076,1,84,26,14,43],[1151,-1,48,25,13,31],
+  [1190,1,67,35,19,35],[1326,1,70,28,13,28],
+  // The eastern basin drains towards the valley. Several stream-side
+  // thickets run below, then across the planted conifer belt.
+  [2824,1,81,45,16,24],[2931,-1,67,34,19,31],[3014,1,85,27,12,37],
+  [3164,1,70,29,12,39],[3167,-1,60,36,15,32],[3276,-1,81,41,18,37],
+  [3380,1,66,30,15,34],[3481,-1,70,31,15,38],[3558,1,69,27,12,48],
+  [3631,-1,93,37,17,48],[3727,1,88,41,20,32],[3865,-1,71,31,16,39],
+  [4451,1,90,46,19,32],[4608,-1,59,29,13,32],[4724,1,70,31,17,31],
+  [6365,1,57,42,15,30],[6481,-1,79,29,14,26],[6651,-1,57,33,17,25],
 ];
 const colors=[0xb3ba8d,0xbcc395,0xa6b38d,0x9db287,0xc4c594];
 
@@ -28,14 +42,16 @@ export function alpineMixedStandSites(track,surface,datum,landmarks,low){
       const p=track.sample(station),x=p.x+Math.cos(p.yaw)*setback,z=p.z-Math.sin(p.yaw)*setback;
       if(datum.near(x,z).d<track.width+11.3||reserved.some(q=>Math.hypot(x-q.x,z-q.z)<(q.radius||5)+7))continue;
       const floor=surface(x,z);
-      if(floor<2.5||floor>73)continue;
+      if(floor<2.5||floor>112)continue;
       const dx=(surface(x+1.1,z)-surface(x-1.1,z))/2.2,dz=(surface(x,z+1.1)-surface(x,z-1.1))/2.2;
       const grade=Math.hypot(dx,dz);
       if(grade>.63)continue;
       const hollowDepth=(surface(x+4,z)+surface(x-4,z)+surface(x,z+4)+surface(x,z-4))*.25-floor;
       if(hollowDepth<-.81||hollowDepth>.93)continue;
       const sheltered=Math.max(0,1-(floor-25)*.020-.55*grade);
-      const height=2.23+(3.41+2.65*sheltered)*age**.73;
+      const exposure=Math.min(1,Math.max(0,(floor-58)/47));
+      const height=(2.23+(3.41+2.65*sheltered)*age**.73)*(1-.61*exposure);
+      if(!crownFits(surface,x,z,height,.46*height,true))continue;
       const xi=Math.floor(x/spacing),zi=Math.floor(z/spacing),key=xi+':'+zi;
       const gap=1.85+height*.52;
       let clear=true;

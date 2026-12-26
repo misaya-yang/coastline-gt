@@ -8,7 +8,7 @@ export function decodeSurvey95(data){
   out.hollow=((C[k]*(1-f)+C[k+1]*f)*(1-g)+(C[k+n]*(1-f)+C[k+n+1]*f)*g)/255;return out;
  };
 }
-export async function readSurvey95(id){
- if(id!=='akina'&&id!=='bayin')throw Error('No regional elevation survey');const response=await fetch(new URL('./regions/'+id+'-survey95.bin.gz',import.meta.url),{signal:AbortSignal.timeout(18000)});
+export async function readSurvey95(id,signal=AbortSignal.timeout(18000)){
+ if(id!=='akina'&&id!=='bayin')throw Error('No regional elevation survey');const response=await fetch(new URL('./regions/'+id+'-survey95.bin.gz',import.meta.url),{signal});
  if(!response.ok)throw Error('Survey HTTP '+response.status);let buf=await response.arrayBuffer();const b=new Uint8Array(buf);if(b[0]===31&&b[1]===139)buf=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();return decodeSurvey95(buf);
 }

@@ -5,10 +5,11 @@
 // by Rico Cilliers and Rob Tuytel. See woodland-v98/CREDITS.md and SOURCES.md.
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
 import {forestStemIndex} from './forest-habitat.mjs';
-import {alderFirSprays,alderForestNeedles,alderNeedles,alderStandConifer} from './alder-conifers.mjs';
+import {alderFirLaterals,alderForestNeedles,alderNeedles,alderStandConifer} from './alder-conifers.mjs';
 import {alderLitter,stampAlder} from './alder-ground.mjs';
 import {mountPlantBatches} from './mesa-flora/index.mjs';
 import {lightFoliage} from '../../src/render/foliage-light.mjs';
+import {bakeBranchSky} from './woodland-v98/branch-sky.mjs';
 import {lightAlderNeedles,shapeAlderCrown} from './woodland-v98/alder-needle-light.mjs';
 import {noteCanopy} from '../../src/render/ground-cover.mjs';
 import {alderCreek as creek,alderWater as water,alderRidgeGrove,mountAlderRidge} from './alder-ridge.mjs';
@@ -399,10 +400,10 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
  const mapleLeaf=broadleaf.clone();
  lightFoliage(T,broadleaf,{center:.47,spread:1.82,transmission:.22});
  lightFoliage(T,mapleLeaf,{center:.48,spread:1.44,transmission:.20});
- lightAlderNeedles(broadleaf);
- lightAlderNeedles(mapleLeaf);
+ lightAlderNeedles(broadleaf,!low);
+ lightAlderNeedles(mapleLeaf,!low);
  lightFoliage(T,pineNeedle,{center:.47,spread:1.93,transmission:.38});
- lightAlderNeedles(pineNeedle);
+ lightAlderNeedles(pineNeedle,!low);
  for(const leaf of [needle,far]){
   leaf.onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -418,7 +419,7 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
    `);
   };
   lightFoliage(T,leaf,{center:.47,spread:2.15,transmission:.41});
-  lightAlderNeedles(leaf);
+  lightAlderNeedles(leaf,!low);
  }
  // Native branch generations and the branch-aligned photograph share UVs.
  // That keeps the foliage attached even when an entire stand uses the far LOD.
@@ -429,7 +430,7 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
  // The nursery and live alder carry whole branches, while small shrubs
  // keep the original leaf-sized photograph. Low uses existing compact maps.
  const scans=!low&&canLoadCoastal()?Promise.all([
-  alderFirSprays(T),
+  alderFirLaterals(T),
   coastalTexture(T,'woodland-v98/fir-sprays-normal.webp',false).catch(()=>null),
   coastalTexture(T,'woodland-v98/alder-boughs.webp').catch(()=>null),
   coastalTexture(T,'port-industrial/street-tree-bark.webp',true,true).catch(()=>null)
@@ -450,7 +451,7 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
   }
   if(leafAtlas||boughs)for(const mat of [broadleaf,mapleLeaf]){
    mat.map=boughs??leafAtlas;
-   if(boughs)mat.alphaTest=.393;
+   if(boughs)mat.alphaTest=.442;
    mat.needsUpdate=true;
   }
   if(alderBark){
@@ -467,8 +468,8 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
   if(pineAtlas){pineNeedle.map=pineAtlas;pineNeedle.needsUpdate=true;}
   if(spray)for(const mat of [needle,far,pineNeedle]){
    mat.map=spray;
-   mat.color.setRGB(.84,.71,.92);
-   mat.alphaTest=mat===far?.365:.388;
+   mat.color.setRGB(.80,.68,.91);
+   mat.alphaTest=mat===far?.403:.434;
    if(normal&&mat!==far){
     mat.normalMap=normal;
     mat.normalScale.set(.76,.76);
@@ -653,6 +654,17 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   temp.updateMatrix();
   const leafTone=clamp(.86+.22*patch(site.x*.055+2,site.z*.06)+.050*(site.young?1:0),.85,1.15);
   color.setHex(site.color).multiplyScalar(leafTone);
+  // Damp, shaded lows keep the blue-green older needles. Exposed margins
+  // show a brighter yellow flush. Variation is coherent across a grove.
+  if(!low){
+   const opening=patch(.017*site.x+11,.019*site.z+47);
+   const tree=patch(.162*site.x-1.8,.158*site.z+5.3);
+   const flush=.49*opening+.28*tree+.23*Number(site.young);
+   const broad=type===mapleIndex||type===creekMapleIndex||type===broadleafIndex||type===broadleafIndex+1;
+   color.r*=broad?.86+.43*flush:.74+.62*flush;
+   color.g*=broad?.89+.18*flush:.89+.17*flush;
+   color.b*=broad?1.20-.47*flush:1.48-.73*flush;
+  }
   tiles.get(id).push({type,height:site.height,young:site.young,position:new T.Vector3(site.x,site.y+site.height*.50,site.z),
    radius:Math.hypot(site.height*.52,site.width*.36),matrix:temp.matrix.clone(),tint:color.clone(),tier:1,rank:0});
   counts[type]++;
@@ -696,6 +708,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
     const hardwood=maple||type>=broadleafIndex&&type<mapleIndex;
     const shade=maple?mapleLeaf:hardwood?broadleaf:(hasPines&&type>=stems.length)||type>=hemlockIndex?pineNeedle:low||tier?far:needle;
     const trunk=hardwood?smoothBark:bark;
+    if(!low)bakeBranchSky(T,crown);
     // The static sky survey keeps the complete set of matrices above.
     // Each moving LOD can only contain the active view's visible prefix.
     const capacity=Math.min(limit,counts[type]);

@@ -24,6 +24,10 @@ for(const [id,sky] of Object.entries(skies)){
   const bytes=await readFile(new URL(item.file,base));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
   assert.equal(bytes.length,item.bytes);
+  if(id==='city'){
+   // VP8 chroma blocks are visible after expanding the sunset's log radiance.
+   assert.equal(bytes.toString('ascii',12,16),'VP8L','Sunset must retain RGB at both resolutions');
+  }
  }
 }
 assert(estimateCover([.20,.36,.78])<.1&&estimateCover([.4,.45,.46])>.85);

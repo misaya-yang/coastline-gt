@@ -122,7 +122,7 @@ export function buildWatershed(T,field,low,slope=null,rockScan=null){
   rock.name='Tian Shan / high scree, snowfields and basin haze';
   if(slope||rockScan){
     rock.map=slope;
-    rock.customProgramCacheKey=()=>rockScan?'tianshan-outer-snow-beds':'tianshan-outer-measured-normal';
+    rock.customProgramCacheKey=()=>rockScan?'tianshan-outer-displaced-beds':'tianshan-outer-measured-normal';
     rock.onBeforeCompile=shader=>{
       if(rockScan)shader.uniforms.divideRock={value:rockScan};
       shader.vertexShader=shader.vertexShader
@@ -139,34 +139,53 @@ export function buildWatershed(T,field,low,slope=null,rockScan=null){
           vec3 outerSlope=vec3(divideN.xz*.47,0.);
           #endif
           float screeVein=clamp(.92+.58*outerSlope.z-.36*length(outerSlope.xy),.43,1.34);
-          float grain=0.;
+          float grain=0.,rockHeight=0.;
           ${rockScan?`
           // Same licensed oblique capture as the foreground, planar on
           // each facet. Select mineral and snow by grade, altitude and
           // measured channel curvature, independently of solar lighting.
-          vec3 q=divideP/92.;
+          vec3 q=divideP/81.;
           #ifdef USE_MAP
           vec3 weights=pow(abs(normalize(divideN)),vec3(3.));
           weights/=max(.001,dot(weights,vec3(1.)));
-          vec3 stone=texture2D(divideRock,q.zy).rgb*weights.x+
-            texture2D(divideRock,q.xz+vec2(.25,.67)).rgb*weights.y+
-            texture2D(divideRock,q.xy+vec2(.83,.38)).rgb*weights.z;
+          vec4 stone=texture2D(divideRock,mat2(.71,.704,-.704,.71)*q.zy)*weights.x+
+            texture2D(divideRock,mat2(.93,-.367,.367,.93)*q.xz+vec2(.25,.67))*weights.y+
+            texture2D(divideRock,mat2(.86,.51,-.51,.86)*q.xy+vec2(.83,.38))*weights.z;
+          rockHeight=stone.a-.775;
           #else
-          vec3 stone=texture2D(divideRock,vec2(.75*q.x-.65*q.z,q.y+.21*q.z)).rgb;
+          // One oblique plane collapses to vertical streaks on ridges
+          // parallel to that plane. Keep two cross-slope views on low.
+          float side=abs(divideN.x)/(abs(divideN.x)+abs(divideN.z)+.001);
+          vec4 stone=mix(texture2D(divideRock,mat2(.86,.51,-.51,.86)*q.xy+vec2(.83,.38)),
+            texture2D(divideRock,mat2(.71,.704,-.704,.71)*q.zy),side);
           #endif
-          grain=clamp((dot(stone,vec3(.213,.715,.072))-.117)*4.1,-.34,.67);
+          grain=clamp((dot(stone.rgb,vec3(.213,.715,.072))-.108)*6.1,-.56,.84);
+          #ifndef USE_MAP
+          grain*=.59;
+          #endif
           `:''}
           float highSnow=divideClimate.x*2240.-230.*divideClimate.y
-            -256.*(divideClimate.z-.5)-307.*outerSlope.z-130.*divideN.z+350.*grain;
+            -256.*(divideClimate.z-.5)-307.*outerSlope.z-130.*divideN.z+563.*grain-280.*rockHeight;
           float settled=smoothstep(1170.,1480.,highSnow)
             *(1.-.64*smoothstep(.36,.89,divideClimate.y+.22*length(outerSlope.xy)));
           vec3 limestone=mix(vec3(.071,.065,.059),vec3(.20,.153,.110),.5+.5*outerSlope.z);
-          vec3 exposed=mix(limestone*(.89+grain),vec3(.49,.54,.58),settled);
+          float fluting=smoothstep(-.61,.53,outerSlope.z+.42*grain);
+          vec3 highBed=mix(vec3(.041,.044,.039),limestone*(.96+grain),fluting);
+          vec3 exposed=mix(highBed,vec3(.49,.54,.58)*(.93+.24*grain),settled);
         `)
         .replace('#include <normal_fragment_maps>',`
           #include <normal_fragment_maps>
           vec3 slopeVector=mat3(viewMatrix)*vec3(outerSlope.x,.32,outerSlope.y);
           normal=normalize(normal+.93*(slopeVector-normal*dot(slopeVector,normal)));
+          #ifdef USE_MAP
+          // Reconstruct the scanned gradient in the frame of the actual
+          // compressed polar surface. Snow fills the small interstices.
+          vec3 du=dFdx(-vViewPosition),dv=dFdy(-vViewPosition);
+          vec3 u=cross(dv,normal),v=cross(normal,du);
+          float area=dot(du,u);
+          vec3 detail=(dFdx(rockHeight)*u+dFdy(rockHeight)*v)*sign(area)/max(.001,abs(area));
+          normal=normalize(normal-(1.-.66*settled)*detail*inversesqrt(.078+6.*dot(detail,detail)));
+          #endif
           diffuseColor.rgb=mix(diffuseColor.rgb,exposed,.84)*screeVein;
         `);
     };

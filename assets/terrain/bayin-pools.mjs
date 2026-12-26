@@ -60,6 +60,30 @@ export function installBayinRiverSurface(T,mesh,surface,weather){
  }};
 }
 
+// Elevation tangents toward the four horizon quadrants. The lobe looking
+// across a narrow channel sees the near bank instead of unbroken sky.
+// Sample the installed terrain once at load, including the closest slopes.
+export function bayinWaterShelter(pos,depths,surface,low){
+ const data=new Uint8Array(depths.length*4);
+ const distances=low?[14,42]:[7,15,27,45,73];
+ for(let i=0;i<depths.length;i++){
+  if(depths[i]<-.22)continue;
+  const x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2];
+  let east=0,south=0,west=0,north=0;
+  for(const d of distances){
+   east=Math.max(east,(surface(x+d,z)-y)/d);
+   south=Math.max(south,(surface(x,z+d)-y)/d);
+   west=Math.max(west,(surface(x-d,z)-y)/d);
+   north=Math.max(north,(surface(x,z-d)-y)/d);
+  }
+  data[i*4]=Math.min(255,east*255);
+  data[i*4+1]=Math.min(255,south*255);
+  data[i*4+2]=Math.min(255,west*255);
+  data[i*4+3]=Math.min(255,north*255);
+ }
+ return data;
+}
+
 // Shoreline tint and roughness follow the depth above the rendered bed.
 export function buildBayinPools(T,group,track,datum,surface,low,weather='clear',reaches){
  const pos=[],depths=[],flood=[],current=[],index=[],step=low?4:2.5;
@@ -116,6 +140,7 @@ export function buildBayinPools(T,group,track,datum,surface,low,weather='clear',
  geometry.setAttribute('bayinWaterDepth',new T.Float32BufferAttribute(depths,1));
  geometry.setAttribute('bayinWaterReach',new T.Uint8BufferAttribute(flood,1));
  geometry.setAttribute('bayinCurrent',new T.Float32BufferAttribute(current,2));
+ geometry.setAttribute('bayinBanks',new T.Uint8BufferAttribute(bayinWaterShelter(pos,depths,surface,low),4,true));
  geometry.setIndex(index);
  geometry.computeVertexNormals();
  geometry.computeBoundingSphere();
@@ -130,14 +155,14 @@ export function buildBayinPools(T,group,track,datum,surface,low,weather='clear',
   shader.vertexShader=shader.vertexShader
    .replace('#include <common>',`#include <common>
     attribute float bayinWaterDepth,bayinWaterReach;
-    attribute vec2 bayinCurrent;
+    attribute vec2 bayinCurrent;attribute vec4 bayinBanks;varying vec4 bankElevation;
     varying vec3 poolLocation;varying float poolDepth,floodReach;varying vec2 poolCurrent;`)
    .replace('#include <begin_vertex>',`#include <begin_vertex>
     poolLocation=(modelMatrix*vec4(position,1.)).xyz;poolDepth=bayinWaterDepth;floodReach=bayinWaterReach;
-    poolCurrent=bayinCurrent;`);
+    poolCurrent=bayinCurrent;bankElevation=bayinBanks;`);
   shader.fragmentShader=shader.fragmentShader
    .replace('#include <common>',`#include <common>
-    uniform float bayinPoolClock;varying vec3 poolLocation;varying float poolDepth,floodReach;
+    uniform float bayinPoolClock;varying vec4 bankElevation;varying vec3 poolLocation;varying float poolDepth,floodReach;
     varying vec2 poolCurrent;`)
    .replace('#include <color_fragment>',`#include <color_fragment>
     if(poolDepth<.038)discard;
@@ -189,6 +214,16 @@ export function buildBayinPools(T,group,track,datum,surface,low,weather='clear',
     normal=normalize(mat3(viewMatrix)*vec3(across.x,1.,across.y));`)
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
     // Shallow silt and emergent stubble break up the continuous sky glint.
+    vec3 reflectedRay=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+    vec4 lobes=max(vec4(reflectedRay.xz,-reflectedRay.xz),vec4(0.));
+    float incline=dot(bankElevation,lobes*lobes)/max(.01,dot(lobes,lobes));
+    float sight=reflectedRay.y/max(.01,length(reflectedRay.xz));
+    float shore=smoothstep(-.045,.082,incline-sight);
+    float cover=shore*(.80+.16*windFetch);
+    // Attenuate the sky by the soil and reed return at blocked angles.
+    // The directional lobe varies with the moving water normal and camera.
+    vec3 returnTint=mix(vec3(.22,.24,.17),vec3(.47,.40,.25),.5+.5*streak);
+    reflectedLight.indirectSpecular*=mix(vec3(1.),returnTint,cover);
     reflectedLight.indirectSpecular*=1.-(.25+.22*flowing)*floodplain*siltShelf;
     reflectedLight.directSpecular*=1.-.22*bakedPool*siltShelf;`);
  };

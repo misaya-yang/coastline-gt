@@ -4,6 +4,8 @@ import {gunzipSync} from 'node:zlib';
 import * as T from '../../../vendor/three/build/three.module.js';
 import {createTrack} from '../../../src/world/track.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
+import {harunaCutSections,cutSectors} from '../../../assets/terrain/haruna-geology/cut-faces.mjs';
+import {decodeCoastalGeometry} from '../../../assets/terrain/coastal-scans.mjs';
 import {decodeOutcrop} from '../../../assets/terrain/mesa-outcrops/loader.mjs';
 import {decodeHarunaElevation} from '../../../assets/terrain/haruna-geology/elevation.mjs';
 import {harunaFramePlan} from '../../../assets/terrain/haruna-slope-frame.mjs';
@@ -14,6 +16,7 @@ function field(path){
  const data=gunzipSync(readFileSync(new URL('../../../assets/terrain/'+path,import.meta.url)));
  return data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
 }
+const cutTriangles=[];
 for(const low of [false,true]){
  const track=createTrack(T,null,{circuitId:'akina',quickArt:true});
  const terrain=createTerrain(T,new T.Scene(),track,{low,quickArt:true});
@@ -73,8 +76,44 @@ for(const low of [false,true]){
   }
   assert.ok(exposed>0&&outward>.7*exposed,'Visible scan faces downhill at '+site.s);
  }
+ // The highway between the uphill shoulders and the lower switchback
+ // previously showed the smooth survey grid between isolated toe rocks.
+ // Check both the foot and upper face of the *rendered* fitted formations.
+ const sections=harunaCutSections(T,track,surface,datum);
+ const source=low?decodeCoastalGeometry(T,field('haruna-geology/cut-bed-low.geo.gz')):lowerScan;
+ const faces=cutSectors(T,track,source,surface,sections.filter(q=>q.s>900&&q.s<1550));
+ assert.ok(faces.length>0&&faces.length<28,'Cull the cuts by short reaches, without one draw per fragment');
+ cutTriangles.push(faces.reduce((sum,m)=>sum+m.geometry.index.count/3,0));
+ const reaches=[[1010,1110],[1380,1490]];
+ for(const [first,last] of reaches){
+  const toe=new Set(),cap=new Set();
+  for(const {s,geometry} of faces){
+   if(s>last+16||s<first-42)continue;
+   const {position,normal,seam,uv}=geometry.attributes;
+   assert.equal(position.count,uv.count);
+   let buried=0;
+   for(let j=0;j<position.count;j+=13){
+    const x=position.getX(j),y=position.getY(j),z=position.getZ(j);
+    assert.ok(Math.abs(y-surface(x,z)-seam.getX(j))<.0003,'Image and terrain use a common contact height');
+    if(seam.getX(j)<0)buried++;
+    if(seam.getX(j)<.12)continue;
+    const at=track.project(x,z);
+    assert.ok(Math.abs(at.lateral)>track.width+4.7,'Upper and lower blocks stay behind the guardrail');
+    assert.ok(harunaDrainageClear(at.s,at.lateral,0),'Spillways are not buried by the new scan');
+    assert.ok(Number.isFinite(normal.getY(j)),'Fitted scan has a finite normal');
+    if(at.s<first||at.s>=last)continue;
+    const band=Math.floor((at.s-first)/13);
+    if(y-at.y>10)cap.add(band);
+    if(y-at.y<7)toe.add(band);
+   }
+   assert.ok(buried>0,'Formation perimeter enters the terrain');
+  }
+  assert.ok([...toe].filter(b=>cap.has(b)).length>=4,'The cut spans multiple physical shelves at '+first);
+ }
  const works=harunaFramePlan(track,surface,datum);
  const anchors=works.anchors.filter(([x,,z])=>{const {s}=track.project(x,z);return s>=1930&&s<=2080;});
  assert(anchors.length>=15,'the saddle cut must carry structural plates');
  console.log('Haruna saddle',{low,count:sites.length,minCoverage,maxCoverage,nearest,anchors:anchors.length});
 }
+
+assert.ok(cutTriangles[1]<.52*cutTriangles[0],'The low tier uses the reduced survey without removing the upper rock');

@@ -10,7 +10,7 @@ export function exchangeTower(body,materials,lot,stories,floor,podium,wall){
  const hotel=x<190||z<0;
  // The centre of the exchange has a pair of staggered commercial spines.
  // Outside the centre a converted mill or hotel steps down to the river.
- const count=point?30:east?24:central?stories+4:hotel?Math.max(10,stories-4):stories;
+ const count=point?36:east?21:central?stories+(z>108?2:6):hotel?Math.max(10,stories-4):stories;
  const ridge=podium+count*floor;
  const shaft=hotel?0x977b63:point?0x4b6469:east?0x837769:0x556e71;
  const lintel=hotel?0xa49883:0x738184;
@@ -29,7 +29,54 @@ export function exchangeTower(body,materials,lot,stories,floor,podium,wall){
   wallPier(w*.48*f,podium*.5,d*t,.59,podium,.68,lintel);
   wallPier(w*t,podium*.5,d*.48*f,.68,podium,.59,lintel);
  }
- if(hotel){
+ if(point||central&&z>105){
+  // The exchange's signal tower rises between two return wings. The other
+  // end of the block carries a much lower limestone trading hall. The
+  // setbacks are whole occupied floors above the common street arcade.
+  const light=point?0x8d9c98:0xb8ac96;
+  const cap=point?0x425a60:0x70645a;
+  const stop=point?count-12:count-5;
+  const fins=point?4:6;
+  mass(0,0,w*.96,d*.95,0,stop,point?0x3e5962:wall);
+  mass(-w*.043,-d*.12,w*.77,d*.68,stop,count-2,shaft);
+  mass(-w*.05,-d*.18,w*.58,d*.46,count-2,count,cap);
+  for(const side of [-1,1]){
+   // The vertical elevation mouldings bear on the original street piers.
+   const Y=podium+floor*stop;
+   for(let j=0;j<=fins;j++){
+    const u=(j/fins-.5)*.91;
+    wallPier(w*u,(Y+podium)*.5,d*.479*side,point?.43:.51,Y-podium,.68,light);
+    if(j%2===0)wallPier(w*.487*side,(Y+podium)*.5,d*u,.69,Y-podium,.59,light);
+   }
+   const core=w*(side*.346-.043),h=ridge-2*floor;
+   wallPier(core,(h+podium)*.5,-d*.12,w*.116,h-podium+1.03,d*.74,light);
+   screen(core,h+.71,-d*.12,w*.13,.54,d*.76,cap);
+   for(const y of [Y-2*floor,Y-.83,h-.45]){
+    const high=y>Y;
+    screen(high?-w*.043:0,y,side*d*(high?.344:.489)-(high?d*.12:0),
+     w*(high?.79:.99),.91,.47,cap);
+   }
+   if(!low)for(let j=1;j<stop;j+=point?4:3){
+    screen(0,podium+j*floor,d*side*.493,w*.96,.25,.55,light);
+   }
+  }
+  if(point){
+   // Open navigation beacon crown, stepped aerials and enclosed lift house.
+   const cx=-w*.05,cz=-d*.18;
+   for(const a of [-1,1])for(const b of [-1,1]){
+    wallPier(cx+w*.256*a,ridge+4.19,cz+b*.207*d,.76,8.49,.63,light);
+   }
+   screen(cx,ridge+8.42,cz,w*.59,.56,d*.48,light);
+   screen(cx,ridge+3.11,cz,w*.38,6.21,d*.31,cap);
+   for(const [a,h] of [[-.213,15.63],[.164,9.44]]){
+    screen(cx+w*a,ridge+8.58+h*.5,cz,.44,h,.44,light);
+    screen(cx+w*a,ridge+9.31,cz,1.11,1.33,1.09,cap);
+   }
+  }else{
+   screen(-w*.05,ridge+1.93,-d*.18,w*.51,3.86,d*.43,cap);
+   screen(-w*.05,ridge+3.97,-d*.18,w*.55,.28,d*.47,light);
+  }
+ }else if(hotel){
   // Deep piers carry the old hotel and its stepped two-storey lantern.
   const lo=count-3;
   mass(0,0,w*.97,d*.96,0,lo,wall);

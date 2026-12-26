@@ -313,13 +313,17 @@ def alder(young, tier):
                     v=start+j*(count+1)+i
                     bark[3].extend(((v-count-2,v-count-1,v),(v-count-2,v,v-1)))
 
-    def spray(base, axis, lift, length, width, tile):
+    def spray(base, axis, lift, length, width, tile, roll):
         axis=unit(axis);side=unit(np.cross(lift,axis));up=unit(np.cross(axis,side))
         root=len(foliage[0])
-        for j,(v,spread) in enumerate(((0.,.28),(.52,1.),(1.,.24))):
+        for j,(v,spread) in enumerate(((0.,.55),(.48,1.12),(1.,.70))):
+            tilt=roll+.60*(v-.46)
+            edge=side*math.cos(tilt)+up*math.sin(tilt)
+            cross=up*math.cos(tilt)-side*math.sin(tilt)
+            mid=base+axis*length*v+up*length*(.57*v-.83*v*v)
             for i in (-1,0,1):
-                p=base+axis*length*v+side*width*i*spread+up*width*(.31*v-.27*abs(i))
-                vertex(foliage,p,unit(up+side*.17*i),(tile+.025+.95*(i+1)/2)*.25,.025+.95*v)
+                p=mid+edge*width*i*spread-cross*width*.51*abs(i)
+                vertex(foliage,p,unit(cross+edge*.43*i),(tile+.025+.95*(i+1)/2)*.25,.025+.95*v)
             if j:
                 a=root+(j-1)*3
                 foliage[3].extend(((a,a+1,a+4),(a,a+4,a+3),(a+1,a+2,a+5),(a+1,a+5,a+4)))
@@ -347,24 +351,30 @@ def alder(young, tier):
             a=k*2.399963+rng.uniform(-.19,.22)+stem*1.8
             length=(.27 if young else .34)*(np.sin((y-.24)/.84*np.pi)**.77+.11)
             length*=rng.uniform(.74,1.18)*(1.-.30*stem)
-            reach=np.array([np.cos(a),np.sin(a),.47+rng.uniform(-.14,.25)])
+            reach=np.array([np.cos(a),np.sin(a),.49+rng.uniform(-.32,.36)])
             origin=trunk(y,lean)
-            bend=origin+reach*length*.46
-            end=bend+(reach+np.array([.10*np.sin(a),.12*np.cos(a),.24]))*length*.56
+            # Light gaps favour curved ascending limbs, with subordinate
+            # forks carried below the outer crown instead of a radial fan.
+            drift=.36*math.sin(3.41*k+1.67*stem)
+            bend=origin+reach*length*.43
+            end=bend+(reach+np.array([drift*np.sin(a),-drift*np.cos(a),.12]))*length*.57
             tube([origin,bend,end],[.011*(1.-y*.38),.005,.0018],.12)
             for j in range(5):
                 angle=a+(-1)**j*(.34+.19*j)+rng.uniform(-.17,.18)
-                axis=np.array([np.cos(angle),np.sin(angle),.58+.08*j])
-                v=rng.uniform(.12,.88)
+                inclination=.44+.54*math.sin(2.23*j+1.75*k)+.17*y
+                axis=np.array([np.cos(angle),np.sin(angle),inclination])
+                v=.11+.155*j+.18*rng.random()
                 base=bend+(end-bend)*v
                 l=length*rng.uniform(.29,.67)
                 w=l*rng.uniform(.30,.50)
                 if j<tier or (tier==2 and j==4 and k%2==1):
                     continue
                 tip=base
-                spray(tip,axis,np.array([0.,0.,1.]),l,w,(k+j)%4)
+                roll=.87*math.sin(3.92*k+.81*j)
+                spray(tip,axis,np.array([0.,0.,1.]),l*1.13,w*.97,(k+j)%4,roll)
                 if tier==0:
-                    spray(tip,axis,np.array([.72*np.sin(a),-.72*np.cos(a),1.]),l*.74,w*.84,(k+j+2)%4)
+                    opposite=np.array([np.cos(angle-.98),np.sin(angle-.98),.45-inclination*.68])
+                    spray(tip,opposite,np.array([0.,0.,1.]),l*.90,w*.88,(k+j+2)%4,-roll-.32)
     return arrays(*bark),arrays(*foliage)
 
 

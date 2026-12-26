@@ -7,6 +7,24 @@ export async function loadHarunaNeedles(T) {
   return await alderFirSprays(T) ?? coastalTexture(T, 'woodland-v98/alder-needles.webp');
 }
 
+// The spare byte of the 14-byte CLDG vertex stores the fraction of sky
+// visible above each leaf cluster. Occluded parts still transmit indirect
+// light through gaps in the actual photographed needles.
+export function tintHarunaShoots(T,shape,view,offset,cedar){
+  const count=shape.attributes.position.count;
+  const color=shape.attributes.color??new T.BufferAttribute(new Float32Array(count*3).fill(1),3);
+  for(let p=0;p<count;p++){
+    const raw=view.getUint8(offset+12+p*14+9);
+    if(!raw)continue;
+    const light=Math.sqrt((raw-1)/254);
+    const scale=(cedar?.66:.61)+.85*light;
+    const flush=light*light;
+    color.setXYZ(p,color.getX(p)*scale*(.97+.19*flush),color.getY(p)*scale,
+      color.getZ(p)*scale*(1.10-.35*flush));
+  }
+  shape.setAttribute('color',color);
+}
+
 export function decodeHarunaWoods(T, buffer) {
   const view = new DataView(buffer), stems = [];
   let offset = 0;
@@ -33,6 +51,7 @@ export function decodeHarunaWoods(T, buffer) {
           [shade, shade * (i ? 1.00 : .97), shade * .91], p * 3);
       }
       shape.setAttribute('color', new T.BufferAttribute(colors, 3));
+      if(i)tintHarunaShoots(T,shape,view,offset-size,kind>=3);
       parts.push(shape);
     }
     stems.push(parts);

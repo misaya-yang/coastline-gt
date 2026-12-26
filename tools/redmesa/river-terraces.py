@@ -8,6 +8,7 @@ import struct
 import sys
 
 import bpy
+import bmesh
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -417,6 +418,45 @@ def colluvial_apron(section, economy, seed):
     return points, colors, seats, gullies, sediments, faces
 
 
+def clast_forms(low):
+    """Simplify each closed stone once, retaining its measured aspect ratio."""
+    forms = []
+    for name in ("rocks-01-a", "rocks-01-b", "rocks-01-c", "rocks-01-d", "boulder-02", "boulder-05"):
+        path = Path.cwd() / f"assets/terrain/mesa-outcrops/{name}-far.geo.gz"
+        raw = gzip.decompress(path.read_bytes())
+        magic, n, ni, width, extent = struct.unpack_from("<4sIIIf", raw)
+        assert magic == b"MSO1" and width == 2
+        coords = []
+        for i in range(n):
+            x, y, z = struct.unpack_from("<hhh", raw, 20 + 13 * i)
+            coords.append((x * extent / 32767, -z * extent / 32767, y * extent / 32767))
+        index = struct.unpack_from(f"<{ni}H", raw, 20 + 13 * n)
+        faces = [index[i : i + 3] for i in range(0, ni, 3)]
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(coords, [], faces)
+        edit = bmesh.new()
+        edit.from_mesh(mesh)
+        bmesh.ops.remove_doubles(edit, verts=list(edit.verts), dist=0.0002)
+        edit.to_mesh(mesh)
+        edit.free()
+        obj = bpy.data.objects.new(name, mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        reduce = obj.modifiers.new("Far silhouette", "DECIMATE")
+        reduce.ratio = (49 if low else (198 if name.startswith("boulder") else 87)) / len(mesh.polygons)
+        reduce.use_collapse_triangulate = True
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=reduce.name)
+        mesh.validate()
+        mesh.update()
+        mesh.calc_loop_triangles()
+        points = [v.co.copy() for v in mesh.vertices]
+        faces = [tuple(f.vertices) for f in mesh.loop_triangles]
+        forms.append((points, faces, max(p.z for p in points)))
+        bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.meshes.remove(mesh)
+    return forms
+
+
 def make(name, geometry, span, tier, collection, material, variant):
     points, colors, seats, gullies, sediments, faces = geometry
     data = bpy.data.meshes.new(name)
@@ -454,6 +494,39 @@ def pack(data):
         masks = [round(255*lane[i].value) for lane in lanes]
         rows.append(struct.pack('<hhhBBBBBB', round(x*100), round(z*100), round(y*100), *color, *masks))
     return bound+b''.join(rows)+struct.pack('<'+'H'*len(index), *index)
+
+
+def pack_with_occlusion(mesh, neighbours):
+    """Pack loose fraction and short-range sky loss into two half-byte fields."""
+    vertices, triangles = [], []
+    for obj in neighbours:
+        offset = len(vertices)
+        vertices.extend(v.co[:] for v in obj.vertices)
+        obj.calc_loop_triangles()
+        triangles.extend(tuple(offset + i for i in tri.vertices) for tri in obj.loop_triangles)
+    solid = BVHTree.FromPolygons(vertices, triangles, all_triangles=True)
+    up = Vector((0.0, 0.0, 1.0))
+    rays = []
+    for i in range(18):
+        r = ((i + 0.5) / 18) ** 0.5
+        rays.append(Vector((r * cos(i * 2.399963), r * sin(i * 2.399963), (1 - r * r) ** 0.5)))
+    archive = bytearray(pack(mesh))
+    ambient = []
+    for point in mesh.vertices:
+        frame = up.rotation_difference(point.normal)
+        origin = point.co + point.normal * 0.046
+        penalty = 0.0
+        for ray in rays:
+            _, _, _, distance = solid.ray_cast(origin, frame @ ray, 3.7)
+            if distance is not None:
+                penalty += smooth(3.7, 0.29, distance)
+        amount = penalty / len(rays)
+        ambient.append(amount)
+        j = 4 + point.index * 12 + 11
+        archive[j] = (round(amount * 15) << 4) | round(archive[j] / 17)
+    field = mesh.attributes.new("Short range occlusion", "FLOAT", "POINT")
+    field.data.foreach_set("value", ambient)
+    return bytes(archive)
 
 
 def main():
@@ -494,13 +567,14 @@ def main():
             obj = make(f'colluvial apron {j+1} | {term}',geometry,section[0],tier,coll,material,14+j)
             geoms.append(pack(obj))
             print(f'{obj.name}: {len(obj.vertices)} vertices / {len(obj.loop_triangles)} tris')
+        forms=clast_forms(tier==1)
         for i,(begin,end) in enumerate(SECTIONS):
             for bank,face in enumerate(('right','left')):
-                geometry = valley_section(begin,end,bank,tier==1)
+                geometry = valley_section(begin,end,bank,tier==1,forms)
                 obj = make(f'East valley {begin}–{end} m {face} bank | {term}',geometry,
                            (end-begin,WIDTH),tier,coll,material,16+2*i+bank)
                 bpy.data.objects[obj.name].location = (begin-2768+(end-begin)*.5, 650+bank*152+tier*420, 0)
-                geoms.append(pack(obj))
+                geoms.append(pack_with_occlusion(obj, [obj]))
                 print(f'{obj.name}: {len(obj.vertices)} vertices / {len(obj.loop_triangles)} tris')
         channel = make(f'South Rim gravel collector | {term}', south_rim_channel(tier==1),
                        (620,46), tier, coll, material, 26)

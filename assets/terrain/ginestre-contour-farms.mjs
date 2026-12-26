@@ -21,6 +21,15 @@ const grandFields=[
  {name:'Vigna della Sella',x:569,z:-365,yaw:3.02,span:94,tiers:[0,8.4,17,26.3],crop:'vine',seed:91213,soil:true},
  {name:'Oliveto delle Fonti',x:405,z:-733,yaw:2.87,span:90,tiers:[0,9.8,19.7],crop:'olive',seed:63217,soil:true},
  {name:'Vigna della Costa Bassa',x:205,z:-417,yaw:.48,span:86,tiers:[0,9.0,18.2],crop:'vine',seed:88819,soil:true},
+ // Classic crosses these south-facing fields. Only Grand has an
+ // unbroken slope between the two streets of the Vallone.
+ {name:'Vigne del Frantoio',x:228,z:176,yaw:3.07,span:35,tiers:[0,7.4,14.8,22.1],crop:'vine',seed:35721,soil:true},
+ {name:'Oliveto dei Castagni',x:244,z:148,yaw:3.02,span:39,tiers:[0,8.2,15.7],crop:'olive',seed:61428,soil:true},
+ {name:'Fascia Bassa del Rio',x:245,z:185,yaw:3.12,span:43,tiers:[0],crop:'olive',seed:96124,soil:true},
+ // Follow the two opposite crossfalls of the spring valley. The
+ // farmhouse lane opens between the orchard and the old vineyard.
+ {name:'Vigna delle Sorgenti',x:505,z:-555,yaw:-1.52,span:76,tiers:[0,7.6,15.2,23.9],crop:'vine',seed:16273,soil:true},
+ {name:'Orti del Fosso',x:468,z:-563,yaw:1.72,span:92,tiers:[0,9.7,21.6],crop:'olive',seed:46218,soil:true},
 ];
 
 function randomAt(seed) {

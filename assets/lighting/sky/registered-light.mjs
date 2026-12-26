@@ -1,9 +1,10 @@
 import {skyGradation} from './gradation.mjs';
+import {loadDaySheet,pairSky,sheetSource} from './cloud-sheet.mjs';
 import {regionalPlateFile,solarRegistration} from './regional-sky.mjs';
 // Directions are measured from +X toward +Z. Plate rotations are shared
 // by the visible dome, cloud projection and the filtered environment.
 // The visible hemisphere, ground bounce, specular lobes and sun share a basis.
-// Only the selected clear route requests its own exposure.
+// A clear route loads its own exposure and, where needed, a CC0 cloud field.
 import {coastalTexture} from '../../terrain/coastal-scans.mjs';
 
 // The port capture was metered on the horizon. At 2.24 degrees the
@@ -44,14 +45,15 @@ const vertex=`
  }`;
 const fragment=`
  ${skyGradation}
+ ${sheetSource}
  uniform sampler2D radiance;
  #ifdef REGIONAL_PLATE
-  uniform vec3 plateSolar,sdir,layerHaze,solarHaze;
+  uniform vec3 plateSolar,layerHaze,solarHaze;
   uniform float forwardHaze;
  #endif
- uniform vec3 low,soil;
+ uniform vec3 low,soil,sdir;
  #ifdef ESTUARY
-  uniform vec3 sdir,seaHaze,solarHaze;
+  uniform vec3 seaHaze,solarHaze;
  #endif
  uniform float level;
  varying vec3 axis;
@@ -65,6 +67,9 @@ const fragment=`
   #endif
   vec3 encoded=skyCode(radiance,polar);
   vec3 sky=(exp2(7.6*encoded)-1.)*.2*level;
+  #ifdef SCATTERED_CLOUD
+   sky=scatterCloud(sky,d,sdir);
+  #endif
   // Angular width of the haze stays below the low sun on the docks.
   #ifdef ESTUARY
    // At sea level a cold bank of cloud faces away from the setting sun.
@@ -96,7 +101,11 @@ export async function installCelestial(T,renderer,scene,terrain,id,low=false,lay
  const info=skies[id];
  const source=(low&&info.lowPlate)||info.plate;
  const suffix=low&&!source?'.sky-low.webp':'.sky.webp';
- const texture=await coastalTexture(T,'../lighting/sky/'+(source?regionalPlateFile(source):id+suffix),false);
+ const sunDir=new T.Vector3(...celestialDirection(id));
+ const [texture,sheet]=await pairSky(
+  coastalTexture(T,'../lighting/sky/'+(source?regionalPlateFile(source):id+suffix),false),
+  accept=>loadDaySheet(T,id,low,sunDir,info.sun,info.energy,accept)
+ );
  texture.wrapS=T.RepeatWrapping;
  const graded=!low&&(id==='city'||id==='ginestre'||id==='haruna'||!!source);
  texture.minFilter=graded?T.LinearMipmapLinearFilter:T.LinearFilter;
@@ -104,8 +113,9 @@ export async function installCelestial(T,renderer,scene,terrain,id,low=false,lay
  texture.generateMipmaps=graded;
  texture.needsUpdate=true;
  const uniforms={
+  ...sheet,
   ...(estuary?{seaHaze:{value:new T.Color(0x788795)},solarHaze:{value:new T.Color(0xdcb48b)}}:{}),
-  low:{value:new T.Color(estuary?0x788795:info.horizon)},sdir:{value:new T.Vector3(...celestialDirection(id))},
+  low:{value:new T.Color(estuary?0x788795:info.horizon)},sdir:{value:sunDir},
   soil:{value:new T.Color().setRGB(...info.ground)},level:{value:info.level},radiance:{value:texture}
  };
  if(source)Object.assign(uniforms,{
@@ -116,7 +126,7 @@ export async function installCelestial(T,renderer,scene,terrain,id,low=false,lay
  function dome(probe){
   const mesh=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
    vertexShader:vertex,fragmentShader:fragment,side:T.BackSide,depthTest:false,depthWrite:false,
-   uniforms,blending:T.NoBlending,defines:{...(source?{REGIONAL_PLATE:1}:{}),...(estuary?{ESTUARY:1}:{}),...(probe?{DIFFUSE_CAPTURE:1}:{}),...(graded?{CONTINUOUS_SKY:1}:{})}
+   uniforms,blending:T.NoBlending,defines:{...(sheet?{SCATTERED_CLOUD:1}:{}),...(source?{REGIONAL_PLATE:1}:{}),...(estuary?{ESTUARY:1}:{}),...(probe?{DIFFUSE_CAPTURE:1}:{}),...(graded?{CONTINUOUS_SKY:1}:{})}
   }));
   mesh.name='Atmosphere / '+id+' measured radiance';
   mesh.frustumCulled=false;mesh.renderOrder=-10000;mesh.userData.photographicSky=true;
@@ -134,9 +144,9 @@ export async function installCelestial(T,renderer,scene,terrain,id,low=false,lay
    sphere.geometry.dispose();sphere.material.dispose();generator.dispose();
   }
  }
- try{integrate();}catch(error){texture.dispose();throw error;}
+ try{integrate();}catch(error){texture.dispose();uniforms.dayCondensate?.value.dispose();throw error;}
  terrain.refreshSky=integrate;
- terrain.disposeSky=()=>{env?.dispose();env=null;};
+ terrain.disposeSky=()=>{env?.dispose();env=null;uniforms.dayCondensate?.value.dispose();};
  const sea=terrain.sea?.material.uniforms;
  if(sea?.coastPlate){
   sea.coastPlate.value=texture;

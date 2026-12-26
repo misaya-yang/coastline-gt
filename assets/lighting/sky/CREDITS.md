@@ -11,6 +11,10 @@ Poly Haven publishes the Radiance panoramas under [CC0 1.0](https://polyhaven.co
 
 The [source manifest](SOURCES.json) records the exact downloads, checksums, measured sun positions and exposure. The Coastline GT derivative crops each upper hemisphere, meters radiance over roughly 4–37 degrees elevation, resamples and stores relative radiance as a logarithmic WebP. WebGL samples that data without sRGB conversion and undoes the logarithm before tone mapping. The sun azimuth and elevation align with the scene's directional light, and the bottom seven degrees blend into the route's horizon colour. Each visible daytime route requests its own image. Rain and fog use their existing skies and do not request these images. The Alpine and Bayin probes remain separate. With floating-point render targets, Alder Mill rotates the existing Kloppenheim capture to the forest key and both Red Mesa layouts reuse the Rustig Koppie source documented below. The visible sky, prefiltered illumination and projected cloud cover share the measured solar coordinates. The Red Mesa shoulder also uses the existing [public-domain NPS talus sample](../../terrain/mesa-beds/README.md) and [survey orthophoto](../../terrain/mesa-orthophoto/SOURCES.md) across the boundary with the floodplain. There is no new external image source.
 
+### Daylight cloud transfer
+
+Coastline GT's [cloud projection](cloud-sheet.mjs) reuses two of the CC0 captures credited above. Forest and Red Mesa read the Kloofendal cloud structure. Ginestre, Port Meridian and daytime Haruna use Sunflowers. At load time the renderer removes the donor solar disc, estimates opacity from chromaticity and stores linear-light luminance with square-root encoding. A finite layer projects these values into each route's sky and reflection probe. Direct shading uses the same layer on high quality except at the port's grazing sunset. The layer heights and scattering parameters are artistic approximations. Low quality limits the two-channel field to 1024 × 256. The original photographs and their hashes are unchanged.
+
 Rebuild offline with the exact HDR downloads saved as the asset identifier plus the .hdr extension. Run `python3 tools/bake-regional-sky.py /path/to/hdr-originals` from the repository root. The HDR originals do not ship.
 
 
@@ -34,6 +38,8 @@ The driving renderer derives the illumination and visible hemisphere from the sa
 | Haruna | [Kloppenheim 02 (Pure Sky)](https://polyhaven.com/a/kloppenheim_02_puresky) | Greg Zaal | Jarod Guest |
 
 Coastline GT crops the 4K upper hemisphere, registers the measured solar or lunar maximum by an integer column shift, meters the horizon and applies a logarithmic encoding. Low quality uses an area integral of the same exposure in scene-linear light at 2048 × 512. The renderer filters a separate roughness pyramid from the same sky after limiting the direct disc and adding local ground bounce. The old Kloppenheim 06 backdrop remains the direct-render fallback.
+
+Both Port Meridian derivatives retain all three logarithmic colour channels with lossless WebP. This prevents chroma blocks from the transport codec appearing in the low-contrast sunset when radiance is expanded. The original radiance capture, solar direction and exposure are unchanged.
 
 See [CELESTIAL.json](CELESTIAL.json) for original URLs, azimuths, exposure, SHA-256 digests and derivatives. Recreate with `python3 tools/bake-regional-sky.py --celestial /path/to/hdr-originals` and the source filenames listed as asset identifiers with the .hdr extension.
 

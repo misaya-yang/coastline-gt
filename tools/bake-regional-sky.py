@@ -39,7 +39,7 @@ def digest(blob):
     return hashlib.sha256(blob).hexdigest()
 
 
-def bake(source, expected_width, target_luma, heading=None, compact=False):
+def bake(source, expected_width, target_luma, heading=None, compact=False, *, preserve_rgb=False):
     data = cv2.imread(str(source), cv2.IMREAD_UNCHANGED)
     if data is None or data.shape != (expected_width // 2, expected_width, 3):
         raise ValueError(f"{source} is not the expected complete Radiance panorama")
@@ -69,7 +69,9 @@ def bake(source, expected_width, target_luma, heading=None, compact=False):
     # the global tone mapper, preserving the captured relative luminance.
     encoded = np.rint(np.log2(1 + 5 * resized) * (255 / 7.6)).clip(0, 255).astype(np.uint8)
     buf = io.BytesIO()
-    Image.fromarray(encoded).save(buf, "WebP", quality=100, method=6)
+    # Re-expanding a dim sunset amplifies the block edges of 4:2:0 chroma.
+    # VP8L keeps the original RGB log samples, including those sent to the IBL.
+    Image.fromarray(encoded).save(buf, "WebP", lossless=preserve_rgb, quality=100, method=6)
     payload = buf.getvalue()
     return payload, dict(width=w, height=h, sourceAzimuthUV=sun_u,
                          sourceElevationDeg=sun_altitude * 90, linearExposure=exposure,
@@ -91,7 +93,8 @@ def main():
     profiles = HARUNA if args.haruna else FRUITA if args.fruita else CELESTIAL if args.celestial else PROFILES
     for region, (identifier, source_width, luma, *angle) in profiles.items():
         hdr = args.originals / (identifier + ".hdr")
-        payload, calibration = bake(hdr, source_width, luma, *angle)
+        preserve_rgb = region == "city"
+        payload, calibration = bake(hdr, source_width, luma, *angle, preserve_rgb=preserve_rgb)
         if angle:
             w = source_width
             calibration["worldAzimuthDeg"] = ((round((angle[0] / 360 + .5) * w) + .5) / w - .5) * 360
@@ -105,7 +108,7 @@ def main():
             "sha256": digest(payload), "bytes": len(payload), **calibration,
         }
         if angle:
-            small, settings = bake(hdr, source_width, luma, *angle, compact=True)
+            small, settings = bake(hdr, source_width, luma, *angle, compact=True, preserve_rgb=preserve_rgb)
             lower = region + ".sky-low.webp"
             (args.out / lower).write_bytes(small)
             sources[region]["low"] = dict(file=lower, width=settings["width"], height=settings["height"],

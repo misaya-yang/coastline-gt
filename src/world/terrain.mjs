@@ -133,15 +133,16 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
       rockMask[index+1]=rock.scree;
       rockMask[index+2]=rock.sandstone;
     }
+    // Grade the valley first, then cut the exposed divide. Applying this
+    // before the road's fill envelope smooths away entire upland gullies.
+    let bank;
     if(grand){
       const graded=datum.gradeGrand(x,z,surface,hit,roadWidth);
       const shaped=shapeInland?.(x,z,graded,d)??graded;
-      const fields=coastArt?.shapeGinestreNorthFields?.(x,z,shaped,d)??shaped;
-      return coastArt?.shapePonente?.(x,z,fields,d,roadWidth)??fields;
-    }
-    // Ensure both triangle corners and the banks sit under the cambered ribbon.
-    const classic=d>72?surface:lerp(berm,surface,sm(roadWidth+7,67,d));
-    return coastArt?.shapePonente?.(x,z,classic,d,roadWidth)??classic;
+      bank=coastArt?.shapeGinestreNorthFields?.(x,z,shaped,d)??shaped;
+    }else bank=d>72?surface:lerp(berm,surface,sm(roadWidth+7,67,d));
+    const exposed=coastArt?.weatherGinestreDivide?.(x,z,bank,d)??bank;
+    return coastArt?.shapePonente?.(x,z,exposed,d,roadWidth)??exposed;
   }
   const sky=photographicSky?null:skyMap(T);scene.background=sky??new T.Color(0xa9bcc2);scene.environment=sky;scene.environmentIntensity=.68;scene.backgroundIntensity=.97;
   scene.fog=new T.FogExp2(0xd2c6b3,.00048);
@@ -223,7 +224,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   const groundMat=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.98,map:texGrain()});
   const terrainScans={ground:'local scan loading',rockShelves:0,grassTufts:0};group.userData.scans=terrainScans;
   const surfaceReady=applyScannedGround(T,groundMat,terrainScans).then(ok=>{
-    if(ok)coastArt?.finishGinestreInlandMaterial?.(groundMat);
+    if(ok)coastArt?.finishGinestreInlandMaterial?.(groundMat,low);
     return ok;
   });
   // Shared vertex buffers with separate visibility bounds. Near turns do not render the whole 3km height field.
@@ -239,7 +240,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
     const build=()=>{group.userData.ginestreUplandWoods=coastArt.buildGinestreDistantWoods(T,group,
       renderedGroundY,(x,z)=>datum.near(x,z).d,{low});
       resolve(Promise.all([group.userData.ginestreUplandWoods.ready,coastArt.buildGinestreReturnGroves?.(T,group,
-        renderedGroundY,(x,z)=>datum.near(x,z).d,{low,grand,width:roadWidth,accept:usable})]));};
+        renderedGroundY,(x,z)=>datum.near(x,z).d,{low,grand,width:roadWidth,accept:usable,groundMat,groundVertexAt})]));};
     if(typeof requestIdleCallback==='function')requestIdleCallback(build,{timeout:1700});
     else queueMicrotask(build);
   }):Promise.resolve();

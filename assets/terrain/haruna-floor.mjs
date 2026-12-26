@@ -532,6 +532,9 @@ export function installHarunaFloor(T, parent, { track, groundY, datum, stems, gr
     coastalTexture(T, 'pine-bark.webp', true, true),
     coastalTexture(T, 'pine-bark-height.webp', false, true),
   ]).then(([stone, normal, bark, barkRelief]) => {
+    drainage.stone.map=stone;
+    if(!low)drainage.stone.normalMap=normal;
+    drainage.stone.needsUpdate=true;
     rock.map = stone;
     rock.normalMap = normal;
     rock.normalScale.set(.75, .75);

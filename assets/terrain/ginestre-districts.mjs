@@ -166,7 +166,16 @@ export function paintGinestreCapes(mat,rockMap,surfaceMap) {
     // Break up the pale coastal faces with metre-scale grain and the broad
     // recesses of tilted, discontinuous sandstone and shale packages.
     vec2 outcropUV=vec2(.87*capePoint.x-.49*capePoint.z,.49*capePoint.x+.87*capePoint.z);
-    vec3 fracture=texture2D(capeRock,outcropUV/71.+vec2(.002,-.016)*capePoint.y).rgb;
+    // Keep the half-metre crust and the larger tilted unit in register
+    // through the vertical sea cliffs. A plan view collapses to a stripe
+    // below a projecting bed if its top and bottom share the same XZ.
+    vec3 oblique=vec3(outcropUV.x,1.27*capePoint.y+.21*outcropUV.x,outcropUV.y);
+    vec3 axis=vec3(.87*side.x-.49*side.z,side.y,.49*side.x+.87*side.z);
+    vec3 sw=pow(abs(axis),vec3(4.));
+    sw/=max(.001,sw.x+sw.y+sw.z);
+    vec3 fracture=sw.x*texture2D(capeRock,oblique.zy/58.).rgb+
+      sw.y*texture2D(capeRock,oblique.xz/71.).rgb+
+      sw.z*texture2D(capeRock,oblique.xy/51.).rgb;
     float ledge=dot(fracture,vec3(.213,.715,.072));
     // The shore survey contains bright salt and lichen. Normalise in
     // linear colour after the sampler's sRGB conversion. The old upper
@@ -181,7 +190,7 @@ export function paintGinestreCapes(mat,rockMap,surfaceMap) {
     vec3 capeExposure=texture2D(capeRock,gullies/vec2(183.,94.)+vec2(.17,.35)).rgb;
     float limestone=dot(capeExposure,vec3(.213,.715,.072));
     float cover=smoothstep(-11.,14.,capePoint.y)*(1.-smoothstep(.39,.56,limestone+.058*outcrop));
-    matrix*=.61+.55*smoothstep(.25,.72,limestone);
+    matrix*=.52+.52*smoothstep(.25,.72,limestone);
     matrix=mix(matrix,vec3(.21,.36,.19),cover*(.92-.68*smoothstep(.16,.67,1.-side.y)));
     diffuseColor.rgb*=.72+.28*smoothstep(.20,.67,limestone);
     diffuseColor.rgb*=mix(vec3(1.),matrix,outcrop*washed);

@@ -63,8 +63,8 @@ function weatheredStone(T,wet,low,{photographs,scree},atlas,grain,relief){
                  texture2D(chalkVarnish,across*heightAxis+vec2(.78,.09)).rgb*windows.x;
     vec3 pores=texture2D(chalkTafoni,along*chipAxis+vec2(.30,.13)).rgb*windows.z+
                texture2D(chalkTafoni,across*chipAxis+vec2(.89,.36)).rgb*windows.x;
-    float flutes=clamp(1.+(redY(varnish)-.205*(1.-windows.y))*4.32,.50,1.29);
-    float cavities=clamp(1.+(redY(pores)-.185*(1.-windows.y))*5.31,.31,1.57);
+    float flutes=clamp(1.+(redY(varnish)-.205*(1.-windows.y))*5.26,.37,1.32);
+    float cavities=clamp(1.+(redY(pores)-.185*(1.-windows.y))*4.79,.39,1.48);
     vec2 slant=mat2(.67,-.742,.742,.67)*cliffP.xz;
     vec3 chips=texture2D(chalkDebris,slant/15.+vec2(.09,.07)).rgb*2.-1.;
     vec3 chips2=texture2D(chalkDebris,slant/4.6+vec2(.28,.13)).rgb*2.-1.;
@@ -101,25 +101,43 @@ function weatheredStone(T,wet,low,{photographs,scree},atlas,grain,relief){
     vec3 cleavage=windows.x*texture2D(chalkGrit,veinZ*vec2(.126,.117)).rgb+
      windows.z*texture2D(chalkGrit,veinX*vec2(.113,.129)).rgb+
      windows.y*texture2D(chalkGrit,slant*.118).rgb;
-    float rill=clamp((cleavage.g-.262)*2.03,-.29,.33);
-    float strata=clamp((cleavage.b-.263)*2.25,-.33,.32);
+    // Project the wider Oyler exposure along the dip and across each
+    // separate face. The marl on a shallow slide still carries fluting
+    // inherited from the exposed head. A top-down gravel sample on its
+    // own stretched the avalanche into a continuous pale ramp.
+    vec3 fanBasis=pow(abs(chalkAxis),vec3(1.65));
+    fanBasis/=dot(fanBasis,vec3(1.));
+    vec2 weatherX=vec2(cliffP.x+.19*cliffP.z,dip-.051*cliffP.x);
+    vec2 weatherZ=vec2(cliffP.z-.13*cliffP.x,dip+.061*cliffP.z);
+    vec2 wide=fanBasis.x*texture2D(chalkGrit,weatherZ*vec2(.0362,.067)+.18).gb+
+      fanBasis.z*texture2D(chalkGrit,weatherX*vec2(.047,.073)-.31).gb+
+      fanBasis.y*texture2D(chalkGrit,slant*vec2(.053,.036)-.24).gb;
+    vec2 breaks=clamp((wide-vec2(.262,.263))*2.2,vec2(-.48),vec2(.53));
+    float rill=clamp((cleavage.g-.262)*2.25,-.34,.38);
+    float strata=clamp((cleavage.b-.263)*2.46,-.40,.43);
+    float patina=smoothstep(-.31,.29,.46*breaks.y+.31*strata+.11*rill-.21*channel);
+    float fissure=smoothstep(.16,.58,-breaks.x-.41*rill+.44*channel);
     float iron=smoothstep(.04,.46,.85*sampleStone.r+.28*chips.g+.37*cleavage.g);
     vec3 mineral=mix(vec3(1.,.98,.98),vec3(1.02,.85,.76),iron)*
       mix(1.,grain,.54-.26*distantBed)*mix(1.,flutes,.83*veinWeight)*mix(1.,cavities,.43);
-    mineral*=1.+.61*strata+.26*rill;
-    mineral*=mix(vec3(.94,.91,.90),vec3(1.03,1.06,1.11),smoothstep(-.23,.34,strata));
+    mineral*=1.+.36*strata+.14*rill+.22*breaks.y;
+    mineral*=mix(vec3(.71,.58,.54),vec3(1.12,1.14,1.20),patina);
+    mineral*=mix(vec3(1.),vec3(.76,.68,.64),fissure);
     // Gravel spans a horizontal footprint. Hand its grain and lighting
     // to the two upright scan planes as the apron steepens.
     float cliffGrade=smoothstep(.10,.47,1.-abs(chalkAxis.y));
-    float faceWeight=max(.78*cliffGrade,smoothstep(.08,.92,stone+.22*chips.g+.23*chips2.g));
+    float faceWeight=max(.78*cliffGrade,smoothstep(.08,.92,stone+.18*chips.g+.18*chips2.g+.38*breaks.y));
     float debris=clamp(1.+.49*chips.b+.37*chips2.b,.69,1.33);
     eroded=mix(vec3(1.),eroded*debris,.83);
+    float washout=clamp(.27+.30*channel+.42*rubble-.21*patina+.49*fissure,0.,1.);
+    eroded*=mix(vec3(1.09,1.07,1.01),vec3(.55,.47,.43),washout);
+    eroded*=1.+.41*breaks.x+.26*rill;
     diffuseColor.rgb*=mix(vec3(1.),mix(eroded,mineral,faceWeight),.26+.74*abs(cliffSeat));
     diffuseColor.rgb*=mix(vec3(1.),vec3(.58,.52,.47),channel);
     ${wet?'diffuseColor.rgb*=mix(vec3(.82,.80,.77),vec3(.58,.61,.63),clamp(channel+.30*stone+.23*rubble,0.,1.));':''}
    `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
     float geologicalRoughness=dot(chalkWeights,vec3(sides.b,top.b,faces.b));
-    float porous=mix(fanSurface.b,geologicalRoughness,faceWeight);
+    float porous=mix(fanSurface.b,geologicalRoughness,faceWeight)+.041*(washout-patina);
     roughnessFactor=${wet?'clamp(porous-.02-.12*channel,.66,.94)':'clamp(porous+.06,.81,.98)'};
    `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     vec3 gritXYZ=chalkWeights.x*vec3(0.,sides.g-.5,sides.r-.5)+
@@ -128,17 +146,19 @@ function weatheredStone(T,wet,low,{photographs,scree},atlas,grain,relief){
     vec3 slope=mix(vec3(bankResponse.x,0.,bankResponse.y)*1.34,gritXYZ*(1.39-.48*distantBed),faceWeight);
     slope-=chalkAxis*dot(chalkAxis,slope);
     normal=normalize(normal+mat3(viewMatrix)*slope);
-    float reliefHeight=.069*cavities+.093*strata+.051*rill+.026*dot(windows,vec3(sides.a,top.a,faces.a));
-    vec3 drawU=dFdx(-vViewPosition),drawV=dFdy(-vViewPosition);
-    vec3 biu=cross(drawV,normal),biv=cross(normal,drawU);
-    vec3 seep=dFdx(reliefHeight)*biu+dFdy(reliefHeight)*biv;
-    float determinant=dot(drawU,biu);
-    if(abs(determinant)>.000001){
-     // At grazing angles the finite derivative covers an entire joint.
-     // Suppress those unstable quads while retaining the measured normals.
-     float detail=1.-smoothstep(.05,.28,max(length(drawU),length(drawV)));
-     normal=normalize(normal-clamp(seep/determinant,vec3(-.44),vec3(.44))*.37*faceWeight*detail);
-    }
+    // Use the measured tangent response at a second physical scale.
+    // A screen derivative of the face pigment produced conspicuous
+    // two-pixel squares at grazing angles and shimmer in moving views.
+    ${low?'':`
+    vec2 frontFold=texture2D(chalkResponse,weatherX*.072+.33).rg-vec2(.502,.464);
+    vec2 sideFold=texture2D(chalkResponse,weatherZ*.059-.23).rg-vec2(.502,.464);
+    vec2 groundFold=texture2D(chalkResponse,slant*.087+.71).rg-vec2(.502,.464);
+    groundFold=mat2(.67,.742,-.742,.67)*groundFold;
+    vec3 broadSlope=vec3(frontFold,0.)*fanBasis.z+
+     vec3(0.,sideFold.y,sideFold.x)*fanBasis.x+vec3(groundFold.x,0.,groundFold.y)*fanBasis.y;
+    broadSlope-=chalkAxis*dot(chalkAxis,broadSlope);
+    normal=normalize(normal+mat3(viewMatrix)*broadSlope*(.63+.34*faceWeight));
+    `}
    `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
     float overhang=1.-smoothstep(-.64,.07,chalkAxis.y);
     float occlusion=clamp(1.-cliffOcclusion*1.12,.30,1.);
