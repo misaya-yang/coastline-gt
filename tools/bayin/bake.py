@@ -28,8 +28,8 @@ def projected(x,z):
     return lat,lon
 
 
-def sample_hgt(cache):
-    xy=np.arange(-HALF,HALF+STEP,STEP,dtype=np.float64)
+def sample_hgt(cache, step=STEP):
+    xy=np.arange(-HALF,HALF+step,step,dtype=np.float64)
     lat,lon=projected(xy[None,:],xy[:,None])
     ilat,ilon=np.floor(lat).astype(int),np.floor(lon).astype(int)
     wanted = np.unique(np.stack([ilat,ilon],axis=-1).reshape(-1,2),axis=0)

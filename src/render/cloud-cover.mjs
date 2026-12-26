@@ -3,12 +3,12 @@
 // neutral clouds separate better by chromaticity than by luminance alone.
 // This is an estimate of transmittance from the actual photograph.
 const banks={
- bayin:[410,.56],alpine:[610,.46],forest:[345,.36],desert:[640,.18]
+ bayin:[775,.92],alpine:[610,.46],forest:[345,.36],desert:[640,.18]
 };
-export function estimateCover(rgb){
+export function estimateCover(rgb,clear=.188,opaque=.047){
  const [r,g,b]=rgb;
  const blue=(b-r)/Math.max(.08,b+g+r);
- const t=Math.min(1,Math.max(0,(.188-blue)/.141));
+ const t=Math.min(1,Math.max(0,(clear-blue)/(clear-opaque)));
  return t*t*(3-2*t);
 }
 // Read the logarithmic photograph once, before preparing the world.
@@ -87,9 +87,10 @@ export function cloudCover(T,track,sky,direction,daySky=readDaySky(sky)){
  const climate=sky?.userData?.cloudLayer??banks[track.circuitId];
  const sheet=daySky?.sheet;
  if(sheet ? !sheet.light.w : !climate||!daySky?.solar)return;
- const {w,h,solar,rgba,decode}=daySky,n=256,width=sheet?2860:2250;
+ const basin=!sheet&&track.circuitId==='bayin';
+ const {w,h,solar,rgba,decode}=daySky,n=256,width=sheet?2860:basin?4280:2250;
  const [above,contrast]=sheet?[sheet.profile.z,sheet.light.w]:climate;
- const origin=sheet?{x:0,y:0,z:0}:track.sample(0);
+ const origin=sheet||basin?{x:0,y:0,z:0}:track.sample(0);
  const shade=new Float32Array(n*n);
  const coordinates=new T.Vector2(direction.x/direction.y,direction.z/direction.y);
  let mean=0;
@@ -112,12 +113,19 @@ export function cloudCover(T,track,sky,direction,daySky=readDaySky(sky)){
   const alt=ratio<solar.z?ratio*solar.y/solar.z:
    solar.y+(1-solar.y)*(ratio-solar.z)/(1-solar.z);
   const index=4*(Math.min(h-1,Math.floor((1-alt)*h))*w+Math.floor((azimuth-Math.floor(azimuth))*w));
-  const optical=estimateCover([decode[rgba[index]],decode[rgba[index+1]],decode[rgba[index+2]]]);
+  const rgb=[decode[rgba[index]],decode[rgba[index+1]],decode[rgba[index+2]]];
+  // The high summer plate has a blue fraction near .36 in clear gaps.
+  // Leave the circumsolar aureole open and taper saturation nearer the
+  // horizon, where atmospheric haze would otherwise cast a false shadow.
+  const optical=basin?estimateCover(rgb,.267+.108*ratio,.078)*
+   Math.min(1,(width/above)**2*((x+.5-n/2)**2+(z+.5-n/2)**2)/(n*n*.15)):estimateCover(rgb);
   shade[x+n*z]=optical;mean+=optical;
  }
  // Integrate a finite penumbra instead of casting an aliased cloud boundary.
  const texels=new Uint8Array(n*n),k=[1,4,6,4,1];
- mean/=shade.length;
+ // Thin cirrus still transmits less than a clear beam. Do not lift the
+ // direct light in proportion to the area of the overcast basin.
+ mean=basin?.044:mean/shade.length;
  const clamp=i=>Math.max(0,Math.min(i,n-1));
  for(let z=0;z<n;z++)for(let x=0;x<n;x++){
   let sum=0;

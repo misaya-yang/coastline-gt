@@ -112,7 +112,7 @@ const divideTask=actualGPU&&layout==='grand'&&selectedCircuit==='forest'
  ?import('../../assets/terrain/grand/divide.mjs').then(m=>m.loadDivide())
    .catch(e=>{console.warn('Using the local logging-road relief',e);return null;}):null;
 const carTask=providers.createCar(T,scene,visualOptions);
-const registeredSky=actualGPU&&!mesa&&weather==='clear'&&renderer.extensions.has('EXT_color_buffer_float')&&['ginestre','akina','city','forest','desert'].includes(selectedCircuit)
+const registeredSky=actualGPU&&!mesa&&weather==='clear'&&renderer.extensions.has('EXT_color_buffer_float')&&['ginestre','akina','city','forest','desert','bayin'].includes(selectedCircuit)
  ?await import('../../assets/lighting/sky/registered-light.mjs'):null;
 const stormLight=regionalStorm?(await rainLight).rainLighting(skyId):null;
 const sunDirection=stormLight?.direction??registeredSky?.celestialDirection(skyId);

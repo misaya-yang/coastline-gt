@@ -1,6 +1,7 @@
 """Author the assembled Bayanbulak slopes and their linear normal map offline.
 
-Use slope-reference.mjs to extract the current *unweathered* long-route mesh.
+Use slope-reference.mjs to extract the current *unweathered* route mesh.
+For the inner valley use --classic on both scripts and the same source DEM.
 Blender's X/Y axes are game X/-Z in metres. Blender Z is elevation. The
 intermediate drainage and slope fields contain no baked illumination.
 """
@@ -13,7 +14,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tributaries import rills, survey
+from tributaries import native_relief, rills, survey
 
 OUT = Path(__file__).resolve().parents[2] / 'assets/terrain/bayin'
 NAME = 'Bayanbulak | road and watershed'
@@ -218,6 +219,44 @@ def valley_sides(axis, h, d, rock):
     weight = smooth(24.,41.,d)*smooth(23.5,27.,h)
     weight *= smooth(0.,168.,RADIUS-np.maximum(abs(axis[None,:]),abs(axis[:,None])))
     cut = rock-h + weight*resample(coords,deposit,axis)
+    # The valley contains several overlapping terrace edits. Where they
+    # lift a low-lying piece of the original floodplain into a dome, expose
+    # the resistant *uphill* rim and stretch its lower half out as turf.
+    # The rim is a break in the cross section, not a periodic contour band.
+    # Its direction changes slowly across the folded basin, then deflects
+    # along each measured side valley. The same structure cuts the higher
+    # terrace shoulders, with smaller scars on the grassier slopes.
+    grade = resample(axis, h, coords)
+    long = blur(grade, 7.8)
+    mid = blur(grade, 2.4)
+    mound = mid - long
+    bound = np.maximum(.0,grade - blur(measured,4.2))
+    # Offset the upper break down-dip. The full toes persist on the
+    # sheltered side, while the exposed side is cut into a narrow face.
+    dip = .61*dx-.79*dz + .026*block
+    exposure = smooth(-.18,.19,dip)
+    shoulder = smooth(-2.,4.,mound+.86*teeth+.51*block)
+    back = smooth(-.14,.21,crest+.18*block)
+    seam = smooth(.21,.62, .54*shoulder+.39*back+.33*exposure)
+    bank = smooth(.016,.26,slope+.053*abs(mound))
+    throat = smooth(2.,16.,flow)*smooth(-1.,3.3,long-mid)
+    profile = bank*(3.6*(seam-.58)-3.9*throat+1.8*lip)
+    profile *= smooth(1.3,11.,grade-23.5)*(1.-smooth(90.,143.,grade))
+    reaches = smooth(24.,61.,d)*smooth(23.5,32.,h)
+    cut += reaches*resample(coords,blur(profile,.59),axis)
+    # Where the active floodplain opens into pasture, preserve the lower
+    # bench. Spread the old peaks towards the valley in a broad fan. The
+    # lee face retains a broken lip where two hard beds intersect. Do this
+    # after the fine weathering so the scan cannot inflate the fans again.
+    excess = smooth(.9,6.,bound)*(1.-smooth(31.,61.,grade))
+    margin = smooth(2.5,7.,long-24.)*(1.-smooth(28.,61.,long))
+    lip_mask = shoulder*back*(1.-exposure)
+    terrace = blur(bound,8.3)*.38+bound*(.13+.35*lip_mask)+.47*lip
+    bench = terrace-bound-.82*throat
+    coast = np.minimum(1.,excess+.70*margin*smooth(.2,3.,bound))
+    apron_shape = resample(coords,blur(bench,.49),axis)
+    hold = reaches*resample(coords,coast,axis)
+    cut = cut*(1.-hold)+apron_shape*hold
     # Saturate the signed 1/8 m edit smoothly. The driving envelope and
     # every wetland cell below 23.5 m retain the original datum.
     return h + 15.8*np.tanh(cut/15.8)
@@ -244,7 +283,110 @@ def soil_map(axis, final):
     return (quantize(wet)<<4)|quantize(tongue)
 
 
-def author(bpy, axis, h, d):
+def headwaters(axis, h, d, rock):
+    """Trace the short alignment's hanging tributaries into a low terrace.
+
+    Unlike the high pass, the inner route is cut into the foot of a
+    substantial scarp. Trace stream heads along its local divide, settle
+    a skirt of stone below each break of slope, and protect the oxbows.
+    """
+    from scipy.ndimage import gaussian_filter as blur, map_coordinates
+    territory = np.arange(-RADIUS, RADIUS+1, 4, dtype='f4')
+    bed = resample(axis, rock, territory)
+    lo = blur(bed, 4.1)
+    dz, dx = np.gradient(lo, 4.)
+    slope = np.hypot(dz, dx)
+    x, z = territory[None,:], territory[:,None]
+    cuts = limestone(.19*x+.27*z+.52*bed, -.27*x+.19*z-.35*bed, bed)
+    # Trace breaks along the slope rather than around each contour.
+    i, j = np.indices(bed.shape, dtype='f4')
+    scale = 1.1/np.maximum(.086, slope)
+    up = [i+dz*scale, j+dx*scale]
+    strata = blur(cuts, .89)
+    ribs = strata
+    for _ in range(10):
+        ribs = .11*strata+.89*map_coordinates(ribs, up, order=1, mode='nearest')
+    flow, till = transport(blur(bed,1.)+1.9*ribs, 4., slope)
+    fork = smooth(4.,27.,flow) + .76*smooth(19.,90.,flow)
+    side = np.tanh((blur(bed,1.3)-lo)*.33)
+    cliff = smooth(.10,.38,slope+.06*side)
+    head = (3.8*ribs+1.7*side-4.6*fork)*cliff
+    toe = (1.-cliff)*np.tanh(till)*(3.1-2.8*smooth(.2,1.4,fork))
+    # Relieve isolated high points left by the compact inner valley.
+    # A harder spine survives on the lee side of each drainage divide.
+    stress = bed-blur(bed, 1.56)
+    release = np.clip(stress, -3.2, 6.5)*(.85-.31*np.tanh(ribs))
+    delta = resample(territory, blur(head+toe,.66)-release, axis)
+    high = smooth(23.5,36.,h)*smooth(33.,88.,d)
+    high *= 1.-smooth(290.,495.,d)
+    return rock+high*6.5*np.tanh(delta/6.5)
+
+
+def couloirs(axis, h, d, rock):
+    """Incise the upper pass above the drainage heads and meadow."""
+    from scipy.ndimage import gaussian_filter as blur, map_coordinates
+    scale = np.arange(-RADIUS, RADIUS+1, 4, dtype='f4')
+    surface = resample(axis, rock, scale)
+    floor = blur(surface, 3.5)
+    dz, dx = np.gradient(floor,4.)
+    slope = np.hypot(dx,dz)
+    i,j = np.indices(floor.shape, dtype='f4')
+    x,z = scale[None,:],scale[:,None]
+    # Follow resistant bedding up the face of each glacial trough, with
+    # corners split obliquely by fractures measured in the limestone scan.
+    joint = limestone(.261*x+.155*z+.47*floor, .13*x-.25*z+.06*floor, floor)
+    master = survey()
+    short = master-blur(master,1.82)
+    medium = blur(master,1.32)-blur(master,4.7)
+    vein = np.tanh(.051*medium+.09*short+.55*joint)
+    axis_step = 1.25/np.maximum(.09,slope)
+    stream = [i+dz*axis_step, j+dx*axis_step]
+    strike = vein
+    for k in range(10):
+        strike = .10*vein+.90*map_coordinates(strike,stream,order=1,mode='nearest')
+    exposure = smooth(.07,.47,slope+.06*joint)
+    flow,load = transport(blur(surface,.92)+3.1*strike,4.,slope)
+    concave = np.tanh((floor-blur(surface,1.4))*.36)
+    head = smooth(.08,.51,-strike-.24*vein)*(.72+.28*concave)
+    gully = (6.8*smooth(3.,24.,flow)+3.1*smooth(11.,73.,flow))*exposure
+    # Retreat the uphill edge of the dip slope. The frontal cliff
+    # cuts back to successive resistant beds instead of raising the
+    # centre of every steep ridge.
+    dip = .31*x-.14*z-.86*floor
+    block = limestone(.34*dip+.06*z-.05*x,.20*z+.13*x+.07*floor,floor)
+    joint_break = np.tanh((block-.83*blur(block,2.23))*2.75)
+    ridge = 3.15*joint_break+1.65*joint-3.3-4.25*smooth(.11,.69,-vein)
+    edge = np.clip(.24*short+.082*medium,-5.2,4.)
+    till = smooth(.04,.97,load)*(1.-exposure)*3.2
+    crest = np.maximum(.0,surface-blur(surface,4.0))
+    sharp = 4.6*np.tanh(3.5*(strike-blur(strike,1.77)))
+    shift = blur((ridge-3.7*head+edge+sharp)*exposure-.74*gully+till,.51)-.44*crest
+    # The less dissected southwest spur retains its full bedding thickness.
+    # Follow the divide across the southern drainage area, including both
+    # flanks of the saddle. Blend before quantization so the lip stays whole.
+    southwest = (smooth(169.,552.,-x)*(1.-smooth(912.,1283.,-x))*
+                 smooth(836.,1085.,-z+.14*floor))
+    spine = 7.8*np.tanh(2.5*strike)+2.4*np.tanh(1.57*joint)
+    broader = blur((spine-7.8*head+edge)*exposure-gully+till,.45)-.19*crest
+    shift += southwest*(broader-shift)
+    change = resample(scale,shift,axis)
+    weight = smooth(34.,58.,d)*smooth(31.,65.,h)
+    # The exposed rock teeth in the low inner basin already have fitted
+    # footings. Stop the highland dissection above the fan and those ledges.
+    weight *= smooth(656.,862.,np.hypot(axis[None,:],axis[:,None]))
+    weight *= smooth(0.,88.,RADIUS-np.maximum(abs(axis[None,:]),abs(axis[:,None])))
+    residual = rock-h
+    return rock+weight*(15.62*np.tanh((residual+change)/15.62)-residual)
+
+
+def surface(axis, h, d, rock, classic):
+    final = valley_sides(axis, h, d, rock)
+    if classic:
+        return headwaters(axis, h, d, final)
+    return couloirs(axis, h, d, final)
+
+
+def author(bpy, axis, h, d, classic):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     n = len(axis)
     xyz = np.stack((*np.meshgrid(axis, -axis), h), axis=-1)
@@ -275,6 +417,18 @@ def author(bpy, axis, h, d):
     xyz[:,:,2] = valley_sides(axis,h,d,rock)
     apron.data.foreach_set('co', xyz.ravel())
     apron.value = 1.
+    if classic:
+        inner = obj.shape_key_add(name='Hanging tributaries and scree aprons')
+        inner.relative_key = apron
+        xyz[:,:,2] = headwaters(axis,h,d,xyz[:,:,2])
+        inner.data.foreach_set('co', xyz.ravel())
+        inner.value = 1.
+    else:
+        relief = obj.shape_key_add(name='Upper pass gullies and rock divides')
+        relief.relative_key = apron
+        xyz[:,:,2] = couloirs(axis,h,d,xyz[:,:,2])
+        relief.data.foreach_set('co', xyz.ravel())
+        relief.value = 1.
     return obj
 
 
@@ -283,7 +437,7 @@ def edited_surface(bpy, args, axis, h, d):
         bpy.ops.wm.open_mainfile(filepath=str(args.input.resolve()))
         obj = bpy.data.objects[NAME]
     else:
-        obj = author(bpy, axis,h,d)
+        obj = author(bpy, axis,h,d,args.classic)
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=str(args.blend.resolve()), compress=True)
     obj = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
@@ -294,7 +448,8 @@ def edited_surface(bpy, args, axis, h, d):
     return xyz[:,:,2]
 
 
-def pack(dest, axis, h, d, final):
+def pack(dest, axis, h, d, final, cache=None, classic=False):
+    name = 'headwaters' if classic else 'foothills'
     from PIL import Image
     from scipy.ndimage import gaussian_filter as blur
     dest.mkdir(exist_ok=True, parents=True)
@@ -303,9 +458,26 @@ def pack(dest, axis, h, d, final):
     quantized = h+delta.astype('f4')/8.
     soil = soil_map(axis, quantized)
     payload = struct.pack('<4sI', b'BYF2', len(axis)) + axis.tobytes() + delta.tobytes() + soil.tobytes()
-    (dest/'foothills.bin.gz').write_bytes(gzip.compress(payload,mtime=0))
+    (dest/f'{name}.bin.gz').write_bytes(gzip.compress(payload,mtime=0))
     full = np.arange(-RADIUS,RADIUS+1,2,dtype='f4')
     field = resample(axis, quantized, full, order=3)
+    # The outer gameplay lattice widens from 4.5 m to 29 m. Its bicubic
+    # interpolation alone turns the side valleys into unbroken surfaces.
+    # Recover the sub-grid portion of the same WorldDEM survey, removing
+    # the component already represented by the edited mesh. This relief
+    # is in world coordinates, including the steep walls of the cirques.
+    coarse = np.arange(-RADIUS,RADIUS+1,4,dtype='f4')
+    observed = survey()
+    observed = resample(coarse,observed,full,order=3)
+    registered = resample(axis,resample(full,observed,axis),full,order=3)
+    broken = observed-registered
+    broad = blur(observed,4.6)
+    basin = smooth(32.,93.,field)
+    gap = smooth(4.7,20.,np.interp(full,axis,np.gradient(axis))).astype('f4')
+    sparse = np.maximum(gap[None,:],gap[:,None])
+    field += basin*((.21+.21*sparse)*broken+.16*(observed-broad))
+    if cache:
+        field += native_relief(cache,field)
     # Add sub-grid rock relief in exposed slopes but preserve the surveyed
     # direction of large folds. No normal from the earlier coarse DEM.
     slope = np.hypot(*np.gradient(blur(field, 2.), 2.))
@@ -315,6 +487,14 @@ def pack(dest, axis, h, d, final):
     fine_cut = rills(field,2.)
     grade_cut = (fine_cut-blur(fine_cut,4.1))*smooth(.062,.45,slope)
     fine = field + (.090+.62*smooth(.048,.70,slope))*weather + .62*grade_cut
+    if not classic:
+        # Recover sub-grid fracture relief along the exposed face.
+        strike = limestone(.64*full[None,:]+.24*full[:,None]-.39*field,
+                           -.27*full[None,:]+.59*full[:,None]+.08*field,field)
+        angled = (1.89*strike+.80*weather+.44*grade_cut)
+        erosion = angled-blur(angled,3.9)
+        high = smooth(656.,862.,np.hypot(full[None,:],full[:,None]))
+        fine += high*smooth(31.,67.,field)*smooth(.14,.72,slope)*erosion
     for step, suffix in [(1,''), (4,'-lo')]:
         y = blur(fine,.57*step)[::step,::step]
         pitch = 2.*step
@@ -325,7 +505,7 @@ def pack(dest, axis, h, d, final):
         shelter = np.tanh((.94*local+.19*basin)/(.68+.16*norm))
         rgb = np.stack((-dx/norm,-dz/norm,shelter),axis=-1)
         rgb = np.clip(np.rint(128.+127.*rgb),1,255).astype('u1')
-        Image.fromarray(rgb).save(dest/f'foothills{suffix}.jpg',quality=86,subsampling=0,optimize=True)
+        Image.fromarray(rgb).save(dest/f'{name}{suffix}.jpg',quality=86,subsampling=0,optimize=True)
 
 
 if __name__=='__main__':
@@ -335,6 +515,8 @@ if __name__=='__main__':
     p.add_argument('--input',type=Path)
     p.add_argument('--blend',type=Path)
     p.add_argument('--site-packages',type=Path)
+    p.add_argument('--srtm',type=Path)
+    p.add_argument('--classic',action='store_true')
     args = p.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else None)
     if args.site_packages:
         sys.path.append(str(args.site_packages))
@@ -343,5 +525,5 @@ if __name__=='__main__':
         import bpy
         final = edited_surface(bpy,args,*basis)
     else:
-        final = valley_sides(*basis, sculpt(*basis))
-    pack(args.output,*basis,final)
+        final = surface(*basis, sculpt(*basis), args.classic)
+    pack(args.output,*basis,final,args.srtm,args.classic)

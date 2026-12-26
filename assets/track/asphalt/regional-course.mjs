@@ -21,6 +21,10 @@ export const roadCourses={
   rain:[.66,.78,.64,.77],wetLobes:[.43,.65,.24]}
 };
 
+// Centre of the painted edge line in metres. The rest of the seal
+// remains load-bearing asphalt, with a finer resurfacing on the lane.
+export const bayinLaneEdge=4.08;
+
 // Lengths are where wheel traffic carries chips out of an adjoining course.
 // Compaction and the physics material still change at the original station.
 export function gravelBoundary(track){
@@ -38,8 +42,14 @@ vec4 bayinSealJoin(vec2 local,vec2 world,vec2 edges){
  float raking=asphaltNoise(local*vec2(.72,1.37)+vec2(12.6,-3.4));
  // Both courses converge onto the same gravel and binder at the joined
  // vertices. Worn edges outside that join follow the rake marks and chips.
- float onBed=1.-smoothstep(.19,1.12+.72*raking,fromSeal);
- vec3 sharedBed=vec3(.174,.140,.094)*(.82+.37*madeOf);
+ float swept=asphaltNoise(vec2(1.37*local.x,.173*local.y));
+ float fan=asphaltNoise(vec2(.35*local.x,.095*local.y)+vec2(19.,-2.6));
+ float shoulder=smoothstep(3.21,5.4,abs(local.x));
+ float overlap=mix(1.5,7.6,.32*swept+.26*fan+.42*shoulder);
+ float chips=smoothstep(.24,.80,.42*madeOf+.28*raking+.30*swept);
+ float onBed=1.-smoothstep(.18,overlap*(.43+1.36*chips),fromSeal);
+ vec3 sharedBed=mix(vec3(.066,.057,.046),vec3(.257,.196,.117),chips);
+ sharedBed*=.75+.38*madeOf+.14*fan;
  return vec4(sharedBed,onBed);
 }`;
 

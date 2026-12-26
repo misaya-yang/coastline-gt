@@ -7,6 +7,7 @@ import {alderBridge,extendedBarriers} from '../../assets/track/grand-crossings.m
 import {grandRoute} from '../../assets/track/grand-routes.mjs';
 import {courses,makeSections} from '../../assets/track/routes.mjs';
 import {applyRoadScan} from './road-scans.mjs';
+import {bayinLaneEdge} from '../../assets/track/asphalt/regional-course.mjs';
 import {installUnsealedFinish} from '../../assets/track/asphalt/unsealed.mjs';
 import {dressingProfile,surveyBraking,markingRun,makeRacingDeposits,installFinish,installMarkingFinish,shoulderFinish,chunkShoulders,installShoulderFilm} from '../../assets/track/road-finish.mjs';
 import {finishHarunaDrainage,harunaEdgeOffset,paintHarunaSpeedLimit} from '../../assets/track/haruna/road-section.mjs';
@@ -546,7 +547,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
  const cuts=[...new Set([0,L,...freshRanges.flat()])].sort((a,b)=>a-b);
  const bridgePaint=extension&&circuitId==='forest'?track.practiceSections.find(section=>section.id==='ridge'):null;
  for(const side of [-1,1])for(let i=0;i+1<cuts.length;i++){
-   const a=cuts[i],b=cuts[i+1],mid=(a+b)*.5,fresh=freshRanges.some(([m,n])=>mid>=m&&mid<=n),w=dress.ew*(fresh?1:.83),d=side*(circuitId==='forest'?5.66:5.57);
+   const a=cuts[i],b=cuts[i+1],mid=(a+b)*.5,fresh=freshRanges.some(([m,n])=>mid>=m&&mid<=n),w=dress.ew*(fresh?1:.83),d=side*(circuitId==='forest'?5.66:circuitId==='bayin'?bayinLaneEdge:5.57);
    // Timber-road side stripes fade/intermit on straight, quiet sections between actual bends.
    if(circuitId==='forest'&&!fresh){
     for(let u=a;u<b;u+=16.5){

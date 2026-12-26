@@ -8,7 +8,7 @@ const regions={
  city:['Port Meridian loading lanes','port',0xd9dbd2,0xe0d1ac,3.10,7.15,.078,.089,0x797c77,0x7b817d],
  forest:['Forest service two-lane','forest',0xc2a141,0xdadccb,2.38,10.75,.078,.055,0x787867,0x677954],
  akina:['Gunma mountain amber','touge',0xe2a33c,0xe8ebdf,3.2,8.4,.083,.067,0x78786b,0x566450],
- bayin:['High steppe highway and survey','steppe',0xceaa70,0xe1ddc9,3.75,12.0,.066,.068,0xa49678,0xaaa35c]
+ bayin:['High steppe highway and survey','steppe',0xeac05e,0xe8e5d5,4.15,10.9,.078,.076,0xa49678,0xaaa35c]
 };
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);},arc=a=>Math.atan2(Math.sin(a),Math.cos(a));

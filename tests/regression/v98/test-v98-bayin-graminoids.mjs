@@ -26,6 +26,27 @@ field.alluvium=bayinAlluvium(track,field);
 land.groundY.setSurvey(field);
 const datum={near(x,z){return {d:Math.abs(track.project(x,z).lateral)};}};
 const budgets=[];
+const library=buffer(file('vegetation/tussocks.glb'));
+const originalTurf=library.slice(0);
+const scanned=decodeBayinGraminoids(T,library,false,['tussock']);
+assert.deepEqual(new Uint8Array(library),new Uint8Array(originalTurf),'Decoding does not flip the source UVs in place');
+for(const variant of [0,1]){
+ const levels=['near','mid','far'].map(level=>scanned.get('tussock-'+variant+'-'+level));
+ assert(levels[0].index.count>levels[1].index.count&&levels[1].index.count>levels[2].index.count);
+ for(const mesh of levels){
+  const {position,uv}=mesh.attributes;
+  assert.equal(uv.count,position.count);
+  let scannedLeaves=0;
+  for(let i=0;i<uv.count;i++){
+   if(uv.getX(i)===0)continue;
+   assert(uv.getX(i)>.19&&uv.getX(i)<.82&&uv.getY(i)>0&&uv.getY(i)<.26);
+   scannedLeaves++;
+  }
+  assert(scannedLeaves>0);
+  if(mesh!==levels[2])assert(scannedLeaves<uv.count,'Geometric culms emerge from the photographed leaf bed');
+ }
+}
+
 for(const low of [false,true]){
  const glb=file(`vegetation/graminoids-${low?'low':'high'}.glb`);
  assert(glb.byteLength<(low?120000:300000));
@@ -77,6 +98,16 @@ for(const low of [false,true]){
  assert(turfGroup.children.length<40,'Only the active sectors own instance matrices');
  turf.dispose();
  assert.equal(turfGroup.children.length,0);
+ const planted=mountSward(T,turfGroup,scanned,turfMaterial,options);
+ planted.update({position:track.sample(295)});
+ const tiers=new Set();
+ for(const mesh of turfGroup.children){
+  if(!mesh.visible)continue;
+  assert(mesh.count<mesh.instanceMatrix.count);
+  tiers.add(mesh.name.split('-').at(-1));
+ }
+ assert.deepEqual([...tiers].sort(),low?['far','mid']:['far','mid','near']);
+ planted.dispose();
  turfMaterial.dispose();
  for(const mesh of meshes.values())mesh.dispose();
  const rows=bayinGraminoidSites(track,datum,surface,field.alluvium,{low});
@@ -104,6 +135,7 @@ for(const low of [false,true]){
  budgets.push(rows.length);
  console.log({low,types:classes.size,sites:rows.length,shallowShoots:submerged.length,bytes:glb.byteLength});
 }
+for(const model of scanned.values())model.dispose();
 assert(budgets[1]<.62*budgets[0]);
 const classic=createTrack(T,null,{circuitId:'bayin'});
 assert.deepEqual(bayinGraminoidSites(classic,datum,surface,field.alluvium),[]);

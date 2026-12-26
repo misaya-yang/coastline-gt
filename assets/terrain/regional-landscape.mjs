@@ -236,7 +236,11 @@ function makeGround(T,group,track,datum,id,mat,low){
   return height;
  };
  const surveyed=id==='bayin'||id==='akina';const pass=id==='alpine'||id==='desert';const ring=pass?Array.from({length:36},(_,i)=>Math.round(540+(i+1)*19+(i+1)**2*.46)):surveyed?Array.from({length:64},(_,i)=>Math.round(540 + (i+1)*17.8 + (i+1)**2*.088)):[575,625,690,775,890,1030,1210,1480,1800];const axis=ring.slice().reverse().map(n=>-n);
- for(let q=-540;q<=540;q+=(id==='alpine'&&!low?9:track.quickArt?12:9))axis.push(q);
+ // Match the authoring lattice in both Bayanbulak layouts. Using quickArt
+ // to pick the pitch on desktop moved the tops of narrow drainage ribs
+ // between the baked normals and the actual road-side triangle vertices.
+ const innerPitch=id==='bayin'&&!low?(grand?9:3):id==='alpine'&&!low?9:track.quickArt?12:9;
+ for(let q=-540;q<=540;q+=innerPitch)axis.push(q);
  // Refine the surveyed face above the north switchback instead of adding a duplicate overlaid mesh.
  // The extra strips are sparse, and share all buffers across coarse regional tiles.
  if(id==='alpine'){const inner=axis.filter(q=>q>=-540&&q<=540);for(let i=1;i<inner.length;i++)if((inner[i]>-380&&inner[i]<-84)||(inner[i]>260&&inner[i]<487))axis.push((inner[i]+inner[i-1])/2);axis.sort((a,b)=>a-b);}
@@ -500,7 +504,7 @@ function makeGround(T,group,track,datum,id,mat,low){
   else {c1.setHex(0x445442);c2.setHex(0x647759);c1.lerp(c2,.34+.37*bn).lerp(splash.setHex(0x344638),r*.66);}
   col0.lerp(c1,kMix);co[ix]=col0.r;co[ix+1]=col0.g;co[ix+2]=col0.b;
  }
- if(longBasin)sample.fairSaddles?.(axis,baked,buf,clearance);
+ if(id==='bayin')sample.fairSaddles?.(axis,baked,buf,clearance);
  if(curvature){landformCurvature(axis,baked,curvature);geo.attributes.landformCurvature.needsUpdate=true;}
  for(const attr of ['position','color','survey95'])geo.attributes[attr].needsUpdate=true;geo.computeVertexNormals();
  for(const [tile,i,j,I,J]of repairTiles){let lo=Infinity,hi=-Infinity;for(let b=j;b<=J;b++)for(let a=i;a<=I;a++){const h=baked[a+b*count];lo=Math.min(h,lo);hi=Math.max(h,hi);}tile.boundingBox.min.y=lo;tile.boundingBox.max.y=hi;tile.boundingBox.getBoundingSphere(tile.boundingSphere);}
@@ -918,7 +922,7 @@ export function regionalTerrain(T,scene,track,datum,{low=false,weather='clear',s
    banks.installRedMesaBanks(T,group,{...environment,rockMaterial:groundMat}).catch(e=>console.warn('Optional photographed Red Mesa banks unavailable',e))
   ]);
  }).catch(e=>console.warn('Optional Red Mesa arroyo scenery unavailable',e)));
- if(id==='bayin'&&localArt&&track.layout==='grand')tasks.push(addWhenPainted(()=>
+ if(id==='bayin'&&localArt)tasks.push(addWhenPainted(()=>
   import('./bayin-outer-range.mjs').then(m=>m.installOuterRange(T,group,low))
     .catch(e=>console.warn('Outer Tian Shan unavailable',e))));
  if(id==='bayin'&&localArt)tasks.push(addWhenPainted(async()=>{

@@ -74,7 +74,7 @@ async function readField(track){
   readLayer(new URL('./bayin/tributaries.bin.gz',import.meta.url))
    .then(bytes=>validTributaries(bytes,1021*1021)?bytes:null).catch(()=>null)
  ]);
- return {sample:decodeBayinField(field,patch,tributaries),complete:!!(patch&&tributaries)};
+ return {sample:decodeBayinField(field,patch,tributaries),complete:!!(tributaries&&(track?.layout!=='grand'||patch))};
 }
 
 async function texture(T,loader,file,space,tile=false){
@@ -195,7 +195,7 @@ export function settleBayinPass(axis,baked,positions,clearance){
 // Its source axes retain the non-uniform terrain pitch. On low, sample the
 // same key in metres on the coarser mesh. Never displace the driving ribbon,
 // bank shelves at water level or any triangle sitting on the verge.
-export function decodeBayinFoothills(bytes){
+export function decodeBayinFoothills(bytes,classic=false){
  const data=new DataView(bytes);
  const n=bytes.byteLength>=8?data.getUint32(4,true):0;
  if(n<2||n>1200||bytes.byteLength!==8+4*n+2*n*n||data.getUint32(0)!==0x42594632)
@@ -212,7 +212,7 @@ export function decodeBayinFoothills(bytes){
   out[k+1]=Math.round(17*((1-v)*((1-u)*(b&15)+u*(c&15))+v*((1-u)*(d&15)+u*(e&15))));
  }
  function weather(axis,ground,positions,clearance){
-  settleBayinPass(axis,ground,positions,clearance);
+  if(!classic)settleBayinPass(axis,ground,positions,clearance);
   const w=axis.length;
   const index=new Uint16Array(w),fraction=new Float32Array(w);
   for(let i=0,j=0;i<w;i++){
@@ -254,10 +254,10 @@ export function decodeBayinFoothills(bytes){
 
 export async function loadBayinLandscape(T,{low=false,track}={}){
  const loader=new T.TextureLoader(),suffix=low?'-lo':'';
- const grand=track?.layout==='grand';
+ const grand=track?.layout==='grand',key=grand?'foothills':'headwaters';
  const original=()=>texture(T,loader,'tianshan-relief'+suffix+'.jpg',T.NoColorSpace);
  const [{sample,complete},slopeMap,ortho,drainage,pasture,pastureRelief,reaches,weatherSlopes]=await Promise.all([
-  readField(track),grand?texture(T,loader,'foothills'+suffix+'.jpg',T.NoColorSpace).catch(()=>null):original(),
+  readField(track),track?texture(T,loader,key+suffix+'.jpg',T.NoColorSpace).catch(()=>null):original(),
   texture(T,loader,'tianshan-sentinel'+suffix+'.webp',T.SRGBColorSpace).catch(()=>{
    const blank=new T.DataTexture(new Uint8Array(4),1,1);
    blank.needsUpdate=true;
@@ -268,21 +268,21 @@ export async function loadBayinLandscape(T,{low=false,track}={}){
   !low?texture(T,loader,'pasture-90m-relief.webp',T.NoColorSpace,true).catch(()=>null):null,
   grand?readLayer(new URL('./bayin/long-reaches.bin.gz',import.meta.url)).then(decodeBayinReaches)
    .catch(error=>{console.warn('Optional Bayanbulak reach geometry unavailable',error);return null;}):null,
-  grand?readLayer(new URL('./bayin/foothills.bin.gz',import.meta.url)).then(decodeBayinFoothills)
+  track?readLayer(new URL('./bayin/'+key+'.bin.gz',import.meta.url)).then(bytes=>decodeBayinFoothills(bytes,!grand))
    .catch(error=>{console.warn('Optional Bayanbulak slope geometry unavailable',error);return null;}):null,
  ]);
  sample.measuredDrainage=Boolean(drainage);
  if(track)sample.alluvium=bayinAlluvium(track,sample,reaches);
  // slope-reference.mjs bakes both residuals, the terrace mesh and the
  // measured drainage branch. A partial survey is still usable on its own.
- const assembled=!!(grand&&complete&&sample.measuredDrainage&&reaches&&slopeMap&&weatherSlopes);
- if(grand&&!assembled)slopeMap?.dispose();
- const relief=!grand||assembled?slopeMap:await original();
- if(grand){
-  if(reaches)sample.pastureCover=bayinPastureCoverField(track);
-  sample.fairSaddles=assembled?weatherSlopes:settleBayinPass;
-  if(assembled)sample.alluvium.soil=weatherSlopes.soil;
- }
+ const assembled=!!(complete&&sample.measuredDrainage&&(!grand||reaches)&&slopeMap&&weatherSlopes);
+ if(track&&!assembled)slopeMap?.dispose();
+ const relief=!track||assembled?slopeMap:await original();
+ if(reaches)sample.pastureCover=bayinPastureCoverField(track);
+ if(assembled){
+  sample.fairSaddles=weatherSlopes;
+  sample.alluvium.soil=weatherSlopes.soil;
+ }else if(grand)sample.fairSaddles=settleBayinPass;
  return {sample,relief,ortho,drainage,pasture,pastureRelief,low,gravelBend:grand,assembled};
 }
 
@@ -429,15 +429,16 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
     float bayinRange=length(vViewPosition);
     float bayinClose=1.-smoothstep(33.,118.,bayinRange);
     float bayinAgreement=smoothstep(.64,.92,dot(terrainAxis,bayinN));
-    // The long route now has normals from the actual assembled banks.
-    // On the classic alignment the original measured DEM starts farther
-    // from the car, outside the deliberately preserved road grades.
+    // Each slope map is relative to its own alignment. A partial survey
+    // falls back to the unedited DEM, weighted outside the road grade.
     float gradeWeight=bayinAgreement*${assembled?'(.85+.15*bayinMeasureMix)':'bayinMeasureMix'};
     vec3 hillside=normalize(mix(terrainAxis,bayinN,gradeWeight*.81));
     // The vegetation responds to the broader slope as well as the
     // fractured normal. A single chip cannot clear an entire terrace.
     float face=1.-mix(hillside.y,terrainAxis.y,.28);
-    float sunward=smoothstep(-.39,.63,dot(hillside.xz,vec2(-.93,-.37)));
+    // Exposure changes with aspect. North-facing slopes retain meadow
+    // and thaw water even above the warmer, gravelly south-facing fans.
+    float sunward=smoothstep(-.39,.63,dot(hillside.xz,vec2(-.866,-.50)));
     float bankShape=mix(-vLandCurvature,bayinSlope.z,gradeWeight);
     float recess=smoothstep(.035,.73,-bankShape);
     float shoulder=smoothstep(.06,.84,bankShape);
@@ -531,16 +532,29 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
       floodToe*(.24+.37*swale+.21*recess-.22*shoulder)));
     float renewal=.43*heath+.23*broadN+.14*(1.-sunward)+.17*crop-.24*shoulder;
     renewal+=.073*turfGrain-.16*thatch+.053*stems-.13*drift;
-    float growth=smoothstep(.29,.69,renewal+.43*spring+.11*grass.x-.30*frost);
-    float wet=smoothstep(.55,1.12,spring+.11*fleece+.12*turfGrain-.10*shoulder);
+    // A winter flood leaves pale windrows on convex banks and fed
+    // pastures in the hollows. Avoid colouring every exposed hillside
+    // like a flat ortho. Break up the terrace boundary with the pasture
+    // survey in its own tangent frame, preserving long avalanche tracks.
+    float alpineMeadow=(1.-smoothstep(.075,.32,face+.016*vein-.058*seep))
+      *(1.-smoothstep(68.,138.,wp.y-23.*recess+18.*sunward));
+    float snowmelt=max(max(.71*recess,.84*seep),.65*runoff);
+    float ripples=rgNoise(1.61*scanMix+mat2(.048,.057,-.057,.048)*wp.xz+swale);
+    float leeward=smoothstep(.23,.76,.31*heath+.43*vale+.26*ripples-.10*shoulder);
+    float greenup=alpineMeadow*(.32+.38*leeward+.29*snowmelt+.18*waterTable);
+    float growth=smoothstep(.29,.74,renewal+.41*spring+.11*grass.x-.30*frost+.245*greenup);
+    float wet=smoothstep(.47,1.04,spring+.11*fleece+.12*turfGrain-.10*shoulder);
     float husk=smoothstep(.18,.79,.39*sunward+.24*fleece+.19*vale+.18*shoulder+.19*thatch-.31*spring);
-    vec3 grazed=mix(vec3(.090,.102,.031),vec3(.236,.163,.054),husk);
-    vec3 green=mix(vec3(.049,.078,.021),vec3(.108,.141,.034),heath);
+    vec3 grazed=mix(vec3(.078,.094,.021),vec3(.202,.150,.038),husk);
+    vec3 green=mix(vec3(.046,.088,.019),vec3(.116,.186,.031),heath);
+    float swath=smoothstep(.20,.88,.62*swale+.22*ripples+.16*sunward+.13*turfGrain);
+    green=mix(green,mix(vec3(.032,.079,.017),vec3(.124,.167,.024),swath),.83*greenup);
     vec3 tuft=mix(grazed,green,growth);
-    tuft=mix(tuft,mix(vec3(.022,.049,.021),vec3(.054,.085,.026),swale),.90*wet);
+    tuft=mix(tuft,mix(vec3(.023,.068,.016),vec3(.063,.123,.018),swale),.80*wet);
+    tuft*=mix(vec3(1.),vec3(.91,.98,.90),greenup);
     // Leave the stone scan out of vegetated soil. Near the camera use
     // metre-scale dried stems, then a larger grass-and-tussock footprint.
-    tuft*=clamp(1.+.85*turfGrain+.91*stems+.13*(thatch-.5),.32,1.84);
+    tuft*=clamp(1.+.72*turfGrain+.62*stems+.15*(thatch-.5),.32,1.84);
     tuft*=(1.-.38*grass.x)*(.77+.43*fleece)*(.96+.15*swale);
 
     // Isolated exposures coalesce into fractured walls above the grass.
@@ -554,7 +568,12 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
     // on shallow shoulders where the large-scale normal is still smooth.
     float joint=smoothstep(38.,87.,wp.y)*smoothstep(.025,.26,face+.056*recess);
     float cleavage=joint*smoothstep(.10,.62,.34*recess+.34*runoff-.67*fracture-.29*vein);
-    float stoneMask=smoothstep(.115,.40,soilLoss+.17*cleavage);
+    float bedrock=soilLoss+.17*cleavage-.135*greenup;
+    float stoneMask=smoothstep(.17,.446,bedrock);
+    // Allow exposed spurs to break tall slopes. At lower elevations
+    // keep continuous turf to the toe of all but the steepest scarps.
+    float matEdge=smoothstep(.15,.27,face+.077*shoulder+.057*cleavage+chips*.71);
+    stoneMask*=mix(1.,matEdge,alpineMeadow);
     float colluvium=.69*fan+.19*shoulder+.27*habitat.w+.21*exposed+.13*sunward-.08*floodToe;
     float apron=smoothstep(.37,.86,colluvium+chips*.86+.093*fracture-.24*spring);
     // Bars below eroded turf occupy the landward side of the waterline.
@@ -563,18 +582,33 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
     apron=max(apron,strand*(1.-.60*grass.x));
     float contact=smoothstep(.037,.22,soilLoss)*(1.-stoneMask);
     apron=max(apron,contact*(.30+.34*swale));
+    apron*=1.-.55*alpineMeadow*(1.-max(bank,strand));
     float raw=smoothstep(.26,.75,.43*swale+.22*sunward+.19*fleece+.26*fracture+.18*shoulder);
     vec3 stone=mix(vec3(.035,.031,.025),vec3(.144,.106,.073),raw);
     stone=mix(stone,vec3(.10,.097,.084),.23*frost);
     stone*=clamp(1.+1.13*fracture+.79*vein+.24*gravel-.24*discharge-.19*cleavage,.21,1.76);
     vec3 debris=mix(vec3(.070,.047,.024),vec3(.169,.127,.062),heath);
     debris*=clamp(1.+.94*gravel+.42*vein+.61*fracture+.17*turfGrain,.31,1.75)*(1.-.38*wet);
+    // A tilted bedding plane emerges and disappears along neighbouring
+    // spurs. Exposure and drainage define broad lithological contacts,
+    // with angle of repose controlling the transition back into soil.
+    float bedHeight=wp.y+.18*wp.x-.073*wp.z+8.4*vale+1.8*vein;
+    float unit=rgNoise(vec2(bedHeight*.032,acrossWind.x*.0025)+.34*seep);
+    float seamWidth=.19+.21*face;
+    float ledges=smoothstep(.45-seamWidth,.45+seamWidth,unit+.15*fracture);
+    float scarp=smoothstep(.065,.31,face+.17*cleavage+.08*exposed+.044*vein);
+    float lithic=scarp*smoothstep(19.,59.,wp.y);
+    vec3 schist=vec3(.43,.50,.56)+vec3(.41,.32,.24)*ledges;
+    stone*=mix(vec3(1.),schist,lithic);
+    stone*=1.-.21*joint*(1.-smoothstep(.037,.163,abs(unit-.39)));
+    debris*=mix(vec3(.81,.83,.84),schist,.48*lithic);
+    tuft*=mix(vec3(.98,.98,.97),vec3(.72,.78,.74),smoothstep(.02,.26,face)*(.5+.5*leeward));
     vec3 bed=mix(mix(tuft,debris,apron),stone,stoneMask);
     float slopeFoot=smoothstep(25.,133.,bayinRange);
     float fineSilt=clamp(mix(.37*turfGrain,.37*fracture+.29*vein,max(apron,stoneMask)),-.43,.43);
     bed*=1.+slopeFoot*fineSilt;
-    float cold=wp.y+29.*discharge-90.*face-23.*sunward+30.*fracture+18.*grit;
-    float snow=smoothstep(168.,215.,cold)*(1.-smoothstep(.30,.59,face));
+    float cold=wp.y+29.*discharge-115.*face-23.*sunward+30.*fracture+18.*grit;
+    float snow=smoothstep(177.,237.,cold)*(1.-smoothstep(.30,.59,face));
     float bayinChannel=clamp(.45*recess+.12*runoff+.26*waterTable+.22*grass.x,0.,1.);
     bed=mix(bed,vec3(.52,.57,.61)*(.93+.17*fracture),snow);
     diffuseColor.rgb=mix(diffuseColor.rgb,bed,.95+.03*bayinMeasureMix);
@@ -603,7 +637,7 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
     normal=normalize(mix(normal,ledge,rockDetail));
     `:''}
     vec3 slopeView=mat3(viewMatrix)*vec3(bayinSwardSlope.x,0.,bayinSwardSlope.y);
-    float tangle=1.28*(1.-.95*mineralWeight)*(1.-smoothstep(84.,327.,bayinRange));
+    float tangle=1.44*(1.-.95*mineralWeight)*(1.-smoothstep(84.,327.,bayinRange));
     normal=normalize(normal-tangle*(slopeView-normal*dot(normal,slopeView)));
     #include <clearcoat_normal_fragment_begin>`)
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>

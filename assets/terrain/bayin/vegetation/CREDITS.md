@@ -32,9 +32,15 @@ To regenerate the original editable geometry, replace `--input` with `--blend` a
 
 ## Wind-shaped tussocks
 
-Coastline GT contributors authored the new `tussocks.glb` mesh family and its generator under PolyForm Strict. Two growth forms each have eight uneven crowns of bent grass blades with root-to-tip pigments. The simplified models use a subset of the same blades. They share one small offline GLB at both quality levels. The near turf reuses instance buffers as the car moves. Farther stands follow the modeled runoff and scree on the final long-route surface. The other new wetland stands use the existing sedge meshes and the intersection of dry ground with the water level. The vegetation uses the landscape references above and carries no third-party pixels or meshes.
+Coastline GT contributors authored the metre-scale `tussocks.glb` geometry, UV layout, pigments, wind deformation, shoulder seating and drainage-based distribution under PolyForm Strict. The two forms have six overlapping, curved leaf fans with different origins, lean and crown heights. The close geometry includes tapered blades, tubular stems and branched spikelets. The middle tier retains fewer individual blades and one flowering culm. The outer tier keeps the pleated leaf groups. The lower graphics setting uses only the middle and outer meshes.
 
-To author the editable source in a local working directory and export the metre-scale runtime GLB, run the following from the repository root. To repack an edited project, replace `--blend` with `--input`. Keep each crown's root at local height zero.
+The game reuses four leaf groups from the existing [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) atlas by Rico Cilliers and Rob Tuytel, licensed under [CC0 1.0](https://polyhaven.com/license). The botanical photograph supplies fine luminance and opacity. The shoulder uses the existing 2 m [Gravel Floor 02](https://polyhaven.com/a/gravel_floor_02) photograph by Dimitrios Savva, processed by Jenelle van Heerden, also CC0. An additional world-space orientation of the same scan breaks up the grass and silt contact. [Vegetation record](../../SOURCES.md) · [Gravel provenance](../../../road/credits.json)
+
+The distribution follows [Bayanbulak grassland and marsh photographs](https://english.ts.cn/system/2025/07/04/036967377.shtml) and the habitat references above. The [public grassland driving reference](https://forza.net/news/exploring-forza-horizon-5-biomes-and-seasons) informed the change in visual scale with distance. None of the reference photography or game imagery is included.
+
+The GLB axes follow glTF conventions with Y up, the root plane at 0 m and linear vertex colours. For a standalone viewer, use `assets/terrain/verge-grass.webp` as sRGB with linear opacity on the first UV set where U exceeds 0.01. The untextured stems have U equal to zero. The editable Blender project packs the opacity reference. The web export loads the existing game texture separately.
+
+Rebuild with Blender 5.3 from the repository root. Keep the editable project outside the published site. To repack an edited project, replace `--blend` with `--input` and preserve the named meshes, first UV layer and root plane.
 
 ```sh
 "$BLENDER" -b --factory-startup --python-exit-code 1 \

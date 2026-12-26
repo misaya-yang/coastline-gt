@@ -75,7 +75,7 @@ const resolve = `
    #endif
    return min(.51,occ*.19)*(1.-smoothstep(42.,98.,-p.z));
  }
- #ifdef ROAD_RAIN
+ #if defined(ROAD_RAIN) || defined(BASIN_RETURN)
  vec2 projectPoint(vec3 p){
    return .5-.5*p.xy/(p.z*tangent);
  }
@@ -83,6 +83,53 @@ const resolve = `
    // An invalid HDR tap must not turn the receiving road pixel black.
    return !any(isnan(light))&&!any(isinf(light));
  }
+ #endif
+ #ifdef BASIN_RETURN
+ // Reproject the opposite bank, mountain and bridge from the same
+ // exposure. A failed or off-frame ray leaves the measured sky and
+ // four directional bank horizons from the water material untouched.
+ vec3 kaiduReturn(vec3 base,vec3 p,float mark){
+   vec3 eye=normalize(p);
+   float slope=(mark-3.5)/3.8;
+   vec3 ray=normalize(reflect(eye,upView)+slope*upView);
+   float elevation=dot(ray,upView);
+   if(elevation<.009||ray.z>-.04)return base;
+   float previous=.0,dist=max(.42,-p.z*.012);
+   vec3 start=p+upView*.068;
+   for(int i=0;i<24;i++){
+     vec3 q=start+dist*ray;
+     vec2 at=projectPoint(q);
+     if(any(greaterThan(abs(at-.5),vec2(.498))))break;
+     if(-q.z>distanceAt(at)){
+       float lo=previous,hi=dist;
+       for(int j=0;j<5;j++){
+         float s=(lo+hi)*.5;
+         vec3 testPoint=start+s*ray;
+         if(-testPoint.z>distanceAt(projectPoint(testPoint)))hi=s;else lo=s;
+       }
+       q=start+hi*ray;
+       at=projectPoint(q);
+       float gap=abs(-q.z-distanceAt(at));
+       float accept=1.-smoothstep(.14+.018*hi,.32+.071*hi,gap);
+       float edge=1.-smoothstep(.462,.499,max(abs(at.x-.5),abs(at.y-.5)));
+       vec4 centre=texture2D(radiance,at);
+       if(centre.a>1.05||accept<.01)break;
+       vec2 scatter=texel*vec2(.73,1.82)*mix(.8,3.4,smoothstep(1.,125.,hi));
+       vec3 colour=.46*centre.rgb+.27*(texture2D(radiance,at+scatter).rgb+
+                      texture2D(radiance,at-scatter).rgb);
+       if(!finiteReturn(colour))break;
+       float facing=clamp(.5*(elevation-dot(eye,upView)),.0,1.);
+       float fresnel=.0204+.9796*pow(1.-facing,5.);
+       float reach=smoothstep(.35,2.1,hi)*(1.-smoothstep(165.,390.,-p.z));
+       return mix(base,colour,accept*edge*reach*(.083+.72*fresnel));
+     }
+     previous=dist;
+     dist=dist*1.34+.28;
+   }
+   return base;
+ }
+ #endif
+ #ifdef ROAD_RAIN
  vec3 skyReturn(vec3 base,vec3 p,vec3 dir,float facing,float film){
      vec2 uv=projectPoint(dir);
      if(any(greaterThan(abs(uv-.5),vec2(.49))))return base;
@@ -258,6 +305,9 @@ const resolve = `
    vec3 col=max(vec3(0.),src.rgb);
    vec3 point=pointAt(uv);
    if(src.a<1.01)col=integrateMotion(col,point);
+   #ifdef BASIN_RETURN
+    if(src.a>3.06&&src.a<3.94&&-point.z<390.)col=kaiduReturn(col,point,src.a);
+   #endif
    #ifndef LIGHT_PASS
    #ifdef LANDSCAPE_CONTACT
     if(-point.z<850.){
@@ -387,6 +437,7 @@ export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,
    uniforms,depthTest:false,depthWrite:false,blending:T.NoBlending
  });
  if(!low&&!mesa)surface.defines.LANDSCAPE_CONTACT=1;
+ if(!low&&circuit==='bayin')surface.defines.BASIN_RETURN=1;
  const mirror=weather==='rain'&&!low?vehicleReturn?.(T,renderer,surface,uniforms,{port:circuit==='city',ultra}):null;
  const updateLens=lensRain?.(T,surface,uniforms);
  const geo=new T.BufferGeometry();

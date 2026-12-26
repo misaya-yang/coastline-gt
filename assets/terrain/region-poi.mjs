@@ -298,14 +298,17 @@ float sideWave=sin(rp.x*.41-rp.y*.21+1.1*time+1.4*sin(rp.y*.19));float d1=sin(rp
 float waveNear=1.-smoothstep(66.,245.,length(vViewPosition));float rippleLight=.95+.044*d1*waveNear+.028*d2;
 diffuseColor.rgb=mix(vec3(.020,.081,.089),vec3(.095,.176,.136),rBank)*rippleLight;`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 vec3 rNormal=normalize(vec3((.056*d1+.034*sideWave)*(.36+.64*waveNear),1.,(.039*d2-.046*d1)*(.36+.64*waveNear)));normal=normalize(mat3(viewMatrix)*rNormal);`);};
-  const ribbon=new T.Mesh(geo,riverMat);ribbon.name='Nine bends / wetland shallows and main stream';G.add(ribbon);
+  const ribbon=new T.Mesh(geo,riverMat);ribbon.name='Nine bends / wetland shallows and main stream';
+  ribbon.userData.skyOccluder=false;G.add(ribbon);
   for(let i=0;i<8;i++){const t=.389+i*.017;const m=site('gravelSurvey'+i,t,(i%2?1:-1)*14.2,.6,175);bar(m,rough,[0,-.2,0],[0,1.55,0],.10,0xa27b55);box(m,pale,[0,1.48,0],[.39,.29,.14],0xe59d4e);}
   // Three primary vistas on this section: short wind-bent steppe cover in the
   // braking periphery, a broad willow-free alluvial mouth, and exposed red strata.
   // Every patch is local. Skirt the rail before falling away into the plains:
   // repeatedly sampling grass coordinates nowhere near a visible verge looks like sand.
   const blade=[],ac=[],idx=[],grassMat=new T.MeshStandardMaterial({roughness:.96,side:T.DoubleSide,vertexColors:true});
-  nearGrass(grassMat);for(let j=0;j<19;j++){const a=j*2.399+.29*Math.sin(j),tx=Math.sin(a),tz=Math.cos(a),r=.08+(j%8)*.052,h=.39+j%5*.12,x=tx*r,z=tz*r,w=.034+(j%4)*.006,wind=.19+(j%3)*.07,v=blade.length/3;
+  nearGrass(grassMat);
+  lightFoliage(T,grassMat,{center:-.215,spread:.49,transmission:.26});
+  for(let j=0;j<19;j++){const a=j*2.399+.29*Math.sin(j),tx=Math.sin(a),tz=Math.cos(a),r=.08+(j%8)*.052,h=.39+j%5*.12,x=tx*r,z=tz*r,w=.011+(j%4)*.002,wind=.19+(j%3)*.07,v=blade.length/3;
    blade.push(x-tz*w,-.03,z+tx*w,x+tz*w,-.03,z-tx*w,x+tx*.15+wind*.32-tz*w*.65,h*.6,z+tz*.13+tx*w*.65,x+tx*.15+wind*.32+tz*w*.65,h*.6,z+tz*.13-tx*w*.65,x+tx*.23+wind,h,z+tz*.22);
    idx.push(v,v+2,v+1,v+1,v+2,v+3,v+2,v+4,v+3);for(const t of [.35,.43,.71,.81,1.14])ac.push(t*.97,t,t*.84);}
   geos.steppeGrass=new T.BufferGeometry();geos.steppeGrass.setAttribute('position',new T.Float32BufferAttribute(blade,3));geos.steppeGrass.setAttribute('color',new T.Float32BufferAttribute(ac,3));geos.steppeGrass.setIndex(idx);geos.steppeGrass.computeVertexNormals();

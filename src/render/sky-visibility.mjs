@@ -44,6 +44,9 @@ function surveyScene(T,terrain,track){
   const instances=o.userData.skyOccluders,src=o.material;
   if(Array.isArray(src)||!src.visible||src.transparent||src.isShaderMaterial||!src.depthWrite)return;
   if(!o.layers.isEnabled(0)||o.userData.auditMeshOnly||src.userData.subpixelShadow)return;
+  // Refracting water still writes depth for the driver. Its bounding
+  // triangles must not become opaque ceilings in the sky survey.
+  if(o.userData.skyOccluder===false)return;
   const g=o.geometry;
   if(o.isInstancedMesh&&!instances){
    // Dynamic buffers here contain only objects visible to the *driver*.

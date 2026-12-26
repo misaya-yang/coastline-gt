@@ -145,9 +145,14 @@ export function bayinFloodReach(x,z,base,margin,out){
   const shape=smooth(.48,2.42,side),film=(1-smooth(.68,1.30,side))*swell;
   const edge=smooth(.65,1.18,side)*(1-smooth(1.34,2.36,side))*swell;
   const bed=(stage-1.66+3.79*shape)-base;
-  const toGrade=(1-smooth(.95,2.50,side))*swell*Math.max(-8.5,Math.min(1.32,bed));
+  // A broad flood crest planes the inside of the valley. Keep ribbons
+  // down in the bed on both sides of the road, grading back into the
+  // measured spurs beyond the second cut bank. Islands are restored below.
+  const subsoil=(1-smooth(4.,17.,base-stage))*(1-smooth(.74,1.55,side));
+  const toGrade=(1-smooth(.95,2.50,side))*swell*Math.max(-8.5-6.2*subsoil,Math.min(1.32,bed));
   grade=Math.min(grade,toGrade);
-  bank=Math.max(bank,edge*(offset<0?1.64:.83)*(.71+.29*Math.sin(x*.048+z*.067)**2));
+  const levee=.34+.66*smooth(.05,.84,Math.sin(x*.033-z*.072)+.54*Math.cos(z*.092+x*.107));
+  bank=Math.max(bank,edge*(offset<0?1.58:.72)*levee);
   out.bed=Math.max(out.bed,film);
   out.mire=Math.max(out.mire,.86*film+.39*edge);
   out.silt=Math.max(out.silt,.73*edge+.45*film);

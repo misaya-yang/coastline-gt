@@ -16,6 +16,8 @@ import {coastalTexture} from '../../terrain/coastal-scans.mjs';
 const portLevel=1.30,portProbe=1.82;
 const portDiffuse=.151*Math.PI/.18-.6664*portLevel*portProbe;
 const skies={
+ bayin:{azimuth:210,altitude:47.8564453125,sun:0xfff1e1,energy:3.58,plate:'alpine',
+  horizon:0xaec6d9,ground:[.070,.082,.044],level:.89,ibl:.965,fill:.43},
  forest:{azimuth:61.0400390625,altitude:28.5205078125,sun:0xffebd5,energy:4.92,plate:'alder',lowPlate:'alderLow',
   horizon:0xacc4d6,ground:[.063,.071,.048],level:.96,ibl:1.29,fill:.55},
  desert:{azimuth:242,altitude:28.2568359375,sun:0xffedd6,energy:4.19,plate:'canyon',lowPlate:'canyonLow',

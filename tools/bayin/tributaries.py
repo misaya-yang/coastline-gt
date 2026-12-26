@@ -31,23 +31,38 @@ def survey():
 
 
 def regrade(h):
-    """Correct the different horizontal and vertical reductions by wavelength."""
+    """Keep the measured relief of the divides separately from the basin tilt."""
     from scipy.ndimage import gaussian_filter as blur
 
-    # 15.9 surveyed metres per horizontal metre, but only 5.08 per vertical
-    # metre. Keep the long mountain chains. Bring the slopes of individual
-    # side valleys back toward their original angles, retaining the passes.
-    head = blur(h, 4.8)
-    bench = blur(h, 15.6)
-    divide = blur(h, 38.)
-    high = 25.+.95*(divide-25.)+.73*(bench-divide)+.40*(head-bench)+.26*(h-head)
+    # At 15.9:1 plan / 5.08:1 vertical compression even a moderate foothill
+    # can hide the snowy ranges. The transfer at local wavelengths used to
+    # be .26 against .95 at long wavelengths. This smoothed out every small
+    # side valley but left its exaggerated, dome-shaped parent standing.
+    # Reduce the bulk instead. Keep the local grade (including the fine
+    # WorldDEM signal and the measured asymmetry of each drainage divide).
+    head = blur(h, 2.1)
+    bench = blur(h, 9.6)
+    divide = blur(h, 33.)
+    watershed = blur(h, 55.)
+    # A broad glacial valley separates the meadows from the first exposed
+    # high faces. Keep each valley's own lowest gradient as its base level.
+    bank = smooth(35.,139.,watershed)
+    lower = 24.+(.44+.45*bank)*(divide-24.)
+    high = lower+.42*(bench-divide)+.32*(head-bench)+.33*(h-head)
+    # Narrow ridges have a steeper upper lip and a long talus skirt.
+    # Follow the convex side of the actual divide. A level field cannot
+    # acquire a scarp and the foot approaches the original apron gradually.
+    stress = (head-bench)+.22*(bench-divide)
+    lip = smooth(.5,8.,stress)*smooth(.6,4.,h-blur(h,3.6))
+    chute = smooth(1.,9.,-stress)*smooth(.3,4.,blur(h,3.6)-h)
+    high += (2.5*lip-1.6*chute)*smooth(37.,86.,head)
     # The eastern watershed has an existing, independently authored fold.
     # Avoid cutting those already retreated slopes twice on the long route.
     east = np.zeros_like(h)
     patch = gzip.decompress((OUT/'east-wall.bin.gz').read_bytes())
     east[46:350, 530:882] = np.frombuffer(patch, 'i1').reshape(304, 352)
     retained = 1.-.87*smooth(5., 31., blur(abs(east), 5.2))
-    return h + smooth(36., 74., head)*smooth(30., 57., h)*retained*(high-h)
+    return h + smooth(31., 58., head)*smooth(30., 47., h)*retained*(high-h)
 
 
 def rills(h, pitch):
@@ -148,7 +163,25 @@ def surface(bpy, options, h):
     return points[:,:,2]
 
 
-def pack(output, original, edited):
+def native_relief(cache, fine):
+    """Recover short surveyed gullies between 4 m samples on the slope atlas."""
+    from scipy.ndimage import gaussian_filter as blur
+    from bake import sample_hgt
+    import json
+
+    raw,sources = sample_hgt(cache, step=STEP//2)
+    if sources != json.loads((OUT/'survey-sources.json').read_text())['sources']:
+        raise ValueError('Tian Shan SRTM source hash mismatch')
+    # Extract only changes under 11 metres. The broad slopes and road
+    # grades were already authored on the assembled terrain mesh.
+    toe = blur(fine, 3.4)
+    grade = np.hypot(*np.gradient(toe, STEP/2.))
+    mask = smooth(31.,81.,toe)*smooth(.038,.47,grade)
+    detail = raw-blur(raw,2.6)
+    return mask*(.47*detail+.27*(raw-blur(raw,.96)))
+
+
+def pack(output, original, edited, cache=None):
     from scipy.ndimage import gaussian_filter as blur, zoom
     from PIL import Image
 
@@ -164,7 +197,9 @@ def pack(output, original, edited):
     # Derive fine normals from this mesh before half-metre quantization.
     # Upper ridges get narrower flow-aligned cuts below the triangle pitch.
     fine = zoom(original+shift,(2*SIDE-1)/SIDE,order=3)
-    fine += .39*rills(fine, STEP/2)
+    if cache:
+        fine += native_relief(cache,fine)
+    fine += .23*rills(fine, STEP/2)
     for stride,suffix in [(1,''),(4,'-lo')]:
         surface = blur(fine,.55*stride)[::stride,::stride]
         step = STEP*stride/2
@@ -179,11 +214,13 @@ def pack(output, original, edited):
 
 
 if __name__ == '__main__':
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output',type=Path,default=OUT)
     p.add_argument('--input',type=Path)
     p.add_argument('--blend',type=Path)
     p.add_argument('--site-packages',type=Path)
+    p.add_argument('--srtm',type=Path)
     args = p.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else None)
     if args.site_packages:
         sys.path.append(str(args.site_packages))
@@ -193,4 +230,4 @@ if __name__ == '__main__':
         terrain = surface(bpy,args,base)
     else:
         terrain = geology(base)[1]
-    pack(args.output, base,terrain)
+    pack(args.output, base,terrain,args.srtm)

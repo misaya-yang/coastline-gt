@@ -7,6 +7,9 @@ import {createTrack} from '../../../src/world/track.mjs';
 import {bayinAlluvium,bayinPools,bayinPoolSpan} from '../../../assets/terrain/bayin-alluvium.mjs';
 import {decodeBayinField} from '../../../assets/terrain/bayin-landscape.mjs';
 import {buildBayinPools} from '../../../assets/terrain/bayin-pools.mjs';
+import {bayinRiverFrame} from '../../../assets/track/routes.mjs';
+import {bayinVergeSeat,visitSward,swardBlocks} from '../../../assets/terrain/bayin-sward.mjs';
+import {bayinBankStands} from '../../../assets/terrain/bayin-graminoids.mjs';
 import {bayinFoothillSites,bayinMeadowSedges,bayinSwardSites} from '../../../assets/terrain/bayin-steppe.mjs';
 import {bayinPiedmontStones,bayinTalusPlan} from '../../../assets/terrain/bayin-verge.mjs';
 import {bayinPastureSite,buildBayinPasture} from '../../../assets/terrain/bayin-pasture.mjs';
@@ -107,13 +110,52 @@ pasture.traverse(o=>{
 });
 assert(buried>100,'the exposed stockyard is fixed into the real hillside');
 
+// The conformed fill is higher than the underlying terrain. Shoot a ray
+// at the gravel toe and compare the planting surface to the actual mesh.
+assert.equal(bayinVergeSeat(track),null);
+assert(track.conformShoulderToGround(surface,terrain));
+const verge=bayinVergeSeat(track),river=bayinRiverFrame(track);
+const shoulder=track.root.children.find(o=>o.userData.verge);
+for(const side of [-1,1])for(const s of [54,215,734,1325,1793,2473]){
+ const q=track.sample(s),d=side*(track.width+2.24);
+ const x=q.x+Math.cos(q.yaw)*d,z=q.z-Math.sin(q.yaw)*d,seat={};
+ assert(verge(s,side,x,z,seat));
+ const ray=new T.Raycaster(new T.Vector3(x,q.y+2,z),new T.Vector3(0,-1,0));
+ const [hit]=ray.intersectObject(shoulder,false);
+ assert(hit&&Math.abs(hit.point.y-seat.y)<1e-5);
+}
+
 for(const low of [false,true]){
+ const opts={track,datum,river,surface,low,verge,habitat:sample.alluvium};
+ const blocks=swardBlocks(track,low);
+ let raised=0,middle=0;
+ for(const row of blocks.filter((_,i)=>i%22<2)){
+  visitSward(row,opts,(x,y,z,h)=>{
+   const q=track.project(x,z),extra=Math.abs(q.lateral)-track.width;
+   assert(extra>1.95,'Grass never starts in the drivable shoulder');
+   if(y>surface(x,z)+.09){
+    const seat={};
+    assert(verge(q.s,Math.sign(q.lateral),x,z,seat));
+    assert(y<seat.y&&y+h>seat.y,'Fill roots are buried with the crown above grade');
+    raised++;
+   }
+   if(extra>23){
+    assert(returnSite(x,z).inundation<=.04,'The new channels stay open');
+    middle++;
+   }
+  });
+ }
+ assert(raised>30&&middle>30,'Both the graded shoulder and the outer meadow have rooted cover');
+ const fringe=bayinBankStands(track,datum,surface,null,low,sample.alluvium.belt);
+ assert(fringe.length>30&&fringe.every(p=>surface(p.x,p.z)>p.stage+.034),
+  'Classic overflow supports carex along the dry side of the water line');
  const sward=bayinSwardSites(track,datum,surface,sample.alluvium,{low});
  assert(sward.length>(low?800:2500)&&sward.length<(low?2000:5000));
  const wet=sward.filter(row=>row.wet);
  assert(wet.length>sward.length*.09&&wet.length<sward.length*.27);
  for(const {x,y,z} of sward){
   assert.equal(y,surface(x,z)-.027);
+  assert(returnSite(x,z).inundation<=.04,'Do not interpret open water as damp meadow');
   assert(!bayinPools.some(pool=>bayinPoolSpan(pool,x,z)<1&&y<pool.y));
  }
  const sedges=bayinMeadowSedges(track,datum,surface,sample.alluvium,{low});

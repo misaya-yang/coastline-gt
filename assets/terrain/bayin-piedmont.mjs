@@ -95,7 +95,11 @@ export function bayinFootslope(x,z,y,margin,out={},grand=false){
   const bar=toe*(1-smooth(.02,.40,Math.abs(q+.13+.20*Math.sin(t*10.7))));
   const exposedRibs=s.returnTerrace?(.82+.32*lip+.13*Math.sin(15*t+s.offset)):1;
   incision=Math.max(incision,s.cut*active*exposedRibs);
-  fill=Math.max(fill,s.load*fan);
+  // On the steeper inner alignment the short eastern tributaries meet
+  // the low meadow on a rising grade. Preserve a depositional ledge
+  // above the active gully when the 3 m grid resolves both banks.
+  const accumulation=grand?1:1+.31*smooth(30,44,y)*(1-smooth(72,96,y))*smooth(80,218,x);
+  fill=Math.max(fill,s.load*fan*accumulation);
   bench=Math.max(bench,(s.returnTerrace?.42:.26)*s.cut*wall);
   face=Math.max(face,Math.max(active*.89,wall*1.8)*smooth(28,53,y));
   debris=Math.max(debris,Math.max(fan*.91,.34*bar));

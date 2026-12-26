@@ -133,6 +133,9 @@ export function bayinSwardSites(track,datum,surface,alluvium,{low=false}={}){
    if(Math.abs(r.u)<710&&bank<1.6)continue;
    if(bayinPools.some(pool=>bayinPoolSpan(pool,x,z)<1&&y<pool.y+.05))continue;
    const profile=alluvium(x,z,y,setback,sample);
+   // A flood crest is wet but offers no rooting for the grazed pasture.
+   // Leave the new channels open and their bare silt tongues to the rushes.
+   if(profile.inundation>.04||profile.meadowMud>.68)continue;
    const slope=Math.hypot(surface(x+.75,z)-surface(x-.75,z),surface(x,z+.75)-surface(x,z-.75))/1.5;
    if(slope>.67)continue;
    const grain=Math.sin(x*.103-z*.078+Math.sin(x*.053+z*.025))*.36+
@@ -140,7 +143,8 @@ export function bayinSwardSites(track,datum,surface,alluvium,{low=false}={}){
    const chance=.16+profile.damp*.49+profile.sediment*.22+grain;
    if(rngSite()>chance)continue;
    seen.add(cell);
-   const wet=profile.riparian>.16||profile.damp>.50&&rngSite()<profile.damp;
+   const wet=profile.riparian>.32||profile.damp>.52&&
+    profile.meadowReeds>.15&&rngSite()<profile.damp;
    const palette=wet?sedge:meadow;
    sites.push({x,y:y-.027,z,h:wet?.34+.36*rngSite():.20+.25*rngSite(),
     spread:.76+.85*rngSite(),heading:rngSite()*TAU,
@@ -161,7 +165,7 @@ export function bayinMeadowSedges(track,datum,surface,alluvium,{low=false}={}){
    const d=datum.near(x,z).d;
    if(d<track.width+32)continue;
    const site=alluvium(x,z,y,d,sample);
-   if(site.meadowReeds<.23||rand()>.91*site.meadowReeds)continue;
+   if(site.inundation>.04||site.meadowReeds<.23||rand()>.91*site.meadowReeds)continue;
    const cell=Math.floor(x/step)+','+Math.floor(z/step);
    if(seated.has(cell))continue;
    seated.add(cell);
@@ -430,7 +434,7 @@ export function installBayinSteppe(T,parent,{track,datum,groundY,low=false,weath
   placements.get(key).push(row);
  }
  const group=new T.Group();group.name='Bayanbulak / dry bunchgrass and river sedge';
- const pools=habitat?buildBayinPools(T,group,track,datum,surface,low,weather,habitat.reaches):null;
+ const pools=habitat?buildBayinPools(T,group,track,datum,surface,low,weather,habitat.reaches,habitat.belt):null;
  const grazing=groundY.bayinWetlands?buildBayinPasture(T,track,datum,surface,{low,weather}):null;
  if(grazing)group.add(grazing);
  const winterFold=habitat?buildBayinWinterFold(T,track,datum,surface,low,weather):null;

@@ -530,9 +530,54 @@ function meadowFanSediment(track,terrain,low){
  return rows;
 }
 
+// Dust collects in the lee of the grass roots. The light gravel and peat
+// meet along fingers of erosion rather than an unbroken yellow ribbon.
+// This hook is attached only to the Bayanbulak shoulder. Keep the same
+// wheel surface, the road joint, the bridge and the wet-film alpha.
+function bindSodContact(track){
+ const material=track.root?.children.find(o=>o.userData.verge)?.material;
+ if(!material)return;
+ const prior=material.onBeforeCompile,key=material.customProgramCacheKey;
+ material.onBeforeCompile=function(shader,renderer){
+  prior.call(this,shader,renderer);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
+   // Read the existing 2 m Gravel Floor survey in a second orientation.
+   // Its nearly white colour is a relative reflectance, centred at .66.
+   vec2 gravelUV=mat2(.639,.769,-.769,.639)*vergePt.xz*.50;
+   vec2 gravelDx=dFdx(gravelUV),gravelDy=dFdy(gravelUV);
+   float gravelFootprint=max(length(gravelDx),length(gravelDy));
+   float bankShoulder=smoothstep(.16,.84,vergeMix.x)*smoothstep(.0,.029,vergeMix.y);
+   if(bankShoulder>.001){
+    float spill=vergeNoise(trg*vec2(.61,1.63)+vec2(3.2,8.7));
+    float crumble=vergeNoise(vergePt.xz*vec2(8.14,12.74));
+    float scuff=1.53*(vgRunout-.5)+.77*(spill-.5)+.46*(vg-.5)+.25*(crumble-.5);
+    float chips=0.;
+    #ifdef USE_MAP
+    float chipScale=1.-smoothstep(.028,.14,gravelFootprint);
+    if(chipScale>.001){
+     vec3 c=textureGrad(map,gravelUV,gravelDx,gravelDy).rgb;
+     chips=clamp((dot(c,vec3(.21,.72,.07))-.66)*3.8,-.67,.82)*chipScale;
+    }
+    #endif
+    float rootCover=smoothstep(1.08,2.19,vergeMix.x+scuff+.57*chips);
+    float gravelExposure=smoothstep(.24,.83,vg+.20*(crumble-.5));
+    vec3 silt=mix(vec3(.40,.36,.31),vec3(.72,.70,.60),gravelExposure);
+    vec3 peat=mix(vec3(.45,.56,.29),vec3(.43,.40,.27),smoothstep(.26,.80,spill));
+    vec3 grit=mix(vec3(.96,1.,1.17),silt,smoothstep(.79,1.86,vergeMix.x+.67*scuff));
+    grit=mix(grit,peat*(.76+.43*crumble),rootCover);
+    grit*=clamp(1.+chips+.43*(crumble-.5)+.16*(vgRunout-.5),.36,1.8);
+    diffuseColor.rgb*=mix(vec3(1.),grit,bankShoulder*(1.-smoothstep(2.55,3.86,vergeMix.x)));
+   }
+   #include <metalnessmap_fragment>`);
+ };
+ material.customProgramCacheKey=function(){return key.call(this)+'|bayin-sod-contact';};
+ material.needsUpdate=true;
+}
+
 export function installBayinVerge(T,parent,{track,groundY,low=false,weather='clear',catchment=false}){
  if(track?.circuitId!=='bayin'||!parent||typeof groundY!=='function')return {ready:Promise.resolve(false),stats:{}};
  if(installed.has(track))return installed.get(track);
+ bindSodContact(track);
  const {rubble,cover,wash}=surveyBayinVerge(track,groundY,{low});
  const talus=catchment?bayinTalusPlan(track,groundY,{low}):[];
  const piedmont=catchment?bayinPiedmontStones(track,groundY,{low}):[];

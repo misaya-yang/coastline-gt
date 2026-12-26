@@ -4,7 +4,7 @@ import {makeRepairTexture,surveyPavementRepairs} from './repairs.mjs';
 import {installShoulderGrit} from './shoulder-grit.mjs';
 import {roadEdgeGLSL,shareEdgeSurvey} from './road-edge.mjs';
 import {installMarkingFinish} from '../road-finish.mjs';
-import {BAYIN_JOIN_GLSL,gravelBoundary,regionalDistress,REGIONAL_COURSE_GLSL,roadCourses} from './regional-course.mjs';
+import {BAYIN_JOIN_GLSL,bayinLaneEdge,gravelBoundary,regionalDistress,REGIONAL_COURSE_GLSL,roadCourses} from './regional-course.mjs';
 
 const courses={
  dense:{url:new URL('./dense-course.webp',import.meta.url).href,metres:2.05},
@@ -21,7 +21,7 @@ const profiles={
  city:{binder:[1.02,1.035,1.046],stone:.63,crack:.65,rubber:.139,edge:.29,seed:39.3,course:'dense',surface:.076},
  forest:{binder:[.986,1.016,.998],stone:.60,crack:.63,rubber:.078,edge:.68,seed:52.4,course:'woodland',surface:.080},
  akina:{binder:[1.038,1.030,1.017],stone:.56,crack:.48,rubber:.100,edge:.55,seed:65.5,course:'woodland',surface:.080},
- bayin:{binder:[1.10,1.048,.942],stone:.74,crack:.58,rubber:.087,edge:.86,seed:78.6,course:'weathered',surface:.086}
+ bayin:{binder:[.943,.963,.993],stone:.74,crack:.58,rubber:.087,edge:.86,seed:78.6,course:'weathered',surface:.086}
 };
 const paved={asphalt:[1,1],wornAsphalt:[1.12,1.23],chipSeal:[1.40,.47]};
 const installed=new WeakMap();
@@ -145,8 +145,8 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
    float travelSide=sign(regionalLocal.x);
    float regionalDrift=(asphaltNoise(vec2(regionalLocal.y*.047,regionalSeed+travelSide))-.5)*.63;
    float trafficPhase=.62*regionalWeathering+.38*(.5+.5*sin(regionalLocal.y*.157+regionalSeed*1.3+travelSide));
-   float regionalWheelDistance=min(abs(abs(regionalLocal.x)-1.71+regionalDrift),
-     abs(abs(regionalLocal.x)-4.08-regionalDrift*.71));
+   float regionalWheelDistance=min(abs(abs(regionalLocal.x)-${bayin?'1.20':'1.71'}+regionalDrift),
+     abs(abs(regionalLocal.x)-${bayin?'2.94':'4.08'}-regionalDrift*.71));
    float regionalWear=mix(regionalPatch,regionalWeathering,.43);
    float regionalTracks=(1.-smoothstep(.105,.40+.16*trafficPhase,regionalWheelDistance))*
      smoothstep(.15,.83,.55*regionalWear+.30*trafficPhase+.15*regionalWeathering);
@@ -260,6 +260,18 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
    diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.197,.155,.101),
      carriedGrit*regionalCompaction.z*.71);
    ${bayin?`
+   // The outer 2.12 m is the older sealed shoulder. A sawcut and
+   // overband follow the levelling pass just outside the edge stripe.
+   float apronX=abs(regionalLocal.x)-${bayinLaneEdge};
+   float bayinJoint=apronX-.265+.084*(regionalPatch-.5)+.036*(regionalWeathering-.5);
+   float cut=asphaltLine(bayinJoint,.018+.016*liftedStone,regionalPixel.x);
+   float floodApron=smoothstep(-.025,.063+regionalPixel.x,bayinJoint);
+   float salt=smoothstep(.1,1.91,apronX+.87*(regionalWeathering-.5)+.26*(regionalPatch-.5));
+   float quarry=smoothstep(.19,.82,.58*edgeNoise+.42*liftedStone);
+   vec3 newLift=diffuseColor.rgb*(1.-.22*cut);
+   vec3 oldLift=diffuseColor.rgb*mix(vec3(1.04,1.02,.97),vec3(1.52,1.37,1.18),quarry);
+   oldLift+=vec3(.059,.043,.025)*salt*(.43+.81*quarry);
+   diffuseColor.rgb=mix(newLift,oldLift,floodApron)*(1.-.43*cut);
    vec4 bayinBed=bayinSealJoin(regionalLocal,regionalWorld,regionalGravelBoundary);
    diffuseColor.rgb=mix(diffuseColor.rgb,bayinBed.rgb,bayinBed.a);
    `:''}
@@ -401,7 +413,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
    // This conserves the energy of a rough surface as the normal map mips.
    float subpixelVariance=.035*smoothstep(.020,.116,aggregateFoot)*(1.-.64*trafficGlaze);
    roughnessFactor=min(1.,sqrt(polished*polished+subpixelVariance));
-   ${bayin?'roughnessFactor=mix(roughnessFactor,.88,bayinBed.a);':''}`)
+   ${bayin?'roughnessFactor=mix(mix(roughnessFactor,.91,floodApron*.63),.88,bayinBed.a);':''}`)
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    ${NORMAL_GLSL(detail)}
    ${bayin?'normal=normalize(mix(normal,nonPerturbedNormal,.56*bayinBed.a));':''}`);

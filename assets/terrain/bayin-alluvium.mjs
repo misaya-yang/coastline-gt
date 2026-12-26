@@ -1,3 +1,4 @@
+import {floodplainBelt} from './bayin-anabranches.mjs';
 import {bayinRiverFrame} from '../track/routes.mjs';
 import {bayinReturnGeology} from './bayin-return-geology.mjs';
 import {bayinMeadowProfile} from './bayin-meadow.mjs';
@@ -103,6 +104,7 @@ function bayinScrollBank(pool,x,z){
 
 export function bayinAlluvium(track,survey,reaches){
  const river = bayinRiverFrame(track);
+ const belt=floodplainBelt(track);
  const protectedCamp = track.sample(.043*track.length);
  const campX = protectedCamp.x+Math.cos(protectedCamp.yaw)*38;
  const campZ = protectedCamp.z-Math.sin(protectedCamp.yaw)*38;
@@ -195,9 +197,17 @@ export function bayinAlluvium(track,survey,reaches){
   const wetBank=riverRun*smooth(-1,5,bank)*(1-smooth(18,45,bank))*
     (1-smooth(3.5,13,base-b.wy));
   let basinDelta=0,basinMarsh=0,bankMargin=1,biology=0,wetSilt=0;
+  let spill=-Infinity;
   for(const pool of bayinPools){
    const span=bayinPoolSpan(pool,x,z);
    bankMargin=Math.min(bankMargin,smooth(1.04,1.48,span));
+   // On the inner route the sloping floodplain formerly fell out from
+   // under a few pond rims. Close the downstream bank across the same
+   // triangles used by both the grass roots and the depth measurement.
+   if(track.layout==='classic'&&span>.58&&span<1.49){
+    const rim=smooth(.58,.92,span)*(1-smooth(1.08,1.49,span));
+    spill=Math.max(spill,pool.y+.66-4.1*(1-rim));
+   }
    if(span>=1.33)continue;
    const scroll=pool.scroll?bayinScrollBank(pool,x,z):0;
    let island=0;
@@ -301,8 +311,17 @@ export function bayinAlluvium(track,survey,reaches){
     }
    }
   }
+  // Entire coarse triangles, including the outer apron, must keep their
+  // original grade. Leave room for the diagonal of a low-detail cell.
+  const buffer=smooth(track.width+24,track.width+39,clearance)*outsideRiver*outsideCamp*bankMargin;
+  belt.grade(x,z,base+out.delta,buffer,out);
+  if(spill>base+out.delta){
+   const lip=smooth(track.width+24,track.width+32,clearance)*outsideRiver*outsideCamp;
+   out.delta+=Math.min(3.85,spill-base-out.delta)*lip;
+  }
   return out;
  }
+ alluvium.belt=belt.lines;
  alluvium.reaches=reaches;
  alluvium.shoreline=shoreline;
  return alluvium;

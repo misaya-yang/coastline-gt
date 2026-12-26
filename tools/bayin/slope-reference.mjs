@@ -14,13 +14,14 @@ function layer(name){
  const bytes=gunzipSync(readFileSync(new URL('../../assets/terrain/bayin/'+name+'.bin.gz',import.meta.url)));
  return bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
 }
-const track=createTrack(T,null,{circuitId:'bayin',layout:'grand'});
+const classic=process.argv.includes('--classic');
+const track=createTrack(T,null,{circuitId:'bayin',layout:classic?'classic':'grand'});
 const terrain=createTerrain(T,new T.Scene(),track,{low:false});
-const survey=decodeBayinField(layer('tianshan-field'),layer('east-wall'),layer('tributaries'));
+const survey=decodeBayinField(layer('tianshan-field'),classic?null:layer('east-wall'),layer('tributaries'));
 survey.measuredDrainage=true;
-survey.alluvium=bayinAlluvium(track,survey,decodeBayinReaches(layer('long-reaches')));
+survey.alluvium=bayinAlluvium(track,survey,classic?null:decodeBayinReaches(layer('long-reaches')));
 survey.fairSaddles=(axis,heights,positions,clearance)=>{
- settleBayinPass(axis,heights,positions,clearance);
+ if(!classic)settleBayinPass(axis,heights,positions,clearance);
  const head=Buffer.alloc(8);
  head.write('BYG1');
  head.writeUInt32LE(axis.length,4);

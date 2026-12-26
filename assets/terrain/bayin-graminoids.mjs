@@ -1,6 +1,7 @@
+import {lightFoliage} from '../../src/render/foliage-light.mjs';
 import {mountSward} from './bayin-sward.mjs';
 import {bayinRiverFrame} from '../track/routes.mjs';
-import {canLoadCoastal} from './coastal-scans.mjs';
+import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
 import {bayinPools,bayinPoolSpan} from './bayin-alluvium.mjs';
 import {bayinPastureSite} from './bayin-pasture.mjs';
 import {bayinTerraceCandidates,bayinTerraceDrifts} from './bayin-terraces.mjs';
@@ -83,6 +84,13 @@ export function decodeBayinGraminoids(T,buffer,low,families=kinds){
    geometry.setAttribute('position',attribute(attributes.POSITION,'VEC3',3));
    geometry.setAttribute('normal',attribute(attributes.NORMAL,'VEC3',3));
    geometry.setAttribute('color',attribute(attributes.COLOR_0,'VEC4',4));
+   if(attributes.TEXCOORD_0!==undefined){
+    const uv=attribute(attributes.TEXCOORD_0,'VEC2',2).clone();
+    if(uv.count!==geometry.attributes.position.count)throw Error('Incomplete vegetation UVs');
+    // The local atlas is loaded with Three's default texture origin.
+    for(let i=0;i<uv.count;i++)uv.setY(i,1-uv.getY(i));
+    geometry.setAttribute('uv',uv);
+   }else if(mesh.name.startsWith('tussock-'))throw Error('Missing pasture UVs');
    geometry.setIndex(attribute(indices,'SCALAR',1));
    const normal=geometry.getAttribute('normal'),rounded=new Float32Array(normal.array.length);
    for(let i=0;i<normal.count;i++){
@@ -109,10 +117,10 @@ function surfaceSlope(x,z,surface){
 // Follow the intersection of water and dry ground, not the nominal edge
 // of the water mesh. Find the first emerged gravel finger or peat bank,
 // then scatter a narrow stand landwards. Steep undercuts remain bare.
-export function bayinBankStands(track,datum,surface,reaches,low){
- if(track.layout!=='grand'||!reaches)return [];
+export function bayinBankStands(track,datum,surface,reaches,low,belt=[]){
+ const streams=track.layout==='grand'&&reaches?[...bayinFloodWater(low),...reaches.water(low)]:[];
  const river=bayinRiverFrame(track),random=rng(680923),plants=[],cells=new Set();
- for(const rows of [...bayinFloodWater(low),...reaches.water(low)]){
+ for(const rows of [...streams,...belt]){
   for(const p of rows){
    if(p.flow<.59)continue;
    for(const side of [-1,1]){
@@ -538,31 +546,60 @@ function inheritedPlant(row,rnd){
  return {...row,kind,h,spread:Math.min(1.55,row.spread*(row.sward?.89:.76)),tone:.72+rnd()*.26};
 }
 
-function leafMaterial(T,rain,wind){
- const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:rain?.85:.94,
-  color:rain?0xf2f1e7:0xffffff,emissive:0x625232,emissiveIntensity:.028,envMapIntensity:.26});
- material.customProgramCacheKey=()=> 'bayin-graminoids-wind';
+// Air travels in world space. A rotated clump has the same prevailing wind
+// as its neighbour and the moving rain banks. Project the bend into the
+// local growth axes so a wide, low clump doesn't sway like a tall culm.
+const windShader=`
+   vec3 rooted=instanceMatrix[3].xyz;
+   vec2 shoot=(instanceMatrix*vec4(position,1.)).xz;
+   vec2 windAxis=vec2(.9585,.2853);
+   float front=dot(shoot,windAxis)-bayinGrassTime*4.77;
+   float gust=.5+.31*sin(.23*front+.61*sin(.141*rooted.z))+
+     .14*sin(.79*front+.14*shoot.y)+.05*sin(2.8*front-.45*shoot.y);
+   vec3 air=vec3(windAxis.x,0.,windAxis.y);
+   vec3 xAxis=instanceMatrix[0].xyz,zAxis=instanceMatrix[2].xyz;
+   vec2 localWind=vec2(dot(xAxis,air),dot(zAxis,air))/
+    max(vec2(.001),vec2(dot(xAxis,xAxis),dot(zAxis,zAxis)));
+   float stalk=position.y*length(instanceMatrix[1].xyz);
+   float bend=stalk*(.09+.26*gust)*min(1.,stalk*1.68);
+   transformed.xz+=localWind*bend;
+   transformed.y*=1.-.066*gust*gust*min(1.,stalk*1.68);
+`;
+
+function leafMaterial(T,rain,wind,scan=null){
+ const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:rain?.70:.93,
+  color:rain?0xf5f6ec:0xffffff,envMapIntensity:rain?.57:.26,map:scan,
+  alphaTest:scan?.30:0,alphaToCoverage:!!scan});
+ material.customProgramCacheKey=()=>scan?'bayin-bent-sward':'bayin-graminoids-wind';
  material.onBeforeCompile=shader=>{
   shader.uniforms.bayinGrassTime=wind;
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
    uniform float bayinGrassTime;
    attribute float grassReach;`).replace('#include <begin_vertex>',`#include <begin_vertex>
-   vec3 rooted=instanceMatrix[3].xyz;
-   float gust=0.097*sin(bayinGrassTime*1.54+dot(rooted.xz,vec2(.047,.030)))
-     +.034*sin(bayinGrassTime*4.25+dot(rooted.xz,vec2(-.082,.071)));
-   float flex=position.y*position.y;
-   transformed.x+=gust*flex;
-   transformed.z+=gust*.36*flex;
+   ${windShader}
    float beyond=length(rooted.xz-cameraPosition.xz);
-   float growth=1.-smoothstep(grassReach-min(32.,grassReach*.38),grassReach,beyond);
-   transformed.y*=growth;
-   transformed.xz*=growth;
-   vColor.rgb*=mix(.49,.98,smoothstep(0.,.23,position.y));`);
-  // Thin leaves transmit skylight. A back face must not turn a whole
-  // colony black when the driver turns away from the key light.
-  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-   normal=normalize(normal*faceDirection+mat3(viewMatrix)*vec3(0.,.25,0.));`);
+   float growth=1.-smoothstep(grassReach*.62,grassReach,beyond);
+   transformed*=growth;
+   // Tuck stems into the leaf canopy as they become subpixel. The same
+   // fans survive the transition to the more economical outer tier.
+   ${scan?'if(uv.x<.01)transformed.y*=1.-.54*smoothstep(21.,39.,beyond);':''}
+   float top=smoothstep(.0,.37,position.y);
+   float aerial=smoothstep(19.,87.,beyond);
+   vColor.rgb*=mix(.63,.91,top)*(.98+.08*gust*top);
+   vColor.rgb=mix(vColor.rgb,instanceColor*vec3(.137,.127,.048),.44*aerial);`);
+  if(scan)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   // UV zero marks the individually modelled leaf ribs, stems and awns.
+   // Filtered cuticle luminance carries the fine leaf variation. Root/tip
+   // pigment and direct lighting stay independent of the photograph.
+   vec4 leaves=texture2D(map,vMapUv);
+   float veil=step(.01,vMapUv.x);
+   float fibre=dot(leaves.rgb,vec3(.23,.68,.09))/max(.36,leaves.a);
+   diffuseColor.rgb*=mix(1.,clamp(.57+1.31*sqrt(fibre),.61,1.23),veil);
+   diffuseColor.a*=mix(1.,leaves.a,veil);`);
  };
+ // The cuticles share the sky atlas and the actual attenuated key. Bias
+ // the mean canopy normal towards the local ground rather than the camera.
+ lightFoliage(T,material,{center:-.215,spread:.49,transmission:.26});
  return material;
 }
 
@@ -576,29 +613,53 @@ async function loadModels(T,url,low,families){
 
 export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,rows,low,weather}){
  if(!canLoadCoastal())return null;
- const [regular,cover,sod]=await Promise.allSettled([
+ const [regular,cover,sod,atlas]=await Promise.allSettled([
   loadModels(T,low?lowAsset:nearAsset,low),
   habitat?.reaches?loadModels(T,low?pastureLow:pastureHigh,low,pastureFamilies):null,
-  loadModels(T,sodAsset,true,['tussock']),
+  loadModels(T,sodAsset,low,['tussock']),
+  coastalTexture(T,'verge-grass.webp'),
  ]);
  const coverModels=cover.status==='fulfilled'?cover.value:null;
- const sodModels=sod.status==='fulfilled'?sod.value:null;
+ const useTurf=sod.status==='fulfilled'&&atlas.status==='fulfilled'&&regular.status==='fulfilled';
+ const sodModels=useTurf?sod.value:null;
+ if(!useTurf){
+  atlas.value?.dispose();
+  sod.value?.forEach(mesh=>mesh.dispose());
+ }
  if(regular.status==='rejected'){
   coverModels?.forEach(mesh=>mesh.dispose());
-  sodModels?.forEach(mesh=>mesh.dispose());
   throw regular.reason;
  }
  if(cover.status==='rejected')console.warn('Bayanbulak pasture meshes:',cover.reason.message);
- if(sod.status==='rejected')console.warn('Bayanbulak turf stands:',sod.reason.message);
+ if(!useTurf)console.warn('Bayanbulak turf stands:',(atlas.reason||sod.reason).message);
  const meshes=regular.value;
  if(sodModels)sodModels.forEach((mesh,name)=>meshes.set(name,mesh));
  if(coverModels)coverModels.forEach((mesh,name)=>meshes.set(name,mesh));
  const placements=bayinGraminoidSites(track,datum,surface,habitat,{low});
- const shores=bayinBankStands(track,datum,surface,habitat?.reaches,low);
+ const shores=bayinBankStands(track,datum,surface,habitat?.reaches,low,habitat?.belt);
+ // Fill the spaces below emergent rushes with a shorter damp canopy.
+ // Leave fragmented banks and open shoals where the stage cuts the ground.
+ if(useTurf)for(let i=0;i<shores.length;i++){
+  if(i%3===0)continue;
+  const stand=shores[i];
+  stand.kind='tussock';
+  stand.wet=true;
+  stand.h*=.92;
+  stand.spread*=.88;
+ }
  const hollows=sodModels?bayinHollowStands(track,datum,surface,habitat,low):[];
  const coverSites=coverModels?bayinPastureCoverSites(track,datum,surface,habitat,low):[];
- const random=rng(47229),cells=new Map();
+ const random=rng(47229),cells=new Map(),wetland={};
  for(const p of [...rows.map(row=>inheritedPlant(row,random)),...placements,...coverSites,...shores,...hollows]){
+  // The new channels intersect several older planting plans. Only retain
+  // emergent rushes if their own surveyed water surface is still shallow.
+  if(habitat?.belt&&p.y<29){
+   const d=datum.near(p.x,p.z).d;
+   if(d>track.width+17){
+    const y=surface(p.x,p.z),flood=habitat(p.x,p.z,y,d,wetland).inundation;
+    if(flood>.04&&(!p.depth||flood>.21||flood>p.h*.45))continue;
+   }
+  }
   const dense=pastureFamilies.includes(p.kind),tile=dense?(low?49:37):(low?83:69);
   const x=Math.floor(p.x/tile),z=Math.floor(p.z/tile),key=x+','+z+','+p.kind;
   if(!cells.has(key))cells.set(key,{rows:[],kind:p.kind,motif:Math.abs((x*17+z*31)%2)});
@@ -607,13 +668,28 @@ export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,
  const wind={value:0},batches=[],palette=new T.Color(),transform=new T.Object3D(),up=new T.Vector3(0,1,0);
  const axis=new T.Vector3(),slope=new T.Quaternion();
  const material=leafMaterial(T,weather==='rain',wind);
+ const turfMaterial=useTurf?leafMaterial(T,weather==='rain',wind,atlas.value):null;
+ const depth=useTurf&&!low?new T.MeshDepthMaterial({
+  depthPacking:T.RGBADepthPacking,side:T.DoubleSide,map:atlas.value,alphaTest:turfMaterial.alphaTest
+ }):null;
+ if(depth){
+  depth.customProgramCacheKey=()=>'bayin-wind-depth';
+  depth.onBeforeCompile=shader=>{
+   shader.uniforms.bayinGrassTime=wind;
+   shader.vertexShader=shader.vertexShader
+    .replace('#include <common>','#include <common>\nuniform float bayinGrassTime;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n'+windShader);
+   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+    'if(vMapUv.x>.01)diffuseColor.a*=texture2D(map,vMapUv).a;');
+  };
+ }
  const vegetation=new T.Group();vegetation.name='Bayanbulak / Blender grassland and wetland LOD';
  const silt=track.layout==='grand'?floodedSoil(T,{track,datum,surface,low,weather}):null;
  if(silt)vegetation.add(silt);
  for(const {rows:batch,kind,motif} of cells.values()){
   const prefix=kind+'-'+motif+'-',far=kind==='rush'||kind==='sedge';
   const dense=pastureFamilies.includes(kind);
-  const reach=kind==='tussock'?(low?93:154):dense?(low?151:222):far?(low?223:313):(low?146:221);
+  const reach=kind==='tussock'?(low?128:207):dense?(low?151:222):far?(low?223:313):(low?146:221);
   const models=(low?['mid','far']:['near','mid','far']).map(lod=>
    meshes.get(prefix+(kind==='tussock'&&lod==='near'?'mid':lod)));
   for(const geometry of models){
@@ -622,7 +698,7 @@ export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,
     geometry.setAttribute('grassReach',new T.BufferAttribute(values,1));
    }
   }
-  const instance=new T.InstancedMesh(models[0],material,batch.length);
+  const instance=new T.InstancedMesh(models[0],kind==='tussock'?turfMaterial:material,batch.length);
   instance.name='Bayin grassland / '+kind;
   instance.receiveShadow=true;
   for(const [i,p] of batch.entries()){
@@ -637,7 +713,11 @@ export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,
    transform.scale.set(p.spread,p.h/(kind==='tussock'?.52:sizes[kind]),p.spread);
    transform.updateMatrix();
    instance.setMatrixAt(i,transform.matrix);
-   instance.setColorAt(i,palette.setRGB(p.tone,p.tone*(far?1.025:1),p.tone*(far?.94:.89)));
+   if(kind==='tussock'){
+    const lush=p.wet?1:clamp(.34+.74*p.moisture);
+    palette.setRGB(p.tone*(1.05-.33*lush),p.tone*(.92+.14*lush),p.tone*(.62+.16*lush));
+   }else palette.setRGB(p.tone,p.tone*(far?1.025:1),p.tone*(far?.94:.89));
+   instance.setColorAt(i,palette);
   }
   instance.computeBoundingSphere();
   instance.boundingSphere.radius+=.45;
@@ -645,13 +725,13 @@ export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,
   vegetation.add(instance);
   batches.push({instance,models,reach,dense,lod:0});
  }
- const understorey=mountSward(T,vegetation,meshes,material,{track,datum,surface,habitat,low});
+ const understorey=mountSward(T,vegetation,meshes,turfMaterial||material,{track,datum,surface,habitat,low,depth});
  vegetation.userData.counts={original:rows.length,newSites:placements.length,pastureSites:coverSites.length,
   barSedges:shores.length,hollows:hollows.length,tiles:batches.length};
  group.add(vegetation);
  return {
   update(time,camera){
-   wind.value=time;
+   wind.value=time*(weather==='rain'?1:weather==='fog'?.43:.72);
    if(!camera?.position)return;
    understorey.update(camera);
    for(const batch of batches){
@@ -674,6 +754,7 @@ export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,
    silt?.geometry.dispose();silt?.material.dispose();
    for(const batch of batches)batch.instance.dispose();
    meshes.forEach(mesh=>mesh.dispose());
+   depth?.dispose();turfMaterial?.map.dispose();turfMaterial?.dispose();
    material.dispose();
   },
  };
