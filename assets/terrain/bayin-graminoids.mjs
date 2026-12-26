@@ -4,7 +4,7 @@ import {canLoadCoastal} from './coastal-scans.mjs';
 import {bayinPools,bayinPoolSpan} from './bayin-alluvium.mjs';
 import {bayinPastureSite} from './bayin-pasture.mjs';
 import {bayinTerraceCandidates,bayinTerraceDrifts} from './bayin-terraces.mjs';
-import {bayinReachPlantBands} from './bayin-reach.mjs';
+import {bayinReachPlantBands,bayinFloodWater} from './bayin-reach.mjs';
 import {bayinEasternBankSites,bayinOpeningBankSites} from './bayin-bank-lips.mjs';
 import {bayinPastureCoverSites,pastureFamilies,pastureHeights} from './bayin-pasture-cover.mjs';
 
@@ -17,6 +17,7 @@ const nearAsset=new URL('./bayin/vegetation/graminoids-high.glb',import.meta.url
 const lowAsset=new URL('./bayin/vegetation/graminoids-low.glb',import.meta.url);
 const pastureHigh=new URL('./bayin/vegetation/pasture-clumps-high.glb',import.meta.url);
 const pastureLow=new URL('./bayin/vegetation/pasture-clumps-low.glb',import.meta.url);
+const sodAsset=new URL('./bayin/vegetation/tussocks.glb',import.meta.url);
 const meadowDrifts=[
  // chainage, side, offset beyond asphalt, length and width of the drift
  [306,-1,14,21,6],[329,1,16,34,5],[373,-1,22,24,8],
@@ -103,6 +104,96 @@ export function decodeBayinGraminoids(T,buffer,low,families=kinds){
 
 function surfaceSlope(x,z,surface){
  return [(surface(x+.68,z)-surface(x-.68,z))/1.36,(surface(x,z+.68)-surface(x,z-.68))/1.36];
+}
+
+// Follow the intersection of water and dry ground, not the nominal edge
+// of the water mesh. Find the first emerged gravel finger or peat bank,
+// then scatter a narrow stand landwards. Steep undercuts remain bare.
+export function bayinBankStands(track,datum,surface,reaches,low){
+ if(track.layout!=='grand'||!reaches)return [];
+ const river=bayinRiverFrame(track),random=rng(680923),plants=[],cells=new Set();
+ for(const rows of [...bayinFloodWater(low),...reaches.water(low)]){
+  for(const p of rows){
+   if(p.flow<.59)continue;
+   for(const side of [-1,1]){
+    const shelter=.53+.29*Math.cos(.052*p.x+.083*p.z+side)+.22*Math.sin(.147*p.x-.038*p.z-1.7*side);
+    if(shelter<.37)continue;
+    const ux=side*p.dx,uz=side*p.dz;
+    let bank,submerged=false;
+    for(let d=.14*p.width;d<1.42*p.width;d+=1.45){
+     const y=surface(p.x+d*ux,p.z+d*uz);
+     if(y<p.y-.12)submerged=true;
+     else if(submerged&&y>p.y+.04){bank=d;break;}
+    }
+    if(!bank)continue;
+    const count=Math.floor((low?6:12)*shelter);
+    for(let j=0;j<count;j++){
+     const cross=bank+random()**1.31*(2.69+3.05*shelter)-.54;
+     const along=(random()-.5)*(low?7.7:4.65);
+     const x=p.x+ux*cross-uz*along,z=p.z+uz*cross+ux*along,y=surface(x,z);
+     const lift=y-p.y;
+     if(lift<.035||lift>1.85||!Number.isFinite(lift))continue;
+     const key=Math.floor(x*1.28)+8192*Math.floor(z*1.28);
+     if(cells.has(key))continue;
+     const d=datum.near(x,z).d;
+     if(d<track.width+22)continue;
+     const stream=river.at(x,z);
+     if(Math.abs(stream.u)<710&&Math.abs(stream.d)<stream.width+2.5)continue;
+     if(bayinPools.some(q=>y<=q.y+.04&&bayinPoolSpan(q,x,z)<1.02))continue;
+     const [dx,dz]=surfaceSlope(x,z,surface),grade=Math.hypot(dx,dz);
+     if(grade>.52)continue;
+     cells.add(key);
+     const spread=(1.46+.89*random())*(1-.42*grade);
+     const height=(.72+.56*random())*(1.-.39*lift/1.85)*(.79+.43*shelter);
+     plants.push({x,y:y-.036-.12*grade*spread,z,kind:'sedge',dx,dz,
+      h:height,spread,tone:.54+.27*random(),heading:Math.atan2(ux,uz)+random()*4.8,stage:p.y});
+    }
+   }
+  }
+ }
+ return plants;
+}
+
+// Follow the actual wet hollows and dry saddles beyond the short moving
+// understorey. The sparse placements use the same root crowns, with broader
+// stands at the breaks in grade. The nearest stream has its own sedge band.
+export function bayinHollowStands(track,datum,surface,habitat,low){
+ if(track.layout!=='grand'||!habitat?.soil)return [];
+ const sites=[],used=new Set(),random=rng(8053),soil=[0,0],river=bayinRiverFrame(track),bank={};
+ const spacing=low?10.8:7.8;
+ for(let z=-1050;z<997;z+=spacing)for(let x=-870;x<1142;x+=spacing){
+  habitat.soil(x,z,soil);
+  const moisture=soil[0]/255,coarse=soil[1]/255;
+  if(moisture<.16||coarse>.32||random()>.31+moisture)continue;
+  const y=surface(x,z);
+  if(y<23.7||y>119)continue;
+  const d=datum.near(x,z).d;
+  if(d<track.width+16||d>(low?63:91))continue;
+  const [dx,dz]=surfaceSlope(x,z,surface);
+  if(Math.hypot(dx,dz)>.55)continue;
+  const turn=Math.atan2(dz,dx)+.68*(random()-.5);
+  const cos=Math.cos(turn),sin=Math.sin(turn),length=4+9*random();
+  const count=(low?3:6)*(1.+1.47*moisture);
+  for(let j=0;j<count;j++){
+   const along=(random()-.5)*length,across=(random()-.5)*(2.4+4*moisture)+.051*along*along;
+   const px=x+along*cos-across*sin,pz=z+along*sin+across*cos;
+   const ground=surface(px,pz);
+   if(!Number.isFinite(ground)||ground<23.7||datum.near(px,pz).d<track.width+11)continue;
+   const r=river.at(px,pz);
+   if(Math.abs(r.u)<717&&Math.abs(r.d)<r.width+3)continue;
+   if(bayinPools.some(p=>ground<p.y+.3&&bayinPoolSpan(p,px,pz)<1.1))continue;
+   if(habitat.shoreline&&ground<=habitat.shoreline(px,pz,bank).stage+.28)continue;
+   const key=Math.round(px)+4096*Math.round(pz);
+   if(used.has(key))continue;
+   const [gx,gz]=surfaceSlope(px,pz,surface),grade=Math.hypot(gx,gz);
+   if(grade>.56)continue;
+   used.add(key);
+   sites.push({x:px,y:ground-.046-.23*grade,z:pz,dx:gx,dz:gz,kind:'tussock',heading:random()*TAU,
+    h:(.29+.38*random())*(1.+.47*moisture),spread:(1.39+random()*.70)*(1.-.38*grade),
+    tone:.46+.27*random(),moisture});
+  }
+ }
+ return sites;
 }
 
 // Use existing drainage, wet-bank and rendered-grade fields. A patch is an
@@ -485,22 +576,29 @@ async function loadModels(T,url,low,families){
 
 export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,rows,low,weather}){
  if(!canLoadCoastal())return null;
- const [regular,cover]=await Promise.allSettled([
+ const [regular,cover,sod]=await Promise.allSettled([
   loadModels(T,low?lowAsset:nearAsset,low),
   habitat?.reaches?loadModels(T,low?pastureLow:pastureHigh,low,pastureFamilies):null,
+  loadModels(T,sodAsset,true,['tussock']),
  ]);
  const coverModels=cover.status==='fulfilled'?cover.value:null;
+ const sodModels=sod.status==='fulfilled'?sod.value:null;
  if(regular.status==='rejected'){
   coverModels?.forEach(mesh=>mesh.dispose());
+  sodModels?.forEach(mesh=>mesh.dispose());
   throw regular.reason;
  }
  if(cover.status==='rejected')console.warn('Bayanbulak pasture meshes:',cover.reason.message);
+ if(sod.status==='rejected')console.warn('Bayanbulak turf stands:',sod.reason.message);
  const meshes=regular.value;
+ if(sodModels)sodModels.forEach((mesh,name)=>meshes.set(name,mesh));
  if(coverModels)coverModels.forEach((mesh,name)=>meshes.set(name,mesh));
  const placements=bayinGraminoidSites(track,datum,surface,habitat,{low});
+ const shores=bayinBankStands(track,datum,surface,habitat?.reaches,low);
+ const hollows=sodModels?bayinHollowStands(track,datum,surface,habitat,low):[];
  const coverSites=coverModels?bayinPastureCoverSites(track,datum,surface,habitat,low):[];
  const random=rng(47229),cells=new Map();
- for(const p of [...rows.map(row=>inheritedPlant(row,random)),...placements,...coverSites]){
+ for(const p of [...rows.map(row=>inheritedPlant(row,random)),...placements,...coverSites,...shores,...hollows]){
   const dense=pastureFamilies.includes(p.kind),tile=dense?(low?49:37):(low?83:69);
   const x=Math.floor(p.x/tile),z=Math.floor(p.z/tile),key=x+','+z+','+p.kind;
   if(!cells.has(key))cells.set(key,{rows:[],kind:p.kind,motif:Math.abs((x*17+z*31)%2)});
@@ -515,8 +613,9 @@ export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,
  for(const {rows:batch,kind,motif} of cells.values()){
   const prefix=kind+'-'+motif+'-',far=kind==='rush'||kind==='sedge';
   const dense=pastureFamilies.includes(kind);
-  const reach=dense?(low?151:222):far?(low?223:313):(low?146:221);
-  const models=(low?['mid','far']:['near','mid','far']).map(lod=>meshes.get(prefix+lod));
+  const reach=kind==='tussock'?(low?93:154):dense?(low?151:222):far?(low?223:313):(low?146:221);
+  const models=(low?['mid','far']:['near','mid','far']).map(lod=>
+   meshes.get(prefix+(kind==='tussock'&&lod==='near'?'mid':lod)));
   for(const geometry of models){
    if(!geometry.hasAttribute('grassReach')){
     const values=new Float32Array(geometry.getAttribute('position').count).fill(reach);
@@ -530,11 +629,12 @@ export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,
    transform.position.set(p.x,p.y,p.z);
    transform.quaternion.setFromAxisAngle(up,p.heading);
    if(Number.isFinite(p.dx)){
-    axis.set(-p.dx*.55,1,-p.dz*.55).normalize();
+    const tilt=kind==='tussock'?.95:.55;
+    axis.set(-p.dx*tilt,1,-p.dz*tilt).normalize();
     slope.setFromUnitVectors(up,axis);
     transform.quaternion.premultiply(slope);
    }
-   transform.scale.set(p.spread,p.h/sizes[kind],p.spread);
+   transform.scale.set(p.spread,p.h/(kind==='tussock'?.52:sizes[kind]),p.spread);
    transform.updateMatrix();
    instance.setMatrixAt(i,transform.matrix);
    instance.setColorAt(i,palette.setRGB(p.tone,p.tone*(far?1.025:1),p.tone*(far?.94:.89)));
@@ -546,7 +646,8 @@ export async function mountBayinGraminoids(T,group,{track,datum,surface,habitat,
   batches.push({instance,models,reach,dense,lod:0});
  }
  const understorey=mountSward(T,vegetation,meshes,material,{track,datum,surface,habitat,low});
- vegetation.userData.counts={original:rows.length,newSites:placements.length,pastureSites:coverSites.length,tiles:batches.length};
+ vegetation.userData.counts={original:rows.length,newSites:placements.length,pastureSites:coverSites.length,
+  barSedges:shores.length,hollows:hollows.length,tiles:batches.length};
  group.add(vegetation);
  return {
   update(time,camera){

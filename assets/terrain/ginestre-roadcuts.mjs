@@ -14,7 +14,29 @@ const smooth=(a,b,x)=>{
 };
 const inReturn=z=>(z>-110&&z<142)||(z>-415&&z<-284);
 
+// Classic crosses the orchard ridge where Grand descends the valley along
+// the other side of the farms. The folds follow the watershed, the oldest
+// grove occupies the shoulder on the other side of the low saddle.
+function tornantiBank(x,z,d,width) {
+ if(x<49||x>335||z<68||z>319||d<width+11)return 0;
+ const ease=smooth(width+11,width+33,d);
+ const u=(x-152)*.78-(z-178)*.626;
+ const v=(x-152)*.626+(z-178)*.78;
+ const green=1-smooth(.30,1,Math.hypot(u/110,v/60));
+ const stone=1-smooth(.38,1,Math.hypot((x-252)/78,(z-240)/65));
+ const ravine=x-212+.36*(z-230)+4.9*Math.cos(.135*z);
+ const drainage=Math.exp(-((ravine/11.4)**2));
+ const beds=v+.117*u+3.3*Math.sin(.075*u);
+ const step=beds/9.2,part=step-Math.floor(step);
+ const field=15.2-.07*beds-1.8*(part-smooth(.68,.99,part))+
+  1.43*Math.sin(.088*u)-2.78*Math.exp(-(((u+16-.28*v)/7.7)**2));
+ const split=Math.sin(z*.17-x*.094+1.27*Math.sin(x*.108));
+ const base=11.2+4.6*split+2.4*Math.cos(.225*x+.151*z);
+ return ease*(green*field+stone*(base-13*drainage));
+}
+
 export function ginestreRoadcuts(track) {
+ const grand=track.layout==='grand';
  const sections=OUTCROPS.map(q=>{
   const p=track.sample(q.s);
   const side=Math.sign(q.d);
@@ -48,7 +70,7 @@ export function ginestreRoadcuts(track) {
   return mode?Math.min(1,stone):base+offset;
  }
  return {
-  shape:(x,z,base,d)=>evaluate(x,z,base,d,false),
+  shape:(x,z,base,d)=>evaluate(x,z,base,d,false)+(grand?0:tornantiBank(x,z,d,track.width)),
   exposure:(x,z,base,d)=>evaluate(x,z,base,d,true),
   denseAxis:(p,xAxis)=>xAxis?p>9&&p<317:inReturn(p)||(p>302&&p<519),
  };

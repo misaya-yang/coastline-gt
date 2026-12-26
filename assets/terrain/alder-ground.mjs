@@ -150,7 +150,10 @@ export function alderGround(T,m){
  needle=mix(needle,aa*vec3(.213,.174,.116)+vec3(.014,.009,.005),.52);
  needle+=vec3(.038,.016,.003)*leaf*leaf;
  vec3 mossFace=vec3(.037,.073,.021)*(.60+2.14*clamp(db,.036,.65));
- vec4 alderCover=texture2D(alderAO,clamp((wp.xz-alderRect.xy)*alderRect.zw,vec2(0.),vec2(1.)));
+ vec2 alderFieldUV=(wp.xz-alderRect.xy)*alderRect.zw;
+ vec4 alderCover=texture2D(alderAO,clamp(alderFieldUV,vec2(0.),vec2(1.)));
+ vec2 fieldBorder=min(alderFieldUV,1.-alderFieldUV);
+ alderCover*=smoothstep(0.,.003,min(fieldBorder.x,fieldBorder.y));
  float stemCover=alderCover.r;
  // Open and wooded areas must read differently at driving speed, including in the
  // distant mip. A wet creek corridor, sunny regenerating meadow patches, and
@@ -312,7 +315,37 @@ export function alderGround(T,m){
  vec3 mossDraw=mix(alderSward*.72,bankMoss,.31+.45*drawShade);
  vec3 uplandSoil=mix(mossDraw,tillRib,divideShelf*(1.-.72*drawShade));
  woodland=mix(woodland,uplandSoil,upland*(.46+.39*alderSlope)*(1.-.43*stemCover));
- diffuseColor.rgb=mix(woodland*.82,terrainBase,.86*cliffMix${southCut?'*(1.-.82*southCutStone)':''});
+ // A stand occupies the lower lee slopes. Steeper, exposed rock faces
+ // show through it. Derive the floor and the clearings from the same
+ // measured canopy footprints that locate the standing timber.
+ float slopingGrove=smoothstep(.08,.58,stemCover)*(1.-smoothstep(.11,.37,angleProxy));
+ float forestToe=smoothstep(.05,.46,alderCover.g+.64*stemCover);
+ float moistSlope=clamp(.47*alderRunoff+.31*drawShade+.22*smallPatch,0.,1.);
+ vec3 groveFloor=mix(needle*.73,bankMoss,moistSlope)*(.58+.23*alderGravel);
+ woodland=mix(woodland,groveFloor,upland*slopingGrove*.88);
+ // Under the shrub skirt, root litter and clonal moss follow cracks in
+ // the scanned soil. Preserve the dry, brighter gravel between colonies.
+ float leafEdge=groundWindow*forestToe*smoothstep(.14,.68,lichens*.44+.27*alderGravel+.29*canopy);
+ woodland=mix(woodland,mossClump*(.63+.27*moistSlope),leafEdge*.76);
+ float bareFace=cliffMix*(1.-.79*slopingGrove);
+ // The original 5 m rock sample mips to a flat grey in the high valleys.
+ // Carry its fractures into the large outcrops, on the vertical plane of
+ // each flank. A separate mineral field breaks up the 60–90 m bands.
+ float upperFace=upland*smoothstep(.031,.29,angleProxy)*(1.-.88*slopingGrove);
+ vec2 ledgeUV=(basisW.x>basisW.z?bx:bz)*vec2(.066,.087)+.13*alderWarp;
+ vec2 ledgeDx=dFdx(ledgeUV),ledgeDy=dFdy(ledgeUV);
+ vec3 upperRock=terrainBase;
+ if(upperFace>.008){
+  vec3 fissure=textureGrad(clA,ledgeUV,ledgeDx,ledgeDy).rgb;
+  float reliefLuma=dot(fissure,vec3(.213,.715,.072));
+  float ledge=smoothstep(.035,.245,reliefLuma);
+  float colonised=smoothstep(.18,.72,.56*moistSlope+.37*alderRunoff+.23*stemCover-.26*angleProxy);
+  vec3 exposed=mix(vec3(.049,.044,.033),vec3(.162,.148,.130),ledge);
+  vec3 cushion=mix(vec3(.029,.046,.022),vec3(.079,.087,.063),ledge);
+  upperRock=mix(terrainBase,mix(exposed,cushion,colonised),upperFace*.84);
+  woodland=mix(woodland,mix(exposed,cushion,colonised),upperFace*.48);
+ }
+ diffuseColor.rgb=mix(woodland*.82,upperRock,.86*bareFace${southCut?'*(1.-.82*southCutStone)':''});
  `).replace('#include <lights_physical_fragment>',`
   if(litterWeight>.005){
    vec3 aLeaf=sampleAlderFloor(leafUV,vec2(.5),leafGrad);
@@ -335,6 +368,13 @@ export function alderGround(T,m){
   vec3 growthNormal=rgBasis(vb,-vViewPosition,mossUV)*rgNorm(wetRock.rg,.68*fade);
   normal=normalize(mix(normal,growthNormal,carpet));
   roughnessFactor=mix(roughnessFactor,clamp(wetRock.b-.09*soilDrainage,.61,.96),carpet);
+  mat3 ledgeBasis=rgBasis(vb,-vViewPosition,ledgeUV);
+  if(upperFace>.008){
+   vec3 upperNR=textureGrad(clR,ledgeUV,ledgeDx,ledgeDy).rgb;
+   vec3 ledgeN=ledgeBasis*rgNorm(upperNR.rg,.64);
+   normal=normalize(mix(normal,ledgeN,upperFace*.78));
+   roughnessFactor=mix(roughnessFactor,clamp(upperNR.b,.60,.98),upperFace*.83);
+  }
   ${southCut?'roughnessFactor=mix(roughnessFactor,.69,southCutWet*.53);':''}
   #include <lights_physical_fragment>`).replace('#include <aomap_fragment>',`
  #include <aomap_fragment>
@@ -352,7 +392,7 @@ export function alderGround(T,m){
  reflectedLight.indirectDiffuse*=mix(vec3(.56,.62,.55),vec3(.97,.98,.94),localSky);
  reflectedLight.indirectSpecular*=localSky*(1.-.52*alderCover.g);
  `);
- };m.customProgramCacheKey=()=>key()+'-alder-duff-response-1'+(southCut?'-south-cut':'');m.needsUpdate=true;
+ };m.customProgramCacheKey=()=>key()+'-alder-duff-response-2'+(southCut?'-south-cut':'');m.needsUpdate=true;
 }
 
 // High-traffic dock hardstand: large poured slab joints, stains near handling zones, subdued concrete vs freshly pale plaster.

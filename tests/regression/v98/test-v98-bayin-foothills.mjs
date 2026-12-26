@@ -9,6 +9,8 @@ import {decodeBayinReaches} from '../../../assets/terrain/bayin-sculpted-reaches
 import {loadBayinLandscape,decodeBayinField,decodeBayinFoothills,settleBayinPass} from '../../../assets/terrain/bayin-landscape.mjs';
 import {bayinBedPlan,bayinBedScan} from '../../../assets/terrain/bayin-outcrops.mjs';
 import {bayinWaterShelter} from '../../../assets/terrain/bayin-pools.mjs';
+import * as reachesModule from '../../../assets/terrain/bayin-reach.mjs';
+import * as grassModule from '../../../assets/terrain/bayin-graminoids.mjs';
 import {decodeOutcrop} from '../../../assets/terrain/mesa-outcrops/loader.mjs';
 
 function bytes(path){
@@ -27,17 +29,69 @@ new Float32Array(malformed,8,2)[1]=-2040;
 assert.throws(()=>decodeBayinFoothills(malformed),/spacing/);
 assert.equal(source.boundingBox.min.y,0,'The shared source scan remains upright for the original canyon cuts');
 assert(slab.boundingBox.min.y<-.55&&slab.boundingBox.max.y>.18,'Preserve a broken face and deeply rolled cut edges');
-let highBeds;
+// A level reference isolates the exported displacement from the older
+// watershed and the pass filter. The former signed sixteenth-metre key
+// clipped an eight-metre escarpment on either side of the original grade.
+{
+ const n=new DataView(input).getUint32(4,true);
+ const axis=new Float32Array(input,8,n),plate=new Float32Array(n*n).fill(58);
+ erode(axis,plate,new Float32Array(3*n*n),new Float32Array(n*n).fill(80));
+ assert(plate.some(y=>y<49)&&plate.some(y=>y>67),
+  'The editable key carries both deep side draws and significant raised ribs');
+}
+const {bayinPointBars,bayinFloodWater}=reachesModule;
+const {bayinBankStands,bayinHollowStands,decodeBayinGraminoids}=grassModule;
+const turfFile=readFileSync(new URL('../../../assets/terrain/bayin/vegetation/tussocks.glb',import.meta.url));
+const turf=decodeBayinGraminoids(T,turfFile.buffer.slice(turfFile.byteOffset,turfFile.byteOffset+turfFile.length),true,['tussock']);
+for(const variant of [0,1]){
+ const close=turf.get('tussock-'+variant+'-mid'),far=turf.get('tussock-'+variant+'-far');
+ for(const mesh of [close,far]){
+  mesh.computeBoundingBox();
+  const {min,max}=mesh.boundingBox;
+  assert.equal(min.y,0,'Blender crowns are anchored at the root plane');
+  assert(max.y>.30&&max.y<.84&&max.x-min.x>.84&&max.z-min.z>.67,'Metre-scale pasture has real depth');
+ }
+ assert(far.index.count<=close.index.count*.56,'The far geometry retains only the leading leaves');
+}
+for(const mesh of turf.values())mesh.dispose();
+
+const sediment=bayinPointBars(reaches);
+for(const stream of [...bayinFloodWater(false),...reaches.water(false)]){
+ let shoulders=0;
+ for(const p of stream){
+  if(p.flow<.72)continue;
+  assert.equal(sediment(p.x,p.z,{}).lift,0,'A point bar cannot block the central flowing channel');
+  for(const side of [-1,1]){
+   const d=p.width*side*.87;
+   const bar=sediment(p.x+d*p.dx,p.z+d*p.dz,{});
+   if(bar.lift>.37&&bar.silt>.25)shoulders++;
+  }
+ }
+ assert(shoulders>0,'Each opening, outer bay and hillside reach has exposed, sediment-bearing margins');
+}
+let highShore,highMat;
 
 for(const low of [false,true]){
  const track=createTrack(T,null,{circuitId:'bayin',layout:'grand',quickArt:low});
  const world=createTerrain(T,new T.Scene(),track,{low,quickArt:low});
  dem.measuredDrainage=true;
  dem.alluvium=bayinAlluvium(track,dem,reaches);
+ dem.alluvium.soil=erode.soil;
  dem.fairSaddles=(axis,y,p,dist)=>{
   const old=y.slice();
   settleBayinPass(axis,old,p.slice(),dist);
   erode(axis,y,p,dist);
+  const soil=erode.pasture,sample=[0,0];
+  let wash=0,till=0;
+  assert.equal(soil.length,y.length*4);
+  for(let i=0;i<axis.length*axis.length;i+=71){
+   erode.soil(axis[i%axis.length],axis[Math.floor(i/axis.length)],sample);
+   assert.equal(soil[4*i+2],sample[0],'The shader and rooted turf sample one runoff layer');
+   assert.equal(soil[4*i+3],sample[1],'Sorted talus is independent from moisture on both grids');
+   if(sample[0]>100&&sample[1]<36)wash++;
+   if(sample[1]>60&&sample[0]<75)till++;
+  }
+  assert(wash>45&&till>25,'There are both sheltered hollows and separate raised talus fans');
   const response=[0,0,0];
   const mountain=[0,0],valley=[0,0];
   for(let i=0;i<y.length;i++){
@@ -57,6 +111,24 @@ for(const low of [false,true]){
  world.groundY.setSurvey(dem);
  const height=world.renderedGroundY;
  const datum={near:(x,z)=>({d:Math.abs(track.project(x,z).lateral)})};
+ const shore=bayinBankStands(track,datum,height,reaches,low);
+ const mat=bayinHollowStands(track,datum,height,dem.alluvium,low);
+ const opened=new Set(),segments=new Set();
+ for(const q of shore){
+  const ground=height(q.x,q.z);
+  assert(q.y<ground&&ground-q.y<.22&&ground>q.stage+.034,'Root newly emerged stands in exposed soil');
+  assert(datum.near(q.x,q.z).d>=track.width+22);
+  opened.add(Math.floor(track.project(q.x,q.z).s/600));
+ }
+ for(const q of mat){
+  const ground=height(q.x,q.z);
+  assert(ground>sediment(q.x,q.z,{}).stage+.27&&q.y<ground&&ground-q.y<.19);
+  assert(datum.near(q.x,q.z).d>=track.width+11&&q.moisture>=.16);
+  segments.add(Math.floor(track.project(q.x,q.z).s/1000));
+ }
+ assert(opened.size>=5&&segments.size===8,'Sedge and established turf cover separate reaches throughout the route');
+ if(low)assert(mat.length<.60*highMat&&shore.length<.72*highShore,'Low uses fewer sites on the same hydrology');
+ else {highMat=mat.length;highShore=shore.length;}
  const beds=bayinBedPlan(T,track,datum,height,low);
  const p=new T.Vector3(),totals=Array(Math.ceil(track.length/1000)).fill(0);
 

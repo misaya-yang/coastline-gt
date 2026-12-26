@@ -6,8 +6,13 @@ const far=new URL('./hemlock-far.bin.gz',import.meta.url),near=new URL('./hemloc
 const eastFar=new URL('./east-fork-conifers-far.bin.gz',import.meta.url);
 const eastNear=new URL('./east-fork-conifers-near.bin.gz',import.meta.url);
 const eastMid=new URL('./east-fork-conifers-mid.bin.gz',import.meta.url);
+const alderNear=new URL('./red-alder-near.bin.gz',import.meta.url);
+const alderMid=new URL('./red-alder-mid.bin.gz',import.meta.url);
+const alderFar=new URL('./red-alder-far.bin.gz',import.meta.url);
 const cache=new WeakMap();
 
+// Paired forest meshes use the same ALHM container. Each form has its own
+// wood and leaf buffers and keeps its native UVs at every distance.
 export function decodeAlderHemlocks(T,buffer){
  const raw=new DataView(buffer);
  if(raw.byteLength<20||raw.getUint32(0,false)!==0x414c484d)throw Error('Invalid Alder hemlock pack');
@@ -34,20 +39,24 @@ async function load(T,url){
  return decodeAlderHemlocks(T,await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
-export function loadAlderHemlocks(T,low,east=false){
+function loadPair(T,low,key,nearFile,farFile,midFile){
  if(!canLoadCoastal()||typeof DecompressionStream!=='function')return Promise.resolve(null);
  if(!cache.has(T))cache.set(T,{});
  const saved=cache.get(T);
- const farKey=east?'eastFar':'far',nearKey=east?'eastNear':'near';
- saved[farKey]??=load(T,east?eastFar:far);
- let bands=[saved[farKey]];
- if(!low){
-  const closest=saved[nearKey]??=load(T,east?eastNear:near);
-  bands=east?[closest,saved.eastMid??=load(T,eastMid),saved[farKey]]:[closest,saved[farKey]];
- }
+ const paths=low?[farFile]:[nearFile,midFile,farFile].filter(Boolean);
+ const bands=paths.map(url=>saved[url.href]??=load(T,url).catch(error=>{
+  delete saved[url.href];
+  throw error;
+ }));
  return Promise.all(bands).then(tiers=>hemlockNames.map((_,i)=>tiers.map(t=>t[i]))).catch(error=>{
-  cache.delete(T);
-  console.warn('Alder hemlock unavailable',error);
+  console.warn('Alder Mill '+key+' unavailable',error);
   return null;
  });
+}
+
+export function loadAlderHemlocks(T,low,east=false){
+ return east?loadPair(T,low,'East Fork',eastNear,eastFar,eastMid):loadPair(T,low,'hemlock',near,far);
+}
+export function loadRedAlders(T,low){
+ return loadPair(T,low,'red alder',alderNear,alderFar,alderMid);
 }

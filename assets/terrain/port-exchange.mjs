@@ -1,3 +1,4 @@
+import {shoreTree,streetAtlas} from './port-industrial/shore-tree.mjs';
 import {assembly} from './port-industrial/geometry.mjs';
 import {coastalTexture,decodeCoastalGeometry,canLoadCoastal} from './coastal-scans.mjs';
 import {portConcreteFinish} from './port-quay.mjs';
@@ -144,8 +145,17 @@ export function installMeridianStreets(T,parent,track,groundY,{low=false,loadTex
     if (!low) materials.concrete.userData.loadScan().catch(()=>{});
     return Promise.all([
       readGeo(T,'far'),readGeo(T,'wood'),low?null:readGeo(T,'near'),
-      coastalTexture(T,crowns[0]),coastalTexture(T,crowns[1])
-    ]).then(([far,wood,near,leafMap,barkMap])=>{
+      coastalTexture(T,crowns[0]),streetAtlas(T,crowns[1]),
+      Promise.all([shoreTree(T),streetAtlas(T)]).catch(()=>null)
+    ]).then(([far,wood,near,leafMap,barkMap,inner])=>{
+      // Sprays follow the same branch-tip survey as the twig-level meshes.
+      // Keep a dense inner crown through the near/far leaf transition.
+      const crown=inner&&new T.MeshStandardMaterial({
+        name:'Meridian / station inner broadleaf clusters',map:inner[1],vertexColors:true,
+        alphaTest:.29,alphaToCoverage:!low,side:T.DoubleSide,forceSinglePass:true,
+        roughness:.92,envMapIntensity:.34
+      });
+      if(crown)lightFoliage(T,crown,{center:2.54,spread:1.83,transmission:.19});
       const leaf=new T.MeshStandardMaterial({
         name:'Meridian / greenery from Poly Haven Tree Small 02',
         map:leafMap,alphaTest:.29,alphaToCoverage:true,side:T.DoubleSide,
@@ -171,6 +181,7 @@ export function installMeridianStreets(T,parent,track,groundY,{low=false,loadTex
       for (const street of streetsBuilt) {
         if (!street.plants.length) continue;
         trees('subdivided woody branch structure',wood,barkMaterial,street,false);
+        if(crown)trees('inner branch-tip sprays',inner[0][1],crown,street,true);
         const backup=trees('distant broadleaf sprigs',far,leaf,street,true);
         const close=near?trees('near broadleaf sprigs',near,leaf,street,true):null;
         if (close) close.visible=false;

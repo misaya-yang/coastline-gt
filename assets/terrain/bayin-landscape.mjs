@@ -198,12 +198,20 @@ export function settleBayinPass(axis,baked,positions,clearance){
 export function decodeBayinFoothills(bytes){
  const data=new DataView(bytes);
  const n=bytes.byteLength>=8?data.getUint32(4,true):0;
- if(n<2||n>1200||bytes.byteLength!==8+4*n+n*n||data.getUint32(0)!==0x42594631)
+ if(n<2||n>1200||bytes.byteLength!==8+4*n+2*n*n||data.getUint32(0)!==0x42594632)
   throw new Error('Invalid Bayanbulak foothills');
- const source=new Float32Array(bytes,8,n),lift=new Int8Array(bytes,8+4*n);
+ const source=new Float32Array(bytes,8,n),lift=new Int8Array(bytes,8+4*n,n*n);
+ const soil=new Uint8Array(bytes,8+4*n+n*n);
  if(source[0]!==-bayinExtent||source[n-1]!==bayinExtent||
   source.some((x,i)=>i&&!(x>source[i-1])))throw new Error('Invalid Bayanbulak slope spacing');
- return function weather(axis,ground,positions,clearance){
+ function soilAt(a,u,v,out,k){
+  // Unpack before interpolation. Otherwise a high humidity value in one
+  // cell bleeds into the unrelated scree nibble on its neighbour.
+  const b=soil[a],c=soil[a+1],d=soil[a+n],e=soil[a+n+1];
+  out[k]=Math.round(17*((1-v)*((1-u)*(b>>4)+u*(c>>4))+v*((1-u)*(d>>4)+u*(e>>4))));
+  out[k+1]=Math.round(17*((1-v)*((1-u)*(b&15)+u*(c&15))+v*((1-u)*(d&15)+u*(e&15))));
+ }
+ function weather(axis,ground,positions,clearance){
   settleBayinPass(axis,ground,positions,clearance);
   const w=axis.length;
   const index=new Uint16Array(w),fraction=new Float32Array(w);
@@ -212,16 +220,36 @@ export function decodeBayinFoothills(bytes){
    index[i]=j;
    fraction[i]=Math.min(1,Math.max(0,(axis[i]-source[j])/(source[j+1]-source[j])));
   }
+  // The first two channels are filled with local grazing cover later.
+  // The same four bytes go straight to the terrain's existing attribute.
+  const pasture=weather.pasture=new Uint8Array(w*w*4);
   for(let z=0,k=0;z<w;z++){
    const row=index[z]*n,v=fraction[z];
    for(let x=0;x<w;x++,k++){
-    if(clearance[k]<=24||ground[k]<=23.5)continue;
     const u=fraction[x],a=row+index[x];
+    soilAt(a,u,v,pasture,4*k+2);
+    if(clearance[k]<=24||ground[k]<=23.5)continue;
     const change=(1-v)*((1-u)*lift[a]+u*lift[a+1])+v*((1-u)*lift[a+n]+u*lift[a+n+1]);
-    positions[3*k+1]=ground[k]+=change/16;
+    positions[3*k+1]=ground[k]+=change/8;
    }
   }
+ }
+ function cell(x){
+  let lo=0,hi=n-1;
+  while(hi-lo>1){
+   const mid=(hi+lo)>>1;
+   if(source[mid]<=x)lo=mid;else hi=mid;
+  }
+  return lo;
+ }
+ // Called once per stand neighbourhood, never from the vehicle update.
+ weather.soil=(x,z,out)=>{
+  const i=cell(x),j=cell(z);
+  const u=Math.max(0,Math.min(1,(x-source[i])/(source[i+1]-source[i])));
+  const v=Math.max(0,Math.min(1,(z-source[j])/(source[j+1]-source[j])));
+  soilAt(j*n+i,u,v,out,0);
  };
+ return weather;
 }
 
 export async function loadBayinLandscape(T,{low=false,track}={}){
@@ -253,6 +281,7 @@ export async function loadBayinLandscape(T,{low=false,track}={}){
  if(grand){
   if(reaches)sample.pastureCover=bayinPastureCoverField(track);
   sample.fairSaddles=assembled?weatherSlopes:settleBayinPass;
+  if(assembled)sample.alluvium.soil=weatherSlopes.soil;
  }
  return {sample,relief,ortho,drainage,pasture,pastureRelief,low,gravelBend:grand,assembled};
 }
@@ -313,7 +342,8 @@ export function basinVisibility(T,group,material,sample,dir,low,datum){
  if(!tiles.length)return;
  const {position}=tiles[0].geometry.attributes;
  const data=basinHorizon(position,dir,low),h={},deposit=new Uint8Array(position.count*4);
- const meadow=new Uint8Array(position.count*3),pasture=new Uint8Array(position.count*2),roots={};
+ const meadow=new Uint8Array(position.count*3),roots={};
+ const pasture=sample.fairSaddles?.pasture??new Uint8Array(position.count*4);
  for(let i=0;i<position.count;i++){
   const x=position.getX(i),z=position.getZ(i);
   const westCuts=bayinWesternSlope(x,z);
@@ -333,15 +363,15 @@ export function basinVisibility(T,group,material,sample,dir,low,datum){
    if(sample.pastureCover&&rootFootprint){
     sample.pastureCover(x,z,roots);
     const margin=1-Math.min(1,site.incision*.65+site.sediment*.48);
-    pasture[i*2]=255*roots.cover*margin;
-    pasture[i*2+1]=255*roots.shelter*margin;
+    pasture[i*4]=255*roots.cover*margin;
+    pasture[i*4+1]=255*roots.shelter*margin;
    }
   }
  }
  const field=new T.Uint8BufferAttribute(data,2,true);
  const habitats=new T.Uint8BufferAttribute(deposit,4,true);
  const meadowBeds=new T.Uint8BufferAttribute(meadow,3,true);
- const rootedPasture=new T.Uint8BufferAttribute(pasture,2,true);
+ const rootedPasture=new T.BufferAttribute(pasture,4,true);
  for(const tile of tiles){
   tile.geometry.setAttribute('basinHorizon',field);
   tile.geometry.setAttribute('basinHabitat',habitats);
@@ -360,10 +390,10 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
   old.call(this,shader,renderer);
   if(horizon){
    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
-    attribute vec2 basinHorizon,basinPasture;attribute vec4 basinHabitat;attribute vec3 basinMeadow;
-    varying vec2 basinLight,rootedGrass;varying vec4 localWetland;varying vec3 meadowGround;`)
+    attribute vec2 basinHorizon;attribute vec4 basinHabitat,basinPasture;attribute vec3 basinMeadow;
+    varying vec2 basinLight;varying vec4 rootedGrass,localWetland;varying vec3 meadowGround;`)
     .replace('#include <begin_vertex>','#include <begin_vertex>\nbasinLight=basinHorizon;localWetland=basinHabitat;meadowGround=basinMeadow;rootedGrass=basinPasture;');
-   shader.fragmentShader='varying vec2 basinLight,rootedGrass;varying vec4 localWetland;varying vec3 meadowGround;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+   shader.fragmentShader='varying vec2 basinLight;varying vec4 rootedGrass,localWetland;varying vec3 meadowGround;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
     reflectedLight.indirectDiffuse*=basinLight.y;
     reflectedLight.directDiffuse*=basinLight.x;
     reflectedLight.directSpecular*=basinLight.x;`);
@@ -394,7 +424,7 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
     vec4 satellite=texture2D(bayinCover,bayinUV);
     vec4 habitat=${horizon?'localWetland':'vec4(0.)'};
     vec3 meadowBed=${horizon?'meadowGround':'vec3(0.)'};
-    vec2 grass=${horizon?'rootedGrass':'vec2(0.)'};
+    vec4 grass=${horizon?'rootedGrass':'vec4(0.)'};
     const vec3 photopic=vec3(.213,.715,.072);
     float bayinRange=length(vViewPosition);
     float bayinClose=1.-smoothstep(33.,118.,bayinRange);
@@ -411,12 +441,16 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
     float bankShape=mix(-vLandCurvature,bayinSlope.z,gradeWeight);
     float recess=smoothstep(.035,.73,-bankShape);
     float shoulder=smoothstep(.06,.84,bankShape);
-    float waterTable=max(max(meadowBed.y,habitat.z),habitat.x);
+    // The second pair is runoff and talus settled on this exact grade.
+    // The older DEM flow remains valid on classic and outside the valley.
+    float seep=smoothstep(.085,.62,grass.z);
+    float drift=smoothstep(.042,.32,grass.w);
+    float waterTable=max(max(meadowBed.y,habitat.z),max(habitat.x,.74*seep));
     float turfShelf=max(grass.y,meadowBed.x*(1.-habitat.w));
     float terrace=${gravelBend?'bayinTerraceFootprint(wp.xz)':'0.'};
     float bank=smoothstep(.32,.76,.54*habitat.y+.61*meadowBed.z+.23*terrace*habitat.w);
     float runoff=smoothstep(.07,.69,flow.r)*bayinMeasureMix;
-    float fan=max(.70*flow.g*bayinMeasureMix,bank);
+    float fan=max(max(.58*flow.g*bayinMeasureMix,bank),.83*drift);
     float frost=smoothstep(107.,184.,wp.y+18.*sunward+16.*grit);
     float exposed=smoothstep(.074,.32,face);
 
@@ -438,12 +472,15 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
     pastureSample=mix(texture2D(bayinPasture,scanUV).rgb,texture2D(bayinPasture,otherUV).rgb,scanMix);
     ${pastureRelief?`
     vec3 normA=texture2D(bayinPastureN,scanUV).rgb,normB=texture2D(bayinPastureN,otherUV).rgb;
-    bayinSwardSlope=mix(transpose(turn)*vec2(1.,-1.)*((normA.rg*255.-128.)/111.),
-                      transpose(crosswind)*vec2(1.,-1.)*((normB.rg*255.-128.)/111.),scanMix);
+    bayinSwardSlope=mix(transpose(turn)*(vec2(1.,-1.)*((normA.rg*255.-128.)/111.)),
+                      transpose(crosswind)*(vec2(1.,-1.)*((normB.rg*255.-128.)/111.)),scanMix);
     swardRoughness=clamp(.42+.56*mix(normA.b,normB.b,scanMix),.70,.98);
     `:''}
     `:''}
-    float turfGrain=clamp((dot(pastureSample,photopic)-.070)*19.,-.60,.73);
+    float turfGrain=clamp((dot(pastureSample,photopic)-.068)*15.,-.62,.83);
+    // Rocky Terrain 02 contains both low mat and emergent pale heads.
+    // Retain that structure only in the turf, not as an overall tint.
+    float thatch=smoothstep(-.008,.018,pastureSample.r-pastureSample.g);
     float closeField=bayinClose*(1.-smoothstep(.025,.20,face));
     float stems=clamp((dot(aa,photopic)-.32)*3.,-.58,.65)*closeField;
     float gravel=clamp((dot(bb,photopic)-.075)*7.,-.49,.79)*closeField;
@@ -484,47 +521,61 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
     // Convex noses lose turf first. A rocky outer fan still has a green
     // core below the thaw line, where its drainage reaches gentler ground.
     float crop=satellite.a*clamp((satellite.g-satellite.r)*5.,-.15,.27);
-    float discharge=max(runoff*(.46+.54*recess),.88*recess);
+    float discharge=max(max(runoff*(.46+.54*recess),.72*recess),seep);
     float recharge=discharge*(1.-.82*exposed);
     float floodToe=(1.-smoothstep(21.5,30.3,wp.y))*(1.-smoothstep(.095,.38,face));
-    float spring=max(max(waterTable,.81*turfShelf),max(recharge,floodToe));
-    float renewal=.44*heath+.27*broadN+.20*(1.-sunward)+.16*crop-.18*shoulder;
-    renewal+=.081*fracture+.10*vein;
-    float growth=smoothstep(.28,.72,renewal+.36*spring+.07*grass.x+.12*turfGrain-.27*frost);
-    float wet=smoothstep(.33,.94,spring+.22*turfGrain+.13*fleece);
-    float husk=smoothstep(.23,.79,.38*sunward+.27*fleece+.21*vale+.22*shoulder-.37*spring);
-    vec3 grazed=mix(vec3(.073,.096,.023),vec3(.212,.142,.048),husk);
-    vec3 green=mix(vec3(.029,.047,.018),vec3(.078,.115,.028),heath);
+    // Height alone used to turn the entire floodplain into a single
+    // saturated material. Split dry crests, lee grass and sedge by the
+    // up-valley catchment, wind shelter and the grain of the actual scan.
+    float spring=max(max(waterTable,.64*turfShelf),max(.83*recharge,
+      floodToe*(.24+.37*swale+.21*recess-.22*shoulder)));
+    float renewal=.43*heath+.23*broadN+.14*(1.-sunward)+.17*crop-.24*shoulder;
+    renewal+=.073*turfGrain-.16*thatch+.053*stems-.13*drift;
+    float growth=smoothstep(.29,.69,renewal+.43*spring+.11*grass.x-.30*frost);
+    float wet=smoothstep(.55,1.12,spring+.11*fleece+.12*turfGrain-.10*shoulder);
+    float husk=smoothstep(.18,.79,.39*sunward+.24*fleece+.19*vale+.18*shoulder+.19*thatch-.31*spring);
+    vec3 grazed=mix(vec3(.090,.102,.031),vec3(.236,.163,.054),husk);
+    vec3 green=mix(vec3(.049,.078,.021),vec3(.108,.141,.034),heath);
     vec3 tuft=mix(grazed,green,growth);
-    tuft=mix(tuft,mix(vec3(.024,.033,.016),vec3(.052,.082,.030),swale),.80*wet);
-    // Wet roots retain less diffuse light. Keep the seeded ridges bright.
-    tuft*=max(.35,1.+.98*turfGrain+.64*stems+.52*fracture+.50*vein)*(1.-.17*wet);
-    tuft*=(1.-.31*grass.x)*(.77+.47*fleece)*(.91+.20*swale);
+    tuft=mix(tuft,mix(vec3(.022,.049,.021),vec3(.054,.085,.026),swale),.90*wet);
+    // Leave the stone scan out of vegetated soil. Near the camera use
+    // metre-scale dried stems, then a larger grass-and-tussock footprint.
+    tuft*=clamp(1.+.85*turfGrain+.91*stems+.13*(thatch-.5),.32,1.84);
+    tuft*=(1.-.38*grass.x)*(.77+.43*fleece)*(.96+.15*swale);
 
     // Isolated exposures coalesce into fractured walls above the grass.
     // A separate, warmer talus apron settles below the outcrop. Soil,
     // exposed bedrock and frozen crests share the same chipped boundary.
     float chips=.11*turfGrain+.062*fracture+.065*vein+.04*gravel;
     float strip=face+.070*shoulder+.069*habitat.w+.05*flow.b+.25*frost+chips;
-    float soilLoss=strip-.092*spring-.036*heath-.20*floodToe;
-    float stoneMask=smoothstep(.109,.42,soilLoss);
-    float colluvium=.68*fan+.22*shoulder+.27*habitat.w+.31*exposed+.15*sunward-.15*floodToe;
-    float apron=smoothstep(.35,.87,colluvium+chips*1.37+.11*fracture-.26*spring);
+    float soilLoss=strip-.11*spring-.036*heath-.14*floodToe+.031*drift;
+    // The shorter survey cuts expose freshly fractured rock above the
+    // meadow. Let the captured cracks break up the boundary, including
+    // on shallow shoulders where the large-scale normal is still smooth.
+    float joint=smoothstep(38.,87.,wp.y)*smoothstep(.025,.26,face+.056*recess);
+    float cleavage=joint*smoothstep(.10,.62,.34*recess+.34*runoff-.67*fracture-.29*vein);
+    float stoneMask=smoothstep(.115,.40,soilLoss+.17*cleavage);
+    float colluvium=.69*fan+.19*shoulder+.27*habitat.w+.21*exposed+.13*sunward-.08*floodToe;
+    float apron=smoothstep(.37,.86,colluvium+chips*.86+.093*fracture-.24*spring);
+    // Bars below eroded turf occupy the landward side of the waterline.
+    // They use the same measured gravel as the unpaved section of road.
+    float strand=smoothstep(.24,.76,.69*meadowBed.z+.32*habitat.z+.17*bank+.22*gravel+.10*fleece);
+    apron=max(apron,strand*(1.-.60*grass.x));
     float contact=smoothstep(.037,.22,soilLoss)*(1.-stoneMask);
     apron=max(apron,contact*(.30+.34*swale));
     float raw=smoothstep(.26,.75,.43*swale+.22*sunward+.19*fleece+.26*fracture+.18*shoulder);
-    vec3 stone=mix(vec3(.040,.033,.026),vec3(.154,.116,.075),raw);
+    vec3 stone=mix(vec3(.035,.031,.025),vec3(.144,.106,.073),raw);
     stone=mix(stone,vec3(.10,.097,.084),.23*frost);
-    stone*=clamp(1.+1.13*fracture+.81*vein+.26*gravel-.27*discharge,.23,1.79);
+    stone*=clamp(1.+1.13*fracture+.79*vein+.24*gravel-.24*discharge-.19*cleavage,.21,1.76);
     vec3 debris=mix(vec3(.070,.047,.024),vec3(.169,.127,.062),heath);
-    debris*=clamp(1.+.66*gravel+.63*vein+.73*fracture+.44*turfGrain,.32,1.67)*(1.-.43*wet);
+    debris*=clamp(1.+.94*gravel+.42*vein+.61*fracture+.17*turfGrain,.31,1.75)*(1.-.38*wet);
     vec3 bed=mix(mix(tuft,debris,apron),stone,stoneMask);
     float slopeFoot=smoothstep(25.,133.,bayinRange);
-    float fineSilt=clamp(.54*turfGrain+.30*fracture+.29*vein,-.41,.43);
+    float fineSilt=clamp(mix(.37*turfGrain,.37*fracture+.29*vein,max(apron,stoneMask)),-.43,.43);
     bed*=1.+slopeFoot*fineSilt;
     float cold=wp.y+29.*discharge-90.*face-23.*sunward+30.*fracture+18.*grit;
     float snow=smoothstep(168.,215.,cold)*(1.-smoothstep(.30,.59,face));
-    float bayinChannel=clamp(.37*recess+.21*runoff+.21*waterTable+.12*grass.x,0.,1.);
+    float bayinChannel=clamp(.45*recess+.12*runoff+.26*waterTable+.22*grass.x,0.,1.);
     bed=mix(bed,vec3(.52,.57,.61)*(.93+.17*fracture),snow);
     diffuseColor.rgb=mix(diffuseColor.rgb,bed,.95+.03*bayinMeasureMix);
     #include <roughnessmap_fragment>`)
@@ -552,7 +603,7 @@ export function applyBayinLandscape(T,material,{relief,ortho,drainage,horizon,pa
     normal=normalize(mix(normal,ledge,rockDetail));
     `:''}
     vec3 slopeView=mat3(viewMatrix)*vec3(bayinSwardSlope.x,0.,bayinSwardSlope.y);
-    float tangle=.96*(1.-.95*mineralWeight)*(1.-smoothstep(84.,327.,bayinRange));
+    float tangle=1.28*(1.-.95*mineralWeight)*(1.-smoothstep(84.,327.,bayinRange));
     normal=normalize(normal-tangle*(slopeView-normal*dot(normal,slopeView)));
     #include <clearcoat_normal_fragment_begin>`)
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>

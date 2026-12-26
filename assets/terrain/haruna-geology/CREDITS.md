@@ -260,3 +260,12 @@ The embedded apron blocks in [Haruna drainage](../haruna-drainage.mjs)
 are original Coastline GT geometry with the existing [Rock Face](https://polyhaven.com/a/rock_face)
 colour and normal by Greg Zaal and Dario Barresi, CC0. The Copernicus
 elevation notice above applies to the underlying survey.
+
+The lower exposures reuse the same [Mountainside](https://polyhaven.com/a/mountainside)
+meshes and [Rock Face](https://polyhaven.com/a/rock_face) maps credited above.
+Coastline GT fitted new joint notches, displaced crests, gullies and ash
+aprons to the summit, forest park and east return. Both tiers use these
+profiles in [the terrain](../haruna-cut.mjs) and [the fitted faces](cut-faces.mjs).
+The loose [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01)
+scans now leave room for established trunks and roots. These changes use
+the existing CC0 derivatives and the original elevation source.

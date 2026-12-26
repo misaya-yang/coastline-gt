@@ -35,3 +35,5 @@ blender --background --factory-startup --python-exit-code 1 --python tools/bake-
 ```
 
 The emitter follows the slope of each visible shoulder triangle. The profile library stores signed normalized coordinates and each selected gravel size sets the final scale in metres. The 512² shoulder map stores normal XY, relative albedo and roughness. The 896² asphalt map stores wear, two centred slope components and roughness. Both are linear data. They replace the normal and wear samplers in the high tier once ready. Low detail and the standalone canyon retain their own resource paths. No wheel collision or lane widths are changed.
+
+Coastline GT also projects the same 2 m Gravel Floor 02 survey across the joint between asphalt and fill. The high-detail fragments use its [existing albedo](../../road/credits.json) and the measured profiles above. Their placement, compact vertex encoding, regional sediment colours, bank fitting and contact blending are original runtime work. These changes reuse the existing CC0 files without repacking or adding downloads.

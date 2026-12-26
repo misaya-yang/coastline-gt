@@ -8,7 +8,7 @@ import {grandRoute} from '../../assets/track/grand-routes.mjs';
 import {courses,makeSections} from '../../assets/track/routes.mjs';
 import {applyRoadScan} from './road-scans.mjs';
 import {installUnsealedFinish} from '../../assets/track/asphalt/unsealed.mjs';
-import {dressingProfile,surveyBraking,markingRun,makeRacingDeposits,installFinish,installMarkingFinish,shoulderFinish,chunkShoulders} from '../../assets/track/road-finish.mjs';
+import {dressingProfile,surveyBraking,markingRun,makeRacingDeposits,installFinish,installMarkingFinish,shoulderFinish,chunkShoulders,installShoulderFilm} from '../../assets/track/road-finish.mjs';
 import {finishHarunaDrainage,harunaEdgeOffset,paintHarunaSpeedLimit} from '../../assets/track/haruna/road-section.mjs';
 // Costa delle Ginestre | a sealed coast road re-used as a timed hill-climb.
 // All dimensions in metres. No network assets or DOM dependency for route queries.
@@ -431,6 +431,9 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
  // a different, 2.0–2.5 m deep siding descends into actual terrain triangles. Baked rail
  // contact shadow and plant/ballast transition are folded into this one existing draw.
  const foundationWidth=1.95,bands=13,vergeAttrib=[],toeRows=[],rock=new T.Color(dress.stone),soil=new T.Color(dress.soil);
+ // A compacted quay and a loose mountain fill have very different margins.
+ // Only the fill outside the surveyed shoulder can be cut or heaped.
+ const bankRelief=({city:.028,ginestre:.092,alpine:.154,bayin:.123,desert:.145,akina:.119,forest:.137})[circuitId]??.09;
  const retain=deck(W)-.02-.16-.08,shade=(v,a,b)=>[(lerp(a.r,b.r,v)),lerp(a.g,b.g,v),lerp(a.b,b.b,v)];
  const seal=new T.Color(circuitId==='city'?0x545d5e:circuitId==='akina'?0x666968:circuitId==='desert'?0x77746a:0x686a68);
  for(const side of [-1,1]){
@@ -441,7 +444,9 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
    // The first and final station must have identical colors and lateral placement.
    // Vary at several wavelengths along the route, without a straight geometric seam.
    const angle=TAU*(i%N)/N,drift=.55*Math.sin(angle*9+side*.7)+.31*Math.sin(angle*23+side*1.8)+.14*Math.cos(angle*47-side),
-    extra=2.25+.24*drift,outer=foundationWidth+extra,mid=foundationWidth+.58*extra,edgeB=Math.min(outer-.13,Math.max(foundationWidth+.14,railOffset+.40));
+    bankX=p.x+side*Math.cos(p.yaw)*9,bankZ=p.z-side*Math.sin(p.yaw)*9,
+    wash=.57*Math.sin(bankX*.32+bankZ*.49+2.8*drift)+.43*Math.sin(.92*bankZ-.69*bankX+side),
+    extra=2.25+.24*(.34*drift+.66*wash),outer=foundationWidth+extra,mid=foundationWidth+(.55+.10*wash)*extra,edgeB=Math.min(outer-.13,Math.max(foundationWidth+.14,railOffset+.40));
    const offsets=[0,.30,.54,1.03,Math.min(1.43,railOffset-.42),foundationWidth,railOffset-.16,railOffset,railOffset+.15,edgeB,mid,foundationWidth+.81*extra,outer].sort((a,b)=>a-b);
    // Keep below the elevated Bayin bridge, not a filled ballast embankment across its river.
    const bridgeCoverage=track.circuitId==='bayin'?1-ease(12,22,Math.abs(s-.171*L)):
@@ -458,16 +463,25 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
     const ix=vbuf(shoulder,...off(p,d,y),d/2,s/(L/Math.round(L/2)),c);vergeAttrib.push(x,plant);
     if(lin>0){row.push(ix,lin);if(x===outer)row.toe=ix;}
    }
-   toeRows.push([p.y+retain,row,bridgeCoverage]);
+   toeRows.push([p.y+retain,row,bridgeCoverage,wash]);
    if(i<N)for(let j=0;j<bands-1;j++){const b=start+i*bands+j;shoulder.idx.push(b,b+bands,b+1,b+1,b+bands,b+bands+1);}
   }
  }
- const grit=closeMaterial(T,{color:circuitId==='forest'?0xc7c0a4:0xfffdf7,roughness:1,metalness:.0,vertexColors:true,normalMap:roadMaps.normalMap,normalScale:new T.Vector2(.67,.67)});
+ // Keep opaque depth testing and write the same geometric depth. Only the
+ // last grounded part of the batter mixes with the *already shaded* ground.
+ // Keep the destination alpha intact (the rain pass uses it as a film mask).
+ const grit=closeMaterial(T,{color:circuitId==='forest'?0xc7c0a4:0xfffdf7,roughness:1,metalness:.0,vertexColors:true,normalMap:roadMaps.normalMap,normalScale:new T.Vector2(.67,.67),
+  blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor});
  shoulderFinish(grit,circuitId);addScan(grit,{albedo:'shoulder-gravel.webp'});
  const apronSkirt=mesh('Sealed road shoulder / camber to limestone gravel',shoulder,grit,true);
+ const groundContact=new T.Uint8BufferAttribute(new Uint8Array(shoulder.pos.length/3),1,true);
+ apronSkirt.geometry.setAttribute('vergeContact',groundContact);
  apronSkirt.geometry.setAttribute('vergeBand',new T.Float32BufferAttribute(vergeAttrib,2));if(circuitId==='ginestre'){const moments=new Uint8Array(apronSkirt.geometry.attributes.position.count);moments.fill(128);apronSkirt.geometry.setAttribute('vergeHabitat',new T.BufferAttribute(moments,1,true));}apronSkirt.userData.verge={foundation:foundationWidth,added:[2.01,2.49],soil:dress.soil,stone:dress.stone,railOcclusion:'baked/local',regions:dress.locale};
  chunkShoulders(T,group,apronSkirt,N+1,bands);
- // One call from terrain startup. ~one cheap scalar triangular lookup per 3m/side.
+ track.installShoulderFilm=()=>installShoulderFilm(T,group,foundationWidth);
+ let bankReady;
+ track.shoulderReady=new Promise(resolve=>{bankReady=resolve;});
+ // One call from terrain startup. Sample the actual ground under each outer knot.
  track.conformShoulderToGround=function(ground,terrain,mayWork){
   if(typeof ground!=='function'||this.vergeConformed||this.vergeConforming)return false;
   const g=apronSkirt.geometry,pos=g.getAttribute('position'),norm=g.getAttribute('normal');
@@ -481,16 +495,26 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
   const begin=performance.now(),asyncWork=typeof mayWork==='function'&&typeof requestAnimationFrame==='function';
   let pass=0,i=0,activeMs=0,slices=0,maxSlice=0;
   function one(index){
-   const [top,row,bridge]=toeRows[index];
+   const [top,row,bridge,wash]=toeRows[index];
    if(pass===0){const toe=row.toe,x=xyz[toe*3],z=xyz[toe*3+2];site.y=NaN;if(readVertex)terrain.groundVertexAt(x,z,site);
     const exact=Number.isFinite(site.y),floor=exact?site.y:ground(x,z);if(!Number.isFinite(floor))return;const target=lerp(floor-.048,top-.36,bridge);
     for(let k=0;k<row.length;k+=2){const ix=row[k],l=row[k+1],f=l*(.69+.31*l);
-     // Merge the outer embankment into the surveyed ground. Do not alter
-     // the sealed 1.95 m foundation, rail feet, bridge deck or buried toe.
-     const batter=circuitId==='desert'||circuitId==='forest';
-     const apron=batter?l*l*(3.-2.*l):f;
-     const runout=batter?.054*Math.sin(.72*xyz[ix*3]+.35*xyz[ix*3+2])*16*l*l*(1-l)*(1-l):0;
-     xyz[ix*3+1]=lerp(top,target,lerp(apron,f,bridge))+runout*(1-bridge);
+     // A single slope from the rail to the buried toe cut through knolls and
+     // hovered over gullies. Fit the local grade, with a compacted shelf at
+     // the top and a shallow fan or rill in the middle. The span stays dry.
+     const measured=ix===toe?floor:ground(xyz[ix*3],xyz[ix*3+2]);
+     const base=Number.isFinite(measured)?measured:floor;
+     const apron=l*l*(3.-2.*l);
+     const depth=clamp((top-base)*1.85,0,1);
+     const runout=bankRelief*depth*16*l*l*(1-l)*(1-l)*
+      (.72*wash+.28*Math.sin(1.6*xyz[ix*3]-.43*xyz[ix*3+2]));
+     const bench=lerp(top-.28*l*(1-l),lerp(floor,base,.72)-.048,apron)+runout;
+     const altitude=lerp(bench,lerp(top,target,f),bridge);
+     xyz[ix*3+1]=altitude;
+     // No bleed from the sky or river across a bridge, a high fill or
+     // uninitialised terrain. Zero cover on the full physical foundation.
+     const seat=1-ease(.0,.29,altitude-base);
+     groundContact.array[ix]=Math.round(255*seat*(1-bridge)*ease(.04,.71,l));
      // The toe inherits the mesh's actual linear vertex colour, not a global biome colour.
      // Blend past the rail only, leave the suspended crossing and AO beneath the W-beam alone.
      if(exact){const w=ease(.28,1,l)*(1-bridge),j=ix*3;cc[j]=lerp(cc[j],site.r,w);cc[j+1]=lerp(cc[j+1],site.g,w);cc[j+2]=lerp(cc[j+2],site.b,w);
@@ -509,8 +533,8 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout}
     if(pass===2)break;
    }while(!asyncWork||performance.now()-t<3.5);
    const took=performance.now()-t;maxSlice=Math.max(maxSlice,took);activeMs+=took;slices++;
-   if(pass===2){pos.needsUpdate=true;norm.needsUpdate=true;if(readVertex){g.attributes.color.needsUpdate=true;if(hab)g.attributes.vergeHabitat.needsUpdate=true;}if(g.boundingSphere)g.boundingSphere.radius+=8;
-    scope.vergeConformed=true;scope.vergeConforming=false;toeRows.length=0;scope.vergeTiming={wall:performance.now()-begin,active:activeMs,slices,maxSlice};return;}
+   if(pass===2){pos.needsUpdate=true;norm.needsUpdate=true;groundContact.needsUpdate=true;if(readVertex){g.attributes.color.needsUpdate=true;if(hab)g.attributes.vergeHabitat.needsUpdate=true;}if(g.boundingSphere)g.boundingSphere.radius+=8;
+    scope.vergeConformed=true;scope.vergeConforming=false;toeRows.length=0;scope.vergeTiming={wall:performance.now()-begin,active:activeMs,slices,maxSlice};bankReady();return;}
    schedule();
   }
   function schedule(){if(typeof requestIdleCallback==='function')requestIdleCallback(advance,{timeout:400});else requestAnimationFrame(advance);}

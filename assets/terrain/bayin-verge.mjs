@@ -609,9 +609,21 @@ export function installBayinVerge(T,parent,{track,groundY,low=false,weather='cle
  const scanned=!low&&canLoadCoastal()?scanPebbles(T).then(scan=>{
   if(!scan)return;
   scannedMaterial.map=scan.map;scannedMaterial.normalMap=scan.normalMap;
-  scannedMaterial.normalScale.set(.48,.48);scannedMaterial.color.setHex(storm?0xbdb7a8:0xebe1c7);
+  // The captured moss-rock already contains a calibrated, dark albedo.
+  // Amber tints intended for the white chip proxy used to multiply that
+  // reflectance a second time and leave black silhouettes on the grass.
+  scannedMaterial.normalScale.set(.54,.54);
+  scannedMaterial.color.setRGB(...(storm?[.87,.88,.86]:[1.21,1.20,1.15]));
+  const original=new T.Color(),neutral=new T.Color(0xffffff);
   scannedMaterial.needsUpdate=true;
-  for(const {mesh,variant} of toScan){mesh.geometry=scan.geometry[variant];mesh.material=scannedMaterial;mesh.computeBoundingSphere();}
+  for(const {mesh,variant} of toScan){
+   for(let i=0;i<mesh.count;i++){
+    mesh.getColorAt(i,original);
+    mesh.setColorAt(i,original.lerp(neutral,.82));
+   }
+   mesh.instanceColor.needsUpdate=true;
+   mesh.geometry=scan.geometry[variant];mesh.material=scannedMaterial;mesh.computeBoundingSphere();
+  }
  }):null;
  const stats={stones:rubble.length,talus:talus.length,piedmont:piedmont.length,plants:cover.length,drainage:wash.length,tiles:cells.size,
   firstKilometre:rubble.filter(p=>p.s<1000).length,draws:group.children.length};

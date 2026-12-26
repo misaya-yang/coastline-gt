@@ -14,12 +14,32 @@ export function akinaBeam(x,y){
  const cutoff=.023+.016*roadside-.009*smooth(.08,.26,x);
  const edge=1.-smooth(cutoff-.0078,cutoff+.0085,y);
  const hotspot=bell(x,-.024,.179)*bell(y,cutoff-.0125,.0173);
- const lane=bell(x,-.018,.287)*bell(y,.001,.035);
+ const lane=bell(x,-.018,.287)*bell(y,-.003,.031);
+ const throwLight=bell(x,.01,.312)*bell(y,-.020,.018);
  const nearCrossfall=.52+.48*smooth(.049,.21,Math.abs(x));
  const verge=(.59+.41*roadside)*bell(x,-.091,.403)*bell(y,-.044,.083)*nearCrossfall;
  const under=bell(x,.008,.383)*bell(y,-.165,.092);
  const penumbra=.004*bell(x,-.026,.42)*bell(y,cutoff+.004,.024);
- return clamp(edge*(.82*hotspot+.231*lane+.16*verge+.029*under)+penumbra,0,1);
+ return clamp(edge*(.72*hotspot+.324*lane+.239*throwLight+.16*verge+.029*under)+penumbra,0,1);
+}
+
+// Oren–Nayar rough diffuse return for the exposed aggregate. At grazing
+// angles the observer sees illuminated stone faces looking back toward
+// the lamp. Water-filled hollows suppress that return via GGX roughness.
+// Keep the microfacet specular term and indirect sky contributions intact.
+export function roadScatter(T,s){
+ const lambert='reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
+ const rock=`
+  float obsN=saturate(dot(geometryNormal,geometryViewDir));
+  float slopeVar=.54*pow2(material.roughness);
+  float facetA=1.-.5*slopeVar/(slopeVar+.33);
+  float facetB=.45*slopeVar/(slopeVar+.09);
+  float cosPlane=max(0.,dot(directLight.direction,geometryViewDir)-obsN*dotNL);
+  float albedoGain=facetA+facetB*cosPlane/max(.076,max(obsN,dotNL));
+  reflectedLight.directDiffuse += irradiance * BRDF_Lambert(material.diffuseColor) * albedoGain;
+ `;
+ const body=T.ShaderChunk.lights_physical_pars_fragment.replace(lambert,rock);
+ s.fragmentShader=s.fragmentShader.replace('#include <lights_physical_pars_fragment>',()=>body);
 }
 
 function beamCookie(T){
@@ -95,7 +115,7 @@ export function createAkinaHeadlamps(T,root,weather,halfSpacing,model){
  const lights=[1,-1].map(side=>{
   // Aim luminous flux at the near-to-middle horizon. Foreground stays
   // lower in the angular distribution to avoid a small overexposed patch.
-  const light=new T.SpotLight(lampColor,vintage?488:654,range,angle,.59,1.08);
+  const light=new T.SpotLight(lampColor,vintage?318:415,range,angle,.59,1.08);
   light.castShadow=false;light.map=map;light.shadow.camera.near=.34;light.shadow.focus=1.;
   light.name=side>0?'Player / left dipped headlamp':'Player / right dipped headlamp';
   root.add(light,light.target);return light;
@@ -103,8 +123,8 @@ export function createAkinaHeadlamps(T,root,weather,halfSpacing,model){
  const scatter=weather==='fog'?fogScatter(T):null;
  if(scatter)root.add(scatter.mesh);
  const direction=new T.Vector3(),steered=new T.Vector3();
- function aim(origin,forward,side,up,bend,reduce){
-  direction.copy(forward).addScaledVector(side,bend).addScaledVector(up,-tilt).normalize();
+ function aim(origin,forward,side,up,bend,reduce,grade=0){
+  direction.copy(forward).addScaledVector(side,bend).addScaledVector(up,grade-tilt).normalize();
   for(let i=0;i<lights.length;i++){
    const lamp=lights[i],sign=i===0?1:-1;
    lamp.position.copy(origin).addScaledVector(side,sign*halfSpacing);

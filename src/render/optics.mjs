@@ -1,3 +1,5 @@
+import {reliefOcclusion} from './relief-occlusion.mjs';
+
 /**
  * One linear colour + depth resolve for desktop WebGL2. No extra geometry pass.
  * Compute contact darkening in metres and trace rain reflections only on film
@@ -34,6 +36,7 @@ const resolve = `
    vec3 a=p-pointAt(uvScreen-delta),b=pointAt(uvScreen+delta)-p;
    return abs(a.z)<abs(b.z)?a:b;
  }
+ ${reliefOcclusion}
  float contact(vec3 p,vec3 n){
    // Two rings, with a smaller support close to the car. Stable sample pattern
    // tied to pixel centres; no temporal noise or previous-frame ghosting.
@@ -256,13 +259,17 @@ const resolve = `
    vec3 point=pointAt(uv);
    if(src.a<1.01)col=integrateMotion(col,point);
    #ifndef LIGHT_PASS
-   if(-point.z<98.){
+   #ifdef LANDSCAPE_CONTACT
+    if(-point.z<850.){
+   #else
+    if(-point.z<98.){
+   #endif
      vec3 dx=localAxis(vec2(texel.x,0.),point);
      vec3 dy=localAxis(vec2(0.,texel.y),point);
      vec3 norm=cross(dx,dy);
      norm*=inversesqrt(max(1e-15,dot(norm,norm)));
      #ifdef ROAD_RAIN
-       if(src.a<.99){
+       if(src.a<.99&&-point.z<98.){
         vec3 unresolved=col;
         #ifdef LOCAL_WET_SKY
          col=reflectedSurroundings(col,point,norm,1.-src.a);
@@ -272,13 +279,17 @@ const resolve = `
         col=mix(col,unresolved,smoothstep(70.,98.,-point.z));
        }
      #endif
-     // Distant steep slopes have already been integrated against the
-     // horizon. Depth derivatives there follow the coarse triangle planes.
-     // Keep the tight contact pass on the road and immediate vehicle.
-     float slope=1.-smoothstep(.41,.86,abs(dot(norm,upView)));
-     float ao=contact(point,norm)*(1.-.92*slope*smoothstep(7.,16.,-point.z));
-     // Preserve reflected bounce from bright surfaces.
-     col*=1.-ao*(1.-.55*min(col,vec3(1.)));
+     #ifdef LANDSCAPE_CONTACT
+      col=shelterLight(col,point,norm,clamp(1.-src.a,0.,1.));
+      if(-point.z<28.){
+       float ao=contact(point,norm)*(1.-smoothstep(7.,28.,-point.z));
+       col*=1.-ao*(1.-.55*min(col,vec3(1.)));
+      }
+     #else
+      float slope=1.-smoothstep(.41,.86,abs(dot(norm,upView)));
+      float ao=contact(point,norm)*(1.-.92*slope*smoothstep(7.,16.,-point.z));
+      col*=1.-ao*(1.-.55*min(col,vec3(1.)));
+     #endif
    }
    // Short optical spread from bright sources in linear light, before the
    // display curve. A lamp can illuminate adjacent pixels without lifting blacks.
@@ -375,6 +386,7 @@ export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,
    defines:{...(ultra?{DEEP_LIGHT:1}:{}),...(!low&&weather==='rain'?{ROAD_RAIN:1}:{}),...(!mesa&&!low&&weather==='rain'?{ROUGH_WATER:1}:{}),...(mesa&&!low?{MESA_LENS:1}:{}),...(low?{LIGHT_PASS:1}:{})},vertexShader:fullscreen,fragmentShader:resolve,
    uniforms,depthTest:false,depthWrite:false,blending:T.NoBlending
  });
+ if(!low&&!mesa)surface.defines.LANDSCAPE_CONTACT=1;
  const mirror=weather==='rain'&&!low?vehicleReturn?.(T,renderer,surface,uniforms,{port:circuit==='city',ultra}):null;
  const updateLens=lensRain?.(T,surface,uniforms);
  const geo=new T.BufferGeometry();

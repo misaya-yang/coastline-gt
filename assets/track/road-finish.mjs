@@ -224,7 +224,7 @@ export function shoulderFinish(material,id){
  const fallback=material.normalMap;
  const amount=({ginestre:.67,alpine:.36,desert:.17,city:.035,forest:.98,akina:.88,bayin:.82})[id]??.5;
  const alluvial=id==='desert'||id==='forest';
- const coast=id==='ginestre',sediment=id==='desert'||id==='bayin';material.customProgramCacheKey=()=>'verge-local-soil-9/'+id;
+ const coast=id==='ginestre',sediment=id==='desert'||id==='bayin';material.customProgramCacheKey=()=>'verge-local-soil-10/'+id;
  material.onBeforeCompile=s=>{
   const ref=material.userData.vergeScan,u=material.userData.vergeUniforms={vgScan:{value:ref?.map??fallback},vgSource:{value:ref?1:0},vgScale:{value:ref?.scale??.24},vgNeutral:{value:ref?.neutral??.20}};
   if(id==='desert')Object.assign(u,{
@@ -232,10 +232,10 @@ export function shoulderFinish(material,id){
    vgMeasured:{value:ref?.wash&&ref.scree?1:0}
   });
   Object.assign(s.uniforms,u);
-  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 vergeBand;varying vec2 vergeMix;varying vec3 vergePt;'+(coast?'attribute float vergeHabitat;varying float vgHab;':'')).replace('#include <begin_vertex>','#include <begin_vertex>\nvergeMix=vergeBand;vergePt=position;'+(coast?'vgHab=vergeHabitat;':''));
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 vergeBand;attribute float vergeContact;varying float vgSeat;varying vec2 vergeMix;varying vec3 vergePt;'+(coast?'attribute float vergeHabitat;varying float vgHab;':'')).replace('#include <begin_vertex>','#include <begin_vertex>\nvergeMix=vergeBand;vgSeat=vergeContact;vergePt=position;'+(coast?'vgHab=vergeHabitat;':''));
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
 ${id==='desert'?'uniform sampler2D vgWash,vgScree; uniform float vgMeasured;':''}
-varying vec2 vergeMix;varying vec3 vergePt;${coast?'varying float vgHab;':''}uniform sampler2D vgScan;uniform float vgSource,vgScale,vgNeutral;
+varying vec2 vergeMix;varying vec3 vergePt;varying float vgSeat;${coast?'varying float vgHab;':''}uniform sampler2D vgScan;uniform float vgSource,vgScale,vgNeutral;
 float vergeHash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float vergeNoise(vec2 u){vec2 i=floor(u),f=fract(u);f=f*f*(3.-2.*f);return mix(mix(vergeHash(i),vergeHash(i+vec2(1,0)),f.x),mix(vergeHash(i+vec2(0,1)),vergeHash(i+vec2(1)),f.x),f.y);}`)
   .replace('#include <map_fragment>',`#include <map_fragment>
@@ -245,13 +245,11 @@ float gfade=1.-smoothstep(.20,1.1,max(fwidth(trg.x),fwidth(trg.y))*45.);
 float cover=(.38+.62*vg)*vergeMix.y*(1.+gfade*.28*(strand-.5));
 diffuseColor.rgb*=mix(vec3(1.),vec3(.78,.89,.66),clamp(cover*${amount.toFixed(3)},0.,.9));
 float rock=vergeHash(floor(trg*12.));diffuseColor.rgb*=1.+(rock-.5)*.15*(1.-vergeMix.y)*gfade;
-// Fine spill at the wearing-course edge. Farther out, the packed shoulder
-// lightens at an uneven distance along the road.
-if(vergeMix.x<.95){
- float binderBoundary=.43+.39*vergeNoise(trg*.53);
- float exposedShoulder=smoothstep(.04,binderBoundary,vergeMix.x+(vg-.5)*.12*gfade);
- diffuseColor.rgb*=mix(.53,1.,exposedShoulder);
-}
+// The worn stone and sand at the road joint are shared with the adjacent
+// course. Avoid painting a second, evenly dark seal on the gravel.
+float vgRunout=vergeNoise(trg*vec2(.52,.32)+vec2(-2.8,7.2));
+float vgBreak=.60*(vgRunout-.5)+.29*(vg-.5);
+float vgCoverage=1.-smoothstep(.025,.82,vgSeat+vgBreak*4.*vgSeat*(1.-vgSeat));
 ${sediment?`// A broad fan of spilled sediment has a finer, irregular leading edge.
 float fan=vergeNoise(trg*vec2(.51,.24)+vec2(9.2,1.3));
 float rake=vergeNoise(trg*vec2(2.4,1.2));
@@ -260,7 +258,7 @@ float fanCoverage=smoothstep(.37,.66,fan+rake*.16)*smoothstep(.11,1.12,vergeMix.
 vec3 washedRubble=${id==='desert'?'vec3(.72,.57,.43)':'vec3(.66,.69,.50)'};
 diffuseColor.rgb*=mix(vec3(1.),washedRubble,fanCoverage*(.61+.16*rock));`:''}
 if(vgSource>.5&&vergeMix.y>.04){
- vec2 pu=${coast?'vec2(vergePt.x*.237+vergePt.z*.033,vergePt.z*.236-vergePt.x*.033)+vec2(2.1+(vgHab-.5)*1.8,(vgHab-.5)*1.45)':'vec2(vergePt.x*.92+vergePt.z*.21,vergePt.z*.92-vergePt.x*.21+vergePt.y*.31)*vgScale'};
+ vec2 pu=${coast?'vec2(vergePt.x*.237+vergePt.z*.033,vergePt.z*.236-vergePt.x*.033)+vec2(2.1+(vgHab-.5)*1.8,(vgHab-.5)*1.45)':`vec2(vergePt.x*.92+vergePt.z*.21,vergePt.z*.92-vergePt.x*.21${id==='akina'||id==='alpine'?'':'+vergePt.y*.31'})*vgScale`};
  vec3 aa=texture2D(vgScan,pu).rgb;float broad=vergeNoise(vergePt.xz*.017+vec2(23.32,-7.13));
  ${coast?'vec3 soilTexture=mix(vec3(.80),aa*1.36,.9)*mix(.83,1.12,broad);':`vec2 twin=vec2(pu.y*.739-pu.x*.656,pu.y*.656+pu.x*.739)*.742+vec2(13.47,3.59);
  aa=mix(aa,texture2D(vgScan,twin).rgb,.67*smoothstep(.24,.80,broad));float lum=dot(aa,vec3(.23,.68,.09));
@@ -290,9 +288,9 @@ if(vgSource>.5&&vergeMix.y>.04){
   vec3 localWash=mix(catchment.rgb,vec3(.404,.199,.079),.31);
   localWash=mix(localWash,vec3(.088,.081,.04),.58*catchment.a);
   float grading=smoothstep(.18,.82,.44+.48*deposits.g+.36*(slump-.5));
-  vec3 fanSoil=mix(vec3(.207,.117,.063),vec3(.41,.257,.147),grading);
+  vec3 fanSoil=mix(vec3(.179,.094,.055),vec3(.34,.191,.105),grading);
   fanSoil=mix(fanSoil,localWash,.63*smoothstep(5.,32.,length(vViewPosition)));
-  fanSoil*=clamp(.95+.56*deposits.r+.28*deposits.b+.46*mineral,.51,1.46);
+  fanSoil*=clamp(.89+.50*deposits.r+.25*deposits.b+.27*mineral,.51,1.32);
   // The scan is absolute. Divide out the raw survey tint which Three will
   // reapply at color_fragment. Keep the shadow under the rail posts.
   float washEdge=smoothstep(.51,2.93,apron+intrusion+.44*deposits.g);
@@ -301,7 +299,10 @@ if(vgSource>.5&&vergeMix.y>.04){
      clamp(.86+.65*edgeY,.81,1.08),washEdge);
  }` : ''}
  `:`float transition=${sediment?'mixedEdge':'smoothstep(.12,.99,vergeMix.y)'};diffuseColor.rgb=mix(diffuseColor.rgb,soilTexture,transition*(1.-(1.-transition)*.16*(1.-vg)));`}
-}`);
+}`).replace('#include <dithering_fragment>',`#include <dithering_fragment>
+// RGB coverage only. The destination retains the wet-film tag, so this
+// sediment transition cannot turn into a strip of screen-space reflection.
+gl_FragColor.a=vgCoverage;`);
  };
 }
 // Native camera frustum culling of both road edges. Keep one full indexed
@@ -320,6 +321,51 @@ export function chunkShoulders(T,group,full,rows,bands){
   // the course and the actual Bayin bridge's open span without recalc per tile.
   box.min.y-=10;box.max.y+=5;g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new T.Sphere());
   const m=new T.Mesh(g,full.material);m.name='Sealed road shoulder tile / '+side+':'+i;m.receiveShadow=true;
+  m.renderOrder=1; // ground and opaque fixtures must already be in the depth buffer
   m.userData.vergeSector={side,start:i,end};group.add(m);
  }
+}
+
+// The cut-bank draw needs source alpha for contact coverage. The optics
+// target also uses alpha for wetness. On resolved rain only, restore the
+// water tag over the visible, metalled part using these very same triangles.
+// The GL linker can drop the RGB shading and its samplers from this pass.
+export function installShoulderFilm(T,group,foundation){
+ const material=new T.MeshStandardMaterial({
+  depthFunc:T.EqualDepth,depthWrite:false,blending:T.CustomBlending,
+  blendSrc:T.ZeroFactor,blendDst:T.OneFactor,blendSrcAlpha:T.OneFactor,blendDstAlpha:T.ZeroFactor
+ });
+ material.name='Shoulder / resolved wet-film coverage';
+ material.customProgramCacheKey=()=>'shoulder-film/'+foundation;
+ material.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader
+   .replace('#include <common>','#include <common>\nattribute vec2 vergeBand;varying float filmMargin;')
+   .replace('#include <begin_vertex>','#include <begin_vertex>\nfilmMargin=vergeBand.x;');
+  shader.fragmentShader=shader.fragmentShader
+   .replace('#include <common>','#include <common>\nvarying float filmMargin;')
+   .replace('#include <dithering_fragment>',`#include <dithering_fragment>
+    if(filmMargin>${foundation.toFixed(2)})discard;
+    gl_FragColor.rgb=vec3(0.);`);
+ };
+ const masks=[];
+ for(const tile of group.children.filter(o=>o.userData.vergeSector)){
+  const mask=new T.Mesh(tile.geometry,material);
+  mask.name='Wet shoulder / '+tile.name;
+  mask.renderOrder=tile.renderOrder+1;
+  mask.userData.shoulderFilm=true;
+  group.add(mask);masks.push(mask);
+ }
+ return {
+  material,
+  update(state){
+   if(!Number.isFinite(state?.x)||!Number.isFinite(state?.z))return;
+   for(const mask of masks){
+    const {center,radius}=mask.geometry.boundingSphere;
+    // The screen-space resolve ends at 98 m of view depth. Include the
+    // chase offset and the diagonal of the wide mobile frustum.
+    mask.visible=(state.x-center.x)**2+(state.z-center.z)**2<(radius+210)**2;
+   }
+  },
+  dispose(){for(const mask of masks)group.remove(mask);material.dispose();}
+ };
 }

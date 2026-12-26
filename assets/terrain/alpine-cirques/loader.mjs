@@ -54,6 +54,7 @@ export function decodeAlpineCirques(T, buffer, ground){
     geometry.setAttribute('alpineSediment',new T.BufferAttribute(channels,4,true));
     geometry.setAttribute('alpineBedwork',new T.BufferAttribute(bedwork,3,true));
     geometry.setAttribute('alpineSkyAccess',new T.BufferAttribute(cirqueSkyAccess,1,true));
+    geometry.setAttribute('alpineClastContact',new T.BufferAttribute(new Uint8Array(count),1,true));
     geometry.setAttribute('alpineMantleDepth',new T.BufferAttribute(depth,1));
     geometry.setAttribute('normal',new T.BufferAttribute(normals,3,true));
     geometry.setIndex(new T.BufferAttribute(indices,1));
@@ -64,6 +65,50 @@ export function decodeAlpineCirques(T, buffer, ground){
   }
   if(offset!==view.byteLength)throw new Error('Unexpected data after Alpine cirques');
   return tiles;
+}
+
+// Local sky loss under embedded clasts, including under diffuse rain light.
+// Use their final oriented volumes, rather than their proposed placement.
+// Combining by maximum makes both debris loaders independent of fetch order.
+export function shadeAlpineFirn(T,tiles,meshes){
+  const cells=new Map(),key=(x,z)=>x*1024+z;
+  const pose=new T.Matrix4(),size=new T.Vector3(),point=new T.Vector3();
+  for(const mesh of meshes)for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,pose);
+    const x=pose.elements[12],y=pose.elements[13],z=pose.elements[14];
+    if(y<121)continue;
+    size.setFromMatrixScale(pose);
+    const reach=Math.max(size.x,size.y,size.z);
+    if(reach<.58)continue;
+    // Expand by a short penumbra in metres, including around thin plates.
+    pose.scale(size.set(.52+.48/size.x,.54+.43/size.y,.52+.48/size.z));
+    const local=pose.clone().invert(),r=reach+1.3;
+    for(let a=Math.floor((x-r)/8);a<=Math.floor((x+r)/8);a++){
+      for(let b=Math.floor((z-r)/8);b<=Math.floor((z+r)/8);b++){
+        const id=key(a,b);
+        if(!cells.has(id))cells.set(id,[]);
+        cells.get(id).push(local);
+      }
+    }
+  }
+  if(!cells.size)return;
+  for(const tile of tiles){
+    const {position:p,alpineClastContact:contact}=tile.attributes;
+    let changed=false;
+    for(let i=0;i<p.count;i++){
+      if(p.getY(i)<120)continue;
+      const nearby=cells.get(key(Math.floor(p.getX(i)/8),Math.floor(p.getZ(i)/8)));
+      if(!nearby)continue;
+      for(const local of nearby){
+        const r2=point.fromBufferAttribute(p,i).applyMatrix4(local).lengthSq();
+        const shade=Math.min(1,1.44-.77*r2);
+        if(shade<=contact.getX(i))continue;
+        contact.setX(i,shade);
+        changed=true;
+      }
+    }
+    if(changed)contact.needsUpdate=true;
+  }
 }
 
 export function alpineCirqueSurface(tiles,ground,step){
@@ -130,12 +175,13 @@ export function cirqueMaterial(T, low, photos, schist){
   material.onBeforeCompile=shader=>{
     if(grainMap)shader.uniforms.cirqueGrain={value:grainMap};
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
-      attribute float alpineSkyAccess; attribute vec4 alpineSediment; attribute float alpineMantleDepth; attribute vec3 alpineBedwork;
+      attribute float alpineSkyAccess,alpineClastContact; varying float clastContact;
+      attribute vec4 alpineSediment; attribute float alpineMantleDepth; attribute vec3 alpineBedwork;
       varying vec4 sediment; varying vec3 cirquePosition,cirqueNormal; varying float cirqueDepth,cirqueSkyAccess; varying vec3 bedwork;`)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
-        cirqueSkyAccess=alpineSkyAccess;sediment=alpineSediment;cirquePosition=position;cirqueNormal=normal;cirqueDepth=alpineMantleDepth;bedwork=alpineBedwork;`);
+        clastContact=alpineClastContact;cirqueSkyAccess=alpineSkyAccess;sediment=alpineSediment;cirquePosition=position;cirqueNormal=normal;cirqueDepth=alpineMantleDepth;bedwork=alpineBedwork;`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
-      varying vec4 sediment; varying vec3 cirquePosition,cirqueNormal; varying float cirqueDepth,cirqueSkyAccess; varying vec3 bedwork;
+      varying vec4 sediment; varying vec3 cirquePosition,cirqueNormal; varying float cirqueDepth,cirqueSkyAccess,clastContact; varying vec3 bedwork;
       ${grainMap?'uniform sampler2D cirqueGrain;':''}
       ${alpineBedProjection}
       ${alpineFootProjection}
@@ -184,7 +230,7 @@ export function cirqueMaterial(T, low, photos, schist){
         micro=clamp(dot(fineRock,vec3(.21,.71,.08))/.313,.34,1.86);`:''}
       #endif
       float slope=smoothstep(.053,.46,1.-abs(n.y));
-      float snowLip=sediment.g*(1.-.71*smoothstep(.30,.63,1.-abs(n.y)));
+      float snowLip=sediment.g*(1.-.85*smoothstep(.27,.57,1.-abs(n.y)));
       float exposures=clamp(sediment.r+.27*(stratum-.5)+slope*.58,0.,1.);
       float rockBlend=clamp(.43*measured+.19*coarse+.22*stratum+.14*grain,0.,1.);
       float seam=alpineNoise(vec2(wp.x*.13+wp.z*.061,wp.y*.31+wp.x*.093));
@@ -306,12 +352,23 @@ export function cirqueMaterial(T, low, photos, schist){
       // Do not repeat the same hard-coded ferric tint over every surface.
       float measuredCut=smoothstep(.09,.52,1.-cirqueSkyAccess);
       vec4 massif=alpineMassif(wp,n,folded,measured,snowLip,sediment.a,measuredCut);
-      float section=.64+.13*cliff-.38*channelWater;
+      float section=.61+.20*cliff-.38*channelWater;
       float snow=massif.a;
       vec3 firn=mix(vec3(.381,.449,.49),vec3(.790,.804,.797),.55*coarse+.14*grain+.31*measured);
       vec3 earth=mix(mix(deposit,firn,snow),massif.rgb,section);
       float bedValue=clamp(.14+.89*dot(triplane,vec3(.2126,.7152,.0722))/${mineral?'.164':'.313'},.41,1.84);
-      earth*=mix(1.,bedValue,(.14+.15*cliff)*(1.-snow))*(.81+.19*micro);
+      earth*=mix(1.,bedValue,(.11+.12*cliff)*(1.-snow))*(.76+.24*micro);
+      // Fine material rolls beyond the ledge before mixing with the
+      // meadow. The transport channel comes from the same displaced
+      // geometry as the lip, instead of a horizontal height threshold.
+      float sortedStones=smoothstep(.31,.72,sediment.b+.23*grain-.36*slope);
+      float screeFloor=sortedStones*(1.-smoothstep(.12,.38,1.-n.y));
+      float turf=smoothstep(.18,.67,.31*coarse+.53*sediment.a+.28*grain-.16*measured);
+      vec3 floorRock=mix(vec3(.095,.105,.112),vec3(.282,.244,.185),.73*measured+.27*strike);
+      vec3 heather=mix(vec3(.177,.143,.057),vec3(.026,.084,.020),turf);
+      float plantable=(1.-smoothstep(106.,147.,wp.y+13.*strike-17.*turf))*turf;
+      vec3 runout=mix(floorRock,heather,plantable*(1.-.68*grain));
+      earth=mix(earth,runout*(.52+.48*micro),screeFloor*(1.-snow)*.73);
       // The scree carries on beneath a separate snow shelf. Dark till
       // appears in the melt gap instead of fading the wall into white.
       float rim=1.-smoothstep(.05,.83,cirqueDepth+.43*(grain-.48));
@@ -331,6 +388,11 @@ export function cirqueMaterial(T, low, photos, schist){
       roughnessFactor=mix(roughnessFactor,.83,snow);`)
     .replace('#include <normal_fragment_maps>',`
       #ifdef USE_NORMALMAP
+        vec3 faceNormal=normalize(cross(dFdx(-vViewPosition),dFdy(-vViewPosition)));
+        // Preserve a fracture's actual sharp edge in the foreground.
+        // Keep the interpolated normal on snow, turf and distant scree.
+        float stoneEdge=cliff*(1.-snow)*(1.-smoothstep(60.,142.,length(vViewPosition)));
+        normal=normalize(mix(normal,faceNormal,.31*stoneEdge));
         vec3 rocky=cirqueFrame(normal,-vViewPosition,tx)*cirqueBump(ax)*weights.x+
                    cirqueFrame(normal,-vViewPosition,ty)*cirqueBump(ay)*weights.y+
                    cirqueFrame(normal,-vViewPosition,tz)*cirqueBump(az)*weights.z;
@@ -340,6 +402,9 @@ export function cirqueMaterial(T, low, photos, schist){
       #endif`)
     .replace('#include <aomap_fragment>',`#include <aomap_fragment>
       float valleyOcclusion=mix(1.,cirqueSkyAccess,.52*smoothstep(.02,.46,cirqueDepth));
+      float snowSocket=snow*smoothstep(.012,.88,clastContact);
+      valleyOcclusion*=1.-.56*snowSocket;
+      reflectedLight.directDiffuse*=1.-.18*snowSocket;
       ${mineral&&!low?`
       float recess=dot(vec3(ax.a,ay.a,az.a),weights);
       valleyOcclusion*=mix(1.,recess,cliff*(1.-snow));`:''}
@@ -382,7 +447,7 @@ export async function installAlpineCirques(T,parent,{track,ground,low,rockPhotos
   group.userData.cirqueQuality=low?'8m':'4m';
   parent.add(group);
   let x=Infinity,z=Infinity;
-  return {group,surface:field.surface,update(camera){
+  return {group,surface:field.surface,geometries:field.geometries,update(camera){
     const p=camera.position;
     if(Math.hypot(p.x-x,p.z-z)<9)return;
     x=p.x;z=p.z;

@@ -4,6 +4,7 @@ import {coastalTexture,canLoadCoastal,decodeCoastalGeometry} from './coastal-sca
 import {forestHabitat} from './forest-habitat.mjs';
 import {alderNeedles} from './alder-conifers.mjs';
 import {clearHarunaPlanting} from './haruna-flora/reserves.mjs';
+import {lightFoliage} from '../../src/render/foliage-light.mjs';
 
 const CELL = 24;
 const smooth = (a,b,x) => {const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
@@ -81,39 +82,50 @@ export function saplingGeometry(T){
     }
   }
   let trunk=null;
-  for(const [y,r] of [[-.035,.038],[.18,.031],[.49,.018],[.80,.004]]){
-    const ring=Array.from({length:5},(_,i)=>{
-      const a=i*tau/5;return point(r*Math.cos(a),y,r*Math.sin(a),0,0,0,.83+.13*Math.cos(a));
+  for(const [y,r] of [[-.066,.034],[.18,.021],[.49,.011],[.80,.003]]){
+    const ring=Array.from({length:4},(_,i)=>{
+      const a=i*tau/4;return point(r*Math.cos(a),y,r*Math.sin(a),0,0,0,.44+.11*Math.cos(a));
     });
     if(trunk)tier(trunk,ring);
     trunk=ring;
   }
-  // An opaque, shaded inner crown gives juvenile scale at distance. Crown
-  // tiers overlap vertically, so an edge-on spray or a sparse alpha mip
-  // never uncovers a pole. Small outer photo sprays soften that silhouette.
-  for(let whorl=0;whorl<6;whorl++){
-    const y=.215+.127*whorl,lowerY=y-.061,topY=Math.min(1,y+.177),phase=2.39996*whorl;
-    const radius=.335*(1-.136*whorl),band=[];
-    for(let j=0;j<6;j++){
-      const a=phase+j*tau/6,r=radius*(.83+.19*Math.sin(7.1*j+whorl)+.14*Math.cos(a-.51));
-      const c=.78+.22*Math.sin(a+whorl*1.3)**2;
-      band.push(point(Math.cos(a)*r,lowerY+.04*Math.sin(4*a),Math.sin(a)*r,1,(j%2)*.5+.15+j*.029,.20+(j%4)*.155,c));
+  // A single irregular core through the juvenile tree. Its lee face
+  // fills out across several years of growth. The tips grow through it,
+  // breaking up the outline without forming a stack of solid cones.
+  const bands=[[.132,.119],[.221,.244],[.344,.233],[.455,.214],
+    [.574,.189],[.706,.137],[.809,.111],[.927,.042]];
+  const foot=point(0,.101,0,1,.26,.15,.46);
+  let previous;
+  for(const [i,[y,radius]] of bands.entries()){
+    const band=[];
+    for(let j=0;j<5;j++){
+      const a=tau*j/5+.09*i+.13*Math.sin(i*2.1+j);
+      const wind=.86+.14*Math.cos(a-.83);
+      const r=radius*(1+.23*Math.sin(i*2.4-j*3.8))*wind;
+      const lift=.023*Math.sin(4*a+i*.79);
+      band.push(point(r*Math.cos(a),y+lift,r*Math.sin(a),1,(a/tau+.14)%1,y,.49+.32*y+.11*Math.cos(2*a)));
     }
-    const bottom=point(0.,lowerY-.066,0,1,.21,.43,.68);
-    const tip=point(.033*Math.cos(phase),topY,.044*Math.sin(phase),1,.75,.42,1.04);
-    for(let j=0;j<6;j++){
-      const k=(j+1)%6;idx.push(band[j],tip,band[k],band[k],bottom,band[j]);
+    if(previous)tier(previous,band);
+    else for(let j=0;j<5;j++)idx.push(foot,band[j],band[(j+1)%5]);
+    previous=band;
+  }
+  const tip=point(.007,.998,.012,1,.69,.93,.97);
+  for(let j=0;j<5;j++)idx.push(tip,previous[(j+1)%5],previous[j]);
+  // Both outer vanes are bent around the shoot's central rib. Their
+  // slopes and bearing vary up the stem and at each branch crotch.
+  for(let k=0;k<18;k++){
+    const t=k/17,a=k*2.39996+.37*Math.sin(4.2*k),cs=Math.cos(a),sn=Math.sin(a);
+    const y=.224+.682*t+.056*Math.sin(k*3.7);
+    const reach=(.42-.30*t**1.4)*(.93+.13*Math.cos(1.44*k));
+    const pitch=-.15+.57*t+.29*Math.sin(k*2.7);
+    const turn=.44*Math.cos(k*2.04),tile=k%2,first=p.length/3;
+    for(const u of [0,1])for(const v of [-1,0,1]){
+      const r=reach*(.08+.98*u);
+      const w=v*reach*(.48+.11*u);
+      const h=y+pitch*r+w*turn-Math.abs(w)*(.34+.27*u);
+      point(cs*r-sn*w,h,sn*r+cs*w,2,(tile+.5+.465*v)*.5,.033+.923*u,.78+.25*u);
     }
-    for(let j=0;j<(whorl>3?2:3);j++){
-      const a=phase+j*tau/3+.32,cs=Math.cos(a),sn=Math.sin(a),L=radius*(1.16+.18*Math.sin(j+whorl));
-      const tile=j%2,begin=p.length/3;
-      for(let t=0;t<3;t++)for(const v of [-1,1]){
-        const s=t*.5,r=L*(.41+.64*s),w=radius*(t===1?.52:.36)*v;
-        const lean=whorl%2?.56:-.62;
-        point(cs*r-sn*w,y+.075*s+lean*w,sn*r+cs*w,2,(tile+.5+.46*v)/2,.07+.86*s,.91+.11*s);
-      }
-      idx.push(begin,begin+1,begin+2,begin+1,begin+3,begin+2,begin+2,begin+3,begin+4,begin+3,begin+5,begin+4);
-    }
+    idx.push(first,first+3,first+4,first,first+4,first+1,first+1,first+4,first+5,first+1,first+5,first+2);
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));
@@ -124,28 +136,24 @@ export function saplingGeometry(T){
 }
 
 export function saplingMaterial(T,map){
-  const m=new T.MeshLambertMaterial({map,vertexColors:true,alphaTest:.18,
-    side:T.DoubleSide,emissive:0x334427,emissiveIntensity:.16});
-  m.customProgramCacheKey=()=> 'alder-juvenile-return-light';
+  const m=new T.MeshLambertMaterial({map,vertexColors:true,alphaTest:.23,side:T.DoubleSide});
+  m.customProgramCacheKey=()=> 'alder-juvenile-sprays';
   m.onBeforeCompile=s=>{
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float saplingPart;varying float youngPart,youngReturn;')
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float saplingPart;varying float youngPart;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
-      youngPart=saplingPart;youngReturn=0.;
-      #ifdef USE_INSTANCING
-       youngReturn=1.-smoothstep(.64,1.18,length((instanceMatrix[3].xz-vec2(-146.,-344.))/vec2(112.,57.)));
-      #endif`);
-    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float youngPart,youngReturn;')
+      youngPart=saplingPart;`);
+    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float youngPart;')
       .replace('#include <map_fragment>',`
       vec4 spruce=texture2D(map,vMapUv);
       if(youngPart>.5){
-        vec3 needles=mix(vec3(.27,.34,.25),clamp(spruce.rgb*3.65,.17,.91),smoothstep(.08,.58,spruce.a));
-        diffuseColor.rgb*=needles;
-        // Silhouette detail can disappear below one pixel, but keeps its
-        // overlapping foliage volume. Both the bole and crown core are opaque.
+        // The photo is already decoded to scene-linear diffuse colour.
+        // Only the youngest shoots transmit enough light to read brighter.
+        vec3 core=mix(vec3(.144,.187,.106),spruce.rgb*1.45,.57*spruce.a);
+        diffuseColor.rgb*=youngPart>1.5?spruce.rgb*1.78:core;
         if(youngPart>1.5)diffuseColor.a*=spruce.a;
-      }`).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      totalEmissiveRadiance*=1.-.78*youngReturn;`);
+      }else diffuseColor.rgb*=vec3(.24,.18,.13);`);
   };
+  lightFoliage(T,m,{center:.21,spread:1.37,transmission:.28});
   return m;
 }
 

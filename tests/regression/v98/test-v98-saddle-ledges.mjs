@@ -80,6 +80,23 @@ for(const low of [false,true]){
  // previously showed the smooth survey grid between isolated toe rocks.
  // Check both the foot and upper face of the *rendered* fitted formations.
  const sections=harunaCutSections(T,track,surface,datum);
+ for(const [lo,hi] of [[112,199],[522,613],[3060,3185]]){
+  const bank=sections.filter(q=>q.s>=lo&&q.s<=hi&&q.d<0);
+  const scopes=cutSectors(T,track,lowerScan,surface,bank);
+  assert.ok(scopes.length>=2,'The exposed lower flow is absent at '+lo);
+  for(const tile of scopes){
+   const {position:p,seam}=tile.geometry.attributes;
+   let tallest=0;
+   for(let i=0;i<p.count;i+=7){
+    const x=p.getX(i),z=p.getZ(i),height=p.getY(i)-surface(x,z);
+    tallest=Math.max(tallest,height);
+    if(height<=.08)continue;
+    assert.ok(Math.abs(seam.getX(i)-height)<.0003);
+    assert.ok(datum.near(x,z).d>track.width+4.7,'The fractured toe must clear the driving envelope');
+   }
+   assert.ok(tallest>.35,'The exposed formation is buried under the bank');
+  }
+ }
  const source=low?decodeCoastalGeometry(T,field('haruna-geology/cut-bed-low.geo.gz')):lowerScan;
  const faces=cutSectors(T,track,source,surface,sections.filter(q=>q.s>900&&q.s<1550));
  assert.ok(faces.length>0&&faces.length<28,'Cull the cuts by short reaches, without one draw per fragment');

@@ -132,7 +132,22 @@ function weatheredStone(T,wet,low,{photographs,scree},atlas,grain,relief){
     float washout=clamp(.27+.30*channel+.42*rubble-.21*patina+.49*fissure,0.,1.);
     eroded*=mix(vec3(1.09,1.07,1.01),vec3(.55,.47,.43),washout);
     eroded*=1.+.41*breaks.x+.26*rill;
-    diffuseColor.rgb*=mix(vec3(1.),mix(eroded,mineral,faceWeight),.26+.74*abs(cliffSeat));
+    // Thin beds and broad ferric lenses cross the wall on the actual
+    // geologic dip. Use Oyler for both boundary breakup and weathering,
+    // so a pale sunlit cornice cannot wash out the whole inclined face.
+    float jointHeight=dip+2.26*breaks.x+1.71*chips.r;
+    vec2 seamX=vec2(cliffP.x+.08*cliffP.z,jointHeight)*vec2(.0127,.163);
+    vec2 seamZ=vec2(cliffP.z-.18*cliffP.x,jointHeight)*vec2(.0149,.148);
+    float sealed=windows.z*texture2D(chalkGrit,seamX).g+windows.x*texture2D(chalkGrit,seamZ).g;
+    float ironLine=clamp((sealed-.262*(1.-windows.y))*4.,-.78,.57);
+    float contact=smoothstep(.035,.35,1.-abs(chalkAxis.y))*(.37+.63*stone);
+    float stain=smoothstep(-.46,.41,ironLine+.24*strata+.34*breaks.y);
+    mineral*=mix(vec3(1.),mix(vec3(.57,.46,.40),vec3(1.08,1.05,.96),stain),contact);
+    // Keep the angular floor grains visible into the transition with the
+    // survey. Facies affect pigment and roughness together at the fan toe.
+    float shoulderGrain=mix(.61,.93,abs(cliffSeat));
+    diffuseColor.rgb*=mix(vec3(1.),mix(eroded,mineral,faceWeight),shoulderGrain);
+    diffuseColor.rgb*=mix(1.,.80,contact*fissure);
     diffuseColor.rgb*=mix(vec3(1.),vec3(.58,.52,.47),channel);
     ${wet?'diffuseColor.rgb*=mix(vec3(.82,.80,.77),vec3(.58,.61,.63),clamp(channel+.30*stone+.23*rubble,0.,1.));':''}
    `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>

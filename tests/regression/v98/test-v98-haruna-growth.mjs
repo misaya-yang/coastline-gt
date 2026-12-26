@@ -5,7 +5,7 @@ import * as T from '../../../vendor/three/build/three.module.js';
 import { createTrack } from '../../../src/world/track.mjs';
 import { createTerrain } from '../../../src/world/terrain.mjs';
 import { harunaCedar, harunaCedarAge, HARUNA_CEDAR_AGES } from '../../../assets/terrain/haruna-cedar.mjs';
-import { harunaFloorField, installHarunaFloor } from '../../../assets/terrain/haruna-floor.mjs';
+import { harunaFloorField, installHarunaFloor, harunaRootClearance } from '../../../assets/terrain/haruna-floor.mjs';
 import { harunaGroveRoots } from '../../../assets/terrain/haruna-roots.mjs';
 import { decodeSurvey95 } from '../../../assets/terrain/survey-relief.mjs';
 
@@ -35,6 +35,10 @@ const survey = gunzipSync(readFileSync(new URL('../../../assets/terrain/regions/
 view.groundY.setSurvey(decodeSurvey95(survey.buffer.slice(survey.byteOffset, survey.byteOffset + survey.byteLength)));
 const datum = { near: (x, z) => ({ d: Math.abs(track.project(x, z).lateral) }) };
 const ground = view.renderedGroundY;
+// A loose scan obscured the trunk joint in the 1438 m chase view.
+const clear=harunaRootClearance([[-159.159,53.729,64.660,18.643]]);
+assert.equal(clear({x:-159.396,z:65.309,w:2.72}),false);
+assert.equal(clear({x:-159.009,z:62.368,w:1.30}),true);
 const rootRings=harunaGroveRoots(T,ground,new T.MeshStandardMaterial(),false);
 rootRings.add(153.4,93.6,17.8,18.9,1.32);
 const rootGeometry=rootRings.mesh('Haruna lateral root fixture').geometry;

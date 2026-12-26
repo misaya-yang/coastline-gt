@@ -23,13 +23,13 @@ def maple(light):
     for i, (az, stretch, lean) in enumerate([(1.2, .89, .36), (3.22, 1, .23), (5.12, .81, .39)]):
         heights = [-.075, .058, .22, .42, .67, .86, 1.0]
         path = [polar(az + (.22 - i * .12) * h, lean * max(0, h) ** 1.58, stretch * h) for h in heights]
-        wood.tube(path, [v * (.88 + stretch * .12) for v in [.043,.034,.024,.017,.011,.005,.0017]], 5 if light else 8, az)
+        wood.tube(path, [v * (.88 + stretch * .12) for v in [.029,.023,.017,.012,.008,.004,.0017]], 5 if light else 8, az)
         for branch in range(5):
             angle = az + .79 * branch + rng.uniform(-.44,.40)
             base = path[branch + 1].lerp(path[branch + 2], .43)
-            span = (.31 - .032 * branch) * rng.uniform(.77,1.22)
+            span = (.275 - .023 * branch) * rng.uniform(.77,1.22)
             elbow = base + polar(angle, span * .53, .061)
-            tip = base + polar(angle + rng.uniform(-.30,.29), span, .085 + .078*rng.random())
+            tip = base + polar(angle + rng.uniform(-.30,.29), span, .058 + .15*rng.random())
             wood.tube([base, elbow, tip], [.012 - .0012*branch,.0056,.0016], 3 if light else 5, angle)
             for twig in range(7):
                 s = elbow.lerp(tip, twig / 7)
@@ -41,7 +41,7 @@ def maple(light):
                     length = rng.uniform(.069,.142)
                     foot = s.lerp(end, .31 + n*.16)
                     pitch = rng.uniform(-1.24,1.19)
-                    tilt = rng.uniform(-.055,.077)
+                    tilt = rng.uniform(-.091,.100)
                     if not light or (n + twig) % 3 == 0:
                         foliage.shoot(foot, foot + polar(leaf_az,length*(1.35 if light else 1.1),tilt),
                                       length*(.77 if light else .60),pitch,(n + twig + i) % 4,4,light)
@@ -142,7 +142,7 @@ def cedar(light):
     def trunk(h):
         return polar(1.23 + .41 * h, .041 * h * h, h)
     heights = [-.075,.024,.15,.39,.59,.78,.917,1.015]
-    wood.tube([trunk(h) for h in heights],[.047,.039,.030,.023,.016,.011,.006,.001],6 if light else 9,1.8)
+    wood.tube([trunk(h) for h in heights],[.034,.026,.020,.015,.012,.008,.004,.001],6 if light else 9,1.8)
     for i in range(5):
         az=2.39996*i
         wood.tube([trunk(.055),polar(az,.061,.010),polar(az,.137,-.074)],[.026,.013,.002],3 if light else 5,az)
@@ -156,21 +156,21 @@ def cedar(light):
         height = .36 + .630*t
         for i in range(4):
             az = ring*2.39996 + i*math.tau/4 + rng.uniform(-.26,.26)
-            span = (.281*(1-.88*t)**.62)*rng.uniform(.68,1.24)
-            span *= 1-.62*max(0,math.cos(az+1.71))**3
+            span = (.243*(1-.88*t)**.62)*rng.uniform(.81,1.23)
+            span *= 1-.44*max(0,math.cos(az+1.71))**3+.15*math.cos(2.3*az+7*t)
             foot = trunk(height + rng.uniform(-.021,.019))
-            elbow = foot + polar(az-.14,span*.56,span*-.16)
-            tip = foot + polar(az+.20,span,span*rng.uniform(-.19,.16))
+            elbow = foot + polar(az-.14,span*.56,span*(-.34+.28*t))
+            tip = foot + polar(az+.20,span,span*(rng.uniform(-.28,.11)+.24*t))
             wood.tube([foot,elbow,tip],[.008*(1-.62*t),.0041*(1-.62*t),.0012],3 if light else 5,az,pointed=light)
             for twig in range(7):
                 base = foot.lerp(elbow, .50+.34*twig) if twig<2 else elbow.lerp(tip,.07+(twig-2)*.212)
                 wind = az+(-1 if twig%2 else 1)*rng.uniform(.37,1.22)
-                length = span*rng.uniform(.53,.97)
-                dip = length*rng.uniform(-.64,.59)
+                length = span*rng.uniform(.52,.93)
+                dip = length*(rng.uniform(-.94,.41)+.68*t)
                 twist = rng.uniform(-1.25,1.25)
                 if not light or (twig+i)%3==0:
                     foliage.shoot(base,base + polar(wind,length*(1.24 if light else 1),dip),
-                                  length*(.87 if light else .70),twist,twig%2,2,light)
+                                  length*(.86 if light else .61),twist,twig%2,2,light)
     for i in range(4):
         foot=trunk(.935 + .017*i)
         foliage.shoot(foot,foot+polar(i*2.39996,.054,.064),.034,.39,i%2,2,light)

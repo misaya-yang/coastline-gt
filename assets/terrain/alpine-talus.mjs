@@ -4,7 +4,7 @@ import {alpinePastureRunoff} from './alpine-snowmelt.mjs';
 import {installAlpineRoadFoot} from './alpine-toe.mjs';
 import {installAlpineValleyStand} from './alpine-valley-stand.mjs';
 import {installAlpineReach} from './alpine-reach.mjs';
-import {installAlpineCirques} from './alpine-cirques/loader.mjs';
+import {installAlpineCirques,shadeAlpineFirn} from './alpine-cirques/loader.mjs';
 
 const TAU = Math.PI * 2;
 const mix = (a,b,t) => a + (b - a) * t;
@@ -281,8 +281,38 @@ export function installAlpineTalus(T, parent, {track, groundY, datum, low, landm
           x,z,[sx,sy,sz],angle,dx/1.3,dz/1.3),reseated:true,tint:exposedSchist[(axis+i)%5],luma:plucked?luma*1.37:luma});
       }
     }
+    // Rubble is shed at a change of grade, not in a line parallel to
+    // the rail. Find the slope break at each chute below the larch bench,
+    // then spread fine chips towards the foot and larger blocks near it.
+    const scatter=seeded95(71648);
+    for(let s=6117;s<6450;s+=13+scatter()*20){
+      let toe=0,best=.17;
+      for(let d=18;d<=31;d+=1.5){
+        const up=surface(...at(s,d+5)),base=surface(...at(s,d)),out=surface(...at(s,d-5));
+        const turn=(up-base)*.2-Math.abs(base-out)*.13;
+        if(turn>best&&up>base+1.25){toe=d;best=turn;}
+      }
+      if(!toe)continue;
+      const direction=track.sample(s).yaw,spread=6.3+5.4*scatter();
+      for(let n=0;n<48;n++){
+        const run=scatter()**1.5;
+        const d=toe+(14-toe)*run+4*(scatter()-.47);
+        const [x,z]=at(s+spread*(scatter()+scatter()-1)+run*3.4,d);
+        const r=.16+(.61+Math.min(.46,best*.30))*(1-run*.65)*scatter()**2.53;
+        const size=[r*(.70+.58*scatter()),r*(.37+.35*scatter()),r*(.73+.62*scatter())];
+        const angle=direction+(scatter()-.5)*2.4,luma=.78+scatter()*.31;
+        if(low&&r<.61||!allowed(x,z,.97*r,4.2))continue;
+        const dx=surface(x+.5,z)-surface(x-.5,z),dz=surface(x,z+.5)-surface(x,z-.5);
+        if(Math.hypot(dx,dz)>.98)continue;
+        const shape=n%debris.length;
+        const pose=seatAlpineClast(T,surface,stoneShapes[shape].userData.footing,x,z,size,angle,dx,dz);
+        debris[shape].push({...pose,reseated:true,tint:exposedSchist[n%5],luma});
+      }
+    }
+    const first=group.children.length;
     for(const [i,items] of debris.entries())updaters.push(mountBatches(T,group,stoneShapes[i],schist,
       items,'Moraine runout / graded and embedded debris',low?74:174,low?0:36));
+    shadeAlpineFirn(T,field.geometries,group.children.slice(first));
   }
   function mountRefugeScrub(surface){
     const colony=seeded95(674191),sites=[];

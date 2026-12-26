@@ -184,6 +184,5 @@ export function applyCover(s,cloud,survey=false){
  s.vertexShader=cloudProjection(survey)+'\nvarying float cloudLight;\n'+s.vertexShader.replace(
   '#include <project_vertex>',`#include <project_vertex>
   cloudLight=cloudBeam(cameraPosition+mvPosition.xyz*mat3(viewMatrix));`);
- s.fragmentShader='varying float cloudLight;\n'+s.fragmentShader.replace(
-  'return mix(1.,solar,siteSun);','return mix(1.,solar,siteSun)*cloudLight;');
+ s.fragmentShader='varying float cloudLight;\n'+s.fragmentShader;
 }

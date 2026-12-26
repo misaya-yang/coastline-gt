@@ -1,3 +1,4 @@
+import {installStrikeBelts} from './strike-belts.mjs';
 import {installSandstoneFins} from './fins.mjs';
 import {loadOutcrops} from '../mesa-outcrops/loader.mjs';
 
@@ -90,6 +91,10 @@ export async function installRedMesaBanks(T,group,{track,datum,ground,low=false,
   mesh.castShadow=true;
   group.add(mesh);
  }
+ const survey={track,datum,ground,low,wet,rockMaterial};
+ const belts=cuts=>installStrikeBelts(T,group,survey,cuts).catch(error=>{
+  console.warn('Red Canyon strike belts unavailable',error);
+ });
  if(track.layout==='grand'){
   const [{installGrandRedMesaCuts},{installGrandShoulders},{installGrandArroyos},{installGrandFloodplains},{installCanyonReaches},
    {installRedMesaBeds,sedimentAtlas},{createChalkNarrows}]=await Promise.all([
@@ -101,15 +106,15 @@ export async function installRedMesaBanks(T,group,{track,datum,ground,low=false,
    console.warn('Optional Chalk Narrows unavailable',error);
   });
   installGrandShoulders(T,group,{track,datum,ground,low,wet,rockMaterial,resources,materials:mats});
-  const survey={track,datum,ground,low,wet,rockMaterial};
   const floodplain=installGrandFloodplains(T,group,{...survey,resources,scanMaterials:mats});
   const beds=installRedMesaBeds(T,group,{...survey,floodplain,cliffs:resources,sediment,chalk});
   const tower=group.userData.topographicalSurvey?.waterTower
    ?import('./water-tower/index.mjs').then(m=>m.installWaterTowerCliffs(T,group,survey))
    :null;
-  await Promise.all([installGrandArroyos(T,group,{...survey,returnBeds:beds,chalk}),
+  const piedmont=belts(chalk);
+  await Promise.all([installGrandArroyos(T,group,{...survey,returnBeds:beds,chalk,piedmont}),
    installCanyonReaches(T,group,{...survey,floodplain,chalk}),beds,tower,
    chalk.then(section=>installGrandRedMesaCuts(T,group,
     {track,datum,ground,low,rockMaterial,resources,materials:mats,chalk:section}))]);
- }
+ }else if(rockMaterial&&profile)await belts();
 }

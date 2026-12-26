@@ -1,0 +1,25 @@
+{
+  "alder": {
+    "file": "alder.sky.webp",
+    "asset": "https://polyhaven.com/a/kloofendal_28d_misty_puresky",
+    "download": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_28d_misty_puresky_4k.hdr",
+    "license": "CC0-1.0",
+    "originalSHA256": "18dd8b719b900b4397d36da13518276e24ce355b8d4c89fa8f27bf4d31c4f221",
+    "sha256": "d62181d62e4947974e68db1ac2f33de7ef8d8bc5c11b34aee65d209ac5c948bf",
+    "bytes": 1138284,
+    "width": 4096,
+    "height": 1024,
+    "sourceAzimuthUV": 0.4700927734375,
+    "sourceElevationDeg": 28.5205078125,
+    "linearExposure": 0.43765471255396543,
+    "targetMeterLuminance": 0.325,
+    "worldAzimuthDeg": 61.0400390625,
+    "low": {
+      "file": "alder.sky-low.webp",
+      "width": 2048,
+      "height": 512,
+      "sha256": "273b503879ecf08e210aa0b596d0a762052d274dc13cf495138c3b9b8e2d91b1",
+      "bytes": 249348
+    }
+  }
+}

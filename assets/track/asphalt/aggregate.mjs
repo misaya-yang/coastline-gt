@@ -58,11 +58,13 @@ export const vergeNormal=`
  // Wet fines and gravel alternate with washed strips of exposed binder.
  float gravelBank=smoothstep(.23,.68,regionalFan+.25*(gritPatch-.5)+.28*(raggedLip-.5));
  float fines=1.-smoothstep(.28,.92,abs(metresPastEdge-.85-.34*gravelBank));
- float drifts=grit*filmStrength;
+ // As the world-anchored stone bed takes over, fade its road-UV fallback.
+ // Retain the outer bank's roughness without counting the scan twice.
+ float drifts=grit*filmStrength*(1.-.87*edgeRelief.a);
  vec3 till=vec3(1.16,1.05,.91)*regionalBinder;
  diffuseColor.rgb*=1.+drifts*(localTone*.83-.14+.24*(gravelBank-.5));
  diffuseColor.rgb*=mix(vec3(1.),till,drifts*gravelBank*fines*.88);
- roughnessFactor=mix(roughnessFactor,clamp(measuredVerge.a+.29,.63,.93),grit*.83);
+ roughnessFactor=mix(roughnessFactor,clamp(measuredVerge.a+.29,.63,.93),grit*.83*(1.-edgeRelief.a));
 #else
  #include <normal_fragment_maps>
 #endif`;

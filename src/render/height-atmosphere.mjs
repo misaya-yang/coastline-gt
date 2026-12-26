@@ -4,7 +4,7 @@
  * No new lights, targets, draws or CPU frame hook. High quality samples the existing
  * static sunlight tile along short clear-air sightlines. */
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const shaderKey='|coast-height-air-v6';
+const shaderKey='|coast-height-air-v7';
 const shaderSources=new Map();
 const sourceId=fn=>{const src=String(fn);if(!shaderSources.has(src))shaderSources.set(src,shaderSources.size+1);return shaderSources.get(src);};
 const PROFILE={
@@ -34,6 +34,13 @@ const MICRO={ginestre:[52,.12,1.04,.30,.025],bayin:[52,.286,.97,.50,-.045],alpin
 // models that is T=1/e at the reference altitude. Rain/fog still own their
 // respective driving visibility; do not tune away meteorological fog.
 const MATCH_CLEAR_VISIBILITY=new Set(['alpine','desert','forest','ginestre','bayin']);
+// Regional clear-air art direction. The shallow moisture / dust pocket
+// and the air above it share the *same* extinction budget at road level.
+// [depth of the well-mixed layer in m, share of the local aerosol].
+const MIXED={
+ alpine:[1150,.64],bayin:[1020,.56],desert:[740,.51],ginestre:[620,.44],
+ forest:[510,.42],city:[480,.47],akina:[680,.46]
+};
 const SKY_OPEN={ginestre:1,alpine:.973,desert:1,city:.646,bayin:.647,forest:.422,akina:.971};
 export function heightAirOptics({baseY=0,scale=62,upper=.18,density=.002,gap=3}={},y0,y1,length){
  const a=clamp((y0-baseY)/scale,-1.35,12),b=clamp((y1-baseY)/scale,-1.35,12),dh=Math.abs(b-a);
@@ -49,13 +56,24 @@ uniform float coastAirSunK;
 uniform float coastAirShelter;
 uniform float coastAirRho;
 uniform float coastAirBeam;
+uniform vec2 coastMixedAir;
+float opticalMean(float a,float b){
+ float dh=abs(b-a);
+ return exp(-min(a,b))*(dh<.003?1.-.5*dh+dh*dh*.166667:(1.-exp(-dh))/max(dh,.00001));
+}
 vec3 coastAirBlend(vec3 surface,vec3 ray,float rho){
  float range=max(length(ray),.001);
  float cy=clamp((cameraPosition.y-coastAirLayer.x)*coastAirLayer.y,-1.35,12.);
  float py=clamp((cameraPosition.y+ray.y-coastAirLayer.x)*coastAirLayer.y,-1.35,12.);
- float dh=abs(py-cy);
  // Exact exponential integral between endpoints, with a nonsingular horizontal-ray limit.
- float mean=exp(-min(cy,py))*(dh<.003?1.-.5*dh+dh*dh*.166667:(1.-exp(-dh))/max(dh,.00001));
+ float mean=opticalMean(cy,py);
+ float freeAir=0.;
+ if(coastMixedAir.y>0.){
+  float level=(cameraPosition.y-coastAirLayer.x)*coastMixedAir.x;
+  float layer=opticalMean(clamp(level,-.6,12.),clamp(level+ray.y*coastMixedAir.x,-.6,12.));
+  mean=mix(mean,layer,coastMixedAir.y);
+  freeAir=layer*coastMixedAir.y*(1.-coastAirLayer.z);
+ }
  float tau=max(range-coastAirLayer.w,0.)*rho*mix(mean,1.,coastAirLayer.z);
  float f=1.-exp(-clamp(tau,0.,12.));
  float mu=max(0.,dot(ray/range,coastAirSunDir));float m2=mu*mu;
@@ -71,7 +89,7 @@ vec3 coastAirBlend(vec3 surface,vec3 ray,float rho){
   // Keep the existing reference visibility but split its optical depth.
   // Upper air is a mixture of aerosol and molecules. The molecular
   // share follows inverse wavelength to the fourth power at mean Y=1.
-  float molecular=.46*coastAirLayer.z/mix(mean,1.,coastAirLayer.z);
+  float molecular=(.46*coastAirLayer.z+.32*freeAir)/mix(mean,1.,coastAirLayer.z);
   vec3 extinction=mix(vec3(1.),vec3(.51,1.013,2.316),molecular);
   vec3 fraction=1.-exp(-min(tau,12.)*extinction);
   float cosine=clamp(dot(ray/range,coastAirSunDir),-1.,1.);
@@ -86,7 +104,13 @@ vec3 coastAirBlend(vec3 surface,vec3 ray,float rho){
    if(range>24.&&tau<2.)direct=columnSun(ray,range);
   #endif
   float single=1.-smoothstep(.12,2.,tau);
-  vec3 scatter=air*mix(1.,phase*direct,coastAirBeam*single);
+  // A ridge removes direct, warm in-scatter; the sky still lights the
+  // column. Approach the measured dome colour as optical depth saturates.
+  float lit=direct*coastAirBeam;
+  vec3 beam=air*mix(1.,phase,coastAirBeam);
+  vec3 vault=coastAirSky*vec3(.70,.95,1.22);
+  vec3 scatter=mix(air,mix(vault*(1.-.47*coastAirBeam),beam,direct),single);
+  scatter=mix(scatter,vault,molecular*single*(1.-.75*lit)*.58);
   return mix(surface,scatter,fraction);
  }
  // In HDR this mix precedes the resolve. On the direct path both inputs
@@ -106,6 +130,7 @@ export function installHeightAtmosphere(T,scene,terrain,track,{weather='clear'}=
  // Terrain's authored tint + HDR sample are stable even before asynchronous probe load.
  if(air)Object.assign(U,air.uniforms);
  U.coastAirBeam={value:0};
+ U.coastMixedAir={value:new T.Vector2()};
  const colorA=new T.Color(),lamp=new T.Color(),dir=new T.Vector3();
  function lighting(){
   const p=PROFILE[mode],sky=terrain?.sky?.material?.uniforms,cloud=mode==='clear'?null:activeSky();
@@ -132,6 +157,8 @@ export function installHeightAtmosphere(T,scene,terrain,track,{weather='clear'}=
   // retain their own single-scattering model.
   U.coastAirBeam.value=clear&&!night&&!air?.code ?
    clamp(.74*Math.sqrt(Math.max(0,U.coastAirSunDir.value.y)),.19,.68):0;
+  const mixed=MIXED[id];
+  U.coastMixedAir.value.set(mixed?1/mixed[0]:0,mixed&&U.coastAirBeam.value>0?mixed[1]:0);
   if(clear){ // chromatic adaptation of captured illumination at the horizon
    const w=micro[4];h.r*=1+w;h.g*=1+.11*w;h.b*=1-w*.94;}
   if(clear&&sky?.seaHaze){

@@ -1,4 +1,6 @@
-// Actual millimetre-to-centimetre pieces at the drainage lip. They sit on the
+import {alderBridge} from '../grand-crossings.mjs';
+
+// Actual millimetre-to-decimetre pieces at the drainage lip. They sit on the
 // existing shoulder triangles and never make their own collidable surface.
 const districts={
  ginestre:{rate:.68,palette:[0x747169,0x69685f,0x8b8574,0xa4977c,0x6e736a],size:.84},
@@ -9,7 +11,7 @@ const districts={
  akina:{rate:.37,palette:[0x56534b,0x6c6a59,0x87836d,0x767274,0x514f49],size:.75},
  bayin:{rate:.25,palette:[0x786857,0xa49478,0x8c8061,0x9f8f82,0xb2a387],size:.79}
 };
-const sizes=[.018,.027,.046,.076];
+const sizes=[.022,.034,.057,.084];
 const formsURL=new URL('./gravel-shapes.bin',import.meta.url);
 
 export function surveyedFragments(buffer){
@@ -20,7 +22,9 @@ export function surveyedFragments(buffer){
   return [raw[k]/84,raw[k+1]/84,raw[k+2]/120];
  }));
 }
-const tick=60;
+// Coordinates stay local to a 60 m block. Even the ends of the block plus
+// the full cross section fit in 48 m, for a 1.47 mm quantisation interval.
+const tick=60,extent=48,quantize=32767/extent;
 
 function sequence(seed){
  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -35,11 +39,29 @@ export async function installShoulderGrit(T,track,shoulder){
   if(!response.ok)return;
   forms=surveyedFragments(await response.arrayBuffer());
  }catch{return;}
+ // Clusters extend past the barrier, onto the shaped fill. Never sample
+ // the menu's provisional bank before the terrain seating pass completes.
+ await track.shoulderReady;
  if(!track.root.parent)return;
  const root=new T.Group();
  root.name='Shoulder / stone fragments at the swept verge';
  track.root.add(root);
- const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,metalness:0,envMapIntensity:.44});
+ const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,metalness:0,envMapIntensity:.44,
+  map:shoulder.material.map});
+ // Centimetre fragments sit well below a static sky-map texel. Their
+ // sculpted toes still receive the near contact and shadow passes.
+ material.userData.subpixelShadow=true;
+ material.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   vec3 chipPosition=(modelMatrix*vec4(position,1.)).xyz;
+   #ifdef USE_MAP
+    vMapUv=chipPosition.xz*.56;
+   #endif
+   // Settle into the photographed grit before the sector switches LOD.
+   float bury=smoothstep(23.,35.,distance(cameraPosition,chipPosition));
+   transformed.y-=${(.15/extent).toFixed(6)}*bury;`);
+ };
+ material.customProgramCacheKey=()=>'seated-bank-fragments';
  const palette=profile.palette.map(color=>new T.Color(color));
  const rand=sequence(78261+track.circuitId.charCodeAt(0)*71);
  // The full shoulder and the visible sectors share exact indexed triangles.
@@ -83,35 +105,42 @@ export async function installShoulderGrit(T,track,shoulder){
   const s1=Math.min(s0+tick,track.length);
   const centre=track.sample((s0+s1)*.5);
   for(const hand of [-1,1]){
-   for(let station=s0+.2;station<s1;station+=.48+.67*rand()){
-    const drift=rand(),gather=.70+.28*Math.sin(station*.096+hand*3.13)+.18*Math.sin(station*.361-hand);
+   for(let station=s0+.2;station<s1;station+=.58+.75*rand()){
+    const drift=rand(),gather=.83+.35*Math.sin(station*.107+hand*1.38)+.28*Math.sin(station*.361-hand);
     if(drift>profile.rate*gather)continue;
     if(track.circuitId==='bayin'&&Math.abs(station-.171*track.length)<22)continue;
+    if(track.circuitId==='forest'&&track.layout==='grand'&&Math.abs(station-alderBridge.centre)<alderBridge.halfSpan+6)continue;
     if(track.gutterAt?.(station))continue;
     // Material accumulates in the lee of the rail, then fans into thinner
     // fragments towards the swept edge. Each patch has its own centre.
-    const line=.32+1.49*rand()**.82;
-    const chipCount=2+Math.floor(rand()*6);
+    const talus=track.circuitId!=='city'&&rand()<.44*gather;
+    const line=talus?1.18+1.38*rand():.31+1.37*rand()**.82;
+    const chipCount=(talus?5:2)+Math.floor(rand()*5);
+    const fan=(rand()-.5)*.89;
     for(let i=0;i<chipCount;i++){
-     const s=Math.min(track.length-.05,station+(rand()-.5)*.29);
+     const spread=rand()-.5;
+     const s=Math.max(.05,Math.min(track.length-.05,station+spread*(talus?1.65:.66)));
      const p=track.sample(s);
-     const rim=Math.max(.21,line+(rand()-.5)*.68);
+     const rim=Math.max(.24,line+spread*fan+(rand()-.5)*(talus?.98:.64));
      const lateral=hand*(track.width+rim);
      const x=p.x+Math.cos(p.yaw)*lateral,z=p.z-Math.sin(p.yaw)*lateral;
-     const r=sizes[Math.floor(rand()**1.85*sizes.length)]*profile.size* (.77+rand()*.53)*(.86+.24*rim);
+     const size=talus&&i===0?.093+.055*rand():sizes[Math.floor(rand()**1.52*sizes.length)];
+     const r=Math.min(.17,size*profile.size*(.79+rand()*.48)*(.82+.24*rim));
      const y=heightAt(s,hand,x,z);
-     if(!Number.isFinite(y))continue;
+     if(!Number.isFinite(y)||gradeX*gradeX+gradeZ*gradeZ>.94)continue;
      const tone=palette[Math.floor(rand()*palette.length)],angle=rand()*Math.PI*2;
-     const height=r*(.24+.27*rand()),peak=positions.length/3;
+     const height=r*(.27+.34*rand()),peak=positions.length/3;
      const form=forms[Math.floor(rand()*forms.length)],full=r>.035;
      const c=r*Math.cos(angle),t=r*Math.sin(angle);
      for(let j=0;j<form.length;j++){
       if(!full&&j%2===1)continue;
       const [a,b,h]=form[j],dx=c*a-t*b,dz=t*a+c*b;
       // Keep every toe on the neighbouring tilted shoulder triangle.
-      positions.push(x-centre.x+dx,y-centre.y+gradeX*dx+gradeZ*dz+height*h,z-centre.z+dz);
-      const shade=.56+.57*h;
-      colors.push(tone.r*shade,tone.g*shade,tone.b*shade);
+      positions.push(Math.round((x-centre.x+dx)*quantize),
+       Math.round((y-centre.y+gradeX*dx+gradeZ*dz+height*h-.035*r)*quantize),
+       Math.round((z-centre.z+dz)*quantize));
+      const shade=Math.max(0,.61+.97*h)*255;
+      colors.push(Math.round(tone.r*shade),Math.round(tone.g*shade),Math.round(tone.b*shade));
      }
      for(let k=0;k<6;k++){
       const a=peak+1+k*(full?2:1),b=peak+1+(k+1)%6*(full?2:1);
@@ -123,10 +152,14 @@ export async function installShoulderGrit(T,track,shoulder){
   }
   if(!indices.length)return;
   geom.setIndex(indices);
-  geom.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  geom.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geom.setAttribute('position',new T.Int16BufferAttribute(positions,3,true));
+  geom.setAttribute('color',new T.Uint8BufferAttribute(colors,3,true));
   geom.computeVertexNormals();geom.computeBoundingSphere();
+  const normal=geom.attributes.normal.array,packed=new Int8Array(normal.length);
+  for(let i=0;i<packed.length;i++)packed[i]=Math.round(normal[i]*127);
+  geom.setAttribute('normal',new T.BufferAttribute(packed,3,true));
   const chips=new T.Mesh(geom,material);
+  chips.scale.setScalar(extent);
   chips.receiveShadow=true;
   const lod=new T.LOD();
   lod.position.set(centre.x,centre.y,centre.z);

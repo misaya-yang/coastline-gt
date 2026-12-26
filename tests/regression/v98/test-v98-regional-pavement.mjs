@@ -50,6 +50,8 @@ try{
     continue;
    }
    assert(coverage,`${circuitId}/${kind??'shoulder'} composes on its existing material`);
+   assert(shader.fragmentShader.includes('diffuseColor.rgb=gradedRoadEdge('),'seal and shoulder share a material boundary');
+   assert.equal(shader.uniforms.edgeSurvey,undefined,'low tier uses no extra edge sampler');
    assert(shader.vertexShader.includes('(modelMatrix*vec4(position,1.)).xz'));
    const metres=shader.uniforms.regionalMetres.value;
    const tile=kind?2.1:2;
@@ -136,11 +138,19 @@ try{
   await track.scansReady;
   const pavement=installRegionalAsphalt(T,track,{low:false});
   const loadingShader=shaderFor(asphalt);
+  const shoulder=track.root.children.find(o=>o.userData.verge).material;
+  const edge=shaderFor(shoulder);
+  assert.equal(edge.uniforms.edgeMeasured.value,0);
+  assert.equal(edge.uniforms.edgeSurvey,loadingShader.uniforms.edgeSurvey);
   const key=asphalt.customProgramCacheKey();
   const loadingRevision=asphalt.version;
   assert.equal(loadingShader.uniforms.regionalGrainReady.value,0,'first compile can happen before the close scan arrives');
   assert(await pavement.firstPaint);
   assert(await pavement.ready);
+  assert.equal(edge.uniforms.edgeMeasured.value,1);
+  assert.equal(loadingShader.uniforms.edgeSurvey.value,shoulder.normalMap,
+    'the seal reuses the existing shoulder scan, even when compiled before loading');
+  assert(shoulder.normalMap.name.endsWith('shoulder-stone.webp'));
   assert.equal(asphalt.version,loadingRevision,'asynchronous close scan must not force shader recompilation');
   assert.equal(asphalt.customProgramCacheKey(),key);
   assert.equal(loadingShader.uniforms.regionalGrainReady.value,1,'a compiled program immediately receives the scan');
@@ -160,21 +170,49 @@ try{
   assert(shader.fragmentShader.indexOf('float asphaltHash(')<shader.fragmentShader.indexOf('vec4 regionalMaintenance('));
   const film=installWaterFilm(T,track,{low:false,regional:true});
   const wet=shaderFor(asphalt).fragmentShader;
+  const wetBank=shaderFor(shoulder).fragmentShader;
+  const masks=()=>track.root.children.filter(o=>o.userData.shoulderFilm);
+  const mask=masks()[0];
+  assert(mask&&mask.material.depthFunc===T.EqualDepth&&!mask.material.depthWrite,'high rain restores the film only on visible shoulder pixels');
+  assert.deepEqual([mask.material.blendSrc,mask.material.blendDst,mask.material.blendSrcAlpha,mask.material.blendDstAlpha],
+   [T.ZeroFactor,T.OneFactor,T.OneFactor,T.ZeroFactor],'preserve the blended bank RGB and replace only the water tag');
+  const maskShader=shaderFor(mask.material);
+  assert.equal(maskShader.uniforms.mesaDrainage.value,shaderFor(shoulder).uniforms.mesaDrainage.value);
+  assert(maskShader.fragmentShader.includes('gl_FragColor.a=1.-mesaTraceConfidence;'));
+  assert(!maskShader.fragmentShader.includes('gl_FragColor.a=vgCoverage;')&&maskShader.fragmentShader.includes('if(filmMargin>1.95)discard;'));
+  assert.equal(installWaterFilm(T,track,{low:false,regional:true}),film);
+  assert.equal(masks().length,track.root.children.filter(o=>o.userData.vergeSector).length);
+  for(const src of [wet,wetBank]){
+   const grade=src.indexOf('normal=normalize(mix(normal,clast');
+   assert(grade>0&&grade<src.indexOf('vec3 mesaLevel='),'water levels the exposed aggregate');
+  }
+  assert(wetBank.indexOf('gl_FragColor.a=vgCoverage;')>wetBank.indexOf('gl_FragColor.a=1.-mesaTraceConfidence;'));
   const request=wet.indexOf('#define REGIONAL_GRAIN_SAMPLE');
   const sample=wet.indexOf('regionalClose=mix(');
   const consume=wet.indexOf('float crests=clamp(.5+3.34*(regionalClose.b-.5)+.63*(regionalClose.a-.86)');
   assert(request>=0&&sample>request&&consume>sample&&wet.includes('float meniscus=')&&wet.includes('glancingSheet'),
    circuitId+' must reuse the sampled grain and roughness in the wet film');
   film.dispose();
+  assert.equal(masks().length,0);
+  const lowFilm=installWaterFilm(T,track,{low:true,regional:true});
+  assert.equal(masks().length,0,'low resolution does not run an SSR pass');
+  lowFilm.dispose();
+  const nextFilm=installWaterFilm(T,track,{low:false,regional:true});
+  const sections=track.root.children.filter(o=>o.userData.vergeSector);
+  assert.deepEqual(masks().map(o=>o.geometry),sections.map(o=>o.geometry),'returning to rain reuses exactly one copy of every visible tile');
+  nextFilm.update(.1,track.sample(0));
+  assert(masks().some(o=>o.visible)&&masks().some(o=>!o.visible),'skip distant regions outside the reflection budget');
+  nextFilm.dispose();
+  assert.equal(masks().length,0);
   await track.furnitureReady;
-  const maps=[grain,shader.uniforms.pavementWearMap.value,shader.uniforms.regionalRepairMap.value,asphalt.userData.pavementWear];
-  assert.equal(new Set(maps).size,4);
+  const maps=[grain,shader.uniforms.pavementWearMap.value,shader.uniforms.regionalRepairMap.value,asphalt.userData.pavementWear,shoulder.normalMap];
+  assert.equal(new Set(maps).size,5);
   assert.equal(asphalt.courseRelief,shader.uniforms.pavementWearMap.value);
   assert.equal(shader.uniforms.courseLarge.value,1);
   const released=maps.map(()=>0);
   maps.forEach((map,i)=>map.addEventListener('dispose',()=>released[i]++));
   releaseWorld(track.root.parent,{dispose(){}});
-  assert.deepEqual(released,[1,1,1,1],'each measured road texture is retired once, including shader-only uniforms');
+  assert.deepEqual(released,[1,1,1,1,1],'each measured road texture is retired once, including the shared edge and shader-only uniforms');
  }
  assert.equal(closeGrain.size,3,'one of three measured road surfaces, shared by climate');
  // The Bayin scan replaces three's stock roughness and normal chunks.

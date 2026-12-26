@@ -1,6 +1,6 @@
 // Forest park buildings and turnout surfaces. Ground geometry comes from the
 // existing relief, graded only within the original trailhead clearings.
-import {harunaReachSites,reachPoint} from './haruna-reach-plan.mjs';
+import {harunaReachSites,reachPoint,reachLocal} from './haruna-reach-plan.mjs';
 
 const tone=(x,z)=>.5+.5*Math.sin(.67*x+.53*z+.78*Math.sin(.24*x-.38*z));
 const rise=(lo,hi,t)=>lo+(hi-lo)*t;
@@ -35,40 +35,86 @@ function batchKit(T,site){
  return {tri,quad,cuboid,geometry};
 }
 
-function yard(kit,site,surface,low){
+// A rectangular grid resampled from the terrain still bridges its creases.
+// Clip the footprint to the actual triangle edges instead. Every rendered
+// gravel facet then belongs to exactly one terrain facet, even on low.
+function siteFacets(parent,site){
+ const triangles=[];
+ const r=site.halfRun+26;
+ parent.traverse(o=>{
+  const g=o.geometry;
+  if(!g?.attributes.survey95||!g.index||!g.boundingBox)return;
+  const {min,max}=g.boundingBox;
+  if(max.x<site.x-r||min.x>site.x+r||max.z<site.z-r||min.z>site.z+r)return;
+  const pos=g.attributes.position,ix=g.index.array;
+  for(let i=0;i<ix.length;i+=3){
+   const v=ix[i];
+   if(Math.abs(pos.getX(v)-site.x)>r+14||Math.abs(pos.getZ(v)-site.z)>r+14)continue;
+   triangles.push([v,ix[i+1],ix[i+2]].map(k=>reachLocal(site,pos.getX(k),pos.getZ(k))));
+  }
+ });
+ return triangles;
+}
+
+function clipEdge(poly,from,to){
+ const side=([u,v])=>(to[0]-from[0])*(v-from[1])-(to[1]-from[1])*(u-from[0]);
+ const result=[];
+ let a=poly.at(-1);
+ for(const b of poly){
+  const x=side(a),y=side(b);
+  if((x<0)!==(y<0)){
+   const t=x/(x-y);
+   result.push([rise(a[0],b[0],t),rise(a[1],b[1],t)]);
+  }
+  if(y>=0)result.push(b);
+  a=b;
+ }
+ return result;
+}
+
+function yard(kit,site,surface,low,facets){
  const sample=(u,v,h=0)=>{
   const [x,z]=reachPoint(site,u,v);
   return [u,surface(x,z)+h,v];
  };
- function strip(kind,first,last,a,b,color,lift,step){
-  const run=Math.ceil((last-first)/step),cross=Math.ceil((b-a)/2.05);
-  for(let i=0;i<run;i++)for(let j=0;j<cross;j++){
-   const v0=rise(first,last,i/run),v1=rise(first,last,(i+1)/run);
-   const u0=rise(a,b,j/cross),u1=rise(a,b,(j+1)/cross);
-   const m=(u,v)=>.80+.20*tone(u+site.station,v)+.07*Math.sin(v*.31+u*.4);
-   kit.quad(kind,sample(u0,v0,lift),sample(u1,v0,lift),sample(u1,v1,lift),sample(u0,v1,lift),color,
-    [m(u0,v0),m(u1,v0),m(u1,v1),m(u0,v1)]);
+ function overlay(kind,outline,color,lift){
+  const us=outline.map(p=>p[0]),vs=outline.map(p=>p[1]);
+  const a=Math.min(...us),b=Math.max(...us),first=Math.min(...vs),last=Math.max(...vs);
+  const m=(u,v)=>.80+.20*tone(u+site.station,v)+.07*Math.sin(v*.31+u*.4);
+  for(const tri of facets.length?facets:[outline]){
+    if(tri.every(([u])=>u<a)||tri.every(([u])=>u>b)||
+       tri.every(([,v])=>v<first)||tri.every(([,v])=>v>last))continue;
+    let poly=tri;
+    for(let i=0;i<outline.length&&poly.length;i++)
+     poly=clipEdge(poly,outline.at(i-1),outline[i]);
+    for(let j=1;j<poly.length-1;j++){
+     const set=[poly[0],poly[j],poly[j+1]];
+     kit.tri(kind,...set.map(([u,v])=>sample(u,v,lift)),color,set.map(([u,v])=>m(u,v)));
+    }
   }
  }
+ function strip(kind,first,last,a,b,color,lift){
+  overlay(kind,[[a,first],[b,first],[b,last],[a,last]],color,lift);
+ }
  const {id}=site,main=id==='gate',trail=id==='trail';
- const grit=main?0x737a69:trail?0x8c927e:0x7a806f;
- strip('gravel',-site.halfRun+.85,site.halfRun-1.65,-site.halfWidth+.98,site.halfWidth-.62,grit,.032,low?3.2:1.35);
+ const grit=main?0x63605a:trail?0x736c61:0x615f54;
+ strip('gravel',-site.halfRun+.85,site.halfRun-1.65,-site.halfWidth+.98,site.halfWidth-.62,grit,.032);
  if(main){
-  strip('gravel',-31.3,28.7,-8.33,7.4,0x515c58,.050,low?2.7:1.25);
-  strip('gravel',-3.85,6.7,-17.20,-11.7,0x747972,.033,low?1.45:.85);
+  strip('gravel',-31.3,28.7,-8.33,7.4,0x484a49,.050);
+  strip('gravel',-3.85,6.7,-17.20,-11.7,0x63605b,.046);
   // Painted stalls are limited to the authority's hardstand. Stone kerbing
   // and a different gravel pitch indicate the later pedestrian service band.
   for(let i=0;i<10;i++){
    const v=-31.3+i*3.16;
-   strip('mark',v,v+.10,1.4,7.0,0xc8c6b4,.059,1.4);
+   strip('mark',v,v+.10,1.4,7.0,0xc8c6b4,.059);
   }
-  strip('mark',-31.3,-2.76,1.36,1.48,0xbabbb0,.059,1.75);
-  strip('gravel',-35,38,8.4,10.45,0xa5aa95,.063,2.7);
+  strip('mark',-31.3,-2.76,1.36,1.48,0xbabbb0,.059);
+  strip('gravel',-35,38,8.4,10.45,0x96928a,.063);
  }else if(trail){
-  strip('gravel',-23.8,16.7,-5.3,6.65,0x6d7567,.050,low?2.6:1.35);
+  strip('gravel',-23.8,16.7,-5.3,6.65,0x535452,.050);
   for(let i=0;i<7;i++){
    const v=-22.8+i*3.54;
-   strip('mark',v,v+.10,.55,6.1,0xc0c0ac,.058,1.55);
+   strip('mark',v,v+.10,.55,6.1,0xc0c0ac,.058);
   }
  }
  const end=site.halfRun-1.5;
@@ -77,9 +123,9 @@ function yard(kit,site,surface,low){
   const n=low?5:10,t0=i/n,t1=(i+1)/n;
   const pt=(t,isFar)=>{
    const u=7.3+10.6*t+3.4*t*t,v=end+(12+3*Math.sin(3.14*t))*t;
-   return sample(u+(isFar?1.05:-1.05),v,.044);
+   return [u+(isFar?1.05:-1.05),v];
   };
-  kit.quad('gravel',pt(t0,false),pt(t0,true),pt(t1,true),pt(t1,false),0x9a9a77,[.83,.97,.94,.73]);
+  overlay('gravel',[pt(t0,false),pt(t0,true),pt(t1,true),pt(t1,false)],0x827663,.044);
  }
  return sample;
 }
@@ -241,14 +287,14 @@ function vehicle(kit,sample,u,v,color,van,low){
   }
  }
  for(const x of [-w*.35,w*.35]){
-  kit.cuboid('mark',u+x,y+.39,v-l*.51,.32,.11,.035,0xcbc6aa);
+  kit.cuboid('trim',u+x,y+.39,v-l*.51,.32,.11,.035,0xcbc6aa);
   kit.cuboid('lamp',u+x,y+.43,v+l*.507,.28,.115,.032,0x9c3b2b);
  }
- kit.cuboid('mark',u,y+.32,v+l*.505,.27,.105,.034,0xd1c3a6);
+ kit.cuboid('trim',u,y+.32,v+l*.505,.27,.105,.034,0xd1c3a6);
 }
 
-function siteGeometry(T,site,ground,low){
- const kit=batchKit(T,site),sample=yard(kit,site,ground,low);
+function siteGeometry(T,site,ground,low,facets){
+ const kit=batchKit(T,site),sample=yard(kit,site,ground,low,facets);
  let label=null;
  if(site.id==='gate'){
   label=lodge(kit,sample,6.8,20.1,{w:10.9,l:8.0,h:3.12,red:true,low});
@@ -339,7 +385,7 @@ export function installHarunaReach(T,parent,{ground,low,wet,aggregate}){
   #endif`);
  };
  for(const site of harunaReachSites){
-  const {parts,label}=siteGeometry(T,site,ground,low),group=new T.Group();
+  const {parts,label}=siteGeometry(T,site,ground,low,siteFacets(parent,site)),group=new T.Group();
   group.name='Haruna forest park / '+site.id;
   for(const {kind,g} of parts){
    const mesh=new T.Mesh(g,surfaces[kind]);

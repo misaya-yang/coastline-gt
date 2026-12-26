@@ -314,11 +314,31 @@ export function harunaRockSites(track, ground, datum) {
   return rooted;
 }
 
-function mountHarunaRock(T,root,track,ground,datum,low,surfaces,wet){
+// A talus block cannot occupy the same piece of bank as an established
+// bole. The gap at the uphill edge is larger than the trunk itself.
+export function harunaRootClearance(stems){
+  const roots=new Map();
+  const cell=v=>Math.floor(v/6);
+  for(const [x,,z,h] of stems){
+    if(h<3)continue;
+    const key=cell(x)+cell(z)*1024;
+    if(!roots.has(key))roots.set(key,[]);
+    roots.get(key).push([x,z,.13+h*.031]);
+  }
+  return ({x,z,w})=>{
+    for(let u=cell(x)-1;u<=cell(x)+1;u++)for(let v=cell(z)-1;v<=cell(z)+1;v++){
+      const row=roots.get(u+1024*v);
+      if(row)for(const [a,b,r] of row)if((x-a)**2+(z-b)**2<(r+.54*w)**2)return false;
+    }
+    return true;
+  };
+}
+
+function mountHarunaRock(T,root,track,ground,datum,low,surfaces,wet,canopy){
   const pack=[
     './regions/akina-moss-a.geo','./regions/akina-moss-b.geo','./regions/akina-moss-c.geo'
   ];
-  const sites=harunaRockSites(track,ground,datum);
+  const sites=harunaRockSites(track,ground,datum).filter(harunaRootClearance(canopy));
   return Promise.all([
     surfaces,harunaStonePhoto(T,root.parent),
     ...pack.map(file=>fetch(new URL(file,import.meta.url),{signal:AbortSignal.timeout(18000)})
@@ -554,7 +574,7 @@ export function installHarunaFloor(T, parent, { track, groundY, datum, stems, gr
   const ready = mossScans?Promise.all([
     textures,biome.ready,oldGrowth.ready,mossScans.then(surfaces=>installHarunaStrata(T,root,ground,surfaces,low,wet)).catch(
       error=>console.warn('Haruna shaped strata unavailable',error)),
-    mountHarunaRock(T,root,track,ground,datum,low,mossScans,wet).catch(
+    mountHarunaRock(T,root,track,ground,datum,low,mossScans,wet,canopy).catch(
       error=>console.warn('Haruna bedrock scans unavailable',error))
   ]):textures;
   function update(camera) {

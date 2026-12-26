@@ -180,7 +180,18 @@ export function alpineHeadwall(sample,x,z,elevation,clearance) {
   // Drainage notches incise the uplifted blocks, without moving planar
   // grades or the graded road shoulders. Retain the large IGN drainage.
   const fault=mass*(22*(plate-.48)+19*(.32-cleft)+9*(.31-notch)+12*(crack-.5));
-  return weight*(Math.min(9.6,Math.max(-11.8,ridge*.86+narrowRib*1.12))+lateIce+detail*(erosion+fault));
+  // A convex summit supported on both sides of the strike is an arête.
+  // A summit falling away in *both* directions is an isolated tooth. The
+  // residual-sharpening pass used to raise both equally at the coarsest
+  // sampling interval. Cut back the tooth, retain the attached shoulder,
+  // and carry the lee-side chutes down towards the open valley.
+  const tooth=cubic(2,17,Math.min(-shoulder,-bed));
+  const sharp=cubic(5,22,Math.max(Math.abs(ridge),Math.abs(narrowRib)));
+  const uplift=Math.min(9.6,Math.max(-11.8,ridge*.86+narrowRib*1.12));
+  const notchWear=Math.min(24,Math.max(-23,-.50*ridge-.29*narrowRib));
+  const blend=detail*Math.max(tooth,.84*sharp);
+  const cut=uplift+detail*(erosion+fault);
+  return weight*(cut+blend*(notchWear-cut)+lateIce);
 }
 
 export function bakeAlpineHeadwall(T, sample, low) {

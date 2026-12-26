@@ -150,6 +150,11 @@ export function bakeGroundCover(T,group,mat,ground,track){
       vec3 siteCoord=(siteClip[0]*vec4(cameraPosition-vViewPosition*mat3(viewMatrix),1.)).xyz;
       float boundary=max(abs(siteCoord.x),abs(siteCoord.y));
       ridgeAccess=mix(vec2(1.),skyView,smoothstep(.86,.997,boundary));
+      #ifdef TERRAIN_SUN
+       // Only the sky term falls back at the road chart edge. Direct sun
+       // has a second depth chart with a different footprint.
+       ridgeAccess.y=mix(1.,skyView.y,terrainBoundary(cameraPosition-vViewPosition*mat3(viewMatrix)));
+      #endif
      #endif
      reflectedLight.directDiffuse*=ridgeAccess.y;
      reflectedLight.directSpecular*=ridgeAccess.y;

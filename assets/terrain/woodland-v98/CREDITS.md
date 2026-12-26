@@ -299,7 +299,9 @@ bank-side grass placement in both layouts are original to Coastline GT.
   forks. The original `fir-sprays.webp` stays on the shorter Haruna fronds.
   Roughness is estimated from coverage and colour. These are conifer foliage
   proxies, not a species survey.
-  The low forest profile keeps the smaller Pine Tree 01 maps above.
+  Compact conifers share the Fir Tree 01 lateral colour and opacity atlas
+  to keep the long, coarse branches porous. They omit the normal texture.
+  The smaller Pine Tree 01 map remains the fallback.
 - [Tree Small 02](https://polyhaven.com/a/tree_small_02) by Rico Cilliers,
   [CC0](https://polyhaven.com/license). `alder-boughs.webp` groups the four
   existing [photographed leaf clusters](../regions/CANOPY-SOURCES.json)
@@ -327,3 +329,35 @@ and forested ridge geometry are original Coastline GT work under the project
 license. The outer watershed extends the same credited USGS Skagit elevation
 field using fictional glacial spurs and drainage cuts. No additional survey
 or third-party imagery was incorporated.
+
+### Red alder coppice and upper divide
+
+Coastline GT authored the forked red alder, the younger multi-stem stool,
+their UVs and all three levels of detail in Blender. The wind-bent conifer
+scaffolds, coppice, fern beds, forest-floor response, ridge crowns and
+fictional headwalls above the Skagit-derived terrain are also original
+project work under PolyForm Strict. The upland shapes
+are an artistic extension of the existing survey. No additional survey data
+was used.
+
+The two red alder forms reuse [Tree Small 02](https://polyhaven.com/a/tree_small_02)
+by Rico Cilliers under [CC0](https://polyhaven.com/license), including the
+existing `alder-boughs.webp` and `street-tree-bark.webp` derivatives credited
+above. Compact settings reuse the existing smaller leaf clusters. The
+photographs remain under their original license. No new maps are bundled.
+
+Run from the checkout with Blender 5.3. The first command generates a packed
+editable project outside the website and three `red-alder-*.bin.gz` mesh
+packs. Use the second to export edited vertices and UVs. The wood and leaves
+share a root origin. One Blender unit represents nominal tree height, scaled
+to metres at each planting site. The ALHM packs store positive Y up.
+
+~~~sh
+blender -b -t 3 --python-exit-code 1 --python tools/alder-interior/bake-red-alder.py -- --editable /tmp/red-alder.blend
+blender -b -t 3 --python-exit-code 1 --python tools/alder-interior/bake-red-alder.py -- --source /tmp/red-alder.blend
+~~~
+
+The foreground juvenile cedar uses an original continuous inner crown and
+folded outer shoots by Coastline GT. Its existing Pine Tree 01 photographs,
+credited above, remain CC0. The single draw still separates bark, core and
+leaf coverage. Juvenile shoots use the shared foliage transmission shader.

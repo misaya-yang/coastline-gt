@@ -6,6 +6,8 @@ const plates=Object.freeze({
  canyon:['canyon.sky.webp',0.6722412109375,0.31396484375],
  canyonLow:['canyon.sky-low.webp',0.6722412109375,0.31396484375],
  forest:['forest.sky.webp',.5999755859375,.82763671875],
+ alder:['alder.sky.webp',.6695556640625,.31689453125],
+ alderLow:['alder.sky-low.webp',.6695556640625,.31689453125],
  alpine:['alpine.sky.webp',.5950927734375,.53173828125],
  desert:['desert.sky.webp',.5997314453125,.20458984375],
  bayin:['bayin.sky.webp',.600341796875,.4775390625]

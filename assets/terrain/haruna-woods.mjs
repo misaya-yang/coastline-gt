@@ -7,6 +7,7 @@ import { lightFoliage } from '../../src/render/foliage-light.mjs';
 import { shadeHarunaCanopy } from './haruna-cedar.mjs';
 import { planHarunaBiomes } from './haruna-flora/biomes.mjs';
 import { clearHarunaPlanting } from './haruna-flora/reserves.mjs';
+import { harunaDrainageClear } from './haruna-drainage.mjs';
 import { clearStrataPlanting,growHarunaRavineStands } from './haruna-flora/ravine-stands.mjs';
 import { installHarunaRidgeWoods, planHarunaRidgeWoods } from './haruna-ridge-woods.mjs';
 
@@ -500,6 +501,37 @@ export function planHarunaWoods(track, surface, datum, existing = []) {
     }
   }
   const ravines=growHarunaRavineStands(track,surface,datum,index,lowIndex);
+  // The light gap above a forest road favours an asymmetric crown. Grow
+  // mature oak forks out towards that opening, with smaller hornbeams
+  // on the exposed shoulders. Preserve the two distribution line corridors.
+  const margin=rangeRandom(30411);
+  for(const side of [-1,1]){
+    for(let s=18;s<track.length;s+=5.1+6.3*margin()){
+      if(side===1&&s<458||side===-1&&s>3080&&s<3449)continue;
+      const p=track.sample(s);
+      const moisture=.51*Math.sin(p.x*.035+side*1.7)+.49*Math.cos(p.z*.063-.074*p.x);
+      if(moisture<-.39||margin()<.16)continue;
+      const d=side*(15.38+margin()*5.1);
+      const [x,z]=pointAt(p,d);
+      const at=track.project(x,z),distance=Math.abs(at.lateral);
+      if(distance<track.width+8.9||!clearHarunaPlanting(at.s,at.lateral,6)||
+        !harunaDrainageClear(at.s,at.lateral,2.5)||!clearStrataPlanting(x,z)||
+        !keep([x,0,z]))continue;
+      const bed=surface(x,z),rise=bed-at.y;
+      const samples=[surface(x-.53,z),surface(x+.53,z),surface(x,z-.53),surface(x,z+.53)];
+      const slope=Math.hypot(samples[0]-samples[1],samples[2]-samples[3])/1.06;
+      if(rise< -1.7||rise>5.3||slope>1.13)continue;
+      const oak=moisture>.18||slope<.71;
+      const h=oak?15.6+margin()*3.25:10.9+margin()*2.77;
+      // The swept lower 40% of a fork reaches at most .39 tree widths.
+      // Leave clearance for the rails in the lowest third on both LODs.
+      const width=Math.min((distance-track.width-1.1)/(rise<-.5?.61:.46),h*(.96+.20*margin()));
+      if(!index.add(x,z,5.4+.17*h))continue;
+      const turn=(oak?.65:2.86)+p.yaw+(side>0?Math.PI:0)+.88*(margin()-.5);
+      stems.push([x,Math.min(bed,...samples)-.09,z,h,width/(h*1.10),true,turn,
+        oak?0xc5cdb9:0xc4c69b,oak?0:2]);
+    }
+  }
   const onSoil=item=>clearStrataPlanting(item[0],item[2]);
   return {
     stems:[...retained.filter(onSoil),...stems.filter(onSoil),...ravines.stems],

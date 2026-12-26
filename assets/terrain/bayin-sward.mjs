@@ -22,43 +22,56 @@ export function swardBlocks(track,low){
  return blocks;
 }
 
-// Scatter irregular rafts instead of evenly spaced roadside rows. One pass
-// through the same block always rebuilds the same contact points and colours.
+// The cut sod forms connected stands on the wide lower benches. Jittered
+// samples divide the short turf between the taller, separately rooted seed
+// heads. A shared continuous cover field crosses sector boundaries.
 export function visitSward(block,{track,surface,datum,river,habitat,low},emit){
  const {id,s,step,side,moisture}=block;
- const rng=random(Math.imul(id+7301,0x9e3779b1)),profile={};
- const groups=low?8:13;
- for(let i=0;i<groups;i++){
-  const along=s+step*(rng()-.50);
-  const q=track.sample(along);
-  const dx=Math.sin(q.yaw),dz=Math.cos(q.yaw);
-  const offset=2.6+(low?10:16)*rng()**1.25;
-  const bx=q.x+side*dz*(track.width+offset),bz=q.z-side*dx*(track.width+offset);
-  const depth=surface(bx,bz);
-  if(!Number.isFinite(depth))continue;
-  const site=habitat?.(bx,bz,depth,track.width+offset,profile);
-  const lush=clamp(.26+.57*moisture+.58*(site?.damp||0)+.36*(site?.meadowCover||0)
-    -.63*(site?.incision||0)-.49*(site?.sediment||0)-.12*rng());
-  const n=Math.floor((low?13:20)*(1.+.94*lush)*(.67+.62*rng()));
-  const long=2.7+4.2*rng(),short=1.1+2.1*rng(),slant=(rng()-.5)*1.37;
-  const growth=(.45+.20*lush)*(.80+.52*rng());
-  for(let j=0;j<n;j++){
-   const angle=2.39996*j+.88*rng(),r=Math.sqrt(rng());
-   const u=long*r*Math.sin(angle),v=short*r*Math.cos(angle)+u*slant;
-   const x=bx+u*dx+v*dz,z=bz+u*dz-v*dx;
+ const rng=random(Math.imul(id+7301,0x9e3779b1)),profile={},soil=[0,0];
+ const lanes=low?14:24;
+ for(let i=0;i<lanes;i++){
+  const along=s+step*((i+.5)/lanes-.5);
+  const q=track.sample(along),dx=Math.sin(q.yaw),dz=Math.cos(q.yaw);
+  const shelter=.5+.29*Math.cos(q.x*.126+q.z*.079+side)+.21*Math.sin(q.x*.047-q.z*.042);
+  const depth=(low?12.1:14.7)+(low?6.3:7.1)*shelter;
+  let growth=0,erosion=0;
+  for(let j=0,start=3.37;start<depth;j++){
+   const stride=(low?1.19:.72)+.038*start;
+   const offset=side*(track.width+start+stride*rng());
+   start+=stride;
+   const jitter=(rng()-.5)*step/lanes;
+   const x=q.x+dz*offset+dx*jitter,z=q.z-dx*offset+dz*jitter;
+   const y=surface(x,z);
+   if(!Number.isFinite(y))continue;
+   if(j%6===0){
+    const site=habitat?.(x,z,y,Math.abs(offset),profile);
+    habitat?.soil?.(x,z,soil);
+    const moistureAtRoot=Math.max((site?.damp||0),soil[0]/255);
+    erosion=clamp(.65*(site?.incision||0)+.41*(site?.sediment||0)+soil[1]/313);
+    growth=clamp(.26+.39*moisture+.37*moistureAtRoot+.27*(site?.meadowCover||0)
+     +.19*shelter-.71*erosion);
+   }
+   const wind=.44*Math.sin(.31*x-.17*z+.79*Math.cos(.19*z))+
+    .32*Math.cos(.48*x+.36*z)+.24*Math.sin(.73*x+.94*z);
+   const cover=clamp(.14+.65*growth+.56*wind-.18*erosion+.10*shelter);
+   if(rng()>.24+.76*cover)continue;
    const margin=datum.near(x,z).d-track.width;
-   if(margin<2.48)continue;
+   if(margin<3.40)continue;
    const a=river.at(x,z);
    if(Math.abs(a.u)<712&&Math.abs(a.d)<a.width+1.66)continue;
-   const y=surface(x,z);
-   if(!Number.isFinite(y)||bayinPools.some(p=>y<p.y+.16&&bayinPoolSpan(p,x,z)<1.06))continue;
+   if(bayinPools.some(p=>y<p.y+.16&&bayinPoolSpan(p,x,z)<1.06))continue;
    const gx=(surface(x+.4,z)-surface(x-.4,z))*1.25;
    const gz=(surface(x,z+.4)-surface(x,z-.4))*1.25;
    const grade=Math.hypot(gx,gz);
    if(grade>.57)continue;
-   const h=growth*(.62+.68*rng())*(1.-.33*r)*(.68+.32*clamp((margin-2.48)/2.3));
-   const width=(1.38+.72*rng())*(1.-.30*grade);
-   emit(x,y-.029-.088*grade,z,h,width,gx,gz,lush,rng()*6.283185,.68+.39*rng());
+   // Low, close-cropped grass turns into a deeper windward mat. The random
+   // rotation is a perturbation of the leaning direction of each stand.
+   const edge=clamp((margin-3.40)/2.16);
+   const h=(.22+.30*growth+.20*wind+.10*shelter)*(.70+.58*rng())*(.64+.36*edge);
+   const width=(.96+.53*rng()+.25*cover)*(low?1.18:1)*(1.-.43*grade);
+   const tone=.58+.32*rng()+.09*wind+.13*shelter;
+   emit(x,y-.027-.104*grade,z,Math.max(.17,h),width,gx,gz,growth,
+    -.36+.62*wind+4.08*(rng()-.5),tone);
   }
  }
 }
@@ -66,13 +79,14 @@ export function visitSward(block,{track,surface,datum,river,habitat,low},emit){
 export function mountSward(T,parent,meshes,material,options){
  const {track,low}=options,blocks=swardBlocks(track,low);
  const site={...options,river:bayinRiverFrame(track)};
- const limit=low?268:650,reach=low?39:52;
+ const turf=meshes.has('tussock-0-mid');
+ const limit=low?208:504,reach=low?43:63;
  const pool=[],active=new Map(),forms=new Map();
  const p=new T.Object3D(),up=new T.Vector3(0,1,0),axis=new T.Vector3();
  const rotation=new T.Quaternion(),colour=new T.Color(),point=new T.Vector3();
  const sizes={needle:.48,meadow:.27,fescue:.31};
  function form(row,detail){
-  const key=row.species+'-'+row.motif+'-'+detail;
+  const key=(turf?'tussock':row.species)+'-'+row.motif+'-'+detail;
   if(!forms.has(key)){
    const g=meshes.get(key).clone();
    g.setAttribute('grassReach',new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(reach),1));
@@ -102,12 +116,12 @@ export function mountSward(T,parent,meshes,material,options){
    const i=batch.count++;
    p.position.set(x,y,z);
    p.quaternion.setFromAxisAngle(up,yaw);
-   axis.set(-gx*.83,1,-gz*.83).normalize();
+   axis.set(-gx*.96,1,-gz*.96).normalize();
    p.quaternion.premultiply(rotation.setFromUnitVectors(up,axis));
-   p.scale.set(width,h/sizes[row.species],width);
+   p.scale.set(width,h/(turf?.52:sizes[row.species]),width);
    p.updateMatrix();
    batch.setMatrixAt(i,p.matrix);
-   batch.setColorAt(i,colour.setRGB(tone*(.88-.17*lush),tone*(.82+.06*lush),tone*.59));
+   batch.setColorAt(i,colour.setRGB(tone*(1.13-.32*lush),tone*(.85+.014*lush),tone*(.56+.14*lush)));
    sphere.expandByPoint(point.copy(p.position));
   });
   batch.visible=batch.count>0;
@@ -130,7 +144,7 @@ export function mountSward(T,parent,meshes,material,options){
     if(d2>(reach+26)**2)continue;
     if(!active.has(row))place(row);
     const batch=active.get(row);
-    batch.geometry=form(row,!low&&d2<24**2?'mid':'far');
+    batch.geometry=form(row,!low&&d2<32**2?'mid':'far');
    }
   },
   dispose(){

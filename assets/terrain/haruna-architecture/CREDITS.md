@@ -50,3 +50,7 @@ the exposed roof framing, fascia, side lights and gable joinery, and
 restored the terrain bench under the car park. These changes to
 `haruna-reach.mjs` use the original project licence and the credited CC0
 surface materials above. No third-party building geometry was added.
+
+Coastline GT rebuilt the hardstands, trail and painted stall geometry
+by clipping their plan to the final surveyed terrain triangles. The
+turnouts reuse the same CC0 Forest Ground 01 material credited above.

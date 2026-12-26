@@ -17,9 +17,10 @@ export function shadeHarunaCanopy(T,material,bark=false,day=false) {
   const old=material.onBeforeCompile,key=material.customProgramCacheKey;
   if(!bark)material.userData.harunaCanopy=true;
   const daylight='getDirectionalLightInfo( directionalLight, directLight );';
-  const attenuation=day?(bark?'vec3(.65,.67,.59)':'vec3(.75,.80,.67)'):
-    (bark?'vec3(.32,.34,.27)':'vec3(.45,.55,.41)');
+  const attenuation=day?(bark?'vec3(.65,.67,.59)':'vec3(.73,.69,.68)'):
+    (bark?'vec3(.36,.37,.39)':'vec3(.53,.58,.63)');
   const crownAO='reflectedLight.indirectDiffuse *= mix(.24,1.,foliageVolume.w);';
+  const hardwoodRelief=()=>!bark&&material.alphaToCoverage&&material.map?.harunaRelief;
   material.onBeforeCompile=function(shader,renderer){
     old.call(this,shader,renderer);
     shader.fragmentShader=shader.fragmentShader
@@ -30,7 +31,7 @@ export function shadeHarunaCanopy(T,material,bark=false,day=false) {
       // expose the fold to skylight instead of shading the whole whorl alike.
       .replace('normal = normalize(canopyNormal + .10 * normal);',`
         vec3 harunaSpray = normal * (dot(normal, canopyNormal) < 0. ? -1. : 1.);
-        normal = normalize(canopyNormal + .66 * harunaSpray);`)
+        normal = normalize(canopyNormal + .86 * harunaSpray);`)
       .replace(crownAO,crownAO+`
       #if NUM_HEMI_LIGHTS > 0
         // Sky can reach the back of an exposed twig without reaching the
@@ -46,12 +47,31 @@ export function shadeHarunaCanopy(T,material,bark=false,day=false) {
         }
         #pragma unroll_loop_end
         float harunaGrazing=1.-abs(dot(canopyNormal,geometryViewDir));
-        float harunaTransmission=.34*harunaPerimeter*mix(.42,1.,harunaGrazing);
-        reflectedLight.indirectDiffuse+=harunaSky*material.diffuseColor*vec3(.81,1.,.73)
+        float harunaTransmission=${day?'.34':'.52'}*harunaPerimeter*mix(.42,1.,harunaGrazing);
+        reflectedLight.indirectDiffuse+=harunaSky*material.diffuseColor*vec3(.90,.98,.86)
           *(RECIPROCAL_PI*harunaTransmission);
       #endif`);
+    // Read the orientation of the individual leaf forks from the same
+    // projection as the albedo. Keep both sides in the same crown lobe.
+    // Only close hardwoods need this pass. Fir uses its own standard map.
+    if(hardwoodRelief()){
+      shader.uniforms.harunaLeafNormal={value:hardwoodRelief()};
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <normalmap_pars_fragment>',`
+          uniform highp sampler2D harunaLeafNormal;
+          #define USE_NORMALMAP_TANGENTSPACE
+          #include <normalmap_pars_fragment>
+          #undef USE_NORMALMAP_TANGENTSPACE`)
+        .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+          mat3 forkFrame=getTangentFrame(-vViewPosition,normal,vMapUv);
+          vec3 shootNormal=texture2D(harunaLeafNormal,vMapUv).rgb*2.-1.;
+          shootNormal.xy*=.78*faceDirection;
+          shootNormal.z=max(.37,shootNormal.z);
+          normal=normalize(forkFrame*shootNormal);
+        `);
+    }
   };
-  material.customProgramCacheKey=function(){return key.call(this)+'|haruna-crown-light-'+bark+'-'+day;};
+  material.customProgramCacheKey=function(){return key.call(this)+'|haruna-crown-light-'+bark+'-'+day+'-'+!!hardwoodRelief();};
   material.needsUpdate=true;
 }
 

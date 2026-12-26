@@ -50,7 +50,7 @@ def persiana(fabric,face,a,b,sill,head,colour,variation,low):
     for left in [True,False]:
         side=-1 if left else 1
         hinge=(a if left else b)+side*.018
-        turn=(.12,.37,.16,.08,.65,.19,1.0,.17,.06,2.64,.27,.11)[(variation+4*side)%12]
+        turn=(.12,.47,2.92,.08,.65,.19,1.0,.17,3.05,2.64,.27,.11)[(variation+4*side)%12]
         width=(b-a)*.49
         def at(t,h,offset=0):
             return face(hinge+side*t*cos(turn),h,-.085-t*sin(turn)-offset)
@@ -111,7 +111,7 @@ def radius_arch(fabric,face,a,b,spring,top,depth,material,colour,low):
         fabric.face(STONE,[face(left,h,.04),face(left,h+.29,-.04),face(right,j+.29,-.04),face(right,j,.04)],
                     0xACA18D,.88+.09*(step%3)/2)
         fabric.face(STONE,[face(left,h,depth),face(left,h,0),face(right,j,0),face(right,j,depth)],0x9E907E,.78)
-    wall_section(fabric,face,a,b,spring-.85,spring+rise,depth+1.12,TIMBER,0x494842)
+    wall_section(fabric,face,a,b,spring-1.45,spring+rise,depth,TIMBER,0x494842)
 
 
 def roof_planes(fabric, point, width, depth, floor, height, peak, hip, material, tone, low, index):
@@ -197,6 +197,118 @@ def masonry_base(fabric,datum,point,width,depth,floor,stone,low):
                 fabric.face(STONE,cap,stone,1.03)
 
 
+
+def open_loggia(fabric,point,width,depth,bottom,top,plaster,stone,index,low):
+    """Carve out an entire upper storey. Recess the inner wall to form a
+    real covered terrace. The arch intrados and piers meet at the spring."""
+    inset=1.34+.14*(index%3)
+    finish=(0xE0D4B5,0xD9BC93,0xD0BBA4)[index%3]
+    lintel=index%4==0
+    bays=2 if width<7.55 or lintel else 3
+    v=-depth*.5
+    edge=width*.5
+    pier=.33+.06*(index%3)
+    margin=max(.44,.072*width)
+    span=(width-2*margin+pier)/bays
+    spring=bottom+(2.11 if lintel else 1.51)
+    rise=0 if lintel else min(.71,(span-pier)*.27)
+    back=v+inset
+    face=lambda u,y,p:point(u,y,v+p)
+    # The floor, shade ceiling, deep side returns and sill inside the porch.
+    fabric.solid(STONE,point,-edge,bottom-.19,v-.032,edge,bottom,back+.1,stone)
+    fabric.solid(LIME,point,-edge,top-.14,v+.05,edge,top,back+.1,finish,.58)
+    wall_section(fabric,face,-edge,edge,bottom,top,inset,LIME,plaster,lambda x,y,z:.42-.091*(y-bottom))
+    for side in (-1,1):
+        a,b=sorted((side*edge,side*(edge-margin)))
+        fabric.solid(LIME,point,a,bottom,v,b,top,back,plaster,.91)
+    for bay in range(bays):
+        a=-edge+margin+span*bay
+        b=a+span-pier
+        if bay:
+            fabric.solid(LIME,point,a-pier,bottom,v,a,top,v+.37,plaster)
+            fabric.solid(STONE,point,a-pier-.045,spring-.094,v-.055,a+.045,spring,v+.43,finish)
+        opening_steps=1 if lintel else 5 if low else 10
+        for step in range(opening_steps):
+            l=pi*(1-step/opening_steps);r=pi*(1-(step+1)/opening_steps)
+            u=.5*(a+b+(b-a)*cos(l));w=.5*(a+b+(b-a)*cos(r))
+            h=spring+rise*sin(l);j=spring+rise*sin(r)
+            fabric.face(LIME,[face(u,h,0),face(u,top,0),face(w,top,0),face(w,j,0)],plaster)
+            fabric.face(LIME,[face(u,h,.37),face(u,h,0),face(w,j,0),face(w,j,.37)],finish,.49)
+            if not low:
+                fabric.face(LIME,[face(u,h,-.025),face(u,h+.103,-.025),
+                                  face(w,j+.103,-.025),face(w,j,-.025)],finish)
+        # A shaded French door at the back, visible past the stone rail.
+        centre=(a+b)*.5
+        wall_section(fabric,face,centre-.52,centre+.52,bottom,bottom+1.95,inset-.04,TIMBER,0x383F40)
+        wall_section(fabric,face,centre-.038,centre+.038,bottom,bottom+1.95,inset-.07,TIMBER,0x998D77)
+        fabric.solid(LIME,point,a,bottom,v+.021,b,bottom+.44,v+.26,finish,.79)
+        fabric.solid(STONE,point,a,bottom+.40,v-.055,b,bottom+.50,v+.29,stone)
+        fabric.solid(TIMBER,point,a,bottom+.86,v+.04,b,bottom+.91,v+.092,0x3B3D39)
+        if not low:
+            for i in range(1,7):
+                u=a+(b-a)*i/7
+                wall_section(fabric,face,u-.015,u+.015,bottom+.5,bottom+.87,.054,TIMBER,0x434137)
+
+
+def altana(fabric,point,width,depth,top,plaster,stone,index,low):
+    """Walkable roof, mixed slate coping and offset stair enclosure. The
+    upper floor occupies one end of the roof instead of another full hip."""
+    half=width*.5
+    reach=depth*.5
+    fabric.solid(STONE,point,-half-.13,top-.15,-reach-.13,half+.13,top+.10,reach+.13,0xBBB099)
+    for side in (-1,1):
+        edge=side*(reach-.089)
+        fabric.solid(LIME,point,-half,top+.09,edge-.089,half,top+.91,edge+.089,plaster)
+        fabric.solid(STONE,point,-half-.06,top+.91,edge-.15,half+.06,top+.99,edge+.15,0xC3B7A2)
+        u=side*(half-.09)
+        fabric.solid(LIME,point,u-.09,top+.09,-reach+.18,u+.09,top+.91,reach-.18,plaster)
+        fabric.solid(STONE,point,u-.14,top+.91,-reach+.07,u+.14,top+.99,reach-.07,0xC3B7A2)
+    offset=(1 if index%2 else -1)*.17*width
+    cabin=lambda x,y,z:point(x+offset,y,z+.18*depth)
+    w,d=.47*width,.49*depth
+    fabric.solid(LIME,cabin,-w*.5,top,-d*.5,w*.5,top+2.52,d*.5,plaster,.9)
+    wall_section(fabric,cabin,-.53,.53,top+.10,top+2.06,-d*.5-.026,TIMBER,0x545447)
+    for side in (-1,1):
+        end=lambda x,y,z: cabin(side*(w*.5-z),y,side*x)
+        wall_section(fabric,end,-.51,.51,top+1.07,top+2.08,-.024,TIMBER,0x374241)
+        moulding(fabric,end,-.56,.56,top+.95,.12,.15,stone,low)
+    roof_planes(fabric,cabin,w,d,top,top+2.49,.63,.28,TILE,0xBCA798,low,index)
+
+
+def stepped_entry(fabric,datum,point,width,depth,sill,low,stone):
+    """Take the threshold to the slope, including a side stair where a
+    direct flight would require a long projection past the street front."""
+    v=-.5*depth
+    bearing=getattr(datum,'footing',datum.ground)
+    def ground(u,t):
+        x,_,z=point(u,0,v-t)
+        return bearing(x,z)
+    toe=ground(0,1.14)
+    if toe>sill-.08:
+        return
+    direction=min((-1,1),key=lambda s:abs(sill-1.12-ground(s*width*.45,1)))
+    lower=ground(direction*width*.45,1.05)
+    lateral=toe<sill-.78 and lower<sill-.20
+    h=lower if lateral else toe
+    count=max(2,min(9 if lateral else 4,round((sill-h)/.178)))
+    if lateral:
+        base=min(ground(-.88,1.25),ground(.88,1.25),ground(0,0))-.47
+        fabric.solid(STONE,point,-.89,base,v-1.39,.89,sill,v+.02,stone,.88)
+    for i in range(count):
+        if lateral:
+            p=.89+(width*.46-.89)*i/count
+            q=.89+(width*.46-.89)*(i+1)/count
+            a,b=sorted((direction*p,direction*q));near,far=1.38,.21
+        else:
+            a,b=-.88,.88;near,far=1.35*(i+1)/count,1.35*i/count
+        y=sill-(sill-h)*i/count
+        bottom=min(ground(a,near),ground(b,near),ground(a,far),ground(b,far))-.44
+        if bottom>=y:continue
+        fabric.solid(STONE,point,a,bottom,v-near,b,y,v-far+.006,stone,.92)
+        if not low:
+            fabric.solid(STONE,point,a-.032,y-.069,v-near-.046,b+.032,y+.007,v-far,0xC5B290)
+
+
 def habitable(fabric, datum, point, width, depth, floor, levels, family, low, index, secondary=False):
     patina=WALLS[index%len(WALLS)]
     gallery=family=='loggia'
@@ -205,7 +317,9 @@ def habitable(fabric, datum, point, width, depth, floor, levels, family, low, in
     wash=(family in ('intonaco','doppia','ballatoio') or gallery) and not secondary
     brick=STONE_TONES[index%len(STONE_TONES)]
     store=family=='cantina'
-    story=(2.74 if wash else 2.46)+.09*cos(index*1.52)
+    story=(2.83 if wash else 2.59)+.14*cos(index*1.52)
+    covered=levels>1 and (gallery or (family in ('intonaco','doppia') and index%5==1))
+    terrace_roof=not secondary and levels>1 and ((gallery and index%3==1) or (wash and index%5==2))
     walls=LIME if wash else STONE
     face_tint=patina if wash else brick
     top=floor+story*levels+(.22 if store else .31)
@@ -216,6 +330,8 @@ def habitable(fabric, datum, point, width, depth, floor, levels, family, low, in
         return .955-.28*skirt-.22*eave+.035*wet
 
     masonry_base(fabric,datum,point,width,depth,floor,brick,low)
+    if not store:
+        stepped_entry(fabric,datum,point,width,depth,floor+.41+.06*(index%3),low,brick)
     faces=(
         (width,lambda u,y,p:point(u,y,-depth*.5+p)),
         (depth,lambda u,y,p:point(width*.5-p,y,u)),
@@ -231,6 +347,9 @@ def habitable(fabric, datum, point, width, depth, floor, levels, family, low, in
             hi=min(top,lo+story-(.14 if level else .18))
             sill=lo+.58
             head=hi-.40
+            if side==0 and covered and level==levels-1:
+                open_loggia(fabric,point,width,depth,lo,top,patina,brick,index,low)
+                continue
             if side==0 and level==0 and store:
                 half=min(1.63,edge*.53)
                 wall_section(fabric,face,-edge,-half,lo,top,0,walls,face_tint,wall_light)
@@ -240,13 +359,13 @@ def habitable(fabric, datum, point, width, depth, floor, levels, family, low, in
             door=side==0 and level==0
             stair=family=='ballatoio' and side==0 and level==1
             terrace=gallery and side==0 and level>0 and (level%2==1 or levels==3)
-            if door or stair or terrace:sill=lo-.17
+            if door or stair or terrace:sill=lo
             if terrace:
                 wine_balcony(fabric,point,width,depth,sill,low)
             columns=1 if door or (side==2 and store) or length<5.9 else 2
-            if gallery and not door and length>7.5:
+            if (gallery or (wash and index%4==2)) and not door and length>7.5:
                 columns=3
-            half=.55 if door or stair else .45+.038*((index+level)%3)
+            half=.57 if door or stair else .40+.052*((index+side)%4)
             wall_section(fabric,face,-edge,edge,lo,sill,0,walls,face_tint,wall_light)
             cursor=-edge
             for column in range(columns):
@@ -270,24 +389,28 @@ def habitable(fabric, datum, point, width, depth, floor, levels, family, low, in
                 wall_section(fabric,face,min(x0,x1),max(x0,x1),floor+.42,top-.26,-.024,LIME,cornice,wall_light)
         else:
             wall_section(fabric,face,-edge,edge,top-.065,top+.04,-.085,STONE,brick)
-    peak=depth*(.25 if family in ('doppia','intonaco') else .195)+.24
-    hip=width*(.33 if wash and not secondary else .115)
+    peak=depth*(.111+.092*(.5+.5*cos(index*.85)))+.19
+    hip=width*(.34 if wash and index%3==2 else .14 if index%4==1 else .032)
     if gallery:
         hip=width*(.064+.051*(index%3))
         peak=depth*(.14+.02*(index%3))
-    roof_planes(fabric,point,width,depth,floor,top,peak,hip,TILE if family!='casale' or index%3==0 else STONE,
-                0xDAB6A7 if family!='casale' or index%3==0 else 0x928A7B,low,index)
-    chimney=-width*.32+.10*cos(index)
-    if not secondary:
-        fabric.solid(STONE,point,chimney-.30,top+.12,-.63,chimney+.32,top+peak+.52,.11,brick)
-        fabric.solid(STONE,point,chimney-.40,top+peak+.46,-.74,chimney+.39,top+peak+.60,.18,0x8E8577)
-    if wash:
+    if terrace_roof:
+        altana(fabric,point,width,depth,top,patina,brick,index,low)
+    else:
+        roof_planes(fabric,point,width,depth,floor,top,peak,hip,TILE if family!='casale' or index%3==0 else STONE,
+                    (0xD7B69C,0xAF968E,0xBA9B85,0xC8B3A8,0xABAFAF)[index%5] if family!='casale' or index%3==0 else 0x928A7B,low,index)
+        chimney=width*(.27 if index%2 else -.28)+.10*cos(index)
+        if not secondary and index%5:
+            h=top+peak+.36+.19*(index%3)
+            fabric.solid(STONE,point,chimney-.26,top-.04,-.55,chimney+.29,h,.11,brick)
+            fabric.solid(STONE,point,chimney-.36,h-.01,-.64,chimney+.36,h+.11,.19,0x8E8577)
+    if not terrace_roof:
         # The continuous underside of the cantilever meets the wall below
         # the hip. Return the projecting sill under each end of the cornice.
         fabric.solid(TIMBER,point,-width*.5-.30,top-.19,-depth*.5-.30,
                      width*.5+.30,top-.14,depth*.5+.30,0x6B5345)
     if family=='ballatoio' and levels>1:
-        y=floor+story+.01
+        y=floor+story+.18
         landing=-depth*.50
         fabric.solid(STONE,point,-width*.39,y-.22,landing-1.24,width*.39,y,landing,brick)
         for u in (-width*.34,width*.34):
@@ -322,10 +445,16 @@ def build_vallone_house(fabric,datum,spec,low,index):
     ground=fit(local,w,d)
     if not ground or ground[-1]-ground[0]>9:
         return
+    # A whole plot carries its local joinery, irrespective of how often
+    # the same indexed plot appears in another district.
+    sign=-1 if index%2 else 1
+    index+=abs(round(x*3+z*7))
     floor=(ground[1]+ground[2])*.5+.26
+    foot_x,_,foot_z=local(0,0,-d*.5-1.15)
+    entrance=datum.ground(foot_x,foot_z)
+    floor+=min(.74,max(-.78,entrance+.40-floor))
     habitable(fabric,datum,local,w,d,floor,levels,family,low,index)
     if family in ('doppia','casale'):
-        sign=-1 if index%2 else 1
         ax,_,az2=local(sign*w*.66,floor,d*.19)
         wing=frame(ax,az2,az+.07*sign)
         w2,d2=w*.43,d*.69

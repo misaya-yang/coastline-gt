@@ -123,6 +123,17 @@ export const ginestreTour=[
    [123,-303,52,40,47,'oak'],[62,-318,50,26,34,'olive'],[-252,-328,31,40,36,'maquis'],[-241,-257,30,33,26,'pine'],
    ...foceApproach.woods],walls:foceApproach.walls,courts:foceApproach.courts,porticos:foceApproach.porticos},
  calaSettlement,pietraSettlement,fontiRebuild,sellaReach,valleyReach,
+ // A common party-wall street on the opening bend. Preserve the two
+ // ends of the stepped public alley at z=42.7 and the old planted yards.
+ {id:'molo',name:'Borgo del Molo',shared:true,reach:[62,292],bounds:[-243,-93,-94,124],
+  houses:[
+   [-166.4,26.2,5.42,7.2,-1.57,3,'loggia'],[-164.4,32.0,5.84,7.8,-1.56,4,'intonaco'],
+   [-163.5,38.0,5.83,8.5,-1.60,2,'loggia'],[-162.0,47.9,6.31,8.8,-1.58,3,'ballatoio'],
+   [-161.6,54.0,5.55,7.8,-1.62,3,'intonaco'],[-160.0,59.8,5.66,7.4,-1.67,2,'loggia'],
+   [-151.6,29.1,6.57,6.9,-1.46,3,'intonaco'],[-149.6,52.3,6.02,7.4,-1.50,4,'loggia']],
+  plots:[],woods:[],trails:[],
+  walls:[[[-177,21],[-171,19],[-161,20],[-152,22],[-147,23]],
+   [[-170,64],[-158,65],[-149,66]], [[-158,27],[-157,34],[-157,40]]]},
 ];
 
 const clamp=x=>Math.max(0,Math.min(1,x));

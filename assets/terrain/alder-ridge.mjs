@@ -364,8 +364,14 @@ export function alderDivideCrown(T,kind){
   if(j){const a=i,b=(i+1)%3;index.push(a,b,a+3,b,b+3,a+3);}
  }
  // Closed, shaded core and an offset leader through the overlapping tips.
- for(let j=0;j<3;j++)for(let i=0;i<4;i++){
-  vertex([low,.39,1.01][j],i*TAU/4+kind,j===2?.007:j===1?.195:.127,dark);
+ // Preserve a continuous dark inner crown on the distant ridge. A bare
+ // pyramidal centre let the pale ground show through every gap between
+ // outer branches and their tips appeared to hover above the hillside.
+ const spine=[[low,.141],[.31,.235],[.54,.178],[.79,.081],[1.01,.004]];
+ for(let j=0;j<spine.length;j++)for(let i=0;i<4;i++){
+  const [h,r]=spine[j],a=i*TAU/4+kind+.29*j;
+  const relief=r*(.84+.34*hash(i*11+j,kind+43));
+  vertex(h,a,relief,dark);
   if(j){
    const n=6+(j-1)*4,a=n+i,b=n+(i+1)%4;
    index.push(a,b,a+4,a+4,b,b+4);
@@ -373,7 +379,7 @@ export function alderDivideCrown(T,kind){
  }
  for(let k=0;k<19;k++){
   const t=k/18,y=mix(low,.92,t),a=k*2.399963+.77*kind;
-  const r=(1-.78*t**1.40)*(.34+.162*hash(k+14,kind+3));
+  const r=(1-.82*t**1.14)*(.38+.154*hash(k+14,kind+3));
   const c=.72+.34*hash(k-7,kind-23);
   const droop=r*(.092+.32*hash(k,kind))*(kind===2?1.14:.79);
   const offset=pos.length/3;

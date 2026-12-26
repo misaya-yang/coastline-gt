@@ -171,3 +171,17 @@ Blender --background --factory-startup --threads 3 --python-exit-code 1 \
   --python tools/redmesa/sculpt-claron.py -- --datum /tmp/gt-claron-datum.json \
   --blend /tmp/gt-claron.blend
 ```
+
+### Claron strike belts and outwash
+
+Coastline GT authored the new rock members, incision profiles, levees and fitted deposits in [strike-belts.py](../../../tools/redmesa/strike-belts.py) and the upper faults in [east_valley.py](../../../tools/redmesa/east_valley.py). These mesh contributions are CC0 1.0. Blender uses metres with X along strike, Y across the deposit and Z up. The runtime fits the tops to local bedding planes and the skirts to the drawn 3DEP surface. The two road alignments share the water-tower approach and have independent formations elsewhere. The fault traces and joint scale are artistic interpretations. The [USU Red Canyon photography](https://extension.usu.edu/rra/photos/red-canyon) was consulted as a visual reference only.
+
+- Frontal depth samples reuse the CC0 [Namaqualand Cliff 02](../mesa-outcrops/CREDITS.md) mesh by Dario Barresi and Rico Cilliers. The seated fragments reuse CC0 Namaqualand Rocks 01 and Boulders 02 and 05 by Greg Zaal, Jenelle van Heerden, Dario Barresi and Rico Cilliers. Each mesh tier bakes its own short-range occlusion. The high and low archives are loaded separately. Distant sections use a reduced index range over the same vertices.
+- The exposed floor and verge reuse the 512 px CC0 [Sandy Gravel 02 colour and relief](../mesa-wash/SOURCES.md) by Dario Barresi with 2.5 m mapping. The long layout shares the existing [Cliff Side and NPS photography](../mesa-beds/README.md), [gravel atlas](north-beds/sources.json) and Coastline GT wash shrubs. The upper slopes extend drainage across the surveyed headwaters. All files referenced here are local derivatives.
+
+Rebuild both editable scenes and their runtime tiers from the checkout root. Use Blender 5.3.1. To keep the working assets untouched, provide a separate output directory with `--out` for the first script and `--output` for the second.
+
+```sh
+Blender -b -t 3 --factory-startup --python-exit-code 1 -P tools/redmesa/strike-belts.py -- --blend /tmp/strike.blend
+Blender -b -t 3 --factory-startup --python-exit-code 1 -P tools/redmesa/river-terraces.py -- --blend /tmp/river-terraces.blend
+```

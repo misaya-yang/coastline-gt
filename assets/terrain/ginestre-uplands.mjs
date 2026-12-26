@@ -86,6 +86,47 @@ for(const site of ginestreTour){
  }
 }
 
+// The spring watershed has two oblique spurs instead of a uniform ring of
+// noise around the survey. Stream heads run up to the saddle, cutting across
+// the tilted strata. Do not add fine peaks where the DEM is coarser than
+// the beds. Keep the same roll-off on both sides of every district seam.
+const spurs=[
+ [364,119,175,92,.45,18.4,5.1],
+ [492,209,214,117,.89,15.1,3.8],
+ [408,-46,218,128,-1.08,21,2.3],
+ [675,-589,260,114,1.18,28.6,1.2],
+ [683,-830,235,146,.61,27.4,2.6],
+ [439,-1103,378,211,.11,23.4,3.5],
+ [617,657,323,109,-.48,18,2.1],
+ [385,1068,340,160,.14,20,4.1],
+ [936,-53,315,136,-1.28,19.5,3.1],
+].map(([x,z,length,width,az,rise,phase])=>({x,z,length,width,
+ radius:length+width*.36,c:Math.cos(az),s:Math.sin(az),rise,phase}));
+
+function watershedSpurs(x,z,y,d){
+ let sum=0;
+ for(const q of spurs){
+  const dx=x-q.x,dz=z-q.z;
+  if(Math.abs(dx)>q.radius||Math.abs(dz)>q.radius)continue;
+  const u=dx*q.c+dz*q.s;
+  if(Math.abs(u)>q.length)continue;
+  const cross=-dx*q.s+dz*q.c;
+  const v=cross-16*Math.sin(q.phase+.035*u)-9*Math.cos(.077*u);
+  const span=1-smooth(.34,1,Math.abs(u)/q.length);
+  const extent=span*(1-smooth(.12,1,Math.abs(v)/q.width));
+  if(extent<.001)continue;
+  const water=u+19*Math.sin(cross*.039+q.phase)+8*Math.cos(.08*v);
+  const head=standPatch(water,v*.19,39,713);
+  const stream=1-smooth(.012,.24,Math.abs(head-.44));
+  const gully=stream*(1-smooth(.62,1,Math.abs(v/q.width)));
+  const bed=(y+.24*cross-.03*u+11*standPatch(u,v,75,413))/17;
+  const tier=smooth(.07,.64,bed-Math.floor(bed));
+  const shoulder=standPatch(u,v*.39,67,913);
+  sum+=extent*q.rise*((.32+.9*shoulder+.24*tier)*(1-.81*gully)-.49*gully);
+ }
+ return smooth(66,122,d)*Math.min(36,sum);
+}
+
 // Keep the broad watershed from the 14 m survey. Between the working
 // benches and the ridge, cut smaller ravines across tilted sandstone.
 // The transverse joints break the ribs at a different spacing to the
@@ -116,7 +157,11 @@ export function weatherGinestreDivide(x,z,y,distance){
  const contact=standPatch(cross*.32,(y-.17*along+.09*cross)*1.5,13,572);
  const plate=smooth(.38,.64,contact+.2*(joint-.5));
  const flank=(joint-.48)*(3.5+4*spine);
- return y+w*(spine*(10.5+9.5*plate)-ravine*(5.5+7.2*scarp)+flank+4.2*(plate-.5));
+ const knuckles=spine*(10.5+9.5*plate)-ravine*(5.5+7.2*scarp)+flank+4.2*(plate-.5);
+ // Preserve the whole seeded Vallone parcel and the 5 m crossfall probes
+ // that reserve it. Changing this grade also relocates downstream farms.
+ const parcel=smooth(76,101,Math.max(Math.abs(x-326),Math.abs(z-155)));
+ return y+w*(knuckles+parcel*(watershedSpurs(x,z,y,distance)-.51*smooth(175,370,distance)*knuckles));
 }
 
 const woodlandAtlases=new WeakMap();

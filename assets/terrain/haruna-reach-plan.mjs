@@ -15,12 +15,13 @@ for(const [i,site] of harunaReachSites.entries()){
 export function reachPoint(site,u,v){
  return [site.x+site.c*site.side*u+site.s*v,site.z-site.s*site.side*u+site.c*v];
 }
-function reachLocal(site,x,z){
+export function reachLocal(site,x,z){
  const a=x-site.x,b=z-site.z;
  return [(a*site.c-b*site.s)*site.side,a*site.s+b*site.c];
 }
 export function reachGround(x,z,off,original){
- if(off<.96||z>-191||z<-300||x<-111||x>310)return original;
+ // Include the *rotated* far edge and its berm at the trailhead.
+ if(off<.96||z>-174||z<-300||x<-111||x>338)return original;
  let elevation=original;
  for(const site of harunaReachSites){
   const [u,v]=reachLocal(site,x,z);

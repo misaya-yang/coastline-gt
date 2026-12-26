@@ -229,3 +229,19 @@ done
 ```
 
 [Outer headlands](outer-headlands.mjs) reprojects three sections of the existing [NASA/NGA SRTM field distributed by Mapzen](../regions/SURVEY95-SOURCES.json) under the [original survey and public-domain attribution](../regions/README.md). The source sample is the N42E084 tile. The three fictional harbour profiles retain local drainage ridges and taper into the tidal plane. No new survey file is bundled. [Shipyard roof structures](shipyard-roofs.mjs) follow the installed slipway bents. [Glazing and ambient contact](quay-light.mjs) use a two-metre plan sampled from the final far-tier roof meshes on high quality. This is an approximate height lookup with no hardware ray tracing.
+
+## Rail Gate, maltings and the produce exchange
+
+Coastline GT contributors authored the [Blender assemblies](../../../tools/port-works/railway_quarter.py), the [old railway parcel survey](works-sites.mjs), [station gardens](station-gardens.mjs), [west repair berth](cable-berth.mjs) and the [new infill plan](railway-quarter.mjs) under the project’s PolyForm Strict licence. Historical photographs of [the Albert Dock colonnade](https://victorianweb.org/art/architecture/industrial/4.html) and [North Fremantle’s flour mills](https://www.freotopia.org/north/img.html) informed the architectural proportions and the relationship of rail access to storage. The clock tower, mill, rolling stock, observation saloon and crane are fictional. No reference image, game assets or third-party CAD from those references are distributed.
+
+The six packed files are `works-quarter-{maltings,arcade,customs}-{near,far}.bin.gz`. Each uses metre coordinates and the existing PWR1 format. The two detail levels retain structural openings, the hopper discharge profile, rail and wheel contacts, cast columns and curved observation glazing. Blender evaluates bevels and bakes local ambient contact only. The scene supplies the direct light. On both routes individual replacement buildings displace the provisional land parcels after a successful load. Grand-route high detail also includes their roof profiles in the existing quay shadow and reflection survey.
+
+Existing [industrial surfaces](#photographic-surfaces) and [brick scan](works-brick.source.json) provide the coatings. The planting reuses the existing CC0 [Tree Small 02 by Rico Cilliers](street-tree.source.json), including the [shore-tree reduction](../../../tools/port-works/shore_trees.py), bark and [folded sprig atlas](../regions/CANOPY-SOURCES.json). [Grass Medium 01 by Rico Cilliers and Rob Tuytel and Grass Path 3 by Rob Tuytel](../SOURCES.md) supply the short verge tufts and soil. The reused cable tender and warehouse families retain the credits above. There are no new photographic files or external runtime requests.
+
+Rebuild from the repository root with Blender 5.3.1. The optional output directory retains editable construction objects outside the web package.
+
+```sh
+export MERIDIAN_BLEND_DIR=/tmp/meridian-railway
+blender --background -t 3 --factory-startup --python-exit-code 1 --python tools/port-works/railway_quarter.py
+node tests/regression/v98/test-v98-meridian-railway-quarter.mjs
+```

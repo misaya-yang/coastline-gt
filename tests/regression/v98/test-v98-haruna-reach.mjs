@@ -22,6 +22,19 @@ for(const low of [false,true]){
   assert.equal(clearHarunaReach(site.station,site.offset*site.side),false,'Park rooms and bays retain their clearing');
   for(const m of root.children[i].children){
    const p=m.geometry.attributes.position;
+   // The old grid had perfect contact at every vertex, yet the centre
+   // of its triangles could sit a quarter metre below the cut. Sample
+   // the interiors on the actual two terrain grids, including the trail.
+   if(/ \/ (gravel|mark)$/.test(m.name)){
+    const ix=m.geometry.index.array;
+    assert.ok(ix.length>3);
+    for(let j=0;j<ix.length;j+=3){
+     const [a,b,c]=[ix[j],ix[j+1],ix[j+2]];
+     const center=axis=>(p.array[3*a+axis]+p.array[3*b+axis]+p.array[3*c+axis])/3;
+     const height=center(1)-terrain.renderedGroundY(center(0),center(2));
+     assert.ok(height>.03&&height<.065,m.name+' bridges or disappears under the survey');
+    }
+   }
    for(let v=0;v<p.count;v++){
     const q=track.project(p.getX(v),p.getZ(v));
     assert.ok(Math.abs(q.lateral)>track.width+.34,'Park geometry stays beyond the racing surface');

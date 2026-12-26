@@ -4,7 +4,7 @@ import {bayinMeadowProfile} from './bayin-meadow.mjs';
 import {bayinFootslope,terraceNoses} from './bayin-piedmont.mjs';
 import {bayinGravelBend} from './bayin-gravel-bend.mjs';
 import {bayinTerraceProfile} from './bayin-terraces.mjs';
-import {bayinFloodReach} from './bayin-reach.mjs';
+import {bayinFloodReach,bayinPointBars} from './bayin-reach.mjs';
 
 const smooth = (lo, hi, v) => {
  const t = Math.max(0, Math.min(1, (v-lo)/(hi-lo)));
@@ -109,7 +109,8 @@ export function bayinAlluvium(track,survey,reaches){
  const stock = track.sample(1968);
  const stockX = stock.x-Math.cos(stock.yaw)*53+4;
  const stockZ = stock.z+Math.sin(stock.yaw)*53+13;
- const local={},gravelBend={},terraces={},floodReach={},sculpt={};
+ const local={},gravelBend={},terraces={},floodReach={},sculpt={},bar={};
+ const shoreline=track.layout==='grand'&&reaches?bayinPointBars(reaches):null;
  function alluvium(x,z,base,clearance,out={}){
   const b = river.at(x,z);
   const bank = Math.abs(b.d)-b.width;
@@ -289,10 +290,20 @@ export function bayinAlluvium(track,survey,reaches){
     out.meadowMud=Math.max(out.meadowMud,.62*edited.seep*sculptMargin);
     out.meadowSilt=Math.max(out.meadowSilt,.74*edited.gravel*sculptMargin);
     out.meadowReeds=Math.max(out.meadowReeds,.77*edited.seep*edited.sod*sculptMargin);
+    if(broadMargin&&bankMargin&&base<51){
+     const margin=broadMargin*bankMargin*(1-smooth(39,51,base));
+     shoreline(x,z,bar);
+     out.delta+=margin*bar.lift;
+     out.meadowSilt=Math.max(out.meadowSilt,bar.silt*margin);
+     out.meadowCover=Math.max(out.meadowCover,bar.turf*margin);
+     out.meadowReeds=Math.max(out.meadowReeds,bar.turf*margin);
+     out.riparian=Math.max(out.riparian,bar.seep*margin);
+    }
    }
   }
   return out;
  }
  alluvium.reaches=reaches;
+ alluvium.shoreline=shoreline;
  return alluvium;
 }

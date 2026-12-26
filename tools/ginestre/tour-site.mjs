@@ -24,7 +24,7 @@ for(const low of [false,true]){
   // Coastal cells, including the Cala bundle, preserve the footprint of
   // both layouts even where only the long loop draws those source meshes.
   const bothLayouts=site.shared||site.bundle==='cala';
-  const y=[],d=[],classicY=site.id==='ponente'?[]:undefined;
+  const y=[],d=[],classicY=['ponente','molo'].includes(site.id)?[]:undefined;
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
    const x=x0+i*spacing,z=z0+j*spacing;
    classicY?.push(Math.round(classicBed(x,z)*100));

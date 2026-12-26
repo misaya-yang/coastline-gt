@@ -7,6 +7,31 @@ export async function loadHarunaNeedles(T) {
   return await alderFirSprays(T) ?? coastalTexture(T, 'woodland-v98/alder-needles.webp');
 }
 
+// The main woodland and the smaller coppices are created independently.
+// Both share one diffuse atlas. Only the high tier requests the leaf normals.
+const leaves = new WeakMap();
+export function loadHarunaBroadleaf(T,low) {
+  const tiers = leaves.get(T) ?? new Map();
+  leaves.set(T,tiers);
+  if (!tiers.has(low)) {
+    const pair = Promise.all([
+      coastalTexture(T,'haruna-flora/hardwood-shoots.webp'),
+      low ? null : coastalTexture(T,'haruna-flora/hardwood-normal.webp',false).catch(()=>null),
+    ]).then(([map,relief])=>{
+      map.harunaRelief=relief;
+      function clear(){
+        tiers.delete(low);
+        map.removeEventListener('dispose',clear);
+        relief?.dispose();
+      }
+      map.addEventListener('dispose',clear);
+      return map;
+    }).catch(error=>{tiers.delete(low);throw error;});
+    tiers.set(low,pair);
+  }
+  return tiers.get(low);
+}
+
 // The spare byte of the 14-byte CLDG vertex stores the fraction of sky
 // visible above each leaf cluster. Occluded parts still transmit indirect
 // light through gaps in the actual photographed needles.
@@ -76,7 +101,7 @@ export async function loadHarunaWoods(T, { low = false } = {}) {
   const [upper, reduced, leafMap, barkTexture, needleMap] = await Promise.all([
     low ? far : unpack(T, new URL('./woods.bin.gz', import.meta.url)),
     far,
-    coastalTexture(T, 'haruna-flora/hardwood-shoots.webp'),
+    loadHarunaBroadleaf(T,low),
     coastalTexture(T, 'port-industrial/street-tree-bark.webp'),
     loadHarunaNeedles(T),
   ]);

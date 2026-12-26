@@ -43,6 +43,44 @@ function footSlope(x,z,off,elevation){
  return delta*bank;
 }
 
+// Cross-sections of weathered lava at the summit, upper switchbacks,
+// park approach and exposed return. Give the ridges a displaced crest,
+// a narrow side drainage and a broad mantle at the base. The flow axes
+// remain fixed in world space where the two road legs face one another.
+const flowBanks=[
+ // x, z, uphill angle, run to crest, half-width, relief, lateral fall
+ [-188,302,1.38,29,31,4.3,.46],[-147,303,1.67,28,35,6.5,-.26],
+ [-110,300,1.32,33,25,7.1,.39],[-68,298,1.63,35,42,5.8,.13],
+ [123,231,1.24,28,32,6.5,-.35],[73,230,1.74,24,39,4.7,.38],
+ [-56,116,-1.23,24,28,5.4,.19],[-17,117,-1.82,26,32,4.3,-.41],
+ [29,116,-1.51,22,34,6.2,.31],[90,111,-1.42,31,34,4.0,.27],
+ [30,-21,-1.10,21,29,5.7,.17],[85,-27,-1.49,27,44,4.7,-.43],
+ [255,-255,2.15,46,38,7.3,-.28],[279,-231,2.64,34,29,5.6,.53],
+ [309,-206,2.22,42,38,8.2,-.33],[317,-162,2.91,55,34,8.1,.26],
+ [383,183,.62,27,26,5.6,-.43],[367,206,.33,35,27,6.6,.36],
+ [358,239,.16,36,26,6.3,-.21],
+].map(([x,z,a,length,width,relief,shear])=>({x,z,c:Math.cos(a),s:Math.sin(a),length,width,relief,shear}));
+
+export function harunaFlowProfile(x,z,off,rise){
+ if(off<13.9||off>84||rise<=2.4)return 0;
+ let shape=0;
+ for(const f of flowBanks){
+  const dx=x-f.x,dz=z-f.z;
+  if(Math.abs(dx)>1.34*f.length+f.width||Math.abs(dz)>1.34*f.length+f.width)continue;
+  const t=(dx*f.c+dz*f.s)/f.length;
+  if(t<-.16||t>1.32)continue;
+  const across=(-dx*f.s+dz*f.c)/f.width;
+  const w=across+f.shear*t*t-.16*t;
+  if(Math.abs(w)>1.15)continue;
+  const front=smooth(-.16,.42,t)*(1-smooth(.71,1.32,t))*(1-smooth(.77,1.15,Math.abs(w)));
+  const slot=bell(w-.21,.169+.12*t);
+  const intact=bell(w+.27,.35)*(.51+.57*smooth(.18,.46,t));
+  const colluvium=bell(t-.22+.17*w,.23)*bell(w-.47,.53);
+  shape+=f.relief*front*(intact+.34*colluvium-.81*slot-.41*bell(w+.71,.18));
+ }
+ return smooth(13.9,20.8,off)*(1-smooth(63,84,off))*smooth(2.4,9.8,rise)*shape;
+}
+
 function shopBench(x,z,off,shoulder,height){
  // Bench the house site into the lower flank. A terrace with a ground-level
  // entrance gives the building a practical place on the road rather than
@@ -152,6 +190,7 @@ export function harunaWeatheredCut(x,z,d,width,shoulder,rockTop,original){
  original=shoulder+returnSlope(x,z,off,original-shoulder);
  original+=footSlope(x,z,off,original-shoulder);
  original+=valleyCut(x,z,off,original-shoulder);
+ original+=harunaFlowProfile(x,z,off,original-shoulder);
 
  original=shapeHarunaWestReturn(x,z,off,shoulder,rockTop,original);
  if(x< -207&&x> -266&&z>242&&z<284)return shopBench(x,z,off,shoulder,original);

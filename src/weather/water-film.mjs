@@ -590,6 +590,8 @@ export function installWaterFilm(T,track,{low=false,regional=track?.circuitId!==
  if(course)uniforms.wearingCourse={rain:{value:new T.Vector4(...course.rain)},lobes:{value:new T.Vector3(...course.wetLobes)}};
  const grandDesert=!low&&regional&&track.circuitId==='desert'&&track.layout==='grand';
  const restores=[];
+ const innerShoulder=low?null:track.installShoulderFilm?.();
+ if(innerShoulder)targets.set(innerShoulder.material,'shoulder');
  for(const [material,kind] of targets)restores.push(attach(T,material,field,uniforms,{low,shoulder:kind==='shoulder',channel:kind==='channel',grandDesert}));
  const prior=track.roadWetness,tmp=new Float32Array(4);
  function wetness(s,d,x,z){
@@ -608,6 +610,7 @@ export function installWaterFilm(T,track,{low=false,regional=track?.circuitId!==
  track.roadWetness=wetness;
  const controller={
   update(clock,state){
+   innerShoulder?.update(state);
    if(Number.isFinite(clock))uniforms.clock.value=clock;
    const validCar=Number.isFinite(state?.x)&&Number.isFinite(state?.z);
    if(validCar)uniforms.car.value.set(state.x,state.z,1);else uniforms.car.value.z=0;
@@ -617,6 +620,7 @@ export function installWaterFilm(T,track,{low=false,regional=track?.circuitId!==
   inspect(){return {pondFraction:field.pondFraction,meanPorousWetness:field.meanPorousWetness,SSR:!low};},
   dispose(){
    for(const stop of restores)stop();
+   innerShoulder?.dispose();
    if(track.roadWetness===wetness){if(prior)track.roadWetness=prior;else delete track.roadWetness;}
    texture.dispose();controllers.delete(track);
   }

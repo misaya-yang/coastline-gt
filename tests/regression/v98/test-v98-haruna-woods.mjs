@@ -9,7 +9,8 @@ import { clearHarunaPlanting } from '../../../assets/terrain/haruna-flora/reserv
 import { decodeHarunaWoods } from '../../../assets/terrain/haruna-flora/models.mjs';
 import { planHarunaRidgeWoods, installHarunaRidgeWoods } from '../../../assets/terrain/haruna-ridge-woods.mjs';
 import { planHarunaDuff } from '../../../assets/terrain/haruna-flora/duff.mjs';
-import { harunaCedar } from '../../../assets/terrain/haruna-cedar.mjs';
+import { harunaCedar, shadeHarunaCanopy } from '../../../assets/terrain/haruna-cedar.mjs';
+import { lightFoliage } from '../../../src/render/foliage-light.mjs';
 
 const base = new URL('../../../assets/terrain/', import.meta.url);
 function binary(file) {
@@ -19,6 +20,20 @@ function binary(file) {
 
 const full = decodeHarunaWoods(T, binary('haruna-flora/woods.bin.gz'));
 const reduced = decodeHarunaWoods(T, binary('haruna-flora/woods-light.bin.gz'));
+const tipMap=new T.Texture();
+tipMap.harunaRelief=new T.Texture();
+const keys=[];
+for(const close of [true,false]){
+  const leaf=new T.MeshStandardMaterial({map:tipMap,alphaToCoverage:close});
+  lightFoliage(T,leaf);
+  shadeHarunaCanopy(T,leaf,false,true);
+  const shader={...T.ShaderLib.standard,uniforms:{}};
+  leaf.onBeforeCompile(shader,null);
+  assert.equal(shader.uniforms.harunaLeafNormal?.value,close?tipMap.harunaRelief:undefined);
+  assert.equal(shader.fragmentShader.includes('forkFrame*shootNormal'),close);
+  keys.push(leaf.customProgramCacheKey());
+}
+assert.notEqual(...keys,'Detailed and reduced foliage do not alias their GLSL programs');
 assert.equal(full.length, 5);
 // All tree packs use folded sprays. The middle vertex of their first
 // row lies on a real woody axis, including on the reduced hairpin trees.
@@ -46,6 +61,9 @@ for (const low of [false, true]) {
 for (const [kind, [wood, leaves]] of full.entries()) {
   const [quickWood, quickLeaves] = reduced[kind];
   assert.ok(wood.boundingBox.min.y < -.034, 'Root flare penetrates the terrain');
+  for(const form of [leaves,quickLeaves]){
+    assert.ok(form.boundingBox.min.y>.015,'Hanging foliage must curl above the base of the trunk');
+  }
   assert.ok(leaves.boundingBox.max.y > .92 && leaves.boundingBox.max.y < 1.13, 'Tree height follows the provided scale');
   assert.ok(Math.abs(leaves.boundingBox.max.y - quickLeaves.boundingBox.max.y) < .07, 'Both tiers retain the leader');
   const fullTri = (wood.index.count + leaves.index.count) / 3;

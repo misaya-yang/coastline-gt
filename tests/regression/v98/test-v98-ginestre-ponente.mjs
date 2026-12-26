@@ -6,12 +6,14 @@ import {createTrack} from '../../../src/world/track.mjs';
 import {createTerrain} from '../../../src/world/terrain.mjs';
 import * as coastArt from '../../../assets/terrain/ginestre-outcoast.mjs';
 import {ginestreTour} from '../../../assets/terrain/ginestre-tour-plan.mjs';
-import {decodeGinestreTour} from '../../../assets/terrain/ginestre-tour-mesh.mjs';
-import {coastalBeds,bedGinestreScan,blendGinestreCuttings} from '../../../assets/terrain/ginestre-cuttings.mjs';
+import {decodeGinestreTour,retireReplacedRidgeHomes} from '../../../assets/terrain/ginestre-tour-mesh.mjs';
+import * as cuttings from '../../../assets/terrain/ginestre-cuttings.mjs';
+import {decodeCoastalGeometry} from '../../../assets/terrain/coastal-scans.mjs';
 import {coastalSections} from '../../../assets/terrain/scanned-outcrops/catalog.mjs';
 import {decodeOutcrop} from '../../../assets/terrain/mesa-outcrops/loader.mjs';
 
 const plan=ginestreTour.find(site=>site.id==='ponente');
+const {coastalBeds,bedGinestreScan,blendGinestreCuttings,scannedShoreStones}=cuttings;
 const read=file=>Uint8Array.from(gunzipSync(readFileSync(new URL('../../../assets/terrain/'+file,import.meta.url)))).buffer;
 const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
 for(const low of [false,true]){
@@ -21,6 +23,66 @@ for(const low of [false,true]){
  const roads=['classic','grand'].map(layout=>createTrack(T,null,{layout,circuitId:'ginestre',quickArt:true}));
  const land=roads.map(track=>createTerrain(T,new T.Scene(),track,{low,quickArt:true,coastArt}));
  await Promise.all(land.map(l=>l.scansReady));
+ const street=geo.children.filter(o=>o.userData.ginestreTourSite==='molo');
+ const molo=ginestreTour.find(site=>site.id==='molo');
+ assert.equal(molo?.houses.length,8,'the eight original front and rear plots must be occupied');
+ const roof=street.find(o=>o.name.endsWith('scanned roof pans'));
+ assert.ok(roof,'shared coastal bundle contains the stepped Molo roofs');
+ const roofline=street.filter(o=>o===roof||o.name.endsWith('mortar and slate'));
+ for(const [x,z,,,,levels] of molo.houses){
+  ray.ray.origin.set(x,120,z);
+  const hit=ray.intersectObjects(roofline,false)[0];
+  assert.ok(hit&&land.every(t=>hit.point.y-t.renderedGroundY(x,z)>1.85*levels),
+   'a Molo footprint lacks a roof above the rendered hillside '+[x,z]);
+ }
+ for(const {group} of land){
+  const old=group.getObjectByName('Ginestre / Strette del Molo');
+  assert.ok(old.children.every(o=>o.visible),'the fallback street survives an incomplete download');
+  retireReplacedRidgeHomes(group,geo,roof.material);
+  assert.ok(old.children.slice(0,3).every(o=>!o.visible&&!o.layers.isEnabled(0)),
+   'no overlapping doors, roofs or shadow casters');
+  assert.ok(old.children.at(-1).visible,'the stepped public lane stays on its exact triangulated grade');
+  const main=group.getObjectByName('Stratified coastal escarpment / green terraces');
+  const ridges=main.geometry.attributes.ridgeLight;
+  assert.ok(ridges?.array.some(x=>x<220),'secondary outcrops cannot disable the whole survey horizon');
+  for(const mesh of group.children.filter(o=>o.material===main.material)){
+   const g=mesh.geometry;
+   assert.equal(g.attributes.ridgeLight?.count,g.attributes.position.count,'the same horizon reaches each ledge');
+   if(g.attributes.position!==main.geometry.attributes.position){
+    assert.equal(mesh.userData.overhang,true);
+    assert.ok(g.attributes.ridgeLight.array.some(x=>x!==255),'the ledge samples actual skyline visibility');
+   }
+  }
+ }
+ const contour='Ginestre / Fasce di Tornanti / contour courses';
+ const p=land[0].group.getObjectByName(contour).geometry.attributes.position;
+ assert.ok(!land[1].group.getObjectByName(contour),'the classic farm cannot cross into the Grand hamlet');
+ for(let i=0;i<p.count;i+=5){
+  assert.ok(Math.abs(roads[0].project(p.getX(i),p.getZ(i)).lateral)>roads[0].width+1.25,
+   'the return vineyard must stay behind the rail');
+ }
+ // The old diagonal boulder transforms stretched a long scan into short,
+ // pointed teeth on the shore just past Casa. Check both survey tiers
+ // against the triangulated bank, not the centre height of the cell.
+ const shelf=decodeCoastalGeometry(T,Uint8Array.from(readFileSync(new URL(
+  '../../../assets/terrain/coastal-shelf-'+(low?'lo':'hi')+'.geo',import.meta.url))).buffer);
+ const reference=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial(),1);
+ const pose=new T.Object3D();
+ pose.position.set(-230.7,8.9,-28.1);
+ pose.rotation.set(.12,2.67,.09);
+ pose.scale.set(2.3,3.12,1.6);
+ pose.updateMatrix();
+ reference.setMatrixAt(0,pose.matrix);
+ const stone=scannedShoreStones(T,shelf,reference,land[1].groundVertexAt,reference.material);
+ const points=stone.geometry.getAttribute('position');
+ let high=-Infinity,lowPoint=Infinity;
+ for(let i=0;i<points.count;i++){
+  const x=points.getX(i),z=points.getZ(i);
+  const above=points.getY(i)-land[1].renderedGroundY(x,z);
+  high=Math.max(high,above);lowPoint=Math.min(lowPoint,above);
+  assert.ok(Math.abs(roads[1].project(x,z).lateral)>roads[1].width+5);
+ }
+ assert.ok(lowPoint<-.09&&high>.22&&high<.68,'rock is partly buried and height follows horizontal scale');
  const tierY=[];
  for(const [x,z,w,d,angle,levels] of plan.houses){
   // This batch renders unchanged in both layouts. The old street used

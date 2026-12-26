@@ -1017,12 +1017,224 @@ def drift_lips(field,survey,origin,count,step):
         field[k]=(y,r+ice,bed)
 
 
+def hanging_valleys(field, survey, origin, count, step):
+    # A valley rim is a connected section, not the maximum of many
+    # intersecting boulder heights. Each station records strike position,
+    # headwall coordinate, rim elevation and relief to the valley floor.
+    # Use one profile all the way from the hanging bed to the debris toe.
+    for unit in DESIGN['troughs']:
+        knots=unit['rim']
+        width,back,seed=unit['width'],unit['back'],unit['seed']
+        lateral_axis=unit['aspect'] in ('west','east')
+        direction=1 if unit['aspect'] in ('south','east') else -1
+        for i in range(math.ceil((knots[0][0]-origin)/step),math.ceil((knots[-1][0]-origin)/step)):
+            u=origin+i*step
+            a,b=next((a,b) for a,b in zip(knots,knots[1:]) if a[0]<=u<b[0])
+            t=(u-a[0])/(b[0]-a[0])
+            axis,elevation,drop=[p+t*(q-p) for p,q in zip(a[1:],b[1:])]
+            fade=smooth(0,min(62,width),min(u-knots[0][0],knots[-1][0]-u))
+            lo,hi=sorted((axis-direction*back,axis+direction*width))
+            for j in range(math.ceil((lo-origin)/step),math.ceil((hi-origin)/step)):
+                k=i*count+j if lateral_axis else j*count+i
+                d=direction*(origin+j*step-axis)
+                y,rise,soil=field[k]
+                distance=abs(survey[k][2])
+                inner=smooth(17,31,distance)
+                support=fade*inner*smooth(-back,-.32*back,d)*(1-smooth(.65*width,width,d))
+                if support<.002 or y<0:
+                    continue
+                # Deform the strike with the fold. Keep separate cross joints
+                # on the rock face and flared mouths at the foot of each chute.
+                fold=noise(u/39,(axis+.32*d)/54,seed)-.5
+                joint=noise((u+.28*d)/10,(axis-.61*d)/19,seed+81)-.5
+                chip=noise((u-.49*d)/5.4,(axis+.85*d)/8.1,seed+33)-.5
+                flank=d+width*.158*fold+3.9*joint+1.4*chip
+                v=flank/width
+                upper=smooth(-.18,.21,v)
+                knee=smooth(.18,.52,v)
+                apron=smooth(.36,.81,v)
+                gully=slot=debris=0
+                for centre,radius,angle,depth in unit['chutes']:
+                    run=u-centre-angle*d+(6.1*fold+4*joint+1.4*chip)
+                    q=abs(run)/(radius*(.68+.54*knee+.66*apron))
+                    slot=max(slot,1-smooth(.03,1.03,q))
+                    gully=max(gully,depth*(1-smooth(.04,1.29,q)))
+                    debris=max(debris,depth*(1-smooth(.08,1.85,q)))
+                # The ice-scoured rim has a steep headwall, a fault bench
+                # and a 30–35 degree talus apron. Change the bedding dip
+                # across the two fault lines rather than repeating steps.
+                bed=smooth(.14,.23,v+.15*joint-.11*fold)
+                offset=smooth(.34,.45,v-.16*joint+.12*fold)
+                face=.75*min(.41,max(0,v))+.16*upper+.11*bed+.09*offset
+                fall=face+.66*max(0,v-.37)+.41*max(0,-v)
+                rock=(1-apron)*(1-.79*slot)
+                relief=(fold*.129+joint*.067+chip*.029)*drop*(.46+.54*rock)
+                head=.42+.58*smooth(-.08,.34,v)
+                target=elevation-drop*fall+relief-gully*head*(1-.95*apron)
+                target+=debris*(.37*apron+.15*knee)
+                # At the confluence, the transverse spur still supports
+                # the hanging bed. Preserve the lee shoulder of that spur.
+                residual=.22+.78*smooth(.17,.48,-d/back)
+                floor=.24+max(0,rise)*residual
+                target=max(floor,target-y)
+                # A hanging spur cannot place 50 m of vertical sediment
+                # over a neighbouring drainage. Roll into the graded bed.
+                if target>35:
+                    target=35+16*math.tanh((target-35)/16)
+                lift=rise+support*(target-rise)
+                exposed=clamp(.09+.81*rock+.18*joint-.27*slot)
+                scree=clamp(.12+.64*knee+.37*slot-.16*rock)
+                wet=clamp(.16+.57*slot+.21*apron-.08*fold)
+                melt=smooth(.45,1.,v+.24*joint-.21*fold)
+                ice=unit['snow']*clamp(.92*slot+.15*knee-.52*rock)*(1-.88*melt)
+                snow=max(ice,soil[1]*(.72-.31*rock))
+                cover=(exposed,snow,scree,wet)
+                field[k]=(y,lift,tuple(p+support*(q-p) for p,q in zip(soil,cover))+soil[4:])
+
+
+def feather_rockfall(field,survey,origin,count,step):
+    # The outer profiles describe a cirque hundreds of metres wide. The
+    # road can sit halfway up that profile. Cut the face back here, leaving
+    # interlocking toes and short wet runnels instead of a tall planar ramp.
+    pavement={}
+    for h,s,d in survey:
+        if abs(d)<4:
+            pavement.setdefault(round(s/8),[]).append(h)
+    grade={bin:sum(values)/len(values) for bin,values in pavement.items()}
+    for k,(ground,s,lateral) in enumerate(survey):
+        d=abs(lateral)
+        if not 16<d<75:
+            continue
+        for unit in DESIGN['rockfall']:
+            start,end=unit['from'],unit['to']
+            if unit['side']*lateral>0 and start<=s<=end:
+                break
+        else:
+            continue
+        m=math.floor(s/8)
+        left=next(i for i in range(m,m-6,-1) if i in grade)
+        right=next(i for i in range(m+1,m+7) if i in grade)
+        road=grade[left]+(grade[right]-grade[left])*(s/8-left)/(right-left)
+        _,r,soil=field[k]
+        bank=ground+max(0,r)-road
+        if bank< -4:
+            continue
+        x,z=origin+k%count*step,origin+k//count*step
+        seed=unit['seed']
+        cover=smooth(0,38,min(s-start,end-s))*smooth(16,22,d)*(1-smooth(45,75,d))
+        cover*=smooth(-4,-.6,bank)
+        bend=noise((x-.24*z)/38,(z+.28*x)/43,seed)-.5
+        fault=noise((x+.7*z)/17,(z-.54*x)/22,seed+11)-.5
+        chip=noise((x-.66*z)/6,(z+.32*x)/5,seed+31)-.5
+        mouth=abs(noise((s+6*bend+.47*d)/19,d/47,seed+71)-.42)
+        run=1-smooth(.029,.192,mouth)
+        side=d+11.7*bend+6.7*fault+2.0*chip
+        ledge=smooth(21.4,28,side)*(1-smooth(27,41,side))
+        cliff=smooth(31,37,side+8*fault)
+        amount=(1-run)*(.97+1.24*fault+.48*chip)
+        clast=unit['height']*(.67*ledge*amount+.14*chip+.32*run*smooth(22,33,d))
+        # A plucked bed carries a very different slope from the loose
+        # material below it. Respect outcrops already in the measured bed.
+        limit=.33*(d-16)+cliff*(.65*(d-26)+unit['height']*amount)
+        lower=max(0,min(bank,limit))
+        incision=unit['height']*run*1.1*smooth(27,39,d)
+        tongue=road+lower+clast+.16-incision
+        lift=max(.15+.32*max(0,r),tongue-ground)
+        rock,snow,gravel,water=soil[:4]
+        stone=clamp(.16+.51*ledge*amount+.64*cliff-.39*run)
+        path=clamp(.27+.47*run+.34*ledge+.26*chip+.24*(1-cliff))
+        melt=clamp(.18+.44*run+.37*(1-cliff)+.19*bend)
+        blend=(stone,snow,path,melt)
+        result=tuple(a+cover*(b-a) for a,b in zip(soil,blend))
+        field[k]=(ground,r+cover*(lift-r),result+soil[4:])
+
+
+def erode_till(field,survey,count,step):
+    # Transport loose material towards the steepest downslope neighbours.
+    # On the old surface the intersection of unrelated lobes formed short,
+    # radially symmetric points. Let those crowns shed material preferentially
+    # into the hollow below, while long, supported rock ledges stay angular.
+    import numpy as np
+    def grid(values):
+        return np.fromiter(values,dtype=float).reshape(count,count)
+    def ramp(a,b,x):
+        q=np.clip((x-a)/(b-a),0,1)
+        return q*q*(3-2*q)
+    ground=grid(g for g,r,soil in field)
+    rise=grid(r for g,r,soil in field)
+    active=ramp(1.4,4.2,rise)*ramp(18,27,grid(abs(d) for g,s,d in survey))
+    active[[0,-1],:]=0
+    active[:,[0,-1]]=0
+    rock=grid(soil[0] for g,r,soil in field)
+    firn=grid(soil[1] for g,r,soil in field)
+    loose=grid(soil[2] for g,r,soil in field)
+    repose=.54+.49*rock*(1-.71*loose)+.23*(1-loose)-.17*firn
+    axes=((1,0),(0,1),(1,-1),(1,1))
+    surface=ground+np.maximum(rise,0)
+    old=surface.copy()
+    for _ in range(5):
+        delta=np.zeros_like(surface)
+        for axis in axes:
+            opposite=tuple(-v for v in axis)
+            other=np.roll(surface,axis,(0,1))
+            separation=step*math.hypot(*axis)
+            grade=(surface-other)/separation
+            limit=np.where(grade>0,repose,np.roll(repose,axis,(0,1)))
+            slip=np.maximum(0,np.abs(grade)-limit)*separation
+            mass=np.sign(grade)*slip*active*np.roll(active,axis,(0,1))
+            delta+=np.roll(mass,opposite,(0,1))-mass
+        surface=np.maximum(ground+.23,np.minimum(ground+59,surface+.124*delta))
+    for k in np.flatnonzero(active):
+        diff=float(surface.flat[k]-old.flat[k])
+        if abs(diff)<.0001:
+            continue
+        y,lift,soil=field[k]
+        stone,snow,scree,wet=soil[:4]
+        fan=smooth(.12,2.38,diff)
+        bed=smooth(.71,3.88,-diff)
+        cover=(clamp(stone+.21*bed-.24*fan),snow,clamp(scree+.31*fan-.11*bed),wet,*soil[4:])
+        field[k]=(y,lift+diff,cover)
+
+
+def exposed_divides(field, origin, count, step):
+    # Loose till flows towards the valley. The summit itself is intact
+    # rock: steep fracture planes break an eroded cap, leaving an asymmetric
+    # crest rather than repeating the rounded section of the debris below.
+    for unit in DESIGN['troughs']:
+        edge=unit.get('cleavage')
+        if not edge:
+            continue
+        for i in range(math.ceil((edge[0][0]-origin)/step),math.ceil((edge[-1][0]-origin)/step)):
+            x=origin+i*step
+            a,b=next((a,b) for a,b in zip(edge,edge[1:]) if a[0]<=x<b[0])
+            t=(x-a[0])/(b[0]-a[0])
+            z=a[1]+(b[1]-a[1])*t
+            fault=a[2]+(b[2]-a[2])*t
+            for j in range(math.ceil((z-27-origin)/step),math.ceil((z+28-origin)/step)):
+                k=j*count+i
+                y,r,soil=field[k]
+                if r<7:
+                    continue
+                cross=origin+j*step-z
+                shear=noise((x-.58*cross)/5.7,(z+.34*cross)/8.9,unit['seed']+6)
+                flank=cross+4.2*(shear-.5)
+                weight=max(0,1-abs(flank)/(19 if flank<0 else 27))*smooth(7,21,r)
+                # Taper out to the original drainage, preserving the foot,
+                # saddles and snow gullies on either side of the fault.
+                lift=r+weight*(fault+4.1*(shear-.5))
+                rock,ice,scree,wet=soil[:4]
+                stone=rock+(1-rock)*weight
+                field[k]=(y,lift,(stone,ice*(1-.82*weight),scree,wet,*soil[4:]))
+
+
 def glacial_erosion(field, origin, count, step, windows):
     # Trace the upper surface of each scan in a frame tangent to the bank.
     # Remove the best-fit plane of each window before using its relief.
     # This keeps its signed steps and rubble but doesn't add the slope twice.
     transfers={}
-    for spec,segments,total,_ in PLUCKED:
+    cuts=[*PLUCKED, *[bed for bed in WOODLINE if bed[0].get('broadBed')],
+          *prepare_ribbons(DESIGN['scan_traces'])]
+    for spec,segments,total,_ in cuts:
         if spec.get('meadow'): continue
         seed=spec['seed']
         for interval in (19,10):
@@ -1062,7 +1274,17 @@ def glacial_erosion(field, origin, count, step, windows):
                         q=transfers.setdefault((xx,zz),[0.,0.])
                         q[0]+=w*depth*(probe.z-(plane[0]*a+plane[1]*b+plane[2]))
                         q[1]+=w
-    return {key:val/max(1,weight) for key,(val,weight) in transfers.items()}
+    raw={key:val/max(1,weight) for key,(val,weight) in transfers.items()}
+    # A ray through an overhang can jump from the upper sheet to a
+    # recessed surface in one metre. Retain continuous ledges but reject
+    # isolated four-metre spikes before computing summit and snow normals.
+    relief={}
+    for (x,z),h in raw.items():
+        neighbours=sorted((h,raw.get((x-1,z),h),raw.get((x+1,z),h),
+                           raw.get((x,z-1),h),raw.get((x,z+1),h)))
+        median=neighbours[2]
+        relief[x,z]=median+max(-.42,min(.42,h-median))
+    return relief
 
 
 def detailed_beds(field, sky, survey, origin, count, step, relief, quality):
@@ -1080,9 +1302,9 @@ def detailed_beds(field, sky, survey, origin, count, step, relief, quality):
         # The old all-rock gate left a four-metre diagonal across the
         # toe of each melt fan. Resolve those lips down to the buried
         # rim while retaining a full road clearance for every corner.
-        firn=any(field[n][2][1]>.22 for n in corners)
+        loose=any(field[n][2][1]>.22 or field[n][2][2]>.44 for n in corners)
         if all(field[n][1]>.27 and abs(survey[n][2])>20 for n in corners) or (
-                firn and all(abs(survey[n][2])>16.4 for n in corners)
+                loose and all(abs(survey[n][2])>17.8 for n in corners)
                 and any(field[n][1]>.16 for n in corners)):
             active.add((i,j))
     from functools import lru_cache
@@ -1119,7 +1341,7 @@ def detailed_beds(field, sky, survey, origin, count, step, relief, quality):
         dr=0
         if all(q in active for q in cells):
             rock,snow,gravel,wet=cover[:4]
-            weight=(.43+.57*rock)*(1-.62*snow)*(1-.27*gravel)
+            weight=(.43+.57*rock)*(1-.90*smooth(.08,.65,snow))*(1-.27*gravel)
             # Joint steps cut across the tangent of the projected
             # Mountainside scan. On fresh breaks a discontinuous toe
             # remains instead of smoothing all relief into one cushion.
@@ -1128,7 +1350,11 @@ def detailed_beds(field, sky, survey, origin, count, step, relief, quality):
             plate=smooth(.46,.62,.63*blade+.37*fissure)
             slot=1-smooth(.015,.128,abs(fissure-.46))
             slab=(1.19*plate+.61*blade-.56*slot-.47)*smooth(1.26,2.1,r)
-            dr=max(-max(0,r)*.66,min(4.3,(1.48*relief.get((x,z),0)+slab)*weight))
+            dr=max(-max(0,r)*.66,min(2.9,(1.36*relief.get((x,z),0)+slab)*weight))
+            # Snow and loose rubble bridge narrow fractures. Soft-limit
+            # displacement without flattening the supporting cliff itself.
+            mantle=max(smooth(128,144,a+r),smooth(.30,.78,gravel))
+            dr+=mantle*(.63*math.tanh(dr/.63)-dr)
             dr*=smooth(.04,.62,r)
             if snow>.15 and r>.15:
                 # Wind rounds a snow margin that formerly followed a
@@ -1351,8 +1577,14 @@ def main():
     windows=relief_windows()
     pluck_rock(field,survey,count,step,windows)
     split_beds(field,survey,origin,count,step)
-    if not classic:drift_lips(field,survey,origin,count,step)
+    if not classic:
+        hanging_valleys(field,survey,origin,count,step)
+        feather_rockfall(field,survey,origin,count,step)
+        drift_lips(field,survey,origin,count,step)
+    erode_till(field,survey,count,step)
     stepped_lips(field,survey,count)
+    if not classic:
+        exposed_divides(field,origin,count,step)
     sky=sky_access(field,count,step)
     relief={} if classic else glacial_erosion(field,origin,count,step,windows)
     bpy.ops.wm.read_factory_settings(use_empty=True)

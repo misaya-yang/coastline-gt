@@ -1,3 +1,4 @@
+import {installRailwayQuarter} from './port-industrial/railway-quarter.mjs';
 import {installClassicViaduct} from './port-industrial/classic-viaduct.mjs';
 import {grainGallery} from './port-industrial/grain-gallery.mjs';
 import {canLoadCoastal} from './coastal-scans.mjs';
@@ -177,6 +178,9 @@ export function installPortOperations(T,parent,{track,groundY=()=>0,low=false,we
   if(yards)stats.serviceYards=yards.sites;
   const marks=createApronMarks(T,placed,groundY,low);
   if(marks){group.add(marks);stats.apronMarks={patches:marks.userData.patches,draws:1,triangles:marks.geometry.index.count/3};}
+  const railway=track&&sites===PORT_WORKING_SITES&&canLoadCoastal()
+    ?installRailwayQuarter(T,district,track,groundY,{low,wet,scan:loadTextures})
+    :null;
   const renewal=track&&sites===PORT_WORKING_SITES&&canLoadCoastal()
     ?installMeridianRenewal(T,district,{track,groundY,low,wet,shared:true,scan:loadTextures})
     :null;
@@ -190,7 +194,7 @@ export function installPortOperations(T,parent,{track,groundY=()=>0,low=false,we
       usePhotographicFinish(highMaterials.sheet,color,packed,.0396,.72);stats.textureCount+=2;
     }),
   ];
-  const ready=Promise.allSettled([...highMaps,streets?.ready,moles?.ready,hardstand?.ready,courtyards?.ready,roadside?.ready,viaduct?.ready,renewal]).then(()=>stats);
+  const ready=Promise.allSettled([...highMaps,streets?.ready,moles?.ready,hardstand?.ready,courtyards?.ready,roadside?.ready,viaduct?.ready,renewal,railway]).then(()=>stats);
 
   function update(camera){
     if(!camera?.position)return;

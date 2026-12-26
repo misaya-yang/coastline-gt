@@ -78,17 +78,36 @@ class Model:
         index = len(self.points)
         section = [(0, .50), (1, .67)] if simple else [(0, .46), (.47, 1), (1, .55)]
         if tree:
-            section = [(0,.86),(1,.78)] if simple else [(0,.67),(.43,1.04),(1,.68)]
+            # A woody shoot carries the heavy basal leaves below its axis.
+            # The terminal flush rolls back towards the sky. The old shape
+            # shared one transverse vector, leaving entire lobes coplanar.
+            phase = 3.7*roll + 1.38*tile + 17.2*start.z
+            wind = .43*math.cos(phase) + .22*math.sin(phase*2.6)
+            curl = (.37 + .19*math.cos(phase*1.8)) * width
+            section = [(0,.79),(1,.83)] if simple else [(0,.46),(.51,1.10),(1,.72)]
         for row, (along, broad) in enumerate(section):
+            if tree:
+                twist = wind*(2*along-1)
+                rib = across*math.cos(twist) + aim.cross(across)*math.sin(twist)
+                local = rib.cross(aim).normalized()
+                if local.z < 0:
+                    local *= -1
             for edge in (-1, 0, 1):
                 side = edge * broad * width
                 if tree:
-                    side *= 1 + .16 * math.sin(tile + roll * 1.75 + along) * edge
-                point = start.lerp(end, along) + across * side
-                if tree:
-                    point.z += width * .29 * math.sin(math.pi * along) - (.18 + .29 * along) * abs(side)
-                    face = (normal + across * (.58 * edge) + aim * (.68 * along - .25)).normalized()
+                    side *= 1 + .19*math.sin(phase+2.2*along)*edge
+                    point = start.lerp(end, along) + rib * side
+                    point.z += curl*(math.sin(math.pi*along)-.39*along) - (.31+.28*along)*abs(side)
+                    point += aim * (side*wind*.46)
+                    # Low branches turn upward instead of driving their
+                    # tips through the root plane. Leave the socket fixed.
+                    heel = min(.168,start.z)
+                    if point.z < heel:
+                        length = .69*heel
+                        point.z = heel-length*math.tanh((heel-point.z)/length)
+                    face = (local + rib*(.83*edge) + aim*(1.1*along-.34)).normalized()
                 else:
+                    point = start.lerp(end, along) + across * side
                     point.z += .20 * width * math.sin(math.pi * along) - .21 * abs(edge) * width
                     face = normal
                 self.vertex(point, face, ((tile + .5 + .465 * edge) / tiles, .024 + .953 * along))
@@ -161,13 +180,14 @@ def broadleaf(kind, simpler):
     # The crown is assembled from competing leaders. Oak branches are longer
     # and gnarled. The shade-grown maple has forked stems and flatter foliage.
     _, radius, limb_count, spread, start = [
-        ('mizunara', .047, 10, .40, .33),
+        ('mizunara', .028, 10, .415, .35),
         ('maple', .038, 9, .365, .23),
-        ('hornbeam', .041, 8, .306, .42),
+        ('hornbeam', .026, 8, .334, .36),
     ][kind]
     root = Vector((0, 0, -.060))
     def spine(h):
-        return polar(azimuth + 1.23 * h, .112 * h * h + .017 * math.sin(h * 9), h)
+        lean = Vector((.131*max(0,h)**1.4,0,0)) if kind==0 else Vector()
+        return lean+polar(azimuth + 1.23 * h, .086 * h * h + .017 * math.sin(h * 9), h)
     heights = [-.059, .007, .098, .234, .428, .645, .822, .95]
     wood.tube([spine(h) for h in heights], [radius * n for n in [1.17, 1, .82, .71, .56, .40, .27, .035]], 6 if simpler else 10, kind)
     for i in range(5):
@@ -178,33 +198,38 @@ def broadleaf(kind, simpler):
     for branch in range(limb_count):
         progress = branch / (limb_count - 1)
         angle = azimuth + branch * 2.39996 + rng.uniform(-.42, .42)
-        height = start + .50 * progress + rng.uniform(-.045, .039)
+        if kind==0:
+            # Multiple tall leaders rise from the low fork on the shaded
+            # side of the oak. Longer side branches reach into the road gap.
+            angle = [2.77,.21,-1.34,1.26,-2.09,-.57,2.04,.97,-2.73,.25][branch] + .12*math.sin(angle)
+        height = start + (.42 if kind==0 else .50) * progress + rng.uniform(-.045, .039)
         span = spread * math.sin(math.pi * (.23 + .70 * progress)) ** .63 * rng.uniform(.81, 1.16)
         # The lit and crowded flanks of an oak form unequal lobes. The
         # lower branches turn up after spreading outwards, while younger
         # leaders compete for the opening above the parent bole.
-        sunward = math.cos(angle - azimuth)
-        span *= .90 + .17 * sunward + .099 * math.sin(3. * angle)
+        sunward = math.cos(angle if kind==0 else angle - azimuth)
+        span *= .88 + .17 * sunward + .104 * math.sin(3. * angle)
         a, b = next((a, b) for a, b in zip(heights, heights[1:]) if a <= height <= b)
         fork = spine(a).lerp(spine(b), (height - a)/(b - a))
-        elbow = fork + polar(angle, span * .46, span * (.23 + .21 * progress))
-        tip = elbow + polar(angle + rng.uniform(-.51, .54), span * .59,
-                            .16 + .093 * math.sin(branch * 2.84) + .057 * progress)
-        corner = elbow.lerp(tip, .53) + polar(angle + 1.4, span * .16, -.049 + .054 * progress)
-        taper = radius * (.68 - .40 * progress)
-        wood.tube([fork, elbow, corner, tip], [taper, taper * .67, taper * .38, .002], 4 if simpler else 7, branch)
+        rise = (.80+.12*math.sin(2.65*branch)-height) if kind==0 else .245+.094*math.sin(branch*2.84)
+        elbow = fork + polar(angle, span * .32, .44*rise)
+        tip = elbow + polar(angle + rng.uniform(-.51, .54), span * .66, .56*rise)
+        corner = elbow.lerp(tip, .53) + polar(angle + 1.4, span * .16, -.069 + .094 * progress)
+        taper = radius * (.68 - .34 * progress)
+        wood.tube([fork, elbow, corner, tip], [taper, taper * .74, taper * .48, .0042 if simpler else .0026],
+                  4 if simpler else 7, branch)
         for twig in range(7):
             t = .14 + twig * .14
             wing = -1 if twig % 2 else 1
             stem = (fork.lerp(elbow,t*2) if t < .5 else
                     elbow.lerp(corner,(t-.5)/.31) if t < .81 else corner.lerp(tip,(t-.81)/.19))
             bearing = angle + wing * rng.uniform(.48, 1.38)
-            extension = rng.uniform(.10, .184) * (1 - .30 * progress) * (1.0 if kind != 2 else .86)
-            bud = stem + polar(bearing, extension, rng.uniform(-.036, .164) + .03 * progress)
+            extension = rng.uniform(.093, .158) * (1 - .30 * progress) * (1.0 if kind != 2 else .86)
+            bud = stem + polar(bearing, extension, rng.uniform(.012, .19) + .036 * progress)
             bend = stem.lerp(bud, .61) + polar(bearing, .011, -.017)
             if simpler:
                 bend = stem.lerp(bud, .61)
-                wood.tube([stem, bud], [taper * .32, 0.], 3, bearing, pointed=True)
+                wood.tube([stem, bud], [max(.0051,taper*.39), 0.], 3, bearing, pointed=True)
             else:
                 wood.tube([stem, bend, bud], [taper * .32, taper * .16, .0016], 4, bearing)
 
@@ -212,14 +237,18 @@ def broadleaf(kind, simpler):
                 turn = bearing + rng.uniform(-1.94, 1.94)
                 roll = rng.uniform(-1.20, 1.32)
                 length = rng.uniform(.073, .138)
-                rise = (rng.uniform(-.81, .90) + .46 * progress) * length
-                foot = bend.lerp(bud, .12 + shoot * .134 + rng.uniform(-.046, .046))
+                lift = (rng.uniform(-.94, .93) + .46 * progress) * length
+                # Keep a fan at the elbow and one on the distal twig.
+                # Clustering every leaf at the tip left isolated clumps
+                # where the thin woody axis dropped below a distant pixel.
+                t = .28 + shoot*.116 + rng.uniform(-.039,.023)
+                foot = stem.lerp(bend,t/.61) if t<.61 else bend.lerp(bud,(t-.61)/.39)
                 tile = (kind + branch + twig + shoot) % 4
                 if simpler and (shoot + twig) % 3:
                     continue
-                length *= 1.35 if simpler else 1.13
-                leaves.shoot(foot, foot + polar(turn, length, rise),
-                             length * (.76 if simpler else .63), roll, tile, 4, simpler)
+                length *= 1.51 if simpler else 1.28
+                leaves.shoot(foot, foot + polar(turn, length, lift),
+                             length * (.84 if simpler else .67), roll, tile, 4, simpler)
     for i in range(9):
         a = azimuth + i * 2.39996
         b = spine(.822).lerp(spine(.95), .12 + .097*i)

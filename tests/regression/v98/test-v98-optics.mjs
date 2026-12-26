@@ -85,6 +85,10 @@ assert.equal(draws[1][1],null);
 assert.equal(draws[1][0].children[0].material.uniforms.depthMap.value,draws[0][1].depthTexture);
 assert.equal(post.stats.calls,2);
 const resolve=draws[1][0].children[0].material;
+assert.equal(resolve.defines.LANDSCAPE_CONTACT,1);
+assert.match(resolve.fragmentShader,/if\(coverage>horizon\)/,'repeated occluders cover only a single horizon');
+assert.match(resolve.fragmentShader,/textureLod\(radiance,hit,0\.\)/,'the shaded surface gathers neighbouring diffuse light');
+assert.match(resolve.fragmentShader,/src.a<.99&&-point.z<98./,'distant crevices cannot extend the wet reflection march');
 assert.equal(resolve.uniforms.wetSky.value,wetSky.texture);
 assert.equal(resolve.uniforms.wetSkyWidth.value,128);
 assert.equal(resolve.defines.LOCAL_WET_SKY,1,'the sky tap is in the existing resolve');
@@ -102,6 +106,7 @@ for(const options of [{weather:'clear'},{low:true,weather:'rain'},{mesa:true,wea
  renderer.getDrawingBufferSize=v=>v.set(1280,720);
  independent.setWetSky(wetSky.texture);
  independent.resize();independent.render(scene,camera,false);
+ assert.equal(!!draws.at(-1)[0].children[0].material.defines.LANDSCAPE_CONTACT,!options.low&&!options.mesa);
  assert(!draws.at(-1)[0].children[0].material.uniforms.wetSky,'no unused sampler on alternate paths');
  independent.dispose();
 }

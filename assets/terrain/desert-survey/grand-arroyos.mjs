@@ -132,7 +132,7 @@ function walkFan(ground,datum,track,head,flow,width,initial){
  return points;
 }
 
-export function grandArroyoSites({track,ground,datum,returnGround,juniper=false,claron,low=false}){
+export function grandArroyoSites({track,ground,datum,returnGround,juniper=false,claron,piedmont,low=false}){
  const tiles=new Map(),occupied=new Set();
  if(track.layout!=='grand')return tiles;
  const rng=randomSource(957185);
@@ -277,6 +277,39 @@ export function grandArroyoSites({track,ground,datum,returnGround,juniper=false,
     role,tint:mix(.69,.99,rng()),s});
   }
  });
+ // Select a few sheltered pockets on each new gravel fan. Seed on the
+ // actual bed vertices and reject clasts or exposed, dry shoulders. The
+ // existing tile / plant LOD owns all instances, including on low quality.
+ for(const mesh of piedmont?.children??[]){
+  const {position,normal,chalkBeds}=mesh.geometry.attributes;
+  if(!chalkBeds)continue;
+  const s=mesh.userData.station;
+  const rand=randomSource(347571+s*71);
+  const colony=rand()<.38?1:3;
+  for(let i=0;i<colony;i++){
+   let best=-1,retention=.23;
+   for(let k=0;k<35;k++){
+    const j=Math.floor(rand()*position.count);
+    if(chalkBeds.getX(j)>.43||chalkBeds.getW(j)<.18||normal.getY(j)<.84)continue;
+    const score=chalkBeds.getY(j)-.21*chalkBeds.getZ(j)+.17*rand();
+    if(score>retention){retention=score;best=j;}
+   }
+   if(best<0)continue;
+   const a=position.getX(best),b=position.getZ(best);
+   if(datum.near(a,b).d>26)continue;
+   for(let j=Math.max(0,best-68);j<Math.min(position.count,best+68);j++){
+    if(chalkBeds.getX(j)>.42||chalkBeds.getW(j)<.056||normal.getY(j)<.78)continue;
+    const x=position.getX(j),y=position.getY(j),z=position.getZ(j);
+    if((x-a)**2+(z-b)**2>18||rand()>(low?.14:.28))continue;
+    const cell=Math.round(x/2.1)+65536*Math.round(z/2.1);
+    if(occupied.has(cell))continue;
+    occupied.add(cell);
+    const role=(rand()<.61?0:4)+Number(rand()<.5);
+    tileAt(x,z,s).objects.push({x,y:y-.071,z,s,role,sy:mix(.73,1.06,rand()),
+     size:mix(.62,1.69,rand()),tint:mix(.64,.92,rand()),bearing:rand()*Math.PI*2});
+   }
+  }
+ }
  return tiles;
 }
 
@@ -378,7 +411,7 @@ function mountTile(T,details,geometries,tile,env,materials,index){
 
 export async function installGrandArroyos(T,group,env){
  if(env.track.layout!=='grand')return;
- const [tiers,returnGround,sections]=await Promise.all([loadArroyoKit(T,env.low),env.returnBeds,env.chalk]);
+ const [tiers,returnGround,sections,piedmont]=await Promise.all([loadArroyoKit(T,env.low),env.returnBeds,env.chalk,env.piedmont]);
  const groundPigment=env.rockMaterial?surveySurface(group):null;
  const mountedEnv={...env,groundPigment};
  const materials=[
@@ -390,7 +423,7 @@ export async function installGrandArroyos(T,group,env){
    roughness:env.wet?.88:1,envMapIntensity:.38})
  ];
  const claron=sections?.getObjectByName('Painted Rim / Claron contacts');
- const cells=grandArroyoSites({...env,returnGround,claron,juniper:!!group.userData.topographicalSurvey?.juniper});
+ const cells=grandArroyoSites({...env,returnGround,claron,piedmont,juniper:!!group.userData.topographicalSurvey?.juniper});
  const basin=new T.Group();basin.name='Painted Rim / surveyed dry washes';
  for(const [key,tile] of cells){
   const levels=new T.LOD();levels.name='Painted Rim arroyo region '+key;

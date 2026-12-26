@@ -282,6 +282,16 @@ function districtMaterials(T,low){
 // replacements are installed, retire every old caster from the sky survey
 // as well as from the driver camera. The survey traverses individual meshes.
 export function retireReplacedRidgeHomes(root,district,roof){
+ if(district.children.some(o=>o.userData.ginestreTourSite==='molo'&&o.material===roof)){
+  // The stairway and its garden walls use each layout's exact triangles.
+  // Only the old emergency house fronts retire with the district stream.
+  const molo=root.getObjectByName('Ginestre / Strette del Molo');
+  for(const mesh of molo?.children??[]){
+   if(!mesh.name.includes('/ stepped house fronts '))continue;
+   mesh.visible=false;
+   mesh.traverse(o=>o.layers.disable(0));
+  }
+ }
  const rebuilt=district.children.filter(o=>o.userData.ginestreTourSite==='fonti'&&o.material===roof);
  if(rebuilt.length!==replacedRidgeHomes.size)return;
  for(const name of replacedRidgeHomes){

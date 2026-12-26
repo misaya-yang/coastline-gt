@@ -196,9 +196,14 @@ def main():
         items=[]
         for kind,name in enumerate(['Closed juvenile sugi','Self-pruned older sugi','Open-grown mizunara oak','Forked shade maple']):
             stem,sprigs=tree(kind,light)
+            # Scale both meshes against the same living tip. An oak was
+            # previously up to 43% taller than its prescribed planting height.
             if not light:
-                crowns.append(sprigs)
-            sprigs.crown_exposure(crowns[kind])
+                crowns.append((sprigs,1.018/max(p[2] for p in sprigs.points)))
+            canopy,height_scale=crowns[kind]
+            stem.height_scale(height_scale)
+            sprigs.height_scale(height_scale)
+            sprigs.crown_exposure(canopy)
             items.extend([(name+' / bole and buttresses',stem,mats[2*(kind>=2)],(kind*2,0,0)),
                           (name+' / branchlets and foliage',sprigs,mats[1+2*(kind>=2)],(kind*2,0,0))])
         for kind in range(2):

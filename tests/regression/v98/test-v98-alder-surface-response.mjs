@@ -67,11 +67,19 @@ assert.match(main.vertexShader,/vNormalMapUv.y=abs\(vNormalMapUv.y\)/);
 assert.match(shader,/!defined\(STATIC_SITE_LIGHT\)[^#]+float canopyShadow/);
 const key=new T.DirectionalLight();
 key.target.position.set(47,19,-86);
-key.position.copy(key.target.position).addScaledVector(new T.Vector3(...celestialDirection('forest')),124);
-stampAlder(T,soil,[[0,0,4,18]],'grove',()=>0,key);
-stampAlder(T,soil,[[-16,-21,2]],'late gravel');
-const [x,z,sx,sz]=ground.uniforms.alderRect.value.toArray();
-const {width:w,height:h,data}=ground.uniforms.alderAO.value.image;
-const shadowAt=(u,v)=>data[4*(Math.floor((u-x)*sx*w)+w*Math.floor((v-z)*sz*h))+1];
+function transferredShadow(direction){
+ key.position.copy(key.target.position).addScaledVector(direction,124);
+ stampAlder(T,soil,[[0,0,4,18]],'grove',()=>0,key);
+ stampAlder(T,soil,[[-16,-21,2]],'late gravel');
+ const [x,z,sx,sz]=ground.uniforms.alderRect.value.toArray();
+ const {width:w,height:h,data}=ground.uniforms.alderAO.value.image;
+ return (u,v)=>data[4*(Math.floor((u-x)*sx*w)+w*Math.floor((v-z)*sz*h))+1];
+}
+// Keep the previous 116° bearing and 48° elevation as a known reference.
+const original=new T.Vector3().setFromSphericalCoords(1,42*Math.PI/180,-26*Math.PI/180);
+const shadowAt=transferredShadow(original);
 assert.ok(shadowAt(4.35,-8.96)>180,'registered sun lands east of this tree despite camera translation');
 assert.equal(shadowAt(-12,-14),0,'no ghost of the old westward shadow');
+const morning=transferredShadow(new T.Vector3(...celestialDirection('forest')));
+assert.ok(morning(-9.8,-17.7)>180,'the 28.52° sun projects the 18 m tree into the opposite bank');
+assert.equal(morning(4.35,-8.96),0,'no stale afternoon silhouettes');

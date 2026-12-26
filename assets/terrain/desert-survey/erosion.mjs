@@ -29,7 +29,12 @@ export function weatherBeds(axis,bed,distance){
  const cut=new Float32Array(total),channels=new Uint8Array(total*2);
  const smooth=(a,b,x)=>{const q=Math.min(1,Math.max(0,(x-a)/(b-a)));return q*q*(3-2*q);};
  for(let i=1;i<n-1;i++)for(let j=1;j<n-1;j++){
-  const k=i+j*n,inside=1-smooth(555,885,Math.max(Math.abs(axis[i]),Math.abs(axis[j])));
+  const k=i+j*n,extent=Math.max(Math.abs(axis[i]),Math.abs(axis[j]));
+  // The east, south and north headwaters are beyond the original central
+  // window. Resolve their converging gullies at survey pitch, tapering
+  // where the outer grid coarsens and the measured elevations end.
+  const pitch=Math.max(axis[i+1]-axis[i-1],axis[j+1]-axis[j-1])*.5;
+  const inside=(1-smooth(1010,1280,extent))*(1-smooth(8.5,21,pitch));
   const edge=smooth(24,62,distance[k])*inside;
   if(edge<=0)continue;
   const stream=smooth(125,1840,flow[k])*.56+smooth(58,420,flow[k])*.44;
@@ -40,7 +45,11 @@ export function weatherBeds(axis,bed,distance){
   const fan=smooth(450,2800,flow[k])*(1-smooth(.05,.38,fall[k]))*edge;
   channels[k*2]=Math.round(Math.min(1,notch)*255);
   channels[k*2+1]=Math.round(fan*255);
-  cut[k]=notch*(.42+4.83*slope)-fan*.32;
+  const escarpment=smooth(85,136,distance[k])*smooth(.19,.76,fall[k]);
+  // Drainage trees are already in world space. Broader cuts develop only
+  // on exposed steep, distant faces. The road datum remains untouched.
+  const embayment=stream*smooth(.18,.72,focus)*edge*escarpment;
+  cut[k]=notch*(.42+4.83*slope)+embayment*4.36-fan*.32;
  }
  sculptAprons(axis,distance,cut,channels);
  // A channel is narrowest in resistant sandstone, with softer banks

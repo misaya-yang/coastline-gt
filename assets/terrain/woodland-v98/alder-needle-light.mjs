@@ -78,10 +78,16 @@ export function lightAlderNeedles(material,branchSky=false) {
        * vec3(.92,1.,.72)*(RECIPROCAL_PI*throughShoots*foliageVolume.w);
     #endif`:''}
    `).replace('reflectedLight.indirectSpecular *= foliageVolume.w;',`
+    // The crown normal deliberately points out of the shoot even on its
+    // underside. Feeding a negative N.V into the ordinary reflection lobe
+    // produced white sheets when looking back towards a low sun. Keep the
+    // visible facets' glints and the transmitted light through the shoot.
+    float visibleFacet=smoothstep(-.035,.32,dot(normal,geometryViewDir));
+    reflectedLight.directSpecular*=mix(.045,1.,visibleFacet);
     reflectedLight.indirectSpecular*=mix(.16,.74,crownSky)*mix(.45,1.,sprayCoverage);
    `);
  };
- material.customProgramCacheKey=function(){return key.call(this)+'|alder-needle-response-3'+(branchSky?'|local-sky':'');};
+ material.customProgramCacheKey=function(){return key.call(this)+'|alder-needle-response-4'+(branchSky?'|local-sky':'');};
  material.needsUpdate=true;
 }
 

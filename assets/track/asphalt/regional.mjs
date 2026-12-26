@@ -2,6 +2,7 @@ import {pavementField,wideField,vergeField,vergeNormal,courseBed} from './aggreg
 import {ASPHALT_DETAIL_GLSL,withAsphaltCoordinates} from './detail.mjs';
 import {makeRepairTexture,surveyPavementRepairs} from './repairs.mjs';
 import {installShoulderGrit} from './shoulder-grit.mjs';
+import {roadEdgeGLSL,shareEdgeSurvey} from './road-edge.mjs';
 import {installMarkingFinish} from '../road-finish.mjs';
 import {BAYIN_JOIN_GLSL,gravelBoundary,regionalDistress,REGIONAL_COURSE_GLSL,roadCourses} from './regional-course.mjs';
 
@@ -262,7 +263,9 @@ const SUBSTRATE_GLSL=(detail,low,wearing,bayin,akina,alpine)=>`
    vec4 bayinBed=bayinSealJoin(regionalLocal,regionalWorld,regionalGravelBoundary);
    diffuseColor.rgb=mix(diffuseColor.rgb,bayinBed.rgb,bayinBed.a);
    `:''}
-   `:''}`;
+   `:''}
+   diffuseColor.rgb=gradedRoadEdge(diffuseColor.rgb,regionalWorld,
+    abs(regionalLocal.x)-regionalRoadWidth,0.,dFdx(regionalWorld),dFdy(regionalWorld));`;
 
 const NORMAL_GLSL=detail=>detail?`
    // The two measured world-space slopes are already rotated back into XZ.
@@ -279,7 +282,7 @@ const NORMAL_GLSL=detail=>detail?`
    }
    #endif`;
 
-const VERGE_GLSL=`
+const VERGE_GLSL=bayin=>`
    vec2 regionalWorld=regionalRoadPoint.xy;
    vec2 regionalLocal=regionalRoadPoint.zw;
    float metresPastEdge=abs(regionalLocal.x)-regionalRoadWidth;
@@ -305,6 +308,8 @@ const VERGE_GLSL=`
     roughnessFactor=mix(roughnessFactor,.98,regionalGrit*regionalNear*regionalProfile.w*.32);
    }
    #endif
+   float looseBase=${bayin?'step(regionalGravelBoundary.x,regionalLocal.y)*step(regionalLocal.y,regionalGravelBoundary.y)':'0.'};
+   diffuseColor.rgb=gradedRoadEdge(diffuseColor.rgb,regionalWorld,metresPastEdge,looseBase,dFdx(regionalWorld),dFdy(regionalWorld));
    diffuseColor.rgb*=1.-regionalRailContact(regionalLocal);`;
 
 function bind(T,material,track,profile,kind,grain,low,repairs,field){
@@ -313,7 +318,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
  const scales=paved[kind]??paved.asphalt;
  const rail=shoulder?railRuns(T,track):null;
  const wearing=shoulder?null:roadCourses[track.circuitId];
- const bayin=!!wearing&&track.circuitId==='bayin';
+ const bayin=track.circuitId==='bayin';
  const profileValues={
   regionalBinder:{value:new T.Vector3(...profile.binder)},
   regionalSeed:{value:profile.seed},regionalRoadWidth:{value:track.width},
@@ -344,6 +349,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
   const scanned=scanAvailable();
   if(scanned&&field&&!shoulder)field.attach(shader);
   const detail=!shoulder&&!!grain.value;
+  const edge=scanned?roadEdgeGLSL(shader,track):'';
   withAsphaltCoordinates(shader,'regionalRoadPoint','regionalMetres');
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
    varying vec4 regionalRoadPoint;
@@ -351,14 +357,16 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
    uniform vec3 regionalBinder;
    uniform vec4 regionalProfile;
    ${ASPHALT_DETAIL_GLSL}
+   ${edge}
    ${detail?'uniform sampler2D regionalGrainMap; uniform float regionalGrainMetres,regionalGrainReady;':''}
    ${!shoulder&&scanned?MAINTENANCE_GLSL(wearing):''}
    ${wearing&&scanned?REGIONAL_COURSE_GLSL:''}
    ${scanned?wearSource:''}
-   ${bayin&&scanned?BAYIN_JOIN_GLSL:''}
+   ${bayin&&scanned?shoulder?'uniform vec2 regionalGravelBoundary;':BAYIN_JOIN_GLSL:''}
    ${shoulder?CONTACT_GLSL(rail.length):''}`);
   if(shoulder){
-   const verge=scanned?VERGE_GLSL:'diffuseColor.rgb*=1.-regionalRailContact(regionalRoadPoint.zw);';
+   if(bayin&&scanned)shader.uniforms.regionalGravelBoundary={value:new T.Vector2(...(gravelBoundary(track)??[-1,-1]))};
+   const verge=scanned?VERGE_GLSL(bayin):'diffuseColor.rgb*=1.-regionalRailContact(regionalRoadPoint.zw);';
    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    ${verge}`);
    if(field&&scanned){
@@ -400,7 +408,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
   }
  };
  material.customProgramCacheKey=function(){
-  return key.call(this)+'|regional-pavement-8/'+track.circuitId+'/'+kind+'/'+Number(scanAvailable())+'/'+Number(!!grain.value&&!shoulder)+'/'+Number(low)+'/'+(rail?.length??0);
+  return key.call(this)+'|regional-pavement-9/'+track.circuitId+'/'+kind+'/'+Number(scanAvailable())+'/'+Number(!!grain.value&&!shoulder)+'/'+Number(low)+'/'+(rail?.length??0);
  };
  material.needsUpdate=true;
 }
@@ -460,6 +468,7 @@ export function installRegionalAsphalt(T,track,{low=false}={}){
   regionalRepairPlan:{value:new T.Vector2(survey.pitch,survey.count)}
  };
  const field=closeQuality?pavementField():null;
+ const showStone=field&&shoulder?shareEdgeSurvey(track,shoulder.material):null;
  // MeshStandardMaterial does not expose custom shader uniforms on
  // material.uniforms. Track ownership on the material so releaseWorld
  // finds these shared maps, deduplicates them and releases each once.
@@ -484,7 +493,7 @@ export function installRegionalAsphalt(T,track,{low=false}={}){
   detailedGrain(T,wideField).then(texture=>{
    own('courseRelief',texture);field.surface(texture);
   }),
-  detailedGrain(T,vergeField).then(field.stones)
+  detailedGrain(T,vergeField).then(texture=>{field.stones(texture);showStone?.(texture);})
  ])):null;
  const result={firstPaint,ready:Promise.all([firstPaint,grainReady,finish]).then(([available])=>available)};
  if(!low&&typeof window!=='undefined')installShoulderGrit(T,track,shoulder);

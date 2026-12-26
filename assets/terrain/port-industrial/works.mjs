@@ -3,6 +3,12 @@ import {portBrickTextures,portConcreteTextures,portEnamelTextures,portSheetTextu
 import {meridianWorksFallback} from './works-sites.mjs';
 
 const files={
+ 'quarter-customs-near':new URL('./works-quarter-customs-near.bin.gz',import.meta.url),
+ 'quarter-customs-far':new URL('./works-quarter-customs-far.bin.gz',import.meta.url),
+ 'quarter-maltings-near':new URL('./works-quarter-maltings-near.bin.gz',import.meta.url),
+ 'quarter-maltings-far':new URL('./works-quarter-maltings-far.bin.gz',import.meta.url),
+ 'quarter-arcade-near':new URL('./works-quarter-arcade-near.bin.gz',import.meta.url),
+ 'quarter-arcade-far':new URL('./works-quarter-arcade-far.bin.gz',import.meta.url),
  'inner-ropeworks-near':new URL('./works-inner-ropeworks-near.bin.gz',import.meta.url),
  'inner-ropeworks-far':new URL('./works-inner-ropeworks-far.bin.gz',import.meta.url),
  'inner-wool-bond-near':new URL('./works-inner-wool-bond-near.bin.gz',import.meta.url),
@@ -206,8 +212,14 @@ float replacement=fract(dot(paneId,vec2(.6911,.2127))+sash);
 float dew=.5+.5*sin(3.7*pitch.y+4.31*pitch.x+sin(1.37*pitch.x));
 float transom=1.-smoothstep(.012,.054+pixelPane.y,abs(viewed.y-.81));
 float warm=shade*transom*reveal*smoothstep(.52,.91,sash)*(1.-liner);
-vec2 bars=abs(fract(paneUV*vec2(4.,3.)+.5)-.5);
-vec2 line=(1.-smoothstep(vec2(.008),vec2(.028)+pixelPane,bars))*(1.-smoothstep(vec2(.035),vec2(.13),pixelPane));
+// The metric mullions should disappear smoothly when smaller than a pixel.
+// Fixed four by three grids made narrow shop doors sparkle on approach.
+vec2 subdivisions=max(vec2(1.),floor(paneExtent/vec2(1.22,1.08)+.38));
+vec2 bars=abs(fract(paneUV*subdivisions+.5)-.5);
+vec2 footprint=max(vec2(.003),pixelPane*subdivisions);
+vec2 gauge=.017*subdivisions/paneExtent;
+vec2 line=clamp((gauge+.5*footprint-bars)/footprint,0.,1.)
+          *min(vec2(1.),gauge*2./footprint)*(1.-smoothstep(vec2(.26),vec2(.57),footprint));
 float frame=max(line.x,line.y)*reveal;
 diffuseColor.rgb*=mix(vec3(.48,.53,.54),vec3(.064,.10,.11)*(.71+.22*replacement+.12*shade),reveal);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.032,.029,.021),liner*.38);
@@ -224,7 +236,7 @@ if(reveal>.5&&length(vViewPosition)<167.){
  // Light from a clerestory falls off down the room. Dusty wire glass
  // retains some of the sky, and an opaque shade hides the interior.
  float covered=smoothstep(.0,.25,min(min(paneUV.x,1.-paneUV.x),min(paneUV.y,1.-paneUV.y)));
- bounced=mix(bounced,interior*vec3(.46,.52,.58),(.28+.52*covered)*(1.-liner)
+ bounced=mix(bounced,interior*vec3(.62,.70,.78),(.28+.52*covered)*(1.-liner)
   *(1.-smoothstep(109.,167.,length(vViewPosition))));
 }`}
 totalEmissiveRadiance+=(bounced+vec3(.043,.034,.021)*warm+vec3(.031,.026,.019)*liner)*(1.-frame);`);
@@ -247,12 +259,12 @@ function applyFinish(mat,pair,{source,repeat,wet,low}){
   s.uniforms.worksPhoto={value:photo};
   if(textureRelief)s.uniforms.worksRelief={value:packed};
   s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
-varying vec3 vWorksPhysical,vWorksN;`)
+varying vec3 vWorksPhysical,vWorksN; varying vec2 vWorksLot;`)
    .replace('#include <begin_vertex>',`#include <begin_vertex>
-vWorksN=normal;
+vWorksN=normal;vWorksLot=modelMatrix[3].xz;
 vWorksPhysical=position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));`);
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-varying vec3 vWorksPhysical,vWorksN;uniform sampler2D worksPhoto;
+varying vec3 vWorksPhysical,vWorksN; varying vec2 vWorksLot;uniform sampler2D worksPhoto;
 ${textureRelief?'uniform sampler2D worksRelief;':''}
 float worksHash(vec2 e){
  vec3 p=fract(vec3(e.x,e.y,e.x)*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);
@@ -275,7 +287,11 @@ float runoff=(1.-smoothstep(.13,2.05,p.y))*(.53+.47*worksNoise(vec2(wall.x*.78,.
 float wash=worksNoise(wall*vec2(.54,.18))+worksNoise(wall*vec2(2.17,.32))*.28;
 ${source==='brick'?`
 vec3 mud=clamp(scanned*vec3(2.35,4.59,7.47),vec3(.23),vec3(1.36));
-float lee=worksNoise(wall*vec2(1.12,.31)+vec2(1.6,4.9));
+// Different clay batches and lime repairs are continuous over each plot.
+float kiln=worksHash(floor(vWorksLot*.18));
+float limewash=smoothstep(.67,.94,kiln);
+vec2 lot=fract(vWorksLot*.038)*19.;
+float lee=worksNoise(wall*vec2(1.12,.31)+lot+vec2(1.6,4.9));
 // Salt leaches unevenly from the brickwork below sills and bonded courses.
 float foot=1.-smoothstep(.25,3.25,p.y);
 float purlin=worksNoise(wall*vec2(3.32,.27)+5.92);
@@ -283,7 +299,11 @@ float efflorescence=smoothstep(.61,.88,lee*.51+.32*purlin+.26*foot);
 float soiling=worksNoise(wall*vec2(.22,.12)+vec2(3.86,1.63));
 diffuseColor.rgb*=mud*(.55+.24*wash-.24*runoff-.11*lee+.30*soiling);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.192,.166,.127)*mud,.36*efflorescence);
-float repairs=worksNoise(p.xz*.23+6.)*worksNoise(wall*vec2(.5,1.4));
+float repairs=worksNoise(p.xz*.23+6.+lot)*worksNoise(wall*vec2(.5,1.4));
+float washLoss=worksNoise(.19*wall+lot*.65);
+vec3 limeTint=vec3(.258,.249,.208)*(.48+.53*clamp(3.7*luma,.17,1.32));
+diffuseColor.rgb*=vec3(.94+.09*kiln,.88+.19*kiln,.87+.24*kiln);
+diffuseColor.rgb=mix(diffuseColor.rgb,limeTint,limewash*(.42+.41*washLoss)*(.73+.25*wash));
 float seal=1.-smoothstep(.02,.83,abs(p.y-2.9));
 diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,1.19,1.18),repairs*.42*seal);
 `:source==='steel'?`
@@ -395,21 +415,51 @@ export function meridianRoadsideArt(T,wet,{low=false,scan=true}={}){
   portEnamelTextures(T).then(pair=>applyFinish(materials.steel,pair,{source:'steel',repeat:2,wet,low:false}))
  ]);
  return {
-  ready,
+  ready,materials,
   async load(kind){
    return assemble(T,await read(T,kind),kind,materials,low);
   }
  };
 }
 
+// One spatial LOD per plot keeps whole streets from switching simultaneously.
+// A failed optional close tier must not remove a usable far model.
+export async function railwayBuilding(T,art,site,origin,track,low){
+ const {kind,id,yaw}=site;
+ const [x,,z]=origin,road=track.project(x,z);
+ const close=!low&&Math.hypot(x-road.x,z-road.z)<93;
+ const [far,near]=await Promise.all([
+  art.load(kind+'-far'),
+  close?art.load(kind+'-near').catch(error=>{console.warn('Meridian detail unavailable',id,error);return null;}):null
+ ]);
+ const block=new T.LOD();
+ block.name='Meridian / Railway Quarter / '+id;
+ block.userData.railwayParcel=id;
+ block.position.fromArray(origin);
+ // The rail edge rises towards the road. Set the loading canopies back to
+ // the graded apron, preserving the surveyed land parcel and track alignment.
+ block.position.x+=site.shift??0;
+ block.rotation.y=yaw;
+ if(near)block.addLevel(near,0);
+ if(low)for(const part of far.children)part.castShadow=false;
+ block.addLevel(far,near?91:0,.15);
+ block.addLevel(new T.Group(),site.range??(low?368:488),.19);
+ return block;
+}
+
 export async function installMeridianWorks(T,parent,track,plans,{wet=false,low=false}={}){
  const mats=finishes(T,wet,low);
- const textures=kits(T,wet,low,mats);
+ const textures=Promise.allSettled([
+  kits(T,wet,low,mats),
+  low?null:portEnamelTextures(T).then(pair=>applyFinish(mats.steel,pair,{source:'steel',repeat:2,wet,low}))
+ ]);
+ const art={async load(kind){return assemble(T,await read(T,kind),kind,mats,low);}};
  const center=new T.Vector3();
  const installed=await Promise.allSettled(plans.map(async plan=>{
-  const model=createMeridianWork(T,await read(T,plan.site.kind),plan,mats,low);
+  const model=plan.site.tiered?await railwayBuilding(T,art,plan.site,plan.origin,track,low):
+   createMeridianWork(T,await read(T,plan.site.kind),plan,mats,low);
   // Reject accidental overlap with the driving corridor even after scale
-  // and rotation. Elevation and footprint are inherited from the old lot.
+  // and rotation, including the loading stages outside the old wall line.
   const bounds=new T.Box3().setFromObject(model);
   for(let x=bounds.min.x;x<=bounds.max.x+.01;x+=Math.max(.1,(bounds.max.x-bounds.min.x)/8))
    for(let z=bounds.min.z;z<=bounds.max.z+.01;z+=Math.max(.1,(bounds.max.z-bounds.min.z)/8)){

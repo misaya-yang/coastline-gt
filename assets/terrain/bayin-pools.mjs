@@ -1,6 +1,24 @@
 import {bayinPools,bayinPoolSpan} from './bayin-alluvium.mjs';
 import {bayinFloodWater} from './bayin-reach.mjs';
 
+// Filter each wave in its projected direction. A range fade alone leaves
+// sharp parallel aliases where the camera grazes a channel round a bend.
+const waterWind=`
+ float bayinWave(float phase){
+  float band=length(vec2(dFdx(phase),dFdy(phase)));
+  return cos(phase)*(1.-smoothstep(.83,2.94,band));
+ }
+ vec2 bayinSurfaceWind(vec2 p,float time){
+  vec2 curl=vec2(sin(dot(p,vec2(.22,.17))+.39*time),cos(dot(p,vec2(-.18,.31))-.21*time));
+  curl+=.65*vec2(cos(.63*p.x-.37*p.y-.8*time),sin(.41*p.x+.77*p.y+.6*time));
+  vec2 crest=vec2(.48,1.17),crosswind=vec2(-1.63,.85),capillary=vec2(3.71,5.43);
+  float fetch=.66+.30*sin(dot(p,vec2(.29,-.18))-.59*time+.77*curl.y);
+  return fetch*(.017*crest*bayinWave(dot(crest,p+curl)-1.9*time)
+    +.012*crosswind*bayinWave(dot(crosswind,p-.71*curl)+2.4*time)
+    +.0038*capillary*bayinWave(dot(capillary,p+.48*curl)-3.7*time));
+ }
+`;
+
 // Renew the reflections on the original Kaidu ribbon using the measured
 // water column. Its width, grade, existing geometry and road stay fixed.
 export function installBayinRiverSurface(T,mesh,surface,weather){
@@ -26,6 +44,7 @@ export function installBayinRiverSurface(T,mesh,surface,weather){
    kaiduSurvey=uv;
    kaiduDepth=bayinRiverColumn;`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+   ${waterWind}
    uniform float bayinRiverTime;
    varying float kaiduDepth;
    varying vec2 kaiduWorld,kaiduSurvey;`).replace('#include <color_fragment>',`#include <color_fragment>
@@ -42,13 +61,8 @@ export function installBayinRiverSurface(T,mesh,surface,weather){
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    float kaiduRange=length(vViewPosition);
    float kaiduTime=bayinRiverTime;
-   float roll=.91*sin(dot(kaiduWorld,vec2(.73,-.26))-.39*kaiduTime)
-    +.66*cos(dot(kaiduWorld,vec2(-.34,.63))+.27*kaiduTime);
    float difference=sin(dot(kaiduWorld,vec2(.27,.95))+.48*kaiduTime);
-   vec2 p0=vec2(3.45,5.72), p1=vec2(-6.6,2.81), p2=vec2(8.47,7.14);
-   vec2 slopes=.0040*p0*cos(dot(kaiduWorld,p0)-2.33*kaiduTime+roll)
-    +.0029*p1*cos(dot(kaiduWorld,p1)+2.87*kaiduTime-.94*roll+1.17*difference)
-    +.00145*p2*cos(dot(kaiduWorld,p2)-3.10*kaiduTime+1.76*difference);
+   vec2 slopes=bayinSurfaceWind(kaiduWorld,kaiduTime);
    float damp=(1.-.58*shelf)*(1.-smoothstep(47.,195.,kaiduRange))*(.76+.24*difference);
    normal=normalize(mat3(viewMatrix)*vec3(slopes.x*damp,1.,slopes.y*damp));`);
  };
@@ -65,7 +79,7 @@ export function installBayinRiverSurface(T,mesh,surface,weather){
 // Sample the installed terrain once at load, including the closest slopes.
 export function bayinWaterShelter(pos,depths,surface,low){
  const data=new Uint8Array(depths.length*4);
- const distances=low?[14,42]:[7,15,27,45,73];
+ const distances=low?[14,42,126]:[7,15,27,45,73,121,214];
  for(let i=0;i<depths.length;i++){
   if(depths[i]<-.22)continue;
   const x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2];
@@ -162,6 +176,7 @@ export function buildBayinPools(T,group,track,datum,surface,low,weather='clear',
     poolCurrent=bayinCurrent;bankElevation=bayinBanks;`);
   shader.fragmentShader=shader.fragmentShader
    .replace('#include <common>',`#include <common>
+    ${waterWind}
     uniform float bayinPoolClock;varying vec4 bankElevation;varying vec3 poolLocation;varying float poolDepth,floodReach;
     varying vec2 poolCurrent;`)
    .replace('#include <color_fragment>',`#include <color_fragment>
@@ -192,24 +207,19 @@ export function buildBayinPools(T,group,track,datum,surface,low,weather='clear',
     float openRoughness=${rain?'.28':'.205'}+.08*windFetch-.024*gravelFen;
     roughnessFactor=mix(roughnessFactor,mix(openRoughness,.53,siltShelf),floodplain);`)
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-    float phase=dot(poolLocation.xz,vec2(1.13,.89))-bayinPoolClock*.84;
-    float chop=dot(poolLocation.xz,vec2(-.18,2.31))+bayinPoolClock*1.51;
+    vec2 cell=poolLocation.xz;
+    vec2 capillary=bayinSurfaceWind(cell,bayinPoolClock);
     float ripple=(${rain?'.045':'.025'}+.022*windFetch)
       *(1.-smoothstep(110.,320.,length(vViewPosition)))*bed;
-    vec2 across=vec2(sin(phase)+.44*sin(chop),.51*sin(phase)-.72*cos(chop))*ripple;
-    vec2 cell=poolLocation.xz;
-    float shear=.95*sin(dot(cell,vec2(.42,-.69))+.47*bayinPoolClock);
-    vec2 shortWind=vec2(2.74,6.4),shortWave=vec2(-6.33,3.14);
-    vec2 chopField=.0031*shortWind*cos(dot(cell,shortWind)-1.96*bayinPoolClock+shear)
-     +.00195*shortWave*cos(dot(cell,shortWave)+2.72*bayinPoolClock-1.14*shear);
+    vec2 across=capillary*(ripple*27.);
     // Advect the low-amplitude ripples along the actual falling bed. The
     // cross-stream component slows as it runs onto the shallow silt shelf.
     vec2 path=poolCurrent/max(flowing,.001),bankNormal=vec2(-path.y,path.x);
     vec2 waterPhase=vec2(dot(cell,path),dot(cell,bankNormal));
     float drift=waterPhase.x*.58-bayinPoolClock*flowing*(.41+.44*bed);
     float wake=waterPhase.y*2.2+.78*sin(drift*.63)+.28*cos(waterPhase.x*.22);
-    vec2 advected=.013*path*sin(drift+wake*.24)+.006*bankNormal*cos(wake-drift*.48);
-    chopField=mix(chopField,advected,flowing*.82);
+    vec2 advected=.013*path*bayinWave(drift+wake*.24)+.006*bankNormal*bayinWave(wake-drift*.48);
+    vec2 chopField=mix(capillary,advected,flowing*.72);
     across=mix(across,chopField*(.22+.78*bed)*(1.-smoothstep(78.,280.,length(vViewPosition))),floodplain);
     normal=normalize(mat3(viewMatrix)*vec3(across.x,1.,across.y));`)
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
@@ -218,11 +228,12 @@ export function buildBayinPools(T,group,track,datum,surface,low,weather='clear',
     vec4 lobes=max(vec4(reflectedRay.xz,-reflectedRay.xz),vec4(0.));
     float incline=dot(bankElevation,lobes*lobes)/max(.01,dot(lobes,lobes));
     float sight=reflectedRay.y/max(.01,length(reflectedRay.xz));
-    float shore=smoothstep(-.045,.082,incline-sight);
-    float cover=shore*(.80+.16*windFetch);
+    float shore=smoothstep(-.061,.089,incline-sight);
+    float cover=shore*(.93+.06*windFetch);
     // Attenuate the sky by the soil and reed return at blocked angles.
     // The directional lobe varies with the moving water normal and camera.
-    vec3 returnTint=mix(vec3(.22,.24,.17),vec3(.47,.40,.25),.5+.5*streak);
+    vec3 returnTint=mix(vec3(.19,.22,.145),vec3(.47,.40,.25),
+      clamp(.52+.68*incline-.44*bankElevation.x+.15*streak,0.,1.));
     reflectedLight.indirectSpecular*=mix(vec3(1.),returnTint,cover);
     reflectedLight.indirectSpecular*=1.-(.25+.22*flowing)*floodplain*siltShelf;
     reflectedLight.directSpecular*=1.-.22*bakedPool*siltShelf;`);

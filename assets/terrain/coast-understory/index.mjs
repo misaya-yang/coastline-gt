@@ -1,4 +1,7 @@
+import {coastalSuccession} from '../ginestre-macchia.mjs';
 import {coastalTexture,decodeCoastalGeometry} from '../coastal-scans.mjs';
+import {lightFoliage} from '../../../src/render/foliage-light.mjs';
+import {noteCanopy} from '../../../src/render/ground-cover.mjs';
 
 // The opening coastal road passes through orchard margins, the cliff toe
 // and low exposed pastures. Leave the driveways and the open viewpoints.
@@ -134,7 +137,7 @@ export function planCoastalUnderstory(track,surface,accept,low=false){
    }
   }
  }
- return plants;
+ return plants.concat(coastalSuccession(track,surface,accept,low,crowded));
 }
 
 async function readPlant(T,type,form,tier){
@@ -151,11 +154,16 @@ function leafMaterial(T,type,images,wind,low,weather){
  const material=new T.MeshStandardMaterial({
   name:`Coastal understory / ${type}`,map,normalMap,roughnessMap,
   normalScale:new T.Vector2(.50,.50),roughness:weather==='rain'?.86:1,
-  envMapIntensity:.37,side:T.DoubleSide,alphaTest:.32,alphaToCoverage:!low,
+  envMapIntensity:.37,side:T.DoubleSide,alphaTest:type==='scrub'?.20:.32,alphaToCoverage:!low,
  });
- material.customProgramCacheKey=()=> 'coastal-understory / stem sway';
+ material.customProgramCacheKey=()=> 'coastal-understory / stem sway / '+weather;
  material.onBeforeCompile=shader=>{
   shader.uniforms.coastStemTime=wind;
+  // At distance the ARM footprint includes empty atlas gutters. Prevent
+  // those dark texels from turning the surviving tips into tiny mirrors.
+  shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+   #include <roughnessmap_fragment>
+   roughnessFactor=max(roughnessFactor,${weather==='rain'?'.43':'.56'});`);
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
 uniform float coastStemTime;`)
    .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -168,6 +176,7 @@ transformed.x+=leaf*breeze*.28;
 transformed.z+=leaf*breeze*.16;
 #endif`);
  };
+ if(type==='scrub')lightFoliage(T,material,{center:.33,spread:1.17,transmission:.23});
  return material;
 }
 
@@ -200,6 +209,12 @@ export function mountCoastalUnderstory(T,parent,track,surface,accept,{low,weathe
   const assets=new Map([...jobs.keys()].flatMap((key,i)=>results[i].status==='fulfilled'?[[key,results[i].value]]:[]));
   const failure=results.find(result=>result.status==='rejected');
   if(failure){for(const asset of assets.values())asset.dispose();root.removeFromParent();throw failure.reason;}
+  // Alpha-cut meshes are excluded from the static solid bounds. Project
+  // only the rooted volume once, before constructing the two visible LODs.
+  for(const p of plants)if(p.type==='scrub'){
+   const b=assets.get(`scrub/${p.form}/mid`).boundingBox;
+   noteCanopy(parent,p.x,p.z,'scrub',1.07*p.scale*(b.max.x-b.min.x),1.16*p.scale*b.max.y);
+  }
   const materials=new Map(types.map(type=>[type,leafMaterial(T,type,{
    map:assets.get(`${type}/color`),normalMap:assets.get(`${type}/normal`)??null,
    roughnessMap:assets.get(`${type}/surface`)??null

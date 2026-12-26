@@ -9,6 +9,13 @@ const runs=[
  [213,506,-1],[565,632,1],[686,801,1],[903,1156,-1],
  [1228,1524,1],[1557,1813,-1],[2477,2580,1],[2730,2834,-1],
  [2914,3139,1],[3440,3690,-1],[3812,4078,1],
+ // Lower flows at the tea-house road, forest park and east return.
+ // Their shallower, more fractured crown lies below the long cliffs.
+ [93,210,-1,true],[19,52,1,true],[520,634,-1,true],[670,742,-1,true],
+ [925,1069,1,true],[1530,1632,1,true],[1645,1791,1,true],
+ [2160,2226,-1,true],[2290,2399,-1,true],[2473,2538,-1,true],
+ [2599,2721,1,true],[3055,3188,-1,true],[3142,3206,1,true],
+ [3470,3625,1,true],[3707,3784,1,true],[3909,4048,-1,true],
 ];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>{const t=clamp(x,0,1);return t*t*(3-2*t);};
@@ -19,9 +26,9 @@ export function harunaCutSections(T,track,ground,datum){
  const sections=[];
  let seed=1094224;
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- for(const [first,last,side] of runs){
+ for(const [first,last,side,lower] of runs){
   const strike=rand()*6.28;
-  for(let s=first;s<last;s+=7.8+rand()*4.35){
+  for(let s=first;s<last;s+=(lower?10.8:7.8)+rand()*4.35){
    const road=track.sample(s),cx=side*Math.cos(road.yaw),cz=-side*Math.sin(road.yaw);
    const floor=d=>ground(road.x+cx*d,road.z+cz*d);
    const count=21,profile=[];
@@ -34,14 +41,14 @@ export function harunaCutSections(T,track,ground,datum){
     if(last)arc+=Math.hypot(1.16,rise-last.rise);
     profile.push({run,rise,grade,arc});
    }
-   const base=profile.findIndex(q=>q.grade>.80&&q.rise>-.9);
+   const base=profile.findIndex(q=>q.grade>(lower?.58:.80)&&q.rise>-.9);
    if(base<0)continue;
-   const stop=profile.findIndex((q,i)=>i>base&&q.grade<.51);
+   const stop=profile.findIndex((q,i)=>i>base&&q.grade<(lower?.36:.51));
    const top=profile[stop<0?count-1:stop];
    const rise=top.rise-profile[base].rise;
-   if(rise<7||!profile.some(q=>q.grade>1.29&&q.arc<top.arc))continue;
+   if(rise<(lower?5.1:7)||!profile.some(q=>q.grade>(lower?.82:1.29)&&q.arc<top.arc))continue;
    const span=top.arc-profile[base].arc;
-   const n=Math.max(1,Math.round(span/10.3));
+   const n=Math.max(1,Math.round(span/(lower?14.6:10.3)));
    const tilt=.39*Math.sin(.069*s+strike)+.22*Math.cos(.107*s);
    for(let j=0;j<n;j++){
     const goal=profile[base].arc+(j+.38+.26*rand())*span/n;
@@ -60,12 +67,12 @@ export function harunaCutSections(T,track,ground,datum){
     const along=new T.Vector3(normal.z,0,-normal.x).normalize().applyAxisAngle(normal,turn);
     const up=new T.Vector3().crossVectors(normal,along);
     const width=15.7+6.8*rand(),height=clamp(span/n*1.86,12.2,23.2)*(.85+.23*rand());
-    const phase=rand()*6.283,depth=4.8+2.6*rand();
+    const phase=rand()*6.283,depth=(4.8+2.6*rand())*(lower?.83:1);
     // Project only the few rocks near concrete onto the actual folded
     // route. Elsewhere the road bench itself bounds the scan.
     const nearWorks=harunaDrainageOffset(center,side*run)<18;
     const y=ground(x,z);
-    sections.push({s:center,d:side*run,x,z,y,width,height,along,normal,up,phase,depth,nearWorks});
+    sections.push({s:center,d:side*run,x,z,y,width,height,along,normal,up,phase,depth,nearWorks,lower});
    }
   }
  }
@@ -92,16 +99,22 @@ export function shapeHarunaCut(T,track,source,ground,site){
  for(let i=0;i<p.count;i++){
   const u=p.getX(i),v=p.getY(i)-.507;
   const axis=u+slant*v;
-  const edge=Math.max(Math.abs(u+.029*Math.sin(v*14+phase)),
-    Math.abs(.965*v+.035*Math.cos(u*11-phase)))+.21*(u*u+v*v);
-  const mask=smooth((.497-edge)/.119);
+  const fold=.053*Math.sin(v*8.1+phase)+.032*Math.cos(13*u+1.72*phase);
+  const edge=Math.max(Math.abs(u+.8*fold),Math.abs(.965*v+.036*Math.cos(u*11-phase)))+
+    (.24+.12*Math.sin(phase))*(u*u+v*v);
+  // Lower benches break into three connected slabs, with a notch catching
+  // the colluvium. Both detail levels retain the same irregular outline.
+  const split=Math.abs(axis-.12*Math.sin(phase)-.057*Math.cos(phase+6.2*v));
+  const notch=site.lower?.21*smooth((v+.30)/.64)*(1-smooth(split/.16)):0;
+  const mask=smooth((.497-edge-notch)/.119)*smooth((.492-Math.max(Math.abs(u),Math.abs(v)))/.07);
   const face=p.getZ(i);
   // Remove the diagonal backing plane of the original scan. The knots and
   // crevices remain at physical scale as the enclosing flow changes dip.
   const exposure=depth*(face+.17*u+.094*v+.53*u*u-.066);
-  const joint=.47*Math.exp(-(((axis-.13*Math.cos(phase))/.045)**2));
-  const relief=clamp(exposure+.49-joint,-.43,2.04);
-  a.set(x,y,z).addScaledVector(along,u*width).addScaledVector(up,v*height);
+  const joint=.68*Math.exp(-((split/.041)**2));
+  const shoulder=.24*Math.tanh(17*(v-.31*axis+.12*Math.cos(phase)+fold));
+  const relief=clamp(exposure+.52+shoulder-joint,-.43,2.04);
+  a.set(x,y,z).addScaledVector(along,(axis+fold*.41)*width).addScaledVector(up,(v+.47*fold)*height);
   const bank=ground(a.x,a.z);
   const shelf=clamp(a.y-bank,-1.08,1.08)*.42;
   let exposed=mask;

@@ -313,9 +313,51 @@ function hangingRelief(x,z){
  return (rib-wash)*(1-smooth(-91,0,z))*smooth(0,65,Math.max(x-1050,-838-z));
 }
 
+// Shoulders of the high divide behind the original hanging valleys.
+// Each run climbs from a forested toe to an offset crest. The inside
+// flank drains down an asymmetric gully; its neighbour has a wider,
+// shallower bench. The widths resolve on the low survey grid as well.
+const headwalls=[
+ // toe, crest, broad half-width, crest height, lateral offset
+ [-1070,-855,-1378,-1370,335,126,51],[-854,-1014,-685,-1515,351,98,-65],
+ [-600,-864,-454,-1420,265,112,32],[-231,-942,-352,-1651,307,161,79],
+ [-211,-942,-19,-1453,209,84,-42],[137,-1006,347,-1586,363,126,-88],
+ [433,-870,617,-1396,245,78,61],[716,-837,953,-1436,338,159,44],
+ [1055,-863,1245,-1310,251,122,-32],[1153,-719,1594,-873,322,93,29],
+ [1114,-486,1556,-285,243,106,-75],[1148,-173,1531,-71,206,70,-23],
+ [1204,-421,1594,-509,178,84,-32],[1229,-294,1467,-149,178,79,24]
+].map(([x,z,hx,hz,width,height,bend])=>{
+ const length=Math.hypot(hx-x,hz-z);
+ return {x,z,dx:(hx-x)/length,dz:(hz-z)/length,width,height,bend,length};
+});
+
+function upperDivide(x,z){
+ if(x<1050&&z> -838||z>165)return 0;
+ let rock=0,drain=0;
+ const shift=noise(x*.0046-11,z*.0041+8)-.5;
+ for(const b of headwalls){
+  const u=x-b.x,v=z-b.z,rise=(u*b.dx+v*b.dz)/b.length;
+  if(rise<0||rise>1.58)continue;
+  const across=(u*b.dz-v*b.dx-b.bend*Math.sin(rise*5.86))/b.width;
+  if(Math.abs(across)>1.58)continue;
+  const ridge=across+.27*shift+.079*Math.sin(9.7*rise+.8*across);
+  const high=smooth(.03,1.02,rise)*(1-smooth(.88,1.58,rise));
+  const slope=1-smooth(.015,ridge<0?1.19:.92,Math.abs(ridge));
+  const crest=1-smooth(.02,.45,Math.abs(ridge));
+  const sideDraw=1-smooth(.035,.34,Math.abs(ridge+.43-.24*rise));
+  const saddle=1-.26*smooth(.45,.84,rise)*(1-smooth(.06,.40,Math.abs(ridge+.10)));
+  const hill=b.height*high*(.73*slope+.27*crest)*saddle;
+  rock=Math.max(rock,hill);
+  drain=Math.max(drain,sideDraw*hill*(.27+.13*shift));
+ }
+ if(rock===0)return 0;
+ const ribs=noise(x*.012+z*.0057,z*.011),spurs=noise(z*.018+11,x*.012-z*.01);
+ return (rock-drain)*(.72+.34*ribs+.24*shift+.24*spurs)*smooth(0,145,Math.max(x-1050,-838-z))*(1-smooth(68,165,z));
+}
+
 export function alderDivideShoulders(x,z,d){
  if(d<113)return 0;
- const distant=hangingRelief(x,z)*smooth(113,193,d);
+ const distant=hangingRelief(x,z)*smooth(113,193,d)+upperDivide(x,z)*smooth(113,142,d);
  return distant+tillShoulders(x,z,d);
 }
 
@@ -346,7 +388,9 @@ const divideBlocks=[
  [1369,-1315,238,156,.54,2],
  [-902,-1093,131,91,-.13,1],[-605,-1262,126,91,.27,2],
  [341,-1086,154,78,-.64,2],[656,-1078,161,91,-.86,0],
- [1200,-804,113,83,.11,1],[1495,-537,151,84,-.29,2]
+ [1200,-804,113,83,.11,1],[1495,-537,151,84,-.29,2],
+ [1513,-310,214,124,.23,2],[1469,-142,184,111,-.54,0],
+ [1361,-391,164,103,.59,0],[1431,15,120,73,-.27,1]
 ].map(([x,z,l,w,a,kind])=>({x,z,l,w,c:Math.cos(a),s:Math.sin(a),kind}));
 
 export function alderDivideForest(x,z,out={}){
@@ -381,10 +425,12 @@ export function growAlderDivide(track,sites,ground,low){
   const rank=roll(i-143,j+81),age=roll(i+27,j-86);
   if(rank>cover*(.32+.68*smooth(.23,.64,.73*cohort+.27*gap)))continue;
   const distance=Math.abs(track.project(x,z).lateral),y=ground(x,z),slope=grade(ground,x,z,5.5);
-  if(distance<136||y<31||y>291||slope>1.05||!occupied.add(x,z,9.2))continue;
+  if(distance<136||y<31||y>377||slope>1.05||!occupied.add(x,z,9.2))continue;
   const fir=kind===0&&age>.27,early=kind===1;
-  const height=(early?mix(9.3,21.5,age):mix(17,34,age))*mix(.84,1.09,cohort);
-  const width=height*mix(.77,1.04,rank);
+  const sheltered=smooth(.21,.69,.64*cohort+.36*gap)*(1-smooth(.64,1.03,slope));
+  const height=(early?mix(9.3,21.5,age):mix(17,34,age))*mix(.84,1.09,cohort)
+   *(1+.28*sheltered)*(1-.34*smooth(262,383,y));
+  const width=height*mix(.79,1.09,rank)*(1+.21*sheltered);
   sites.ridge.push({x,z,y:seats(ground,x,z),distance,height,width,yaw:tau*roll(i+52,j-19),
    radius:Math.hypot(height*.55,width*.60),ink:rank,kind:early?1:fir?0:2,old:!early,
    divideForest:true});

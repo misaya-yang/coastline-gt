@@ -198,7 +198,7 @@ def deposit_rockfall(points, colours, strata, drains, debris, faces, begin, end,
             # The long bank bends over a coarser 8 m low-tier terrain.
             # Only retain fragments with enough underground mass for
             # that projection. Reject, rather than shrink, a marginal fit.
-            sink=max(0,min(gaps)+(.65 if low else .32))
+            sink=max(0,min(gaps)+(.84 if low else .32))
             if sink>size*.51:
                 continue
             first=len(points)
@@ -212,6 +212,52 @@ def deposit_rockfall(points, colours, strata, drains, debris, faces, begin, end,
             faces.extend(tuple(first+i for i in face) for face in tri)
             occupied.append((x,z,size))
             budget-=len(tri)
+
+
+
+# Map fossil joints across the upper sandstone in survey space. The lower
+# bank is already unrolled to retain cliff overhangs. These intersecting
+# boundaries cut straight through its broad, formerly smooth upper surface.
+FAULTS = (
+    ((2846, 6, 28), (2919, 10, -13), (2953, 5, 17), (3029, 9, -26),
+     (3070, 13, -39), (3121, 7, 43), (3198, 22, 19), (3272, 10, -61),
+     (3321, 13, 51), (3373, 5, 24), (3437, 16, -23), (3489, 7, 31),
+     (3508, 12, -49), (3536, 7, -27), (3553, 5, -16), (3588, 13, 26),
+     (3627, 6, 41), (3671, 17, 58), (3750, 18, -12), (4009, 25, 54),
+     (4062, 10, 23), (4134, 16, -42)),
+    ((2844, 13, -21), (2906, 7, 14), (2935, 4, -16), (2996, 19, 33),
+     (3063, 5, -17), (3112, 22, 36), (3159, 7, -59), (3201, 13, -29),
+     (3263, 24, 21), (3326, 8, -43), (3445, 15, -24), (3554, 21, 37),
+     (3602, 13, 21), (3691, 17, -42), (3726, 6, -27), (3804, 17, 46),
+     (3909, 26, 56), (3977, 12, 13), (4045, 9, -43), (4101, 8, -36)),
+)
+
+
+def upper_member(s, bank, v, sources):
+    strike = s + v * 27 + bank * 291
+    fault = joint(.051*strike, v*1.75)
+    bed = joint(.029*s, v*4.5)
+    oblique = s + 2.8*fault + 2.1*bed
+    depth = width = 0.
+    for origin, half, drift in sources:
+        offset = abs(oblique-origin-drift*(v-.5))
+        width = max(width, curve(half*2.3, half*.37, offset))
+        depth = max(depth, curve(half*.93, half*.08, offset))
+    # Irregular basal ramps and ledges. Several gullies continue below the
+    # lower rim. Deposition creates two slender flanks at the foot.
+    edge = .37 + .086*fault + .117*bed + .063*width
+    exposure = curve(.163, .32, v) * curve(.89, .65, v)
+    facies = curve(edge-.028, edge+.023, v)
+    pillar = curve(-.18,.037,fault+.31*bed)
+    main = facies*(8.9 + 8.71*pillar + 3.26*bed)
+    scree = curve(.06,.22,v)*curve(edge+.02,edge-.041,v)
+    loose = joint(.32*s+.22*v, 23*v)
+    ledge = 3.12*curve(.51, .54, v+.09*fault) + 2.13*curve(.585,.62,v-.11*bed)
+    lip = curve(.83,.24,depth)*curve(.30,.84,width)
+    height = (main+ledge)*curve(.93,.72,v) + scree*(3.52+4.62*lip + 2.93*loose)
+    height *= 1 - .71*depth - .22*width
+    height -= (6.3*width+7.23*depth)*curve(.24,.59,v)
+    return height*exposure, exposure*facies, exposure*depth, scree*lip
 
 
 def valley_section(begin, end, bank, low, forms):
@@ -230,6 +276,7 @@ def valley_section(begin, end, bank, low, forms):
         fold = .035*sin(s*.012+bank*1.66) + .021*cos(s*.025-bank) + .011*sin(s*.061+bank)
         floodplain = .76 + .23*cos(s*.018+bank) + .16*sin(s*.051+.7*bank)
         front = .552 + fold
+        sources = [p for p in FAULTS[bank] if abs(s-p[0]) < 100]
         previous=0
         for j in range(rows+1):
             v,lift,cement,scour,talus_load,oxide = ledge(s,bank,j/rows,toe,wall,dip)
@@ -302,6 +349,13 @@ def valley_section(begin, end, bank, low, forms):
             breccia=1.5*joint(.263*s,v*21.2)+1.36*joint(.126*s,v*10)
             caprock=(4.8*block-2.74*gouge+3.2*pocket+breccia)
             height+=tread*caprock*curve(.09,.71,cap+.56*second_bed)*(1-mine)
+            stratigraphy, boulder, crevasse, fines = upper_member(s, bank, v, sources)
+            unfaulted = (1-mine)*curve(12.,24.,shoulder)
+            height += stratigraphy*unfaulted
+            gravel = max(gravel,fines*unfaulted)
+            wash_depth = max(wash_depth, .68*crevasse*unfaulted)
+            cement = max(cement,.85*boulder*unfaulted)
+            oxide += .31*crevasse + .19*boulder
             y = blend(-.44, height, transfer*reach)
             points.append((distance-length*.5, v*WIDTH, y))
 

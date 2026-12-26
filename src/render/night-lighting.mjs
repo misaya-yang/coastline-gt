@@ -1,6 +1,6 @@
 // Selective practical lighting. Static pools are vertex-baked into the actual
 // track. The moving projectors light the same surfaces as the rest of the scene.
-import {createAkinaHeadlamps} from './akina-headlamps.mjs';
+import {createAkinaHeadlamps,roadScatter} from './akina-headlamps.mjs';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),unit=n=>clamp(n,0,1),fin=Number.isFinite;
 const smooth=(a,b,x)=>{const t=unit((x-a)/(b-a));return t*t*(3-2*t);};
@@ -148,14 +148,21 @@ export function createNightLighting(T,scene,track,{terrain,weather='clear',footp
   right.set(1,0,0).applyQuaternion(q);
   projectorSide.value.copy(right);
   if(mountainLamps){
-   // Blend two tangents across the projected lane before steering. Banking or
-   // entering a tight hairpin does not make the whole distribution snap sideways.
+   // Measure curvature between road samples. Moving laterally on a straight
+   // must not steer the lamps back toward the centre stripe.
    const lead=clamp(Math.abs(p.speed||0)*.21,0,11);
+   const here=fin(p.s)?track.sample?.(p.s):null;
    const near=fin(p.s)?track.sample?.(p.s+14+lead*.42):null;
    const far=fin(p.s)?track.sample?.(p.s+27+lead):null;
-   const yawDelta=sample=>fin(sample?.yaw)?Math.atan2(Math.sin(sample.yaw-a),Math.cos(sample.yaw-a)):0;
-   const bend=.104*Math.tanh((.55*yawDelta(near)+.45*yawDelta(far))*4.6)*(1.-.63*unit(Math.abs(p.slip||0)));
-   U.ntAxis.value.copy(mountainLamps.aim(U.ntOrigin.value,forward,right,up,bend,volumeLights||reduced||p.airborne));
+   // Project both chords in the banked coordinate frame of the housings.
+   const path=(sample,axis,offset)=>sample&&here?
+    (sample.x-here.x)*axis.x+(sample.y-here.y)*axis.y+(sample.z-here.z)*axis.z-offset:0;
+   const depth=Math.max(9,path(far,forward,hz));
+   const sideRatio=.32*path(near,right,0)/Math.max(7,path(near,forward,hz))+.68*path(far,right,0)/depth;
+   const follow=!far||p.airborne?0:smooth(1.,8.,p.speed||0)*(1.-.73*unit(Math.abs(p.slip||0)));
+   const bend=.31*Math.tanh(1.1*sideRatio/.31)*follow;
+   const grade=(.021*Math.tanh(path(far,up,0)/(.021*depth))-.006)*follow;
+   U.ntAxis.value.copy(mountainLamps.aim(U.ntOrigin.value,forward,right,up,bend,volumeLights||reduced||p.airborne,grade));
    projectorSide.value.projectOnPlane(U.ntAxis.value).normalize();
   }else{
    lamp.position.copy(U.ntOrigin.value);
@@ -216,12 +223,13 @@ export function createNightLighting(T,scene,track,{terrain,weather='clear',footp
    const prior=geo.getAttribute('ntSodium');geo.setAttribute('ntSodium',att);roadRows.set(geo,{geom:geo,att,prior});
   }
   if(!patched.has(o.material)){patched.add(o.material);bindings.push(patchMaterial(o,s=>{
+   if(mountain)roadScatter(T,s);
    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float ntSodium;varying float ntPool;')
      .replace('#include <begin_vertex>','#include <begin_vertex>\nntPool=ntSodium;');
    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float ntPool;')
     .replace('#include <opaque_fragment>',`outgoingLight+=diffuseColor.rgb*vec3(1.,.449,.145)*ntPool*${urban?'.90':'1.47'};
      #include <opaque_fragment>`);
-  },'sodium-pools'));}
+  },mountain?'sodium-pools+aggregate':'sodium-pools'));}
  }
  function refresh(){
   if(disposed)return;

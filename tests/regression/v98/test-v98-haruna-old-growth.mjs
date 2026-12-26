@@ -20,6 +20,8 @@ for(const [i,shape] of high.entries()){
  assert.ok(low.index.count<.59*shape.index.count,'Low models have fewer triangles');
  assert.ok(Math.abs(low.boundingBox.max.y-shape.boundingBox.max.y)<.17,'Reduced tiers maintain the profile');
  if(i<8&&i%2===1)for(const g of [shape,low]){
+  assert.ok(g.boundingBox.min.y>.015&&g.boundingBox.max.y<1.09,
+   'The crown fits its assigned tree height without extending below the root plane');
   const c=g.attributes.color;
   assert.equal(c.count,g.attributes.position.count);
   assert.ok(Math.max(...c.array)-Math.min(...c.array)>.55,'Interior and exposed shoots use the Blender sky gap');

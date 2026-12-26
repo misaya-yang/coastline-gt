@@ -29,3 +29,15 @@ From 3.97 to 5.20 km and across the southern saddle at 5.27–6.65 km, the origi
 ```
 
 To regenerate the original editable geometry, replace `--input` with `--blend` and pass the Blender output path. Preserve the model names and root plane when editing the saved meshes.
+
+## Wind-shaped tussocks
+
+Coastline GT contributors authored the new `tussocks.glb` mesh family and its generator under PolyForm Strict. Two growth forms each have eight uneven crowns of bent grass blades with root-to-tip pigments. The simplified models use a subset of the same blades. They share one small offline GLB at both quality levels. The near turf reuses instance buffers as the car moves. Farther stands follow the modeled runoff and scree on the final long-route surface. The other new wetland stands use the existing sedge meshes and the intersection of dry ground with the water level. The vegetation uses the landscape references above and carries no third-party pixels or meshes.
+
+To author the editable source in a local working directory and export the metre-scale runtime GLB, run the following from the repository root. To repack an edited project, replace `--blend` with `--input`. Keep each crown's root at local height zero.
+
+```sh
+"$BLENDER" -b --factory-startup --python-exit-code 1 \
+  --python tools/bayin/tussocks.py -- --output assets/terrain/bayin/vegetation \
+  --blend "$WORK/tussocks.blend"
+```

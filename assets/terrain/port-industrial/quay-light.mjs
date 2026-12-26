@@ -4,7 +4,7 @@
 // 2 m plan cells, 0.5 m vertical steps, two channels. Never read back the GPU.
 const W=800,H=1280,X=-368,Z=-1280,cell=2;
 
-export function quayElevations(T,district){
+export function quayElevations(T,district,station=[]){
  const pixels=new Uint8Array(W*H*2);
  const atlas=new T.DataTexture(pixels,W,H,T.RGFormat);
  atlas.name='Meridian / roof sections of working slips';
@@ -56,6 +56,10 @@ export function quayElevations(T,district){
   }else for(const child of node.children)visit(child);
  }
  visit(district);
+ for(const parcel of station){
+  parcel.updateWorldMatrix(true,true);
+  visit(parcel);
+ }
  return atlas;
 }
 
@@ -133,9 +137,13 @@ function install(material,map,glass){
 }
 
 export function lightWorkingQuays(T,district,materials){
- const atlas=quayElevations(T,district);
+ // The Rail Gate is shared with the classic circuit, so its lots live on
+ // the parent, outside the grand route's additional harbour group.
+ const station=[];
+ district.parent?.traverse(o=>{if(o.userData.railwayParcel)station.push(o);});
+ const atlas=quayElevations(T,district,station);
  const windows=new Set([materials.glass]);
- district.traverse(obj=>{
+ for(const group of [district,...station])group.traverse(obj=>{
   if(obj.isMesh&&obj.parent.userData.meridianWorks&&obj.name.endsWith(' / glass'))windows.add(obj.material);
  });
  for(const material of windows)install(material,atlas,true);

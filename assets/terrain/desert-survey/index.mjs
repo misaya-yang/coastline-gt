@@ -112,12 +112,19 @@ export async function loadRedCanyon(T,{low=false}={}){
    return r.body.pipeThrough(new DecompressionStream('gzip'));
   }).then(s=>new Response(s).arrayBuffer()).then(decodeRedCanyon);
  const atlas=coastalTexture(T,'desert-survey/red-canyon-albedo'+(low?'-low':'')+'.webp',true);
- const [sample,map,photographs,scree]=await Promise.all([response,atlas,loadBeds(T,low),loadScree(T)]);
+ // The coastal fill source is nearly featureless in light sand. Replace
+ // both ground slots with the captured 2.5 m gravel rather than adding
+ // samplers to the already full fog program.
+ const gravel=Promise.all([
+  coastalTexture(T,'mesa-wash/gravel-albedo-low.webp',true,true),
+  coastalTexture(T,'mesa-wash/gravel-relief-low.webp',false,true)
+ ]).catch(error=>console.warn('Red Canyon gravel unavailable',error));
+ const [sample,map,photographs,scree,stones]=await Promise.all([response,atlas,loadBeds(T,low),loadScree(T),gravel]);
  map.flipY=false;map.anisotropy=low?2:8;map.needsUpdate=true;
  for(const {map} of photographs){map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.needsUpdate=true;}
  const scale=new T.Vector4(...photographs.flatMap(o=>o.metres.map(n=>1/n)));
  archiveByProfile.set(sample,{photographs,scree});
- return {sample,map,photographs,scale,scree,low};
+ return {sample,map,photographs,scale,scree,low,stones};
 }
 
 /** Keep the previously embedded depth for original cactus and boulder models. */
@@ -149,9 +156,12 @@ export function regroundRedMesa(T,group,ground,rebuild){
 // differences as Fruita, with this survey's own strike and dip. Aerial
 // pigments persist on gentle fans only. Vertical cuts receive the actual
 // face specimen instead of an orthophoto dragged up the cliff.
-export function applyRedCanyon(material,{map,photographs,scale,scree,low},wet){
+export function applyRedCanyon(material,{map,photographs,scale,scree,low,stones},wet){
+ if(stones&&material.userData.vergeScan){
+  Object.assign(material.userData.vergeScan,{map:stones[0],scale:.4,neutral:.199406});
+ }
  const compile=material.onBeforeCompile,cache=material.customProgramCacheKey();
- material.customProgramCacheKey=()=>cache+'-red-canyon-aprons-'+Number(wet)+'/'+Number(low)+(material.userData.beddedEscarpments?'/bedded':'');
+ material.customProgramCacheKey=()=>cache+'-red-canyon-aprons-'+Number(!!stones)+'/'+Number(wet)+'/'+Number(low)+(material.userData.beddedEscarpments?'/bedded':'');
  material.onBeforeCompile=function(shader,renderer){
   compile.call(this,shader,renderer);
   Object.assign(shader.uniforms,{
@@ -160,6 +170,12 @@ export function applyRedCanyon(material,{map,photographs,scale,scree,low},wet){
   });
   shader.vertexShader='attribute vec2 arroyos;varying vec2 canyonDrain;\n'+shader.vertexShader.replace(
    '#include <begin_vertex>','#include <begin_vertex>\ncanyonDrain=arroyos;');
+  if(stones&&shader.uniforms.gA){
+   shader.uniforms.gA.value=stones[0];shader.uniforms.gB.value=stones[1];
+   shader.fragmentShader=shader.fragmentShader.replace('rgBreak96(gA,pu)','texture2D(gA,pu).rgb')
+    .replace('da/0.127','da/0.199406')
+    .replace('+wp.y*.31)*0.36;','+wp.y*.31)*.4;');
+  }
   const rock=sedimentSection('.024','-.017');
   shader.fragmentShader=shader.fragmentShader
   .replace('#include <common>',`#include <common>
@@ -172,7 +188,11 @@ export function applyRedCanyon(material,{map,photographs,scale,scree,low},wet){
    'normal=normalize(mix(fieldN,wallN,cliffMix));')
   .replace('normal=normalize(mix(fieldN,wallN,cliffMix));',`
    normal=normalize(mix(fieldN,wallN,cliffMix));
-   normal=etchBeds(normal,mat3(viewMatrix)*canyonSlope*mix(.39,1.,placement));`)
+   normal=etchBeds(normal,mat3(viewMatrix)*canyonSlope*mix(.39,1.,placement));
+   vec2 looseXY=mat2(.894,-.448,.448,.894)*(texture2D(gB,gravelUV).rg-.5);
+   vec3 looseNormal=vec3(looseXY.x,0.,looseXY.y);
+   looseNormal-=terrainAxis*dot(terrainAxis,looseNormal);
+   normal=normalize(normal+mat3(viewMatrix)*looseNormal*apronRed*(.48+.78*freshSand));`)
   .replace('diffuseColor.rgb=terrainBase*',`
    float rangeRed=length(vViewPosition);
    float placement=smoothstep(5.,32.,rangeRed);
@@ -290,6 +310,18 @@ export function applyRedCanyon(material,{map,photographs,scale,scree,low},wet){
    float fanGrain=clamp(1.+.67*detritus.r+.39*detritus.g+.41*chipped.g,.54,1.42);
    terrainBase*=mix(1.,fanGrain,placement*(1.-edgeLit)*(.32+.61*looseStone));
    terrainBase*=mix(vec3(1.),vec3(.64,.57,.52),.67*waterline*(1.-.71*deposited));
+   // Gravel channels and lenses preserve the same 2.5 m world mapping
+   // as the shoulder. The steep face keeps its own perpendicular planes.
+   vec2 gravelUV=mat2(.894,.448,-.448,.894)*wp.xz*.144;
+   float grainRed=mesaLuma(texture2D(gA,gravelUV).rgb);
+   float grainMean=${stones?'.199406':'.127'};
+   float gritRed=clamp(1.+(da/grainMean-1.)*1.56,.36,1.97);
+   float shingleRed=clamp(1.+(grainRed/grainMean-1.)*1.44,.39,1.80);
+   float freshSand=clamp(.45+.53*detritus.b+.58*chipped.g+.38*grit+.21*waterline,0.,1.);
+   float apronRed=(1.-smoothstep(.073,.37,angleProxy))*(1.-smoothstep(64.,210.,rangeRed));
+   float coarseRed=mix(gritRed,shingleRed,.16+.58*freshSand);
+   vec3 mineralRed=mix(vec3(.82,.74,.68),vec3(1.12,1.13,1.13),freshSand);
+   terrainBase*=mix(vec3(1.),coarseRed*mineralRed,.89*apronRed);
    terrainBase*=vec3(1.065,.98,.95);
    ${wet?'terrainBase*=mix(vec3(.89,.88,.89),vec3(.66,.69,.71),.62*channel+.20*(1.-ledge));':''}
    diffuseColor.rgb=terrainBase*`);

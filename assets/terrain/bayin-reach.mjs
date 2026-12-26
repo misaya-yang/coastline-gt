@@ -210,6 +210,68 @@ export function bayinFloodWater(low){
  return ribbons;
 }
 
+// Point bars accrete on the inside of a bend. Track the bend over tens of
+// metres so neighbouring rows describe one bank rather than separate heaps.
+// One spatial lookup serves the soil colours, Blender reference and grasses.
+export function bayinPointBars(reaches){
+ const cells=new Map(),cell=40;
+ const key=(i,j)=>i+256*j;
+ for(const rows of [...bayinFloodWater(false),...reaches.water(false)]){
+  let length=0;
+  for(let i=0;i<rows.length-1;i++){
+   const a=rows[i],b=rows[i+1],dx=b.x-a.x,dz=b.z-a.z,span=Math.hypot(dx,dz);
+   if(span<.01)continue;
+   const before=rows[Math.max(0,i-7)],after=rows[Math.min(rows.length-1,i+7)];
+   const turn=((after.x+before.x-2*a.x)*dz-(after.z+before.z-2*a.z)*dx)/span;
+   const extent=Math.max(a.width,b.width)*1.78+span;
+   const segment={a,b,dx,dz,span,length,turn:Math.tanh(turn*.14)};
+   for(let j=Math.floor((a.z-extent)/cell);j<=Math.floor((a.z+extent)/cell);j++){
+    for(let k=Math.floor((a.x-extent)/cell);k<=Math.floor((a.x+extent)/cell);k++){
+     const id=key(k,j);
+     if(!cells.has(id))cells.set(id,[]);
+     cells.get(id).push(segment);
+    }
+   }
+   length+=span;
+  }
+ }
+ return function shore(x,z,out){
+  out.lift=out.silt=out.turf=out.seep=0;
+  out.stage=-Infinity;
+  const nearby=cells.get(key(Math.floor(x/cell),Math.floor(z/cell)));
+  if(!nearby)return out;
+  let best=Infinity,section,t=0;
+  for(const line of nearby){
+   const {a,dx,dz,span}=line,px=x-a.x,pz=z-a.z;
+   const u=clamp((px*dx+pz*dz)/(span*span));
+   const d2=(px-u*dx)**2+(pz-u*dz)**2;
+   if(d2>=best)continue;
+   best=d2;section=line;t=u;
+  }
+  if(!section)return out;
+  const {a,b,dx,dz,turn,length,span}=section;
+  const across=Math.sqrt(best)/mix(a.width,b.width,t);
+  if(across<1.16&&mix(a.flow,b.flow,t)>.44)out.stage=mix(a.y,b.y,t);
+  // Preserve a continuously open thalweg and the dry ground above the bank.
+  if(across<=.23||across>=1.75)return out;
+  const side=Math.sign((x-a.x)*dz-(z-a.z)*dx);
+  const along=length+t*span;
+  const bend=side*turn;
+  const reach=smooth(.43,.82,mix(a.flow,b.flow,t));
+  const eddy=Math.sin(.059*along+.023*a.x+1.14*side)+.56*Math.sin(.167*along-.036*a.z);
+  const catchment=smooth(-.76,.80,bend+.66*eddy);
+  const ridge=1.07-.28*catchment+.11*Math.cos(.177*along+.043*z);
+  const shore=smooth(.23,.49,across)*(1-smooth(1.27,1.75,across))*reach;
+  const tongue=(1-smooth(.03,.27+.25*catchment,Math.abs(across-ridge)))*shore;
+  const tail=smooth(.83,1.13,across)*(1-smooth(1.28,1.72,across))*shore;
+  out.lift=tongue*(.20+2.31*catchment)+tail*(.34+.44*eddy);
+  out.silt=Math.min(1,.81*tongue+.36*shore);
+  out.turf=Math.max(tail,tongue*catchment*.82);
+  out.seep=Math.max(.67*tail,shore*(1-.74*tongue));
+  return out;
+ };
+}
+
 export function bayinReachPlantBands(low=false,water=bayinFloodWater(low)){
  const rows=[],stride=low?8:5.1;
  for(const stream of water)for(const [i,row] of stream.entries()){

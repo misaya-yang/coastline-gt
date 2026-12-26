@@ -12,6 +12,15 @@ const tau=2*Math.PI;
 const clamp=x=>Math.min(1,Math.max(0,x));
 const generator=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 
+// Mill, wheel, sorting shed and the timber access off the right verge.
+// These are shared by the long and short alignments. The view from the
+// left bank crosses the space in front of the wheel, not the entire glade.
+function millAccess(s,d,margin){
+ if(d>=0||s>197)return false;
+ return ((s-115)/(34+margin))**2+((d+30)/(16+margin))**2<1||
+   ((s-163)/(24+margin))**2+((d+24)/(9+margin))**2<1;
+}
+
 // The original timber stands are spaced for full-grown trees. Fill the
 // sunlit margins and moist benches with uneven-age regeneration, following
 // terrain contours instead of placing an equally wide row down each verge.
@@ -53,33 +62,44 @@ export function alderSuccession(track,ground,datum,landmarks,stems,low){
  };
  for(const side of [-1,1]){
   const cursor=generator(179032+side*3197);
-  for(let s=199;s<track.length-65;s+=11+cursor()*15){
+  // Keep the survey of the established groves. The mill reach has a
+  // separate regeneration age, extending across the start/finish seam.
+  const regen=generator(810772+side*3041);
+  const sections=[];
+  for(let s=199;s<track.length-65;s+=11+cursor()*15)sections.push(s);
+  for(let s=-65;s<199;s+=7+regen()*9)sections.push(s<0?track.length+s:s);
+  for(const s of sections){
    const q=track.sample(s),sn=Math.sin(q.yaw),cs=Math.cos(q.yaw);
+   const millReach=s<199||s>track.length-65;
    if(grand&&(s>4240&&s<4505||s>5060&&s<5200||s>5530&&s<5675))continue;
-   for(let band=0;band<3;band++){
+   // Alder poles colonise a broken fringe on the moist side of the
+   // nearest cut. Unlike the nursery this thin layer follows drainage,
+   // with whole dry runs left open to the stands across the valley.
+   for(let band=0;band<(millReach?3:4);band++){
     const seed=Math.round(169.7*s)+band*15173+side*207;
-    const random=generator(seed),young=band===0,back=band===2;
-    const d=side*(young?14+random()*11:back?72+random()*99:30+random()*29);
+    const random=generator(seed),edge=band===3,young=band===0||edge,back=band===2;
+    const d=side*(edge?14.4+random()*5.3:young?14+random()*11:back?72+random()*99:30+random()*29);
     const x=q.x+cs*d,z=q.z-sn*d,y=ground(x,z);
     const habitat=forestHabitat(s,track.length,side,x,z);
     const dx=ground(x+4,z)-ground(x-4,z),dz=ground(x,z+4)-ground(x,z-4);
     const hollow=clamp(.51+.43*((ground(x+5,z)+ground(x-5,z)+ground(x,z+5)+ground(x,z-5))*.25-y));
     const wet=clamp(.74*hollow+.54*clamp(1.-Math.abs(z-alderCreek(x))/61));
     const grove=clamp(.28+.59*habitat.density+.26*wet+.12*Math.sin(.031*x+.039*z));
-    if(random()>grove+(young?.08:0)||y>208)continue;
+    if(edge&&.57*wet+.43*habitat.density+.16*Math.sin(.033*x-.057*z)<.35)continue;
+    if(random()>grove+(young?.08:0)+(millReach?.38:0)||y>208)continue;
     const angle=(Math.hypot(dx,dz)<.22?random()*tau:Math.atan2(dz,dx)+Math.PI*.5)+(random()-.5)*.68;
     const along=Math.cos(angle),across=Math.sin(angle);
-    const length=young?9+random()*8:back?32+random()*32:17+random()*11;
-    const hardwood=!back&&random()<(young?.30:.18)+.44*wet;
-    const height=(young?6.4+random()*5.7:back?17+random()*16:10+random()*11)*habitat.height;
-    const count=young?10:back?18:13;
+    const length=edge?5+random()*6:young?9+random()*8:back?32+random()*32:17+random()*11;
+    const hardwood=edge||!back&&random()<(young?.30:.18)+.44*wet;
+    const height=(edge?5.2+random()*4.5:young?6.4+random()*5.7:back?17+random()*16:10+random()*11)*habitat.height;
+    const count=edge?6:young?10:back?18:13;
     for(let i=0;i<count;i++){
      const a=i*2.4+random(),r=Math.sqrt(random()),u=length*r*Math.cos(a),v=length*r*Math.sin(a)*.57;
      const px=x+along*u-across*v,pz=z+across*u+along*v;
      const age=.49+.39*random()+.25*(1.-r),ink=random(),yaw=tau*random();
-     const broad=hardwood?ink>.16:!back&&ink<.14;
-     const h=broad?Math.min(12.2,Math.max(3.9,height*age)):Math.max(3.1,height*age);
-     const w=h*(broad?1.12+.32*ink:.81+.26*ink);
+     const broad=edge|| (hardwood?ink>.16:!back&&ink<.14);
+     const h=broad?Math.min(13.4,Math.max(3.9,height*age*(.94+.21*wet))):Math.max(3.1,height*age);
+     const w=h*(broad?1.04+.34*ink:.81+.26*ink);
      if(low&&i%2)continue;
      const distance=datum?.near?.(px,pz)?.d??Math.abs(track.project(px,pz).lateral);
      if(distance<track.width+5.9+.44*w||distance>215)continue;
@@ -87,23 +107,33 @@ export function alderSuccession(track,ground,datum,landmarks,stems,low){
      if(grand&&(Math.hypot(px-675,pz-155)<112||
          Math.hypot((px-74)/157,(pz-495)/62)<1||
          Math.hypot((px-796)/106,(pz+448)/115)<1))continue;
-     const station=s+(px-q.x)*sn+(pz-q.z)*cs;
+     const onRoad=s+(px-q.x)*sn+(pz-q.z)*cs;
+     const station=millReach?(onRoad+track.length)%track.length:onRoad;
+     if(millReach&&(millAccess(station,side*distance,.51*w)||
+        side<0&&station>25&&station<155&&distance<Math.min(62,station*.38+4.5+.5*w)))continue;
      if(decks.some(([at,off,wd,len])=>((station-at)/(len+4))**2+((side*distance-off)/(wd+4))**2<1))continue;
      const py=ground(px,pz);
-     if(!Number.isFinite(py)||py<11.5||py>203||reserved(px,pz,py+h,w)||!waterFree(px,pz,py))continue;
+     if(!Number.isFinite(py)||py<(millReach||edge?9.1:11.5)||py>203||reserved(px,pz,py+h,w)||!waterFree(px,pz,py))continue;
      const root=Math.max(.22,.026*w);
      const a0=ground(px-root,pz),a1=ground(px+root,pz),b0=ground(px,pz-root),b1=ground(px,pz+root);
      if(Math.hypot(a0-a1,b0-b1)>2.14*root||!taken.add(px,pz,1.43+.185*w))continue;
      const place={x:px,z:pz,y:Math.min(py,a0,a1,b0,b1)-.062,s:station,lateral:side*distance,
       distance,height:h,yaw,young:h<14,old:h>20};
      if(broad){
-      riparian.push({...place,aspect:w/h,species:'river',variant:i%3,watershed:true,
+      riparian.push({...place,aspect:w/h,species:'river',variant:i%3,watershed:true,edge,
        color:wet>.55?0xb7c999:0xc3c398});
      }else if(distance>109){
       ridge.push({...place,ink,kind:ink<.28?1:wet>.45?2:0,width:w,radius:Math.hypot(.56*h,.63*w)});
      }else{
+      // Sheltered second growth fills the gap beneath the taller light-
+      // demanding pines. Follow humid draws and the lee side of slopes
+      // across both alignments, leaving dry gaps to the open pine forms.
+      const lee=clamp(.27+.48*wet+.15*Math.sin(.033*x-.024*z)+.10*Math.cos(.062*z+.01*x));
+      const sheltered=h>6.5&&(ink<lee||millReach&&h>11);
+      const habit=sheltered?{interiorHemlock:Number(h>16&&ink<.42)}:
+       {seedling:h<6?0:h<16?1+Number(ink>.44):3};
       conifers.push({...place,type:h>15?2:1,width:w,community:h<11?2:3,
-       seedling:h<6?0:h<16?1+Number(ink>.44):3,color:young?0xa7bb9f:0xa3b3a1});
+       ...habit,color:young?0xa7bb9f:0xa3b3a1});
      }
     }
    }
@@ -115,15 +145,15 @@ export function alderSuccession(track,ground,datum,landmarks,stems,low){
 export function alderSkirtSites(track,ground,datum,landmarks,stems,low){
  const group={sword:[],brush:[]},grand=track.layout==='grand';
  const decks=alderTimberClearings(track),mill=landmarks?.sawmill;
- const occupied=new Set();
- const stationMin=grand?153:150;
- function colony(s,side,x,z,radius,age,moisture,seed){
+ const occupied=new Set(),wash={},stream={},field={};
+ function colony(s,side,x,z,radius,age,moisture,seed,skirt=false){
   const random=generator(seed);
-  if(s<stationMin||s>track.length-38||grand&&s>4270&&s<4486)return;
+  if(grand&&s>4270&&s<4486)return;
   const patch=clamp(.48+.32*Math.sin(.072*x+.044*z)+.26*Math.cos(.091*z-.038*x));
   const gap=clamp(.51+.32*Math.cos(.027*x-.037*z)+.25*Math.sin(.041*z+.15));
   const wet=clamp(.23+.25*age+.36*moisture+.33*patch);
-  if(random()>clamp(.25+.43*wet+.45*gap-.23*(1-patch)))return;
+  const millReach=s<198||s>track.length-65;
+  if(random()>clamp(.25+.43*wet+.45*gap-.23*(1-patch)+(millReach?.27:skirt?.16:0)))return;
   const dx=ground(x+1,z)-ground(x-1,z),dz=ground(x,z+1)-ground(x,z-1);
   const angle=Math.atan2(dz,dx)+Math.PI*.5+(random()-.5)*.85;
   const u=Math.cos(angle),v=Math.sin(angle),size=.67+random()*.65;
@@ -135,20 +165,23 @@ export function alderSkirtSites(track,ground,datum,landmarks,stems,low){
    const px=x+along*u-cross*v,pz=z+along*v+cross*u;
    const k=Math.floor(px/1.04)+Math.floor(pz/1.04)*4096;
    const shade=random(),variation=random(),yaw=random()*tau;
-   const bush=shade>.49+.23*wet||age<.18&&i%3===2;
-   const height=(bush?.74+variation*1.19:.34+variation*.69)*size*(.74+.43*wet);
+   const bush=(shade>.49+.23*wet||age<.18&&i%3===2)&&!(s<162&&side<0&&s>24);
+   const height=(bush?.74+variation*1.19:.34+variation*.69)*size*(.74+.43*wet)*(skirt?1.22-.38*r/radius:1);
    if(occupied.has(k)||low&&i%3===2)continue;
    const d=datum.near(px,pz)?.d??Math.abs(track.project(px,pz).lateral);
    if(d<track.width+3.6+height*1.18||d>(low?37:52))continue;
+   if(millReach&&millAccess(s,side*d,height))continue;
    if(mill&&Math.hypot(px-mill.x,pz-mill.z)<25)continue;
-   if(grand&&(alderLandingIsClear(px,pz,true)||alderOnLandingSpur(px,pz,1.5)))continue;
+   if(grand&&(alderLandingIsClear(px,pz,true)||alderOnLandingSpur(px,pz,1.5)||
+    alderOutwashLandingAt(px,pz,1.4)||alderOutwashAt(px,pz,wash).water>.12||
+    alderCedarCreekAt(px,pz,stream,field).stream>.1))continue;
    if(decks.some(([at,off,w,l])=>((s-at)/(l+radius))**2+((side*d-off)/(w+2.5))**2<1))continue;
    const y=ground(px,pz);
    if(Math.abs(pz-alderCreek(px))<12&&y<alderWater(px)+.42)continue;
    const dx=ground(px+.50,pz)-ground(px-.50,pz),dz=ground(px,pz+.50)-ground(px,pz-.50);
    if(!Number.isFinite(y)||Math.hypot(dx,dz)>.82)continue;
    const layer=bush?'brush':'sword';
-   const tint=bush?(variation>.60?0xe2e2be:0xc1d0b9):(shade>.36?0xdde1b5:0xb1cbac);
+   const tint=bush?(variation>.60?0xcedeaf:0xa9c2ad):(shade>.36?0xd3d9a1:0xa9c6ab);
    group[layer].push({x:px,z:pz,y:y-.106*height,dx,dz,scale:height,tint,shade:.31+.50*age,yaw,d});
    occupied.add(k);
   }
@@ -161,11 +194,38 @@ export function alderSkirtSites(track,ground,datum,landmarks,stems,low){
   const age=clamp(p.height/27),shade=p.species==='river'?1:age*.83;
   colony(p.s,Math.sign(p.lateral),p.x,p.z,3.6+4.6*age,age,shade,seed);
  }
+ // The fern edge reaches beyond individual root flares on the protected
+ // side of a slope. Repeated contour beds converge in swales and open
+ // out where the rocky crest sheds water. Their footprint is independent
+ // of the road's lateral mesh samples and doesn't form parallel stripes.
+ for(const side of [-1,1]){
+  const drift=generator(197327+side*3317);
+  for(let s=3;s<track.length;s+=6+13*drift()){
+   const q=track.sample(s),sn=Math.sin(q.yaw),cs=Math.cos(q.yaw);
+   const d=side*(track.width+5.8+12*drift()**1.4);
+   const x=q.x+cs*d,z=q.z-sn*d,y=ground(x,z);
+   const hollow=(ground(x+4,z)+ground(x-4,z)+ground(x,z+4)+ground(x,z-4))*.25-y;
+   const wet=clamp(.43+1.1*hollow+.19*Math.sin(.081*x+.069*z));
+   const slope=Math.hypot(ground(x+2,z)-ground(x-2,z),ground(x,z+2)-ground(x,z-2))*.25;
+   if(slope>.89||wet<.18&&slope>.29)continue;
+   const radius=4.7+4.1*wet,age=clamp(.28+.45*slope+.25*wet);
+   const seed=Math.round(s*8189+side*6967);
+   colony(s,side,x,z,radius,age,wet,seed,true);
+   if(wet<.40||low)continue;
+   const span=Math.min(10,radius*(.79+drift()));
+   const shift=side*(.8+3.5*drift());
+   colony(s+span,side,x+sn*span+cs*shift,z+cs*span-sn*shift,radius*.73,age,wet,seed+6983,true);
+  }
+ }
  // On the open inner bank, collect in shallow depressions along the toe.
  for(const side of [-1,1]){
   const random=generator(36298+side*131);
-  for(let s=stationMin;s<track.length;s+=4.6+random()*7.1){
-   const p=track.sample(s),d=side*(track.width+6.3+10.7*random()**1.77);
+  const sections=[];
+  for(let s=grand?153:150;s<track.length;s+=4.6+random()*7.1)sections.push([s,random()]);
+  const bed=generator(48715+side*9281);
+  for(let s=0;s<151;s+=2.7+bed()*4.2)sections.push([s,bed()]);
+  for(const [s,r] of sections){
+   const p=track.sample(s),d=side*(track.width+6.3+10.7*r**1.77);
    const x=p.x+Math.cos(p.yaw)*d,z=p.z-Math.sin(p.yaw)*d;
    const hollow=.25*(ground(x+3,z)+ground(x-3,z)+ground(x,z+3)+ground(x,z-3))-ground(x,z);
    const wet=clamp(.52+hollow*1.35);
@@ -190,7 +250,7 @@ export function alderSedgeSites(track,ground,datum,landmarks){
  const sites=[],grand=track.layout==='grand',decks=alderTimberClearings(track),mill=landmarks?.sawmill;
  for(const side of [-1,1]){
   const rng=generator(61703+side*356);
-  for(let s=157;s<track.length-35;s+=4.6+3.1*rng()){
+  for(let s=0;s<track.length;s+=4.6+3.1*rng()){
    if(grand&&s>4281&&s<4490)continue;
    const q=track.sample(s),sn=Math.sin(q.yaw),cs=Math.cos(q.yaw);
    const d=side*(track.width+4.2+8.1*rng()**2);
@@ -209,7 +269,8 @@ export function alderSedgeSites(track,ground,datum,landmarks){
     const px=x+u*Math.sin(yaw)+v*Math.cos(yaw),pz=z+u*Math.cos(yaw)-v*Math.sin(yaw);
     const height=(.31+.49*rng()+.32*water+.16*opening)*(1.18-.51*r);
     const clear=datum.near(px,pz).d;
-    if(clear<track.width+3.54+height*1.36||mill&&Math.hypot(px-mill.x,pz-mill.z)<24)continue;
+    if(clear<track.width+3.54+height*1.36||mill&&Math.hypot(px-mill.x,pz-mill.z)<24||
+       millAccess(s+u,side*clear,height))continue;
     if(grand&&(alderLandingIsClear(px,pz)||alderOnLandingSpur(px,pz,.9)||alderOutwashLandingAt(px,pz,2)))continue;
     if(decks.some(([at,off,w,l])=>((s+u-at)/(l+1.5))**2+((side*clear-off)/(w+2))**2<1))continue;
     const bed=ground(px,pz);

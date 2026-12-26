@@ -24,7 +24,7 @@ import {alderTimberClearings,mountAlderTimber} from './alder-timber.mjs';
 import {planAlderUnderstory,mountAlderUnderstory} from './woodland-v98/alder-understory.mjs';
 import {alderPines,alderTrees,loadAlderPines} from './woodland-v98/alder-pines.mjs';
 import {alderVineMaple} from './woodland-v98/vine-maple.mjs';
-import {eastForkNames,hemlockNames,loadAlderHemlocks} from './woodland-v98/alder-hemlocks.mjs';
+import {eastForkNames,hemlockNames,loadAlderHemlocks,loadRedAlders} from './woodland-v98/alder-hemlocks.mjs';
 import {mountAlderDuffBanks} from './woodland-v98/alder-duff-banks.mjs';
 import {plantCutbankToe,plantCutbankRegrowth,plantAlderSouthToe,mountAlderToeShale} from './alder-cutbank.mjs';
 import {organiseAlderReaches,mountAlderFloodplain} from './alder-reaches.mjs';
@@ -427,21 +427,22 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
  const wood=canLoadCoastal()?coastalTexture(T,'pine-bark.webp',true,true).catch(()=>null):null;
  const barkRelief=!low&&canLoadCoastal()?coastalTexture(T,'pine-bark-height.webp',false,true).catch(()=>null):null;
  const alder=canLoadCoastal()?coastalTexture(T,'regions/akina-broadleaf.webp').catch(()=>null):null;
- // The nursery and live alder carry whole branches, while small shrubs
- // keep the original leaf-sized photograph. Low uses existing compact maps.
+ // On the compact geometry each conifer spray spans a much longer branch.
+ // Keep its cutout at full size to avoid opaque triangular fans. Low skips
+ // the normal, hardwood branch and bark scans and uses the small leaf map.
+ const laterals=alderFirLaterals(T);
  const scans=!low&&canLoadCoastal()?Promise.all([
-  alderFirLaterals(T),
+  laterals,
   coastalTexture(T,'woodland-v98/fir-sprays-normal.webp',false).catch(()=>null),
   coastalTexture(T,'woodland-v98/alder-boughs.webp').catch(()=>null),
   coastalTexture(T,'port-industrial/street-tree-bark.webp',true,true).catch(()=>null)
- ]):[];
- const photograph=low?alderForestNeedles(T):
-  Promise.resolve(scans).then(([spray])=>spray??alderForestNeedles(T));
+ ]):Promise.all([laterals]);
+ const photograph=laterals.then(spray=>spray??alderForestNeedles(T));
  const maple=withMaple?alderVineMaple(T,low):null,hemlock=withHemlock?loadAlderHemlocks(T,low):null;
  const creekMaple=withCreekMaple?alderVineMaple(T,low,true):null;
  const eastFork=withEastFork?loadAlderHemlocks(T,low,true):null;
- const ready=Promise.all([photograph,wood,barkRelief,loadAlderPines(T,low),alder,leaves.photo,maple,hemlock,creekMaple,eastFork,scans]).then(
-  ([leaf,trunk,relief,pines,leafAtlas,pineAtlas,mapleModels,hemlocks,creekMaples,eastModels,[spray,normal,boughs,alderBark]])=>{
+ const ready=Promise.all([photograph,wood,barkRelief,loadAlderPines(T,low),alder,leaves.photo,maple,hemlock,creekMaple,eastFork,scans,loadRedAlders(T,low)]).then(
+  ([leaf,trunk,relief,pines,leafAtlas,pineAtlas,mapleModels,hemlocks,creekMaples,eastModels,[spray,normal,boughs,alderBark],forks])=>{
   if(leaf)for(const mat of [needle,far]){mat.map=leaf;mat.needsUpdate=true;}
   if(trunk){
    bark.map=trunk;
@@ -469,7 +470,7 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
   if(spray)for(const mat of [needle,far,pineNeedle]){
    mat.map=spray;
    mat.color.setRGB(.80,.68,.91);
-   mat.alphaTest=mat===far?.403:.434;
+   mat.alphaTest=low?.363:mat===far?.403:.434;
    if(normal&&mat!==far){
     mat.normalMap=normal;
     mat.normalScale.set(.76,.76);
@@ -479,6 +480,11 @@ function alderPack(T,low,withMaple,withHemlock,withCreekMaple,withEastFork){
   for(const mat of [bark,needle,far,pineNeedle])shapeAlderCrown(T,mat);
   const trees=pines??[models[1],models[1],models[2],models[0]];
   const all=[...models,...trees];
+  // All three distances share the trunk and primary forks. Retain the
+  // open alder from the mixed pine pack if a dedicated mesh is missing.
+  if(pines&&forks)for(const [i,tiers] of forks.entries()){
+   all[broadleafIndex+i]=tiers;
+  }
   if(mapleModels&&pines)all[mapleIndex]=mapleModels;
   if(withHemlock){
    all[hemlockIndex]=hemlocks?.[0]??pines?.[2]??models[1];
@@ -656,17 +662,17 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   color.setHex(site.color).multiplyScalar(leafTone);
   // Damp, shaded lows keep the blue-green older needles. Exposed margins
   // show a brighter yellow flush. Variation is coherent across a grove.
+  const broad=type===mapleIndex||type===creekMapleIndex||type===broadleafIndex||type===broadleafIndex+1;
   if(!low){
    const opening=patch(.017*site.x+11,.019*site.z+47);
    const tree=patch(.162*site.x-1.8,.158*site.z+5.3);
    const flush=.49*opening+.28*tree+.23*Number(site.young);
-   const broad=type===mapleIndex||type===creekMapleIndex||type===broadleafIndex||type===broadleafIndex+1;
    color.r*=broad?.86+.43*flush:.74+.62*flush;
    color.g*=broad?.89+.18*flush:.89+.17*flush;
    color.b*=broad?1.20-.47*flush:1.48-.73*flush;
   }
   tiles.get(id).push({type,height:site.height,young:site.young,position:new T.Vector3(site.x,site.y+site.height*.50,site.z),
-   radius:Math.hypot(site.height*.52,site.width*.36),matrix:temp.matrix.clone(),tint:color.clone(),tier:1,rank:0});
+   radius:Math.hypot(site.height*.60,site.width*(broad?.76:.40)),matrix:temp.matrix.clone(),tint:color.clone(),tier:1,rank:0});
   counts[type]++;
  }
  for(const site of sites.conifers)gather(site,pineType(track,site));
@@ -789,7 +795,8 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
    if(d2>visibleRange**2||!inProbe&&camera.isCamera&&!frustum.intersectsSphere(bounds.set(row.position,row.radius)))continue;
    const swept=row.type===hemlockIndex||row.type===hemlockIndex+1||row.type>=eastForkIndex;
    const scale=row.height*focal;
-   const near=(swept?clamp(scale/.40,27,63):clamp(row.height*1.3+24,36,60))+
+   const alder=row.type===broadleafIndex||row.type===broadleafIndex+1;
+   const near=(alder?clamp(scale/.24,19,46):swept?clamp(scale/.40,27,63):clamp(row.height*1.3+24,36,60))+
     (row.tier===0?3:-2);
    const middle=(swept?clamp(scale/.17,56,118):clamp(row.height*2.25+46,72,136))+
     (row.tier===2?-3:4);

@@ -1,4 +1,5 @@
 import {groundBounce} from './ground-bounce.mjs';
+import {terrainSunView,selectTerrainCasters,terrainSunShader} from './terrain-sun.mjs';
 import {readDaySky,skySectors,cloudCover,applyCover,projectSurveyClouds} from './cloud-cover.mjs';
 import {analyticFogBeam} from './night-lighting.mjs';
 // Static visibility of the solar disc and the diffuse sky. All nine views are
@@ -112,14 +113,31 @@ const skyShader=`
   float rearAccess;
  #endif
  uniform float siteSun;
+ #ifdef TERRAIN_SUN
+  const vec2 siteChart=vec2(4.);
+ #else
+  const vec2 siteChart=vec2(4.,3.);
+ #endif
  float sector(int i,vec3 p,vec2 tile,float size){
    vec3 clip=(siteClip[i]*vec4(p,1.)).xyz;
-   float rim=max(abs(clip.x),abs(clip.y));
+   float rim=max(abs(clip.z),max(abs(clip.x),abs(clip.y)));
    if(rim>.997)return 1.;
-   vec2 uv=(tile+size*(clip.xy*.5+.5))/vec2(4.,3.);
+   vec2 uv=(tile+size*(clip.xy*.5+.5))/siteChart;
    float lit=texture(siteDepth,vec3(uv,clip.z*.5+.5));
    return mix(lit,1.,smoothstep(.86,.997,rim));
  }
+ #ifdef TERRAIN_SUN
+ uniform mat4 terrainClip;
+ uniform vec3 rangePixelX,rangePixelY;
+ uniform vec2 rangePitch;
+ float mountainBeam(vec3 q){
+   vec3 c=(terrainClip*vec4(q,1.)).xyz;
+   float rim=max(abs(c.z),max(abs(c.x),abs(c.y)));
+   if(rim>=.997)return 1.;
+   float open=texture(siteDepth,vec3(vec2(.75,.25)+c.xy*.25,.5+.5*c.z-1.35*rangePitch.y));
+   return mix(open,1.,smoothstep(.87,.997,rim));
+ }
+ #endif
  // Four short-range quadrature samples through the existing solar tile.
  // Keep the sample centres close to the eye on long views. A branch can
  // shade the first few metres of a valley, never the mountain behind it.
@@ -131,7 +149,18 @@ const skyShader=`
                      sector(0,origin+path*.375,vec2(0.),2.)+
                      sector(0,origin+path*.625,vec2(0.),2.)+
                      sector(0,origin+path*.875,vec2(0.),2.));
-   return mix(1.,through,span/distanceM*smoothstep(24.,62.,distanceM));
+   float beyond=1.;
+   #ifdef TERRAIN_SUN
+    if(distanceM>154.){
+     vec3 top=origin+path;
+     vec3 tail=ray-path;
+     // A gorge shades entire columns of air behind the local canopy.
+     // Store world-space shafts, including in the rear-view and cube probes.
+     beyond=.25*(mountainBeam(top+.125*tail)+mountainBeam(top+.375*tail)+
+                  mountainBeam(top+.625*tail)+mountainBeam(top+.875*tail));
+    }
+   #endif
+   return mix(beyond,through,span/distanceM*smoothstep(24.,62.,distanceM));
  }
  // The moving near shadow is an orthographic map. Let the static survey
  // carry the outer edge, including along cliffs at a grazing sun angle.
@@ -148,6 +177,7 @@ const skyShader=`
    float z=centre.z+dot(tap-centre.xy,slope);
    return texture(siteDepth,vec3((tap+.5)*scale,z));
  }
+ ${terrainSunShader}
  float siteSunlight(vec3 p,vec3 n){
    vec3 dir=siteDir[0].xyz;
    #ifdef SITE_HEIGHTFIELD
@@ -176,10 +206,16 @@ const skyShader=`
    vec2 slope=vec2(dot(surface,sunPixelX),dot(surface,sunPixelY))*divisor;
    slope=clamp(slope,vec2(-.003),vec2(.003));
    vec3 projected=(siteClip[0]*vec4(p+lift*n+.069*dir,1.)).xyz;
-   float rim=max(abs(projected.x),abs(projected.y));
+   float rim=max(abs(projected.z),max(abs(projected.x),abs(projected.y)));
+   #ifdef TERRAIN_SUN
+    float local=1.-smoothstep(.86,.997,rim);
+    float deep=rangeLight(p,n,local);
+    if(rim>.997)return mix(1.,deep,siteSun);
+   #else
    if(rim>.997)return 1.;
+   #endif
    vec2 scale=1./vec2(textureSize(siteDepth,0));
-   vec3 centre=vec3((projected.xy+1.)/(vec2(4.,3.)*scale)-.5,.5+.5*projected.z);
+   vec3 centre=vec3((projected.xy+1.)/(siteChart*scale)-.5,.5+.5*projected.z);
    vec2 f=fract(centre.xy);
    float a=mix(solarTap(centre,vec2(0.,0.),slope,scale),solarTap(centre,vec2(1.,0.),slope,scale),f.x);
    float b=mix(solarTap(centre,vec2(0.,1.),slope,scale),solarTap(centre,vec2(1.,1.),slope,scale),f.x);
@@ -190,6 +226,10 @@ const skyShader=`
     // still blocks the beam, while the live shadow resolves local twigs.
     float edge=texture(siteDepth,vec3((centre.xy+.5)*scale,centre.z-2./${span}.));
     solar+=.44*max(0.,edge-solar);
+   #endif
+   #ifdef TERRAIN_SUN
+    // Local leaf transmission cannot open up a distant mountain shadow.
+    solar=min(solar,deep);
    #endif
    return mix(1.,solar,siteSun);
  }
@@ -205,7 +245,11 @@ const skyShader=`
     float aperture=.0,total=.0;
    #endif
    for(int i=1;i<=8;i++){
+    #ifdef TERRAIN_SUN
+     vec2 tile=vec2((i-1)%4,2+(i-1)/4);
+    #else
     vec2 tile=i<=4 ? vec2(2+(i-1)%2,(i-1)/2):vec2(i-5,2);
+    #endif
     vec3 ray=siteDir[i].xyz;
     float cosine=dot(ray,n);
     float w=(.065+max(0.,cosine)/ray.y)*siteDir[i].w;
@@ -273,11 +317,19 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
  const sky=daylight&&(terrain.climate||photo?.sheet)?cloudCover(T,track,terrain.sky,layout[0].direction,photo):null;
  const bounce=weather==='clear'&&(track.day||['ginestre','city','alpine','bayin','forest'].includes(track.circuitId)||terrain.sky?.material?.uniforms?.layerHaze)?
   groundBounce(T,renderer,track,terrain.sun,layout[0],sky):null;
- const depth=new T.DepthTexture(size*4,size*3,T.UnsignedShortType);
+ const distant=daylight&&terrain.sky&&!terrain.air?terrainSunView(T,layout[0]):null;
+ // Storm volumes and compact renderers retain the original 4 by 3 atlas.
+ // In clear daylight pack the sky sectors in two rows above the suns.
+ const rows=distant?4:3;
+ if(distant)for(let i=1;i<layout.length;i++){
+  layout[i].x=(i-1)%4;
+  layout[i].y=2+Math.floor((i-1)/4);
+ }
+ const depth=new T.DepthTexture(size*4,size*rows,T.UnsignedShortType);
  depth.compareFunction=T.LessEqualCompare;
  depth.minFilter=depth.magFilter=T.LinearFilter;
  depth.name='World / sunlight and open sky';
- const atlas=new T.WebGLRenderTarget(size*4,size*3,{depthTexture:depth,format:T.RedFormat,depthBuffer:true});
+ const atlas=new T.WebGLRenderTarget(size*4,size*rows,{depthTexture:depth,format:T.RedFormat,depthBuffer:true});
  const {cam,size:tilesAcross}=layout[0];
  const metresToDepth=1/((cam.far-cam.near)*tilesAcross*size);
  const sunTexel=Math.max(cam.right-cam.left,cam.top-cam.bottom)/(tilesAcross*size);
@@ -288,6 +340,13 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
   siteDir:{value:layout.map(({direction:d},i)=>new T.Vector4(d.x,d.y,d.z,i===0?sunTexel:(sectors?.weights[i-1]??1)))},
   siteSun:{value:track.circuitId==='akina'&&!track.day?0:weather==='clear'?.90:.35}};
  const survey=sky&&['bayin','alpine'].includes(track.circuitId)?projectSurveyClouds(T,terrain.group,sky):null;
+ if(distant){
+  const c=distant.cam,w=(c.right-c.left)/(2*size),h=(c.top-c.bottom)/(2*size),z=c.far-c.near;
+  uniforms.terrainClip={value:distant.projection};
+  uniforms.rangePitch={value:new T.Vector2(Math.max(w,h),1/z)};
+  uniforms.rangePixelX={value:new T.Vector3().setFromMatrixColumn(c.matrixWorld,0).multiplyScalar(w/z)};
+  uniforms.rangePixelY={value:new T.Vector3().setFromMatrixColumn(c.matrixWorld,1).multiplyScalar(h/z)};
+ }
  const direct='getDirectionalLightInfo( directionalLight, directLight );';
  const patched=new WeakSet();
  function attach(m){
@@ -298,6 +357,7 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
    old.call(this,s,r);
    if(!s.fragmentShader.includes('#include <lights_fragment_end>'))return;
    Object.assign(s.uniforms,uniforms);
+   if(distant)s.defines={...s.defines,TERRAIN_SUN:1};
    if(weather==='rain'&&s.uniforms.mesaDrainage)
     s.defines={...s.defines,PASS_WET_APERTURE:1};
    // Scope the horizon to daylight. Fog lamps and headlamps must still
@@ -308,7 +368,7 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
      'directionalLightShadow.shadowIntensity*localShadowWeight(vDirectionalShadowCoord[ i ]),')
     .replace(direct,direct+`
      directLight.color*=siteSunlight(cameraPosition+geometryPosition*mat3(viewMatrix),
-                                    nonPerturbedNormal*mat3(viewMatrix));`)
+                                    nonPerturbedNormal*mat3(viewMatrix))${sky?'*cloudLight':''};`)
     .replace('#include <lights_fragment_end>',attenuate);
    // The Alpine headwall uses two additional schist samplers. As for the
    // other survey meshes, evaluate the fog lamp distribution analytically
@@ -325,18 +385,24 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
    if(sky)applyCover(s,sky,survey?.has(m));
    if(bounce)bounce.attach(s,m);
   };
-  m.customProgramCacheKey=()=>key+'|site-visibility/'+weather+(sectors?'|measured-sky':'')+(sky?'|projected-clouds':'')+(bounce?'|ground-return':'');
+  m.customProgramCacheKey=()=>key+'|site-visibility/'+weather+(distant?'|terrain-sun':'')+(sectors?'|measured-sky':'')+(sky?'|projected-clouds':'')+(bounce?'|ground-return':'');
   m.needsUpdate=true;
  }
  function capture(){
   const survey=surveyScene(T,terrain,track),previous=renderer.getRenderTarget(),auto=renderer.autoClear;
   try{
    renderer.autoClear=false;
+   atlas.viewport.set(0,0,atlas.width,atlas.height);
    renderer.setRenderTarget(atlas);renderer.clear();
    for(const {x,y,size:n,cam} of layout){
     atlas.viewport.set(x*size,y*size,n*size,n*size);
     renderer.setRenderTarget(atlas);
     renderer.render(survey.scene,cam);
+   }
+   if(distant&&selectTerrainCasters(survey.scene)){
+    atlas.viewport.set(2*size,0,2*size,2*size);
+    renderer.setRenderTarget(atlas);
+    renderer.render(survey.scene,distant.cam);
    }
    bounce?.capture(survey);
   }finally{

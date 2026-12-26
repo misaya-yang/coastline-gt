@@ -32,6 +32,7 @@ CELESTIAL = {
 }
 HARUNA = {"haruna": ("kloofendal_43d_clear_puresky", 4096, .389, -115)}
 FRUITA = {"canyon": ("rustig_koppie_puresky", 4096, .358, 62)}
+ALDER = {"alder": ("kloofendal_28d_misty_puresky", 4096, .325, 61)}
 LUMA = np.array([.2126, .7152, .0722], dtype=np.float32)
 
 
@@ -87,13 +88,23 @@ def main():
     mode.add_argument("--celestial", action="store_true", help="Rebuild the registered clear-sky lighting set")
     mode.add_argument("--haruna", action="store_true", help="Rebuild the Haruna clear daylight exposure")
     mode.add_argument("--fruita", action="store_true", help="Rebuild Fruita daylight only")
+    mode.add_argument("--alder", action="store_true", help="Rebuild the low-angle Alder Valley daylight")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     sources = {}
-    profiles = HARUNA if args.haruna else FRUITA if args.fruita else CELESTIAL if args.celestial else PROFILES
+    if args.alder:
+        profiles, manifest = ALDER, "alder.sky.json"
+    elif args.haruna:
+        profiles, manifest = HARUNA, "haruna.sky.json"
+    elif args.fruita:
+        profiles, manifest = FRUITA, "canyon.sky.json"
+    elif args.celestial:
+        profiles, manifest = CELESTIAL, "CELESTIAL.json"
+    else:
+        profiles, manifest = PROFILES, "SOURCES.json"
     for region, (identifier, source_width, luma, *angle) in profiles.items():
         hdr = args.originals / (identifier + ".hdr")
-        preserve_rgb = region == "city"
+        preserve_rgb = region in ("city", "alder")
         payload, calibration = bake(hdr, source_width, luma, *angle, preserve_rgb=preserve_rgb)
         if angle:
             w = source_width
@@ -114,7 +125,6 @@ def main():
             sources[region]["low"] = dict(file=lower, width=settings["width"], height=settings["height"],
                                            sha256=digest(small), bytes=len(small))
         print(region, len(payload), calibration)
-    manifest = "haruna.sky.json" if args.haruna else "canyon.sky.json" if args.fruita else "CELESTIAL.json" if args.celestial else "SOURCES.json"
     (args.out / manifest).write_text(json.dumps(sources, indent=2) + "\n")
 
 

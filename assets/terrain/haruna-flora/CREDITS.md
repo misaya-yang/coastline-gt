@@ -49,7 +49,9 @@ material proxy, with no photographic landmarks shipped from those references.
 Rebuild the editable Blender scene and the two instanced mesh packs from the repository root:
 
 ```sh
-blender -b --python-exit-code 4 -P tools/haruna-flora/shoots.py -- /tmp/haruna-shoots.blend
+mkdir -p /tmp/haruna-woodland
+blender -b --python-exit-code 4 -P tools/haruna-flora/shoots.py -- /tmp/haruna-woodland/haruna-shoots.blend
+python3 tools/haruna-flora/pack.py --shoots /tmp/haruna-woodland assets/terrain/haruna-flora
 blender -b --python-exit-code 4 -P tools/haruna-flora/old-growth.py -- \
   /tmp/haruna-woodland assets/terrain/haruna-flora
 ```
@@ -110,3 +112,24 @@ OpenGL normal derivative `woodland-v98/fir-sprays-normal.webp`, from the
 photography by Rob Tuytel and model by Rico Cilliers. See the [woodland
 source notes](../woodland-v98/CREDITS.md#forest-edges-and-understory).
 No new reference media is distributed.
+
+### Forest margin and overhanging oak
+
+Coastline GT rebuilt the oak leaders, sugi and maple skeletons and the
+folded tips in both Blender packs. `hardwood-shoots.webp` contains
+the unlit colour and alpha of four new forks. `hardwood-normal.webp`
+stores their orthographic surface normals in linear data space
+(+X right, +Y up, +Z toward camera). The high tier uses the normals on
+the close broadleaves. The photographic inputs are the same CC0
+[Tree Small 02](https://polyhaven.com/a/tree_small_02) by Rico Cilliers
+and [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) by Rob Tuytel
+and Rico Cilliers. The new geometry and maps retain [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+Build the shoots and close stands first, using the commands above.
+Then run `bake.py` and `pack.py` under Rebuild to regenerate both woodland
+tiers and the ridge atlas. The packer uses Python 3.11 or later. The
+editable Blender scenes and intermediate PNGs remain outside the site.
+
+The forest-edge planting uses the [Haruna bend photographs](https://www.tohge-project.jp/tohge/?id=7)
+for reference. Sasa and silvergrass use the existing Blender plants.
+They follow the final bank triangles and leave the drainage channels open.

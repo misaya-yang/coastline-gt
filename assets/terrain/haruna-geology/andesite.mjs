@@ -30,10 +30,16 @@ vec3 harunaParent(sampler2D photograph,vec3 p,vec3 n) {
  float joint=dot(bed,vec3(.213,.715,.072));
  float cavity=1.-smoothstep(.125,.316,.47*luma+.53*joint);
  float shadow=smoothstep(-.32,.81,n.y-.54*n.x-.43*n.z);
- float growth=smoothstep(.17,.79,cavity+.45*shadow+.21*(bed.g-bed.r));
- vec3 mineral=stone*vec3(.298,.313,.301)*clamp(.43+1.54*joint,.47,1.34);
- vec3 moss=vec3(.030,.044,.017)*clamp(.48+1.98*luma,.51,1.46);
- return max(vec3(.007),mix(mineral,moss,.73*growth));
+ float runoff=smoothstep(.38,.82,cavity+.35*shadow+.19*(bed.g-bed.r));
+ float ledge=smoothstep(.32,.80,n.y+.30*(joint-luma));
+ float growth=clamp(.80*runoff+.47*ledge*(1.-runoff),0.,1.);
+ vec3 mineral=stone*vec3(.293,.313,.317)*clamp(.43+1.54*joint,.47,1.34);
+ // The ash binding the top of each weathered joint warms brown. The
+ // underside and the shaded, water-retaining pore grow darker green.
+ vec3 rind=vec3(.092,.061,.039)*clamp(.31+2.28*luma,.41,1.74);
+ vec3 moss=vec3(.041,.059,.021)*clamp(.48+1.98*luma,.51,1.46);
+ vec3 mantle=mix(rind,moss,smoothstep(.26,.75,shadow+.41*runoff));
+ return max(vec3(.007),mix(mineral,mantle,growth));
 }
 `;
 
@@ -78,7 +84,7 @@ export function harunaFaceMaterial(source,photo,wet){
  // The baked CLDG faces carry UV, position and normal only. Default vertex
  // colour would zero out the photo on the baked faces of a Standard material.
  material.vertexColors=false;
- material.customProgramCacheKey=()=>'Haruna-anchored-andesite-v2-'+wet;
+ material.customProgramCacheKey=()=>'Haruna-anchored-andesite-v3-'+wet;
  material.onBeforeCompile=shader=>{
   shader.uniforms.harunaStone={value:photo};
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
@@ -100,8 +106,10 @@ export function harunaFaceMaterial(source,photo,wet){
    float openFace=smoothstep(-.12,.84,vHarunaRock.w);
    float pore=dot(diffuseColor.rgb,vec3(.213,.715,.072));
    vec3 lava=mix(diffuseColor.rgb,vec3(pore),.43)*vec3(.61,.70,.68);
-   vec3 scoria=parent*mix(vec3(.66,.72,.57),vec3(1.),openFace);
-   diffuseColor.rgb=mix(scoria,lava,.64*openFace);
+   float seamSoil=smoothstep(.30,.81,slope.y+.25*(parent.g-parent.b));
+   float filmed=smoothstep(.11,.68,.64*seamSoil+.40*(1.-openFace));
+   vec3 scoria=parent*mix(vec3(.82,.84,.73),vec3(1.),openFace);
+   diffuseColor.rgb=mix(scoria,lava,(.71-.43*filmed)*openFace);
    diffuseColor.rgb*=clamp(.74+dot(parent,vec3(.41,1.90,.31)),.69,1.32)*${wet?'.74':'1.'};
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    roughnessFactor=clamp(roughnessFactor*${wet?'.71':'.93'}+.16*(1.-openFace),.43,.96);

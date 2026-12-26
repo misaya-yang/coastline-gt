@@ -6,7 +6,7 @@ import {noteCanopy} from '../../../src/render/ground-cover.mjs';
 import {lightFoliage} from '../../../src/render/foliage-light.mjs';
 import {clearHarunaPlanting} from './reserves.mjs';
 import {harunaDrainageClear} from '../haruna-drainage.mjs';
-import {loadHarunaNeedles,tintHarunaShoots} from './models.mjs';
+import {loadHarunaBroadleaf,loadHarunaNeedles,tintHarunaShoots} from './models.mjs';
 import {switchbackChutes,switchbackGroves,switchbackShelves} from './switchback-woods.mjs';
 import {gorgeGroves,gorgeShelves} from '../haruna-geology/gorge-plan.mjs';
 import {westGroves,westToes} from '../haruna-geology/forest-ravine-plan.mjs';
@@ -408,7 +408,7 @@ export function installHarunaWoodlandCloses(T,parent,{track,ground,datum,stems=[
  const local=Promise.all([
   coastalTexture(T,'pine-bark.webp',true,true),coastalTexture(T,'pine-bark-height.webp',false,true),
   coastalTexture(T,'port-industrial/street-tree-bark.webp'),loadHarunaNeedles(T),
-  coastalTexture(T,'haruna-flora/hardwood-shoots.webp'),coastalTexture(T,'regions/bedrock-albedo.webp',true,true),
+  loadHarunaBroadleaf(T,low),coastalTexture(T,'regions/bedrock-albedo.webp',true,true),
   coastalTexture(T,'regions/bedrock-normal.webp',false,true),coastalTexture(T,'woodland-v98/leaf-litter-color.webp',true,true),
   low?null:coastalTexture(T,'woodland-v98/leaf-litter-surface.webp',false,true),
   low?null:coastalTexture(T,'woodland-v98/fir-sprays-normal.webp',false),

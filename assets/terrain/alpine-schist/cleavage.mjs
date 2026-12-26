@@ -1,6 +1,7 @@
 // Metered bedding and spalls next to the original survey, with an independent
 // solid silhouette for the vertical joints missed by vertical DEM samples.
 import {seeded,station} from '../grand/fabrication.mjs';
+import {alpineCirqueField,shadeAlpineFirn} from '../alpine-cirques/loader.mjs';
 
 export function readCleavage(T,buffer){
  const v=new DataView(buffer),count=v.getUint16(4,true);
@@ -25,6 +26,7 @@ export function readCleavage(T,buffer){
   }
   g.setAttribute('uv',new T.BufferAttribute(uv,2));
   g.setAttribute('color',new T.BufferAttribute(c,3));
+  g.userData.base=verts.filter(([,y])=>y<-.247);
   return g;
  });
  if(k!==buffer.byteLength)throw Error('Limestone kit length');
@@ -49,10 +51,106 @@ const spurs=[
 ];
 
 export async function installCleavage(T,parent,{track,datum,groundY,low,rockMaterial}){
- const kit=await load(T);
- return erectCleavage(T,parent,{track,datum,groundY,low,rockMaterial,kit});
+ const [kit,field]=await Promise.all([load(T),alpineCirqueField(T,track,groundY.rendered||groundY,low)?.catch(()=>null)]);
+ return erectCleavage(T,parent,{track,datum,groundY,low,rockMaterial,kit,field});
 }
-export function erectCleavage(T,parent,{track,datum,groundY,low,rockMaterial,kit}){
+
+// The flanks receive trains of frost-shattered blocks below jointed ledges.
+// First find a supported head in the actual scanned cut, then trace the
+// downhill fall line. The lower layers break into smaller, splayed clasts.
+const fractureBelts=[
+ [810,984,-1,.27],[1004,1332,-1,-.38],[1548,1904,-1,.41],
+ [2870,3100,1,.24],[3246,3476,1,-.43],[3500,3784,1,-.31],
+ [4500,4690,1,.39],[5731,5988,-1,.25],[6140,6451,1,-.51],
+ [6542,6826,-1,.31],[7312,7742,-1,-.37],[8160,8420,1,-.19],
+];
+
+export function alpineRockfallSites(T,track,datum,surface,kit,low){
+ const classic=track.layout!=='grand';
+ const belts=classic?[[828,1058,-1,.27],[1114,1363,1,-.38],[1647,1855,-1,.41]]:fractureBelts;
+ const sites=[],probe=new T.Vector3(),rotation=new T.Euler();
+ for(const [start,end,side,dip] of belts){
+  const random=seeded(start*107);
+  for(let s=start;s<end;s+=14+24*random()){
+   const p=track.sample(s),nx=side*Math.cos(p.yaw),nz=-side*Math.sin(p.yaw);
+   let best=.33,head;
+   for(let u=21+random()*4;u<=46;u+=3){
+    const x=p.x+nx*u,z=p.z+nz*u,y=surface(x,z);
+    const east=(surface(x+2,z)-surface(x-2,z))*.25;
+    const south=(surface(x,z+2)-surface(x,z-2))*.25;
+    const slope=Math.hypot(east,south),up=east*nx+south*nz;
+    if(up<.32||slope>2.15||y<p.y+.7||!Number.isFinite(y))continue;
+    const score=up-.52*Math.abs(up-.93)-.008*(u-21);
+    if(score>best){best=score;head={x,y,z,u,a:east/slope,b:south/slope};}
+   }
+   if(!head)continue;
+   const {x,y,z,u,a,b}=head;
+   const size=1.9+random()*2.4;
+   const strike=Math.atan2(-b,a)+(random()-.5)*.43;
+   const alongX=Math.sin(strike),alongZ=Math.cos(strike);
+   for(let i=0;i<34;i++){
+    const ledge=i<6,run=ledge?.21+.33*random():random()**.45;
+    const across=ledge?(i-2.5)*size*.42:(random()+random()-1)*size*(.93+run*.65);
+    const extent=ledge?size*(.64+random()*.68):size*(.11+.55*random()**1.9)*(1-.59*run);
+    const depth=extent*(.43+.32*random()),height=extent*(ledge?.25+.23*random():.30+.38*random());
+    const drop=run*(u-12.6)+extent*(random()-.33)*.78;
+    const px=x+alongX*across-a*drop,pz=z+alongZ*across-b*drop;
+    const py=surface(px,pz);
+    const yaw=strike+(random()-.5)*(ledge?.52:2.43);
+    const pitch=.72*dip+(random()-.5)*(ledge?.25:1.08);
+    const roll=.18+.42*random(),form=Math.floor(8*random());
+    const value=.37+.24*random();
+    if((low&&((!ledge&&extent<.89)||i===3))||!Number.isFinite(py))continue;
+    if(datum.near(px,pz).d<track.width+6.2+1.03*extent)continue;
+    if(!ledge&&(py>y+.32||py<p.y-2.4))continue;
+    // Reject a train crossing a ravine. Each rock is centred below
+    // its own triangle, including low tier and the steepest lee side.
+    if(ledge&&Math.abs(py-y)>size*.86)continue;
+    rotation.set(pitch,yaw,roll,'YXZ');
+    let h=py-height*(ledge?.21:.10);
+    for(const [bx,by,bz] of kit[form].userData.base){
+     probe.set(bx*depth,by*height,bz*extent).applyEuler(rotation);
+     h=Math.min(h,surface(px+probe.x,pz+probe.z)-probe.y-.061*height);
+    }
+    if(h<py-.72*height)continue;
+    sites.push({x:px,y:h,z:pz,width:depth,length:extent,height,yaw,roll,pitch,form,value,ledge});
+   }
+  }
+ }
+ return sites;
+}
+
+function mountRockfall(T,parent,material,kit,sites,low,tiles){
+ const pose=new T.Object3D(),color=new T.Color(),cells=new Map(),batches=[];
+ for(const site of sites){
+  const key=Math.floor(site.x/156)+':'+Math.floor(site.z/156)+':'+site.form;
+  if(!cells.has(key))cells.set(key,[]);
+  cells.get(key).push(site);
+ }
+ for(const pieces of cells.values()){
+  const mesh=new T.InstancedMesh(kit[pieces[0].form],material,pieces.length);
+  mesh.name='Galibier / brecciated ledge and debris train';
+  pieces.forEach(({x,y,z,width,length,height,yaw,roll,pitch,value},i)=>{
+   pose.position.set(x,y,z);pose.scale.set(width,height,length);
+   pose.rotation.set(pitch,yaw,roll,'YXZ');pose.updateMatrix();
+   mesh.setMatrixAt(i,pose.matrix);
+   mesh.setColorAt(i,color.setRGB(value,.972*value,.923*value));
+  });
+  mesh.visible=false;mesh.receiveShadow=true;mesh.computeBoundingSphere();
+  parent.add(mesh);batches.push(mesh);
+ }
+ shadeAlpineFirn(T,tiles,batches);
+ return camera=>{
+  for(const mesh of batches){
+   const {center,radius}=mesh.boundingSphere;
+   const d=center.distanceTo(camera.position)-radius;
+   mesh.visible=d<(low?115:215);
+   mesh.castShadow=!low&&d<62;
+  }
+ };
+}
+
+export function erectCleavage(T,parent,{track,datum,groundY,low,rockMaterial,kit,field}){
  const material=new T.MeshStandardMaterial({map:rockMaterial.map,normalMap:rockMaterial.normalMap,
   vertexColors:true,roughness:.91,normalScale:new T.Vector2(.76,.76),envMapIntensity:.53});
  material.onBeforeCompile=sh=>{
@@ -156,7 +254,10 @@ export function erectCleavage(T,parent,{track,datum,groundY,low,rockMaterial,kit
   mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();
   parent.add(mesh);meshes.push(mesh);
  });
+ const updateDebris=field&&mountRockfall(T,parent,material,kit,
+  alpineRockfallSites(T,track,datum,field.surface,kit,low),low,field.geometries);
  return camera=>{
+  updateDebris?.(camera);
   const road=track.project(camera.position.x,camera.position.z);
   for(const mesh of meshes)mesh.visible=road.s<(low?770:940)||road.s>track.length-260;
  };
