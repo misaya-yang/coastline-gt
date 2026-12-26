@@ -325,9 +325,10 @@ const telemetry=createTelemetry(),skills=createSkillChain();let lastSkillSerial=
 let mode='menu',view=0,muted=false,countdown=0,clock=0,last=0,accumulator=0,hudT=0;
 if(yunling||selectedCircuit==='akina'&&track.layout==='grand')await terrain.groundReady;
 if(terrain?.groundY)track.conformShoulderToGround?.(terrain.renderedGroundY??terrain.groundY,terrain,renderer.isWebGLRenderer?()=>mode!=='drive':undefined);
-let cornerHint=null,coachMode='practice';
-try{const pref=store?.getItem('coast-gt-corner-hints');if(['practice','all','off'].includes(pref))coachMode=pref;}catch{}
-function setCoach(value){if(!['practice','all','off'].includes(value))return;coachMode=value;cornerHint=null;cornerCoach.reset();try{store?.setItem('coast-gt-corner-hints',value);}catch{}}
+const coachOptions=['auto','practice','all','off'];
+let cornerHint=null,coachMode='auto';
+try{const pref=store?.getItem('coast-gt-corner-hints');if(coachOptions.includes(pref))coachMode=pref;}catch{}
+function setCoach(value){if(!coachOptions.includes(value))return;coachMode=value;cornerHint=null;cornerCoach.reset();try{store?.setItem('coast-gt-corner-hints',value);}catch{}}
 const keys={},padKey=padEdges();
 const paddles=installPaddles(document,assists?.manual);
 const views=['追车','低机位','引擎盖','驾驶舱','竞速驾驶员'];
@@ -491,7 +492,10 @@ function menuButtons(){
    const home=document.getElementById(mode==='menu'?'startBtn':'resumeBtn');
    if(pressed===0&&!document.activeElement?.getClientRects?.().length)home?.click();
    else menuPad(pad,pressed,document.body,home);
-  }else if(mode==='finished'&&pressed===0)start();
+  }else if(mode==='finished'){
+   if(pressed===1)goMenu();
+   else menuPad(pad,pressed,document.getElementById('overlay'),document.getElementById('againBtn'));
+  }
  }
  return pad;
 }
@@ -613,6 +617,7 @@ function metrics(lastInput){
  const rank=raceMode==='rivals'?1+currentStandings.findIndex(e=>e.id==='player'):null;
  const practice=raceMode==='practice'?{name:practiceRace.section.name,id:practiceRace.section.id,start:practiceRace.section.start,end:practiceRace.section.end,remaining:(1-race.state.lapProgress)*(practiceRace.section.end-practiceRace.section.start),contact:race.state.impact,result:race.state.result,peakAngle:race.state.maxSlip,apexSpeed:race.state.apexKmh,apexKmh:race.state.apexKmh,peakSpeed:race.state.peakSpeed}:null;
  return {sector:raceMode==='solo'?sectors.last:null,manual:!!assists?.manual,
+ postHits:state.postHits,nitroHeld:!!lastInput?.boost,
  activeAid:!assists?'':state.absActive?'ABS':state.espActive?'ESP':state.tcsActive?'TCS':'',
  weatherSeed,wetness:state.wetness,precipitation:state.precipitation,cloudCover:state.cloudCover,
  fogBank:state.fogBank,roadFilm:state.roadFilm,puddles:state.puddles,weatherTime:state.weatherTime,
@@ -766,7 +771,9 @@ function step(now,force=false){
   cornerHint=cornerCoach.update({s:state.s,wetness:state.wetness,speed:Math.abs(state.speed),brake:k.brake,
    direction:state.speed<0||race.state.wrongWay?-1:1,
    section:raceMode==='practice'?practiceRace.section:null,
-   active:!state.branchId&&mode==='drive'&&countdown===0&&(state.onCourse??state.surface==='asphalt')&&(coachMode==='all'||coachMode==='practice'&&raceMode==='practice')});ui.update(metrics(k));}
+   brakingOnly:coachMode==='auto'&&raceMode!=='practice',
+   active:!state.branchId&&mode==='drive'&&countdown===0&&(state.onCourse??state.surface==='asphalt')&&
+    coachMode!=='off'&&(coachMode!=='practice'||raceMode==='practice')});ui.update(metrics(k));}
  if(worldPaintAllowed&&(actualGPU||mode==='drive'||clock-drawAt>(mode==='menu'?.23:.32))){const firstAt=renderedOnce?0:performance.now();
    // Direct rendering must prime and clear in the same frame. A late
    // download can skip the pass, but must never interrupt a moving car.
@@ -877,7 +884,7 @@ window.__coastState=()=>({mode,countdown,handling,quality,layout:track.layout,
  cameraPitch:Math.asin(T.MathUtils.clamp(-camera.matrixWorld.elements[9],-1,1)),
  grip:selection.grip??'classic',wheels:state.wheels?.map(w=>({...w})),
  assists:assists??null,absActive:!!state.absActive,tcsActive:!!state.tcsActive,espActive:!!state.espActive,manualTransmission:!!state.manualTransmission,
- postHits:state.postHits,lastPostHit:state.lastPostHit,workshop:equipment?{tuned,engine:setup.donorId,power:setup.peakHp,drive:setup.layout,mass:setup.mass,
+ lastPostHit:state.lastPostHit,workshop:equipment?{tuned,engine:setup.donorId,power:setup.peakHp,drive:setup.layout,mass:setup.mass,
    aero:equipment.aero,rims:equipment.rims,tires:equipment.tires,paint:Object.keys(equipment.paint),layers:equipment.decals.length}:null,
  engineAudioDonor:audio.engineDonorId,engineAudioStatus:audio.engineStatus,shifting:state.shifting,shiftDirection:state.shiftDirection,
  targetHz:eco?30:null,resolution:native?'fixed':'adaptive',scene:mesa?'mesa':'regional',launchReady,longitudinalAccel:state.longitudinalAccel,lateralAccel:state.lateralAccel,landingImpact:state.landingImpact,...metrics(frameInput),carModel:car.model,requestedCarModel:selectedCar,carFallback:!!car.fallback,circuitId:selectedCircuit,tyres:tyreSnapshot(),rivals:raceMode==='rivals'?(rivalRun?.rivals??[]).map(e=>({id:e.id,wetness:e.state.wetness,s:e.state.s,speed:e.state.speed*3.6,next:e.race.state.next,done:e.race.state.done,time:e.race.state.time,x:e.state.x,z:e.state.z})):[],loading:{...loadingMark},position:[state.x,state.y,state.z],visualPosition:[visiblePose.x,visiblePose.y,visiblePose.z],cameraPosition:camera.position.toArray(),cameraFov:camera.fov,trackLength:track.length,renderScale,shadows:renderer.shadowMap.enabled,photographicSky:!!photographicLight||!!terrain.sky?.userData.photographicSky,contactOcclusion:!!contactShadow.parent,depthOptics:!!optics?.active,drawingBuffer:[canvas.width,canvas.height],drawCalls:(optics?.stats??renderer.info.render).calls,triangles:(optics?.stats??renderer.info.render).triangles??null,pixelRatio:renderer.getPixelRatio?.()??null});

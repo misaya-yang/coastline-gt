@@ -103,10 +103,10 @@
 .rpm-line b{font-weight:600;font-variant-numeric:tabular-nums}
 .drive-mode{grid-column:2;grid-row:3;font-size:max(10px,.044em);font-weight:500;color:var(--soft);justify-self:end}
 .drive-mode b{font-weight:inherit}.drive-mode span{color:var(--accent);padding:0 .18em}
-.input-rail{grid-column:1;grid-row:3;display:flex;gap:.64em;font-size:max(10px,.044em);font-weight:580}
-.input-track{display:flex;align-items:center;gap:.26em}
-.input-track>div{position:relative;width:2.26em}
-#gasStrip{background:var(--paper)}#brakeStrip{background:#ff765d}
+.input-rail{grid-column:1;grid-row:3;display:flex;min-width:0;padding-right:.8em;gap:.64em;font-size:max(10px,.044em);font-weight:580}
+.input-track{display:flex;min-width:0;align-items:center;gap:.26em}
+.input-track>div{position:relative;min-width:0;width:2.55em;height:4px;background:#eeecdf52}
+#gasStrip{background:#ade4af}#brakeStrip{background:#ff765d}
 #steerStrip{position:absolute;left:50%;width:50%;transform-origin:left center}
 .input-steer>div::before{content:'';position:absolute;left:50%;top:-2px;width:1px;height:7px;background:#faf7ef}
 .nitro-readout{grid-column:1/-1;grid-row:2;font-size:max(11px,.047em);display:grid;grid-template-columns:1fr;align-items:center;padding:.12em 0 .75em;--nitro:var(--accent)}
@@ -118,7 +118,7 @@
 .nitro-meter i{background:var(--nitro)}
 .nitro-hint{font:600 1em var(--type);border:1px solid #faf8f285;padding:0 .18em;margin-left:.25em}
 .nitro-readout[data-state=active]{--nitro:#ffdc8f;color:var(--nitro)}
-.nitro-readout[data-state=empty],.nitro-readout[data-state=recovering]{--nitro:#c8d0d5}
+.nitro-readout:is([data-state=empty],[data-state=recovering],[data-state=blocked]){--nitro:#c8d0d5}
 #nitroState{display:none}
 .nitro-readout:not([data-state=ready]) #nitroState{display:block;font-weight:620}
 .nitro-readout:not([data-state=ready]) :is(.nitro-hint,.nitro-caption b){display:none}
@@ -147,10 +147,21 @@
 .caution,.corner-note{top:calc(var(--top) + clamp(78px,9vh,125px));background:linear-gradient(105deg,transparent,#0b121ccc 15% 85%,transparent);padding:.76em 2em;font-size:clamp(13px,1.05vw,19px);gap:.6em;font-weight:610}
 .caution:empty{display:none}
 .caution[data-severity=critical]{background:linear-gradient(105deg,transparent,#a22b17f5 15% 85%,transparent)}
-.corner-direction{font-size:1.72em}
-.corner-direction,.corner-description strong{color:#ffc46b}
-.corner-description{display:flex;gap:.45em;align-items:center}
-.corner-description strong,.coach-speed{font:italic 700 1.35em/1 var(--type)}
+.corner-note{
+  --signal:var(--accent);background:#111713ed;
+  padding:0 .95em 0 0;gap:.77em;text-shadow:none;
+  font-variant-numeric:tabular-nums;line-height:1.08;
+}
+.corner-note[data-phase=brake]{--signal:#ff815c}
+.corner-direction{
+  display:grid;place-items:center;font:700 1.55em/1 var(--ui);
+  width:1.86em;align-self:stretch;background:var(--signal);color:var(--ink)
+}
+.corner-description{display:flex;gap:.65em;align-items:center;padding-block:.86em}
+.corner-description strong,.coach-speed{font:italic 700 1.3em/1 var(--type)}
+.corner-description strong{color:var(--signal);min-width:2.2em}
+.coach-speed{padding-left:.64em;border-left:1px solid #f5f3e954}
+.corner-note[data-phase=brake] #cornerInstruction{color:var(--signal)}
 .touch-pad{display:none}
 
 /* Compact is still a driving HUD. The hidden mode keeps the two recovery
@@ -363,4 +374,6 @@
   text-shadow:0 1px 3px #09131b;
 }
 #liveWater {color:#bde1fa}
+#liveWeather[data-road=wet] #liveWater{color:#ffd18a}
+#liveWeather[data-road=pools] #liveWater{color:#ff997d;font-weight:750}
 #hud[data-event=rivals] #liveWeather {font-size:1.26em;flex-direction:row}

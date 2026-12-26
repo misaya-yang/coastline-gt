@@ -168,6 +168,15 @@ kbd{display:inline-block;padding:1px 5px 2px;min-width:20px;text-align:center;bo
 .grid-board li[data-player=yes]{background:var(--accent);color:var(--ink)}
 .panel-buttons,.tune-options{display:grid;gap:6px;grid-template-columns:1.4fr 1fr 1fr}
 .index-finish .panel-buttons{grid-template-columns:1.4fr 1fr}
+.index-finish .section-rule{letter-spacing:.08em;color:var(--accent)}
+.index-finish .panel-desc{line-height:1.5;color:var(--paper);font-variant-numeric:tabular-nums}
+.index-finish[data-result=unranked] :is(#finishTitle,.section-rule,.state-stats>div:first-child strong){color:#ffa587}
+.index-finish :is(.finish-diagnostics,.finish-telemetry){display:grid;grid-template-columns:repeat(4,1fr);column-gap:8px}
+.index-finish .finish-diagnostics{grid-template-columns:repeat(3,1fr)}
+.index-finish .finish-diagnostics strong,.index-finish .finish-telemetry strong{font-size:clamp(17px,1.35vw,24px)}
+.index-finish .state-stats{padding-block:15px;border-block:1px solid var(--rule)}
+.index-finish .state-stats>div{min-width:37%}
+.index-finish .finish-skill{font-variant-numeric:tabular-nums}
 .drive-guide{pointer-events:auto;margin:16px 0 4px;border-block:1px solid var(--rule)}
 .drive-guide summary{font-size:14px;font-weight:600;line-height:44px}
 .drive-guide summary span{float:right;color:var(--soft);font-weight:450;font-size:12px}
@@ -305,6 +314,30 @@ kbd{display:inline-block;padding:1px 5px 2px;min-width:20px;text-align:center;bo
 @media(max-width:939px){
   #hud:is([data-mode=paused],[data-mode=finished]) .shade{background:#0b131de3}
   #hud:is([data-mode=paused],[data-mode=finished]) .sheet{--panel:600px;left:50%;transform:translateX(-50%)}
+}
+/* Keep results and the next action together on a short landscape display.
+   The road book and detailed telemetry remain reachable below them. */
+@media(orientation:landscape) and (max-height:545px){
+  .index-finish{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;
+    gap:8px 12px;align-items:center;align-content:start;
+  }
+  .index-finish>*{grid-column:1/-1}
+  .index-finish .section-rule{display:flex;grid-column:1;font-size:12px}
+  .index-finish .section-rule svg{width:16px;height:16px}
+  .index-finish #finishWeather{grid-area:1/2;justify-self:end;font-size:12px}
+  .index-finish h2{font-size:clamp(24px,7dvh,34px);margin:0}
+  .index-finish .panel-desc{font-size:12px;margin:0}
+  .index-finish .state-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:9px 0}
+  .index-finish .state-stats>div{display:flex;align-items:baseline;gap:10px}
+  .index-finish .state-stats strong{font-size:28px}
+  .index-finish :is(.finish-diagnostics,.finish-telemetry){margin:0;padding:4px 0}
+  .index-finish .finish-telemetry{order:2;border-bottom:0;margin-top:3px;padding-block:8px}
+  .index-finish .finish-skill{order:1;margin:0;color:var(--soft);font-size:12px}
+  .index-finish .grid-board{order:1;margin:4px 0}
+  .index-finish .grid-board li{padding:6px 10px}
+  .index-finish .panel-buttons{margin-top:3px}
+  .index-finish label{font-size:11px}
 }
 @media(max-width:520px){
   .survey-heading{gap:8px}.survey-heading h3{font-size:14px}.survey-heading b{font-size:19px}

@@ -114,7 +114,7 @@ export function createRivals(track,{model='930',pace='sport',handling='foundatio
   const style={...original,max:original.max*setup.top*sightSpeed,g:original.g*setup.grip*sightGrip,brake:(original.brake+setup.brake)*sightBrake,
    power:Math.min(1,original.power*setup.power),attack:sat(original.attack*setup.attack)};
   // Humans may use the existing off-course reset. Robots drive back instead.
-  const car=createVehicle(track,{model,handling,weather:sky,weatherSeed,autoRecover:false}),race=createRace(track);
+  const car=createVehicle(track,{model,handling,weather:sky,weatherSeed,autoRecover:false,roadsidePosts:true}),race=createRace(track);
   const plan={};
   // Calculate both plans once. Blend only the current braking targets
   // as water accumulates, never the car's velocity or position.

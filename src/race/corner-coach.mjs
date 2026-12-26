@@ -42,7 +42,7 @@ function regionalNotes(track){
  return notes.sort((a,b)=>a[0]-b[0]);
 }
 export function createCornerCoach(track,{circuitId='ginestre',weather='clear'}={}){
- const authored=circuitId==='ginestre'&&track?.length>2345;
+ const authored=circuitId==='ginestre'&&track?.layout!=='grand'&&track?.length>2345;
  const zones=authored?ZONES:regionalNotes(track);
  const L=track.length;
  const notes=zones.map(([s,name,surveyK])=>{
@@ -52,8 +52,10 @@ export function createCornerCoach(track,{circuitId='ginestre',weather='clear'}={
   const speed=3.6*Math.sqrt(7*material.lateral/Math.max(.004,Math.abs(k)));
   return {s,direction:k>0?'left':'right',name,speed,material};
  });
- function update({s,speed,direction=1,active=true,section=null,brake=0,wetness=0}={}){
-  if(!active||direction<0||!Number.isFinite(s)||!Number.isFinite(speed)||speed<7||!notes.length)return null;
+ let warning=null;
+ function reset(){warning=null;}
+ function update({s,speed,direction=1,active=true,section=null,brake=0,wetness=0,brakingOnly=false}={}){
+  if(!active||direction<0||!Number.isFinite(s)||!Number.isFinite(speed)||speed<7||!notes.length){reset();return null;}
   const scoped=section&&Number.isFinite(section.start)&&Number.isFinite(section.end);
   const water=weather==='dynamic'?wetness:weather==='rain'?1:0;
   const wet=1-.28*water,adjust=Math.sqrt(wet);
@@ -85,9 +87,17 @@ export function createCornerCoach(track,{circuitId='ginestre',weather='clear'}={
     chosen=note;recommended=kph;bestSlack=slack;chosenD=d;urgent=due;
    }
   }
-  if(!chosen)return null;
+  if(!chosen){reset();return null;}
+  // In a race, make the default call only for a meaningful speed excess.
+  // Keep the target visible as the driver starts braking, then clear it.
+  if(brakingOnly){
+   const excess=speed*3.6-recommended;
+   if(chosen!==warning||excess<5)reset();
+   if(urgent&&excess>=15)warning=chosen;
+   if(!warning)return null;
+  }else reset();
   const phase=urgent&&brake<.32?'brake':chosenD<23?'turn':'preview';
   return {label:chosen.name,direction:chosen.direction,recommended,distance:Math.round(chosenD),phase};
  }
- return {update,reset(){}};
+ return {update,reset};
 }

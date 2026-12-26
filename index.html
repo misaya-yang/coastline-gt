@@ -88,7 +88,7 @@
   <header class="mast">
     <div class="brand" aria-label="Coastline GT"><svg viewBox="0 0 44 24" aria-hidden="true"><use href="#cg-mark"/></svg><span>COASTLINE <i>GT</i></span></div>
     <nav class="tools" aria-label="驾驶控制">
-      <a id="mesaLink" href="./?scene=mesa&amp;circuit=desert&amp;car=f40">赤岩峡谷 · F40 ↗</a>
+      <a id="mesaLink" href="./?scene=mesa&amp;circuit=desert&amp;car=f40">试驾 · 赤岩峡谷 F40 ↗</a>
       <button class="tool drive-tool" id="displayBtn" aria-keyshortcuts="H" type="button" aria-pressed="false" aria-label="切换驾驶仪表" title="隐藏 / 恢复仪表 · H"><svg aria-hidden="true"><use href="#cg-hud"/></svg></button>
       <button class="tool drive-tool" id="resetBtn" aria-keyshortcuts="R" type="button" aria-label="就近回赛道，计时继续" title="就近回赛道 · R"><svg><use href="#cg-reset"/></svg></button>
       <button class="tool drive-tool" id="viewBtn" aria-keyshortcuts="C" type="button" aria-label="切换视角" title="C 切换视角 · 按住 V 侧后跟拍"><svg><use href="#cg-camera"/></svg></button>
@@ -250,7 +250,7 @@
         <dl>
           <div><dt>加减速 / 转向</dt><dd>W、S / A、D 或方向键；手柄用 RT、LT 和左摇杆。</dd></div>
           <div><dt>漂移</dt><dd>入弯前先减速，转向时轻点 Shift 或空格起漂，松手刹后给油、反打接住车尾。手柄用 A；触屏点「手刹」。</dd></div>
-          <div><dt>氮气</dt><dd>给油时按住 N；手柄按 B；触屏长按「氮气」。</dd></div>
+          <div><dt>氮气</dt><dd>给油时按住 N、手柄 B 或触屏「氮气」。松开后在赛道上行驶即可补充。</dd></div>
           <div><dt>复位</dt><dd id="guideReset">按 R 或右上复位，回到附近赛道，计时继续。</dd></div>
         </dl>
       </details>
@@ -299,12 +299,12 @@
       </div>
       <div class="coach-tune">
         <label for="cornerMode">弯前提示</label>
-        <select id="cornerMode" aria-describedby="cornerModeHelp"><option value="practice">仅练习</option><option value="all">全部模式</option><option value="off">关</option></select>
+        <select id="cornerMode" aria-describedby="cornerModeHelp"><option value="auto">智能减速提示</option><option value="practice">仅练习</option><option value="all">全部模式</option><option value="off">关</option></select>
         <span id="cornerModeHelp">按路段提示收油和入弯，不接管油门或转向。</span>
       </div>
     </div>
     <div class="page index-finish" hidden>
-      <div class="section-rule"><svg aria-hidden="true"><use href="#cg-flag"/></svg><span>FINISH LINE</span></div>
+      <div class="section-rule"><svg aria-hidden="true"><use href="#cg-flag"/></svg><span id="finishContext">FINISH LINE</span></div>
       <h2 id="finishTitle">完赛</h2>
       <p id="resultText" class="panel-desc">单圈计时</p>
       <ol id="gridBoard" class="grid-board" hidden aria-label="赛事排名"></ol>

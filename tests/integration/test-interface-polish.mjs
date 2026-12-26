@@ -260,6 +260,13 @@ fire('displayBtn');assert.equal(hub.dataset.instrument,'compact');assert.equal(e
 const hint={phase:'preview',direction:'left',label:'发卡弯',distance:68,recommended:74};
 hud.update({cornerHint:hint,countdown:2,time:0});assert.equal(el('cornerNote').hidden,true,'start lamps win over coach');
 hud.update({cornerHint:hint,countdown:0,time:2});assert.equal(el('cornerNote').hidden,false);assert.equal(el('cornerDirection').textContent,'↖');
+hud.update({nitro:0,nitroActive:false,nitroLocked:true,nitroHeld:true});
+assert.equal(el('nitroState').textContent,'松开恢复');
+hud.update({nitroHeld:false});
+assert.equal(el('nitroState').textContent,'已耗尽');
+hud.update({postHits:1,impact:.065,impactType:'post'});
+assert.match(el('caution').textContent,/路桩/,'a light breakaway still gives feedback');
+assert.equal(el('cornerNote').hidden,true);
 hud.recoveryNotice(true);hud.update({cornerHint:hint});assert.equal(el('cornerNote').hidden,true,'recovery toast wins over coach');
 assert.match(el('caution').textContent,/最近赛道/);
 stage('finished','practice',{practice:stats});

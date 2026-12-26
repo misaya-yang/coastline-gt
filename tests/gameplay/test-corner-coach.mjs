@@ -21,4 +21,16 @@ assert.equal(coach.update({s:1152,speed:23.33,active:false}),null);
 assert.equal(coach.update({s:1152,speed:2}),null);
 assert.equal(createCornerCoach(track,{circuitId:'another-circuit'}).update({s:1152,speed:26}),null);
 assert.equal(coach.update({s:track.length-5,speed:28}),null);
+const grand=createTrack(T,null,{circuitId:'ginestre',layout:'grand',quickArt:true});
+const grandCoach=createCornerCoach(grand);
+for(const section of grand.practiceSections){
+ const approach={s:section.apex-35,section,brakingOnly:true};
+ assert.equal(grandCoach.update({...approach,speed:10}),null);
+ const note=grandCoach.update({...approach,speed:25});
+ assert.equal(note?.label,section.name,'long route uses its own surveyed corners');
+ assert.equal(note.distance,35);
+ assert.equal(note.phase,'brake');
+ assert.equal(grandCoach.update({...approach,speed:25,brake:1}).phase,'preview');
+ assert.equal(grandCoach.update({...approach,speed:note.recommended/3.6}),null,'clear once back on pace');
+}
 console.log('Corner guidance: left/right, dry target, early brake cue, acknowledged brake, cleared apex, seam & unknown track passed.');

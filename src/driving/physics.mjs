@@ -113,6 +113,9 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   const foundation=profile!=='legacy',polished=profile==='polished'||profile==='polished-v1';
   // An explicit old profile is an actual deterministic replay, including lap records.
   const newPatch=profile==='polished'&&(tyreModel==='v96'||(handling==='grip-v96'&&tyreModel!=='v94'));
+  // Estimate closed-throttle loss from a fraction of off-boost torque.
+  // Divide by redline road speed in the engaged gear to get m/s².
+  const overrunScale=.25*ENGINES[modelId].torque[0][1]*(REDLINE*Math.PI/30)/spec.kg;
   const tyreContact=newPatch&&!wheelContact?createTyreContact(modelId,ax,spec,workshop?.setup):null;
   const reportedHandling=newPatch?'grip-v96':profile;
   const shiftScale=spec.red/8600;
@@ -346,10 +349,13 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       }
     }else if(drive>0&&!shiftHold&&!driverAssists?.manual) {
       const g=state.gear, r=shaftSpeed/tops[g]*REDLINE;
-      const upRpm=tunedPower?mix(.57*REDLINE,workshop.upshiftRpm[g-1],ramp(.12,.93,power)):
-        shiftScale*(5300+2920*ramp(.12,.93,power));
+      // The filtered throttle sweeps through light load on both lift and
+      // reapplication. Only a requested light pedal should short-shift.
+      const demand=newPatch?gas:power;
+      const load=ramp(.12,.93,Math.max(demand,power));
+      const upRpm=tunedPower?mix(.57*REDLINE,workshop.upshiftRpm[g-1],load):shiftScale*(5300+2920*load);
       const downRpm=shiftScale*(4080+1580*ramp(.18,.85,power)+1840*braking);
-      if(g<tops.length-1 && r>upRpm && braking<.14 && (power>.085||r>shiftScale*8370)) {
+      if(g<tops.length-1 && r>upRpm && braking<.14 && (demand>.085&&power>.085||r>shiftScale*8370)) {
         state.gear++;shiftTime=spec.cut;shiftHold=.38;shiftDirection=1;
       } else if(g>1 && Math.max(abs,shaftSpeed)/tops[g-1]*REDLINE<downRpm) {
         state.gear--;shiftTime=.81*spec.cut;shiftHold=.32;shiftDirection=-1;
@@ -460,7 +466,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const boostHeld=boostInput>.16;
     const forward=drive===1 && (v>3.6||(v>.75&&gas>.60));
     const canBoost=boostHeld&&forward&&!boostLocked&&boostFuel>0&&b<.16&&braking<.28
-        &&!aloft&&hand<.16&&lock<.28&&priorSurface!=='grass'&&state.impact<.66;
+        &&!aloft&&hand<.16&&lock<.28&&priorSurface!=='grass'&&state.impact<(newPatch?.24:.66);
     boostDelay=Math.max(0,boostDelay-h);
     let boostDemand=0;
     if(canBoost) {
@@ -507,7 +513,12 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
         brakeForceWithBias(serviceBrake*fade,tyreLimit,frontLoad,workshop.setup.brakeBias);
     }
     const brakeBias=workshop?.setup.brakeBias??clamp(ax.frontMass+.20,.58,.76);
-    const engineDrag=tunedPower&&drive>0?(1-power)*ramp(.34,.95,runningRpm/REDLINE)*workshop.setup.engineBrake:0;
+    let engineDrag=tunedPower&&drive>0?(1-power)*ramp(.34,.95,runningRpm/REDLINE)*workshop.setup.engineBrake:0;
+    if(newPatch&&drive>0&&!tunedPower){
+      const overrun=ramp(spec.idle*1.15,.9*REDLINE,wheelRPM);
+      const closed=1-ramp(0,.19,power);
+      engineDrag=overrunScale/tops[state.gear]*overrun*closed*engineCoupling*(1-braking);
+    }
     const handBrakeForce=lock*(4.3+Math.min(2.2,abs*.055));
     const aeroLoad=Math.min(spec.down,abs*abs*spec.downK);
     const wheelStep=wheelContact?.step(h,state,v,slipBefore,yawRate,previousLateral,frontLoad,frontDrive,
@@ -531,7 +542,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const coastForce=wheelStep?
       .12+spec.aero*abs*abs+(1-power)*Math.min(1,.020*abs)+gravel*.55+grass*(1.3+.009*abs*abs)
         +(mixedRoad?roadLoss*onPavement:0)+(tire?.rolling??0):
-      (workshop?drag+brakeForce+tire.rolling+engineDrag:drag+brakeForce)+(combined?.correctiveDrag??0);
+      drag+brakeForce+(tire?.rolling??0)+engineDrag+(combined?.correctiveDrag??0);
     gradeAge-=h;
     if(gradeAge<=0) {
       gradeAge=.13;
@@ -560,6 +571,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const latBudget=wheelStep?lateralCapacity:combined?lateralCapacity*combined.lateralShare:lateralCapacity*Math.sqrt(1-(.57*braking)**2);
     const yawLimit=latBudget/Math.max(3.6,u);
     const beta=wrap(state.yaw-velocityYaw);
+    const keyCorner=digital&&newPatch&&drive>0&&!aloft&&hand<.10&&lock<.10&&driftWindow<=0&&catchGrace<=0;
     let desiredSteer=steerInput*maxLock;
     if(digital) {
       const dir=Math.sign(steerInput);
@@ -592,9 +604,12 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       }
       const atSpeed=ramp(3.5,17,u);
       const flick=hand>.35&&u>8;
-      const held=ramp(flick?0:.049,(flick?.105:mix(.216,.252,ramp(16,38,u)))/Math.pow(gain,.68),keyAge);
-      const limit=clamp(gain,.975,1.06);
-      const fine=(flick?.54:.398)*gain;
+      // Build steering sooner, with a longer ramp in fast sweepers. Even
+      // the sharp preset stays within the available road lock on grip.
+      const buildTime=keyCorner?mix(.145,.195,ramp(21,36,u)):(flick?.105:mix(.216,.252,ramp(16,38,u)));
+      const held=ramp(flick?0:.049,buildTime/Math.pow(gain,.68),keyAge);
+      const limit=clamp(gain,.975,keyCorner?1:1.06);
+      const fine=(keyCorner?.49:flick?.54:.398)*gain;
       const authority=mix(fine,limit,held);
       // At 160 km/h it takes only a degree or two of wheel angle to use all
       // available lateral grip. A keyboard should not instantly ask for more.
@@ -607,9 +622,11 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const isCentering=Math.abs(desiredSteer)<Math.abs(state.steer)||desiredSteer*state.steer<0;
     const lockRate=(isCentering?2.10:1.43)/(1+.012*u);
     const analogResponse=9.5-3.1*sat(u/56)+(isCentering?.85:0);
-    const releasedKey=digital&&newPatch&&!aloft&&drive>0&&Math.abs(steerInput)<.01&&hand<.1&&driftWindow<.04&&Math.abs(beta)<.095;
-    const unwindGain=releasedKey?ramp(21,38,u)*(1-ramp(.06,.20,drift)):0;
-    const wheelResponse=digital?(isCentering?25.5+9.5*unwindGain:16.8):analogResponse;
+    // Faster rack and yaw decay on release keeps short taps precise. Leave
+    // the handbrake, slide recovery and countersteer paths alone.
+    const releasedKey=keyCorner&&Math.abs(steerInput)<.01&&Math.abs(beta)<.095;
+    const unwindGain=releasedKey?ramp(9,30,u)*(1-ramp(.20,.36,drift)):0;
+    const wheelResponse=digital?(isCentering?25.5+27.5*unwindGain:keyCorner?22:16.8):analogResponse;
     const steeringInertia=fleet?mix(1,1/ax.inertia,turnSpeed):1;
     const filtered=damp(state.steer,desiredSteer,wheelResponse*spec.steerResponse*steeringInertia,h);
     state.steer=approach(state.steer,filtered,(digital?lockRate*1.27:lockRate)*h);
@@ -735,7 +752,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const newYaw=1+turnSpeed*(responseTail-1)*drift*.86;
     if(fleet)limitedYaw*=newYaw*pitchYaw;
     const yawResponse=(6.6+2.7*(1-drift))*spec.steerResponse*steeringInertia;
-    const keyResponse=digital?(Math.abs(steerInput)<.01?9.6+3.3*unwindGain:5.8)*(1-.56*drift):0;
+    const keyResponse=digital?(Math.abs(steerInput)<.01?9.6+21*unwindGain:5.8)*(1-.56*drift):0;
     const priorYawRate=yawRate;
     yawRate=damp(yawRate,limitedYaw,(yawResponse+keyResponse)*(u<2?1.65:1),h);
     if(wheelStep){
@@ -897,7 +914,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       return {along,out};
     }
     const fit=footprint(p),oldP={s:state.s,lateral:state.lateral,yaw:state.roadYaw},oldYaw=preStepYaw,prior=footprint(oldP,true);
-    let hit=0,hitMaterial=null,collision=null;
+    let hit=0,hitMaterial=null,collision=null,normalHit=0;
     // At a Y or a transverse terminal the nearest road axis need not
     // belong to the obstacle. Query the swept world hull, never a scalar
     // main-road barrier at the shortcut's *equivalent* race station.
@@ -953,6 +970,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
         const sg=Math.sign(v)||drive;
         v=Math.hypot(vx,vz)*sg;
         if(Math.abs(v)>.05)velocityYaw=Math.atan2(vx*sg,vz*sg);
+        normalHit=strongest;
         hit=sat((strongest-.42)/12);
         p=track.project(x,z);lat=p.lateral;
       }
@@ -1014,6 +1032,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       if(collision.squeezed){v*=.92;}
       const sideV=vx*nx+vz*nz,tanV=vx*ty+vz*tz, toward=sideV*wallNormal;
       if(toward>.01) {
+        normalHit=toward;
         // Consume normal energy and scrape only a small proportion of tangent
         // speed. A true head-on costs speed; a grazing side tap does not.
         hit=Math.max(hit,sat((toward-.42)/12));
@@ -1069,6 +1088,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
           const toward=-(vx*n.nx+vz*n.nz);
           if(toward<=0)continue;
           vx+=toward*n.nx;vz+=toward*n.nz;
+          normalHit=Math.max(normalHit,toward);
           const pulse=sat((toward-.42)/12);
           if(pulse>hit){hit=pulse;hitMaterial=n.type;}
         }
@@ -1082,6 +1102,14 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
         v=0;vx=0;vz=0;yawRate=0;
       }
       p=track.project(x,z);lat=p.lateral;
+    }
+    // A hard oblique hit deforms bodywork and scrubs tyres along the wall.
+    // Bound tangential loss by the largest normal impulse, even when two
+    // contact solvers see the same corner. Preserve grazes and low-speed exits.
+    if(newPatch&&normalHit>2&&Math.abs(v)>9){
+      const loss=.78*normalHit*ramp(2,8,normalHit)*ramp(9,19,Math.abs(v));
+      const keep=1-Math.min(.68,loss/Math.abs(v));
+      vx*=keep;vz*=keep;v*=keep;
     }
     const offset=Math.abs(lat);
     state.onCourse=offset<w-.20;
@@ -1142,7 +1170,10 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     }
     state.driftAngle=wrap(state.yaw-velocityYaw);
     const driftAngle=Math.abs(state.driftAngle);
-    driftLine=damp(driftLine,drive>0 && u>7 ? sat((driftAngle-.075)/.34)*sat((drift+.15)/.75) : 0, 9,h);
+    // An impact can turn velocity abruptly while the body is still rotating.
+    // Preserve the slip for the tyres, but don't score the rebound as a drift.
+    const rebound=newPatch&&(hit>.12||state.impact>.12);
+    driftLine=rebound?0:damp(driftLine,drive>0 && u>7 ? sat((driftAngle-.075)/.34)*sat((drift+.15)/.75) : 0, 9,h);
     state.drift=driftLine;state.drifting=driftLine>.25;
     if(driftWindow===0 && lock<.05 && drift<.18)driftDirection=0;
     const tyreScrub=sat((Math.abs(cornerAccel)/(latBudget||1)-.69)*1.07)*.64;
