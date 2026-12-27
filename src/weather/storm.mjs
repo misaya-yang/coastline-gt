@@ -9,8 +9,11 @@ import {setCanyonPaintRain,setForestPaintRain} from './rain-on-paint.mjs';
 export function startStorm(T,scene,track,car,{low,resolve,regional=false,stormLight,bankClock,dynamic=false}){
  const film=installWaterFilm(T,track,{low:low||!resolve,regional});
  const canyon=!regional;
- if(canyon)setCanyonPaintRain(car,!low);
- if(regional&&track.circuitId==='forest')setForestPaintRain(car);
+ function paint(next){
+  if(canyon)setCanyonPaintRain(next,!low);
+  if(regional&&track.circuitId==='forest')setForestPaintRain(next);
+ }
+ paint(car);
  const spray=createWheelSpray(T,scene,track,car,{low,canyon,stormLight});
  const rain=rainfall(T,scene,low,track,{canyon,bankClock,dynamic});
  const stains=new Set();
@@ -21,6 +24,8 @@ export function startStorm(T,scene,track,car,{low,resolve,regional=false,stormLi
  });
  let elapsed=0;
  return {
+  prepareCar:paint,
+  setCar(next){paint(next);spray.setCar(next);},
   reset(){spray.reset?.();},
   dispose(){film.dispose?.();spray.dispose();},
   get pickup(){return spray.pickup;},

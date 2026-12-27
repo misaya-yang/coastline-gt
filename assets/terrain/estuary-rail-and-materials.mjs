@@ -86,7 +86,7 @@ function gradedAccessTerrace({place,track,ground},{name,start,end,width,tone,sec
     for(let d=shoulder;d<edge-.02;d+=1.57){
      const b=Math.min(edge,d+1.57);
      const camber=x=>.29+.10*(x-shoulder)/(edge-shoulder);
-     k.face('concrete',tone,[top(s,d,camber(d)),top(n,d,camber(d)),
+     k.paving(tone,[top(s,d,camber(d)),top(n,d,camber(d)),
       top(n,b,camber(b)),top(s,b,camber(b))]);
     }
     k.beam('concrete',0x8e8674,top(s,shoulder+.14,.38),top(n,shoulder+.14,.38),.24,.32);

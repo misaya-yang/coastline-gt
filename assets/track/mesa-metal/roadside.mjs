@@ -1,4 +1,5 @@
 import {installUtahRouteMarker} from './route-marker.mjs';
+import {hinge} from '../../../src/world/roadside-posts.mjs';
 
 // Highway-edge details for the Fruita survey scene. All dimensions are metres.
 // They are attached to the rendered verge, outside the running surface.
@@ -211,14 +212,14 @@ export function dressCanyonRoad(T,group,{track,field,low=false,wet=false}){
   if(!groups.has(key))groups.set(key,{p:[],col:[],uv:[],index:[],instances:new Map()});
   return groups.get(key);
  }
- function piece(s,type,geo,mat,position,dimensions,yaw,ink=null){
+ function piece(s,type,geo,mat,position,dimensions,yaw,ink=null,joint=null){
   const bucket=buffer(s).instances;
   if(!bucket.has(type))bucket.set(type,{geo,mat,rows:[]});
   transform.position.fromArray(position);
   transform.scale.fromArray(dimensions);
   transform.rotation.set(0,yaw,0);
   transform.updateMatrix();
-  bucket.get(type).rows.push([transform.matrix.clone(),ink]);
+  bucket.get(type).rows.push([transform.matrix.clone(),ink,joint]);
  }
  function floorVertex(b,[x,y,z],shade,coverage=1){
   const idx=b.p.length/3;
@@ -390,7 +391,9 @@ export function dressCanyonRoad(T,group,{track,field,low=false,wet=false}){
   const centerY=ground+bottom+.5*high;
   const mount=.29*high;
   const stand=centerY+mount+.10-ground;
-  piece(s,'Ribbed U-channel signpost',box,zinc,[x-u*.073,ground+stand*.50-.025,z-v*.073],[.052,stand+.15,.046],yaw);
+  const sx=x-u*.073,sz=z-v*.073;
+  const joint=hinge(T,track,'fruita:panel:'+index,[sx,ground,sz],stand+.05,[[sx,sz,.026]],'sign');
+  piece(s,'Ribbed U-channel signpost',box,zinc,[sx,ground+stand*.50-.025,sz],[.052,stand+.15,.046],yaw,null,joint);
   const plaque=body?[[0,-.50],[.50,0],[0,.50],[-.50,0]]:[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]];
   const pts=[],uv=[],indices=[0,1,2,0,2,3];
   for(const [a,b] of plaque){
@@ -416,10 +419,11 @@ export function dressCanyonRoad(T,group,{track,field,low=false,wet=false}){
   folded.name='Fruita / folded sign back';
   folded.receiveShadow=true;
   root.add(folded);
-  piece(s,'Backing mount clips',box,zinc,[x-u*.062,centerY-mount,z-v*.062],[.133,.076,.086],yaw);
-  piece(s,'Backing mount clips',box,zinc,[x-u*.062,centerY+mount,z-v*.062],[.133,.076,.086],yaw);
+  joint.object(plate);joint.object(folded);
+  for(const hh of [-mount,mount])piece(s,'Backing mount clips',box,zinc,
+   [x-u*.062,centerY+hh,z-v*.062],[.133,.076,.086],yaw,null,joint);
   for(const hh of [-mount,mount])piece(s,'Rounded sign face hardware',bolt,zinc,
-   [x+u*.029,centerY+hh,z+v*.029],[1,1,1],yaw);
+   [x+u*.029,centerY+hh,z+v*.029],[1,1,1],yaw,null,joint);
   stats.signs.push({s,d,index,faceHeight:centerY-ground});
  }
  const firstMile=304;
@@ -457,6 +461,7 @@ export function dressCanyonRoad(T,group,{track,field,low=false,wet=false}){
    draw.name='Fruita / '+name;
    for(let j=0;j<rows.length;j++){
     draw.setMatrixAt(j,rows[j][0]);
+    rows[j][2]?.mount(draw,j);
     if(rows[j][1])draw.setColorAt(j,rows[j][1]);
    }
    draw.receiveShadow=true;

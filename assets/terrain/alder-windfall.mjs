@@ -100,6 +100,7 @@ export function alderWindfallGeometry(T,site,ground,low=false){
    indices.push(a,a+count,b,b,a+count,b+count);
   }
  }
+ const plateEnd=indices.length;
  for(let j=0;j<(low?9:16);j++){
   const a=j/(low?9:16)*TAU+.23*rng(),c=Math.cos(a),d=Math.sin(a),stretch=radius*mix(.77,1.64,rng());
   const points=[];
@@ -121,7 +122,9 @@ export function alderWindfallGeometry(T,site,ground,low=false){
   p.y=ground(p.x,p.z)+radius*(j===0?.36:j===1?.29:mix(.18,.33,rng()));
   bole.push(p);
  }
+ const boleStart=indices.length;
  tube(bole,[.32,.29,.27,.23,.18,.13].map(x=>x*radius),0x644b3c,low?6:9);
+ const boleEnd=indices.length;
  if(!low)for(let i=1;i<bole.length-1;i++){
   const leaf=bole[i],side=i%2===0?-1:1;
   const p=leaf.clone().add(new T.Vector3(side*vx*.59,radius*mix(.26,.49,rng()),side*vz*.59));
@@ -133,7 +136,21 @@ export function alderWindfallGeometry(T,site,ground,low=false){
  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+ g.userData.windfall=[plateEnd,boleStart,boleEnd];
  return g;
+}
+
+export function alderWindfallMesh(T,site,ground,low,material){
+ const g=alderWindfallGeometry(T,site,ground,low),mesh=new T.Mesh(g,material);
+ // Include the upturned soil plate and the broken bole, excluding both
+ // branching roots and loose fork tips. Vertices are already in world space.
+ mesh.userData.logTransforms=visit=>visit();
+ mesh.userData.contactScan=()=>{
+  const [plateEnd,start,end]=g.userData.windfall,index=g.index.array;
+  return new T.BufferGeometry().setAttribute('position',g.attributes.position)
+   .setIndex([...index.subarray(0,plateEnd),...index.subarray(start,end)]);
+ };
+ return mesh;
 }
 
 export function mountAlderWindfall(T,group,track,ground,datum,stems,low=false){
@@ -142,7 +159,7 @@ export function mountAlderWindfall(T,group,track,ground,datum,stems,low=false){
  const m=new T.MeshStandardMaterial({vertexColors:true,color:0xf7eade,roughness:.98,
   envMapIntensity:.27,side:T.DoubleSide,forceSinglePass:true});
  const meshes=sites.map(site=>{
-  const o=new T.Mesh(alderWindfallGeometry(T,site,ground,low),m);
+  const o=alderWindfallMesh(T,site,ground,low,m);
   o.name='Alder Mill / uprooted cedar with exposed forked roots';
   o.receiveShadow=true;
   o.castShadow=!low;

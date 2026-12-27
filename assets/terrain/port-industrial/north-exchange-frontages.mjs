@@ -99,7 +99,7 @@ function raisedBank({place,track,ground},plan){
     skin('concrete',wetBase,footA,footB,b,a);
     skin('concrete',wetBase,P(arc,outer,-.23,true),P(arc,outer,.015),P(next,outer,.015),P(next,outer,-.23,true));
     for(const [l,r,tone] of [[d,d+2.1,light],[d+2.1,d+9.7,0x7d7a6c],[d+9.7,outer,slab]]){
-     skin('concrete',tone,P(arc+.013,l,.042),P(next-.013,l,.042),P(next-.013,r,.042),P(arc+.013,r,.042));
+     k.paving(tone,[P(arc+.013,l,.042),P(next-.013,l,.042),P(next-.013,r,.042),P(arc+.013,r,.042)]);
     }
     const roadEdge=d-2.38;
     skin('concrete',0x7c7a6d,P(arc,roadEdge,.12,true),P(next,roadEdge,.12,true),

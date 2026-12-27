@@ -2,6 +2,7 @@
 // Geometry is kept in metrically scaled, indexed, quantized buffers, not vendor GLTF
 // dependencies. The browser only fetches our small derivatives; offline JS QA may
 // inspect the entire track without installing a texture/DOM shim.
+import {standTransitions} from '../../src/world/stand-transition.mjs';
 const here=(name)=>new URL(name,import.meta.url);
 const canLoad=()=>typeof Image==='function'&&typeof globalThis.document?.createElementNS==='function'&&/^(https?:|blob:)$/.test(globalThis.location?.protocol||'');
 export function decodeCoastalGeometry(T,buf){
@@ -141,18 +142,66 @@ export function applyScannedGround(T,mat,status){
   };mat.needsUpdate=true;status.ground='CC0 grass path + weathered shore';return true;
  }).catch(e=>{status.ground='procedural fallback';console.warn('Local ground scans unavailable',e);return false;});
 }
-export function placeCoastMeshes(T,group,rockSites,grassSites,qty){
+// A ten metre scan cannot use the normal at one point on a triangulated
+// headland. Fit across the footprint, then seat both LODs together. Keep
+// raycast placements on the separate vertical cape mesh in their own frame.
+function seatShelves(T,sites,meshes,bed){
+ const rim=new Map(),v=new T.Vector3(),up=new T.Vector3(0,1,0);
+ for(const mesh of meshes){
+  const p=mesh.attributes.position;
+  for(let i=0;i<p.count;i++){
+   v.fromBufferAttribute(p,i);
+   if(v.y>.14)continue;
+   const cell=Math.round(v.x*2)+':'+Math.round(v.z*2);
+   if(!rim.has(cell)||rim.get(cell).y>v.y)rim.set(cell,v.clone());
+  }
+ }
+ const normal=new T.Vector3(),rotation=new T.Quaternion(),yaw=new T.Quaternion();
+ const origin=new T.Vector3(),scale=new T.Vector3();
+ return sites.map(([site,tint])=>{
+  if(site.isMatrix4)return [site,tint];
+  const {x,z,az,sx,sy,sz,embed}=site;
+  const c=Math.cos(az),s=Math.sin(az),matrix=new T.Matrix4();
+  yaw.setFromAxisAngle(up,az);
+  origin.set(x,bed(x,z)-embed,z);
+  const slope=(a,b,d)=>(bed(x+a*d,z+b*d)-bed(x-a*d,z-b*d))/(2*d);
+  // Span less of a tight fold before sinking the bottom rim into the bank.
+  // Preserve the measured proportions, normals and UVs of the rigid scan.
+  for(const k of [1,.72,.5,.35]){
+   const across=slope(c,-s,2*sx*k),along=slope(s,c,4.5*sz*k);
+   normal.set(-c*across-s*along,1,s*across-c*along).normalize();
+   rotation.setFromUnitVectors(up,normal).multiply(yaw);
+   matrix.compose(origin,rotation,scale.set(sx*k,sy*k,sz*k));
+   let gap=0;
+   for(const p of rim.values()){
+    v.copy(p).applyMatrix4(matrix);
+    gap=Math.max(gap,v.y-bed(v.x,v.z));
+   }
+   if(gap<.32*sy*k||k===.35){
+    matrix.elements[13]-=gap;
+    break;
+   }
+  }
+  return [matrix,tint];
+ });
+}
+
+export function placeCoastMeshes(T,group,rockSites,grassSites,qty,bed){
+ const stands=standTransitions(T);
  let ready=false,last=new T.Vector3(Infinity,Infinity,Infinity);const tiles=[],windTime={value:0};
  function addTileMeshes(name,geometry,material,items,cellLimit,range,high,low,shadows){
-   // Packed sector bounds preserve frustum culling. Near shelf/grass detail has a hard
-   // distance budget; the lower shelf mesh stays beyond the switch without overlap.
+   // The two scans don't have identical pivots or radii. A sphere cutoff
+   // on each scan independently could hide both versions of one rock.
    const bins=new Map();for(const item of items){const el=item[0].elements,x=el[12],z=el[14],key=Math.floor(x/cellLimit)+'|'+Math.floor(z/cellLimit);if(!bins.has(key))bins.set(key,[]);bins.get(key).push(item);}
    for(const part of bins.values()){const o=new T.InstancedMesh(geometry,material,part.length);o.name=name;o.castShadow=shadows;o.receiveShadow=true;
     for(let j=0;j<part.length;j++){o.setMatrixAt(j,part[j][0]);o.setColorAt(j,part[j][1]);}o.computeBoundingBox();o.computeBoundingSphere();group.add(o);
-    tiles.push({o,rx:o.boundingSphere.center.x,rz:o.boundingSphere.center.z,r:o.boundingSphere.radius,range,high,low});}
+    const start=low?68:0,finish=low?84:0,outer=high?84:range;
+    stands.fixed([o],start,finish,high?68:.84*outer,outer);
+    tiles.push({o,rx:o.boundingSphere.center.x,rz:o.boundingSphere.center.z,r:o.boundingSphere.radius,start,outer});}
  }
  async function fillRocks(){const [hi,lo,c,n]=await Promise.all([loadGeometry(T,'coastal-shelf-hi'),loadGeometry(T,'coastal-shelf-lo'),coastalTexture(T,'coastal-shelf-color.webp'),coastalTexture(T,'coastal-shelf-normal.webp',false)]);const mat=new T.MeshStandardMaterial({name:'Photogrammetry / tide-weathered coastal ledges',map:c,normalMap:n,roughness:.94,normalScale:new T.Vector2(.73,.73),envMapIntensity:.64});
- addTileMeshes('Detailed scanned rock shelves',hi,mat,rockSites,49,520,true,false,false);addTileMeshes('Distant scanned rock shelves',lo,mat,rockSites,49,520,false,true,false);qty.rockShelves=rockSites.length;}
+ const seated=seatShelves(T,rockSites,[hi,lo],bed);
+ addTileMeshes('Detailed scanned rock shelves',hi,mat,seated,49,520,true,false,false);addTileMeshes('Distant scanned rock shelves',lo,mat,seated,49,520,false,true,false);qty.rockShelves=rockSites.length;}
  async function fillVerge(){const [a,b,c,t]=await Promise.all([loadGeometry(T,'grass-tall'),loadGeometry(T,'grass-small'),loadGeometry(T,'grass-spire'),coastalTexture(T,'verge-grass.webp')]);const mat=new T.MeshStandardMaterial({name:'Photographed grass blades / sun-bleached tips',map:t,alphaTest:.30,alphaToCoverage:true,side:T.DoubleSide,roughness:.94,envMapIntensity:.42,forceSinglePass:true});
  mat.customProgramCacheKey=()=> 'coast-native-grass-wind-v1';mat.onBeforeCompile=shader=>{
  shader.uniforms.coastWindTime=windTime;
@@ -167,7 +216,17 @@ export function placeCoastMeshes(T,group,rockSites,grassSites,qty){
  [a,b,c].forEach((g,k)=>addTileMeshes('Roadside grass / photographed cultivar '+(k+1),g,mat,grassSites[k],46,k===1?67:78,false,false,false));qty.grassTufts=grassSites.reduce((n,a)=>n+a.length,0);}
  let lastCam=null;
  const promise=(canLoad()?Promise.allSettled([fillRocks(),fillVerge()]):Promise.resolve([])).then(results=>{for(const r of results)if(r.status==='rejected')console.warn('Local coastal prop unavailable',r.reason);ready=true;if(lastCam)update(lastCam,true);return qty;});
- function update(cam,force=false){lastCam=cam;if(!ready||!cam?.position)return;const p=cam.position;if(!force&&(p.x-last.x)**2+(p.z-last.z)**2<9)return;last.copy(p);
- for(const tile of tiles){const d2=(p.x-tile.rx)**2+(p.z-tile.rz)**2;const lod=(72+Math.min(tile.r,47))**2;tile.o.visible=d2<(tile.range+tile.r)**2&&(!tile.high||d2<=lod)&&(!tile.low||d2>lod);}}
+ function update(cam,force=false,pose){
+  lastCam=cam;
+  if(!ready||!cam?.position)return;
+  stands.prepare(cam,pose);
+  const p=cam.position;
+  if(!force&&(p.x-last.x)**2+(p.z-last.z)**2<9)return;
+  last.copy(p);
+  for(const {o,rx,rz,r,start,outer} of tiles){
+   const d=Math.hypot(p.x-rx,p.z-rz);
+   o.visible=d<outer+r+Math.max(3,stands.ahead(rx,rz))&&d>start-r-3;
+  }
+ }
  return {update,ready:promise,setWind(t){windTime.value=Number.isFinite(t)?t:0;}};
 }

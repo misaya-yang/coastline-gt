@@ -236,6 +236,9 @@ export function placeOutcrops(T,group,cuts,models,field,contacts,track,{low=fals
  const cells=[];
  for(const {m,poses,cliff,face,outer} of sets.values()){
   const mesh=new T.InstancedMesh(m.geometry,m.material,poses.length);
+  // Distance switches mesh.geometry. Contacts use this tier's close view
+  // even when the object is behind the camera on the first frame.
+  mesh.userData.contactScan=()=>low?(m.farGeometry??m.geometry):m.geometry;
   mesh.name='Fruita / '+m.id+(outer?' / canyon deposits':'');
   poses.forEach(([matrix,tint],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,tint);});
   mesh.computeBoundingSphere();mesh.receiveShadow=true;

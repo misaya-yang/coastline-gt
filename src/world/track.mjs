@@ -6,12 +6,13 @@ import {regionalSignArt,finishSignPanels} from '../../assets/track/road-sign-art
 import {installRoadHardware} from '../../assets/track/road-hardware.mjs';
 import {alderBridge,extendedBarriers} from '../../assets/track/grand-crossings.mjs';
 import {grandRoute} from '../../assets/track/grand-routes.mjs';
+import {regionalForks} from '../../assets/track/choices/index.mjs';
 import {installNetwork} from './road-network.mjs';
 import {buildBranchRoads,surveyMouths,finishFork} from './branch-roads.mjs';
 import {courses,makeSections} from '../../assets/track/routes.mjs';
 import {applyRoadScan} from './road-scans.mjs';
 import {rimRock} from '../../assets/track/asphalt/rim-rock.mjs';
-import {quayParapet,approachLights} from '../../assets/track/quay-parapet.mjs';
+import {quayParapet,quaySpans,quayBack,approachLights} from '../../assets/track/quay-parapet.mjs';
 import {cedarLane} from '../../assets/track/asphalt/cedar.mjs';
 import {freightLane} from '../../assets/track/asphalt/freight.mjs';
 import {bayinLaneEdge,ginestreLaneEdge,galibierLaneEdge,roadCourses} from '../../assets/track/asphalt/regional-course.mjs';
@@ -44,11 +45,11 @@ const railStationS=(start,end,i,n)=>lerp(start,end,i/n);
 const railBaseAt=(start,end,s)=>guardRailBase(Math.min(s-start,end-s));
 const railInner=.15, railOuter=.17;
 const GRID_SIZE=12, ORDER_BY_INDEX=(a,b)=>a.index-b.index;
-function barriers(length,ranges,sample,parapets=PARAPETS,branches){
+function barriers(length,ranges,sample,parapets=PARAPETS,branches,quayLayout){
  // One stable id per physical run; stone and steel remain different even
  // where their tips overlap in route s. The wrapped stone wall is not split
  // physically at the start/finish. The legacy scalar view keeps its old ends.
- const runs=[],byId=new Map(),sBinSize=16,sBins=Array.from({length:Math.ceil(length/sBinSize)},()=>[]);
+ const runs=[],backings=[],byId=new Map(),sBinSize=16,sBins=Array.from({length:Math.ceil(length/sBinSize)},()=>[]);
  function add(f){
   runs.push(f);byId.set(f.id,f);
   const index=(a,b)=>{const lo=Math.max(0,Math.floor(a/sBinSize)),hi=Math.min(sBins.length-1,Math.floor(b/sBinSize));
@@ -58,6 +59,18 @@ function barriers(length,ranges,sample,parapets=PARAPETS,branches){
  }
  for(const side of [-1,1])for(const [a,b] of ranges[side]){
   const start=a*length,end=b*length;add({id:'steel:'+side+':'+a,type:'rail',side,start,end,queryStart:start,queryEnd:end});
+  if(quayLayout){
+   // The quay extends 33 cm behind the steel. Only the exposed rear
+   // strip needs its own contact, with square ends at the mesh knots.
+   // Keep it in the world hull only. A second road-normal wall here
+   // would change inside grazes on the uninterrupted front of the rail.
+   const n=railStationCount(start,end),half=(quayBack-railOuter)*.5;
+   for(const {first,last} of quaySpans(quayLayout,start,end,n)){
+    const lo=railStationS(start,end,first,n),hi=railStationS(start,end,last,n);
+    backings.push({id:'quay:'+side+':'+lo,type:'wall',side,start:lo,end:hi,
+     count:last-first,offset:railBaseAt(start,end,lo)+railOuter+half,half});
+   }
+  }
  }
  for(let i=0;i<parapets.length;i++){
   const [start,end,d,,,width]=parapets[i];
@@ -96,8 +109,8 @@ function barriers(length,ranges,sample,parapets=PARAPETS,branches){
   // Branch beams only belong in the world index. The main-loop scalar
   // queries remain meaningful to AI and authored shoulder furniture.
   const all=branches?runs.concat(branches.flatMap(b=>b.rails.map(r=>({...r,type:'rail'})))):runs;
-  for(const f of all){
-   const steel=f.type==='rail',count=steel?railStationCount(f.start,f.end):Math.ceil((f.end-f.start)/2.40);
+  for(const f of all.concat(backings)){
+   const steel=f.type==='rail',count=steel?railStationCount(f.start,f.end):f.count??Math.ceil((f.end-f.start)/2.40);
    const station=i=>{
     const s=railStationS(f.start,f.end,i,count),p=(f.sample??sample)(s),x=Math.cos(p.yaw)*f.side,z=-Math.sin(p.yaw)*f.side;
     const b=face(f,s,{});
@@ -245,8 +258,12 @@ function route(T,circuitId='ginestre',extension){
   const edge=clamp((d-width)/1.95,0,1);return base+deck(width)-.02-.16*edge-.08*edge*edge;
  };
  const track={circuitId,layout:extension?'grand':'classic',length,width,sample,surfaceY,project,points:P,checkpoints,checkpointNames:meta?.places??['Capo Basso','Belvedere','Tornanti','Pietra Alta','Vigneti'],name:meta?.name??'Costa delle Ginestre',hasRail,railRanges:ranges};
- if(meta?.branches?.length)installNetwork(T,track,meta.branches);
- Object.assign(track,barriers(length,ranges,sample,circuitId==='ginestre'?PARAPETS:[],track.branches));
+ const regional=regionalForks(circuitId,track.layout);
+ const branches=regional??meta?.branches;
+ if(regional?.length){track.routeChoices=true;track.rivalForks=true;}
+ if(branches?.length)installNetwork(T,track,branches,{retainMainDynamics:!!regional});
+ Object.assign(track,barriers(length,ranges,sample,circuitId==='ginestre'?PARAPETS:[],track.branches,
+   circuitId==='city'?track.layout:null));
  if(circuitId==='akina'){
   if(meta.gradeStations){
    track.gradeBoards=approachGrades(track,meta.gradeStations);
@@ -358,7 +375,10 @@ function travelA(v){return Math.sin(.0087*v+.83)*.014+Math.sin(.0251*v-.51)*.011
 function paintStrip(arr,track,s1,s2,d1,d2,h=.026,variation=1,step=2.55,shift){
  if(track.branches){
   // Cut paint at unsealed stretches and on the diverging side of each Y.
-  const gaps=track.paintGaps[Math.abs(d1)>4?Math.sign(d1):0];
+  // The Alpine and canyon edge stripes are 3.52 and 3.86 m from
+  // the centre. Measure the stripe centre, not the inside of its paint.
+  const edge=track.routeChoices?Math.abs((d1+d2)*.5)>3:Math.abs(d1)>4;
+  const gaps=track.paintGaps[edge?Math.sign(d1):0];
   for(const [a,b] of gaps)if(s1<b&&s2>a){
    if(s1<a-.002)paintStrip(arr,track,s1,a,d1,d2,h,variation,step,shift);
    if(s2>b+.002)paintStrip(arr,track,b,s2,d1,d2,h,variation,step,shift);
@@ -390,7 +410,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout,
  // Longitudinal and lateral knots are adaptive. The dense drainage profile
  // exists only through the surveyed bends. Include exact Bayin material boundaries so tyre/art agree.
  const part={asphalt:[],wornAsphalt:[],gravel:[],packedGravel:[],chipSeal:[],channel:[]};
- if(!track.surfaceSegments&&!track.gutterRanges){
+ if((!track.surfaceSegments||track.routeChoices)&&!track.gutterRanges){
   // Preserve the established V8 fast path: no per-row topology allocation or full
   // vertex/index clone when the course only has the original unbroken asphalt.
   for(let i=0;i<=N;i++){const s=i*L/N,p=sample(s);for(const d of lanes){const {wet,tire,md}=weather.read(d,s),side=d>0?1:0,fade=ease(4.7,6.25,Math.abs(d)),val=.954+.115*(md-.44)-.116*wet-.048*tire+Math.sin(s*.021+side)*.017+fade*.12+rn()*.009;
@@ -554,6 +574,12 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout,
    const [top,row,bridge,wash]=toeRows[index];
    if(pass===0){const toe=row.toe,x=xyz[toe*3],z=xyz[toe*3+2];site.y=NaN;if(readVertex)terrain.groundVertexAt(x,z,site);
     const exact=Number.isFinite(site.y),floor=exact?site.y:ground(x,z);if(!Number.isFinite(floor))return;const target=lerp(floor-.048,top-.36,bridge);
+    // A cut seen from the lower road can silhouette against sky. Its upper
+    // bank has no terrain behind it to composite with. Keep the slope opaque
+    // all the way down to its buried toe, mixing only on shallow transitions.
+    const exposed=track.routeChoices&&circuitId!=='city'&&top-floor>.26&&track.branches.some(b=>
+     b.side===(index>=len?1:-1)&&Math.abs((index%len)*L/N-(b.start+b.end)*.5)<(b.end-b.start)*.5+8);
+    const blend=exposed?1-ease(.26,.58,top-floor):1;
     for(let k=0;k<row.length;k+=2){const ix=row[k],l=row[k+1],f=l*(.69+.31*l);
      // A single slope from the rail to the buried toe cut through knolls and
      // hovered over gullies. Fit the local grade, with a compacted shelf at
@@ -570,7 +596,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout,
      // No bleed from the sky or river across a bridge, a high fill or
      // uninitialised terrain. Zero cover on the full physical foundation.
      const seat=1-ease(.0,.29,altitude-base);
-     groundContact.array[ix]=Math.round(255*seat*(1-bridge)*ease(.04,.71,l));
+     groundContact.array[ix]=Math.round(255*seat*(1-bridge)*ease(.04,.71,l)*blend);
      // The toe inherits the mesh's actual linear vertex colour, not a global biome colour.
      // Blend past the rail only, leave the suspended crossing and AO beneath the W-beam alone.
      if(exact){const w=ease(.28,1,l)*(1-bridge),j=ix*3;cc[j]=lerp(cc[j],site.r,w);cc[j+1]=lerp(cc[j+1],site.g,w);cc[j+2]=lerp(cc[j+2],site.b,w);
@@ -806,12 +832,15 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout,
     vbuf(steel,...off(p,d,top+v[1]),s*.53,t*.52,[k,k*.995,k*.969]);railRunOrigins.push(side*(distA+1));}
    if(i<n)for(let j=0;j<per-1;j++){const b=b0+i*per+j;steel.idx.push(b,b+1,b+per,b+1,b+per+1,b+per);}
   }
-  if(upstand)quayParapet(track.layout,distA,distB,n,side,
+  if(upstand&&!edge)quayParapet(track.layout,distA,distB,n,side,
    {sample,offset:off,at:railStationS,base:railBaseAt,buffer:upstand,vertex:vbuf});
   // Light silhouettes for first paint; replaced, in place, by folded steel C-posts.
   for(let s=distA+2.1;s<distB-1.3;s+=4.2){
    const p=(edge?.sample??sample)(s),y=deck(W)-.16,base=edge?.base(s)??railBaseAt(distA,distB,s);
-   bx(edge?postMat:interim,...off(p,side*(base+.10),y+.39),.115,.79,.17,p.yaw);
+   // New side roads have sloping rock or fill outboard of the gutter.
+   // Embed the pile in the slope without lifting the beam.
+   const pile=edge&&track.routeChoices?.39:0;
+   bx(edge?postMat:interim,...off(p,side*(base+.10),y+.39-pile*.5),.115,.79+pile,.17,p.yaw);
   }
  }
  for(const side of [-1,1])for(const [a,b] of track.railRanges[side])beamRun(a*L,b*L,side);
@@ -819,6 +848,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout,
  // Drainage channels among the sealed shoulders: aligned grilles and individual cross-slats.
  const drainMat=boxMat('Dark drainage pockets',0x323939,.59,.36),slatMat=boxMat('Slim cast iron gutter slats',0x585f5e,.50,.57);
  for(const s0 of [23,92,253,411,678,946,1062,1248,1439,1660,1835,1991,2179,2324]){const side=s0%3?-1:1,d=side*(W+.25);
+  if(track.routeChoices&&track.inJunction(s0,side))continue;
   // Tuck each drain into the bevel of the apron; top surface is ≈0.115m below calibrated centreline.
   roadbox(drainMat,s0,d,-.110,.32,.032,.78);
   for(let j=0;j<7;j++)roadbox(slatMat,s0-.306+j*.102,d,-.084,.286,.016,.038);
@@ -859,7 +889,7 @@ export function createTrack(T,scene,{quickArt=false,circuitId='ginestre',layout,
   mesh('Meridian / freight viaduct edge beams',upstand,cast,true,true);
  }
  if(circuitId==='city'&&track.layout==='grand'){
-  const masts=arrays();approachLights(sample,masts,vbuf);
+  const masts=arrays();approachLights(track,masts,vbuf);
   mesh('Meridian / cantilever luminaires on the tidal cut',masts,
     closeMaterial(T,{color:0xc7c7c3,roughness:.56,metalness:.38,vertexColors:true,side:T.DoubleSide}),true,true);
  }

@@ -31,7 +31,9 @@ function roundedEntry(x,z,dx,dz,w,l,r){
 }
 
 export function createPostContact(track,{halfWidth:w,halfLength:l,mass}){
-  const list=[],queue=[],hitIds=new Set(),bounds={};
+  // Production posts carry shared hit state (including race resets and
+  // re-mounted fixtures). Only stateless replay tracks need a local latch.
+  const list=[],queue=[],replayIds=new Set(),bounds={};
   const lever=Math.hypot(w,l);
   const poseHullBottom=.155,poseHullTop=1.10;
 
@@ -91,7 +93,7 @@ export function createPostContact(track,{halfWidth:w,halfLength:l,mass}){
     }
 
     for(const post of list){
-      if(post.id==null||hitIds.has(post.id)||!Number.isFinite(post.radius)||post.radius<=0||
+      if(post.id==null||post.hit||replayIds.has(post.id)||!Number.isFinite(post.radius)||post.radius<=0||
          !Number.isFinite(post.x)||!Number.isFinite(post.z)||!Number.isFinite(post.minY)||
          !Number.isFinite(post.maxY)||post.maxY<=post.minY)continue;
       if(post.x<left-post.radius||post.x>right+post.radius||post.z<near-post.radius||post.z>far+post.radius)continue;
@@ -114,8 +116,13 @@ export function createPostContact(track,{halfWidth:w,halfLength:l,mass}){
       const normalX=(nx*c+nz*s)/length,normalZ=(-nx*s+nz*c)/length;
       const driftX=dx/dt+da/dt*(-px*s+pz*c);
       const driftZ=dz/dt+da/dt*(-px*c-pz*s);
-      const approach=-(driftX*normalX+driftZ*normalZ);
-      if(t<EPS&&approach<=.025)continue; // an overlap while leaving is inert
+      const horizontal=-(driftX*normalX+driftZ*normalZ);
+      // A descending chassis can land squarely on a cone, even with no
+      // horizontal closing speed. Require a real upper-plane crossing.
+      const landing=dy<0&&from.y+poseHullBottom>post.maxY&&
+        from.y+dy*t+poseHullBottom<=post.maxY+EPS?-dy/dt:0;
+      const approach=Math.max(horizontal,landing);
+      if(approach<=(t<EPS ? .025 : EPS))continue; // ignore receding overlap and exact tangency
       queue.push({post,t,normalX,normalZ,approach});
     }
     if(!queue.length)return null;
@@ -128,7 +135,7 @@ export function createPostContact(track,{halfWidth:w,halfLength:l,mass}){
     if(!contacts)return null;
     let last=null,count=0,pulse=0;
     for(const {post,normalX,normalZ,approach} of contacts){
-      if(hitIds.has(post.id)||approach<.035)continue;
+      if(post.hit||replayIds.has(post.id))continue;
       const normalSpeed=Math.max(0,-(vx*normalX+vz*normalZ));
       const speed=Math.hypot(vx,vz);
       const step=Math.min(normalSpeed*.18,(11+Math.min(375,12.5*approach))/mass);
@@ -137,7 +144,7 @@ export function createPostContact(track,{halfWidth:w,halfLength:l,mass}){
       const d=Math.hypot(dirX,dirZ)||1;
       const event={id:post.id,x:post.x,y:post.minY,z:post.z,dirX:dirX/d,dirZ:dirZ/d,speed,impulse:step*mass};
       if(track.hitPost(post.id,event)===false)continue;
-      hitIds.add(post.id);
+      if(!post.hit)replayIds.add(post.id);
       count++;
       pulse=Math.max(pulse,Math.min(.102,.039+.0031*approach));
       last=event;
@@ -146,5 +153,5 @@ export function createPostContact(track,{halfWidth:w,halfLength:l,mass}){
     return count?{vx,vz,count,last,pulse}:null;
   }
 
-  return {apply,reset(){hitIds.clear();}};
+  return {apply,reset(){replayIds.clear();}};
 }

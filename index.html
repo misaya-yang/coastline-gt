@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./src/presentation/instruments.css">
   <link rel="stylesheet" href="./src/presentation/setup-panel.css">
+  <link rel="stylesheet" href="./src/presentation/tour-book.css">
   <!-- Resolve the entry graph as soon as its import map is known; do not fetch
        any unselected car, landscape or optional rival assets. -->
   <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
@@ -108,7 +109,7 @@
       <div class="setup-scroller">
         <section class="setup-advanced" id="setupAdvanced" aria-label="画质与驾驶辅助" hidden>
           <div class="setup-render-options">
-            <label>画质<select id="setupQuality"></select></label>
+            <label>设备档位<select id="setupQuality"></select></label>
             <label>绘制分辨率<select id="setupResolution" aria-describedby="setupResolutionNote"></select></label>
             <label>光照与反射<select id="setupLighting" aria-describedby="setupResolutionNote"></select></label>
             <label>抓地模型<select id="setupGrip" aria-describedby="setupGripNote"></select></label>
@@ -210,10 +211,11 @@
         </div>
         <p class="tour-route-note" id="routeCharacter"></p><p class="mode-error" id="setupWarning" role="status" hidden></p>
         <p class="grid-tip">可以先在竖屏选车，发车时请横过手机。</p>
+        <button type="button" id="tourBtn" hidden></button>
         <nav class="paddock-links" aria-label="出发前">
           <button type="button" id="setupBtn" aria-haspopup="dialog" aria-controls="setupDialog" disabled><svg aria-hidden="true"><use href="#cg-grid"/></svg><span>切换赛道与座驾<small id="contentSummary">8 条赛道 · 8 辆车</small></span></button>
           <a id="routeLayoutLink" class="route-layout-link" hidden><svg aria-hidden="true"><use href="#cg-line"/></svg><span><span id="routeLayoutAction"></span><small id="routeLayoutDistance"></small></span></a>
-          <a id="garageLink" class="garage-link" href="./garage.html"><svg aria-hidden="true"><use href="#cg-arrow"/></svg><span>3D 车库</span></a>
+          <a id="garageLink" class="garage-link" href="./garage.html" aria-keyshortcuts="X" title="进入 3D 车库 · X"><svg aria-hidden="true"><use href="#cg-arrow"/></svg><span>3D 车库</span></a>
         </nav>
       </div>
       <div class="menu-actions" role="group" aria-label="选择驾驶模式">
@@ -248,10 +250,10 @@
       <details class="drive-guide" id="driveGuide">
         <summary id="guideToggle">驾驶操作<span>键盘 · 手柄 · 触控</span></summary>
         <dl>
-          <div><dt>加减速 / 转向</dt><dd>W、S / A、D 或方向键；手柄用 RT、LT 和左摇杆。</dd></div>
+          <div><dt>加减速 / 转向</dt><dd>按 W 加速，入弯前松 W、按 S 减速。按住 A 或 D 入弯，出口逐渐松开方向再加油。手柄用 RT、LT 和左摇杆。</dd></div>
           <div><dt>漂移</dt><dd>入弯前先减速，转向时轻点 Shift 或空格起漂，松手刹后给油、反打接住车尾。手柄用 A；触屏点「手刹」。</dd></div>
-          <div><dt>氮气</dt><dd>给油时按住 N、手柄 B 或触屏「氮气」。松开后在赛道上行驶即可补充。</dd></div>
-          <div><dt>复位</dt><dd id="guideReset">按 R 或右上复位，回到附近赛道，计时继续。</dd></div>
+          <div><dt>氮气</dt><dd>给油时按住 N、手柄 B 或触屏「氮气」。松开后保持在赛道上行驶，重刹时暂停补充。</dd></div>
+          <div><dt>复位</dt><dd id="guideReset">按 R、手柄 X 或点右上角复位。回到安全位置，计时继续。</dd></div>
         </dl>
       </details>
       <div class="pause-settings">
@@ -276,6 +278,7 @@
           <button type="button" id="steerBalanced" aria-pressed="true">标准</button>
           <button type="button" id="steerSharp" aria-pressed="false">高</button>
         </div>
+        <button type="button" id="roadSteer" aria-pressed="true" aria-describedby="steeringHelp">键盘弯道辅助 · 开</button>
         <p id="steeringHelp">平衡转向速度与稳定性。</p>
       </div>
       <div class="display-tune">
@@ -311,6 +314,7 @@
       <div class="state-stats"><div><label id="finishTimeLabel">本圈用时</label><strong id="finishTime">—</strong></div><div><label id="finishBestLabel">个人最佳</label><strong id="finishBest">—</strong></div></div>
       <div class="finish-diagnostics" id="finishDiagnostics" hidden><div><label>弯心车速</label><strong id="finishApex">—</strong></div><div><label>最大侧滑角</label><strong id="finishDrift">—</strong></div><div><label>碰撞记录</label><strong id="finishContact">—</strong></div></div>
       <div id="finishWeather" class="weather-badge"></div><div class="finish-skill" id="finishSkill" hidden></div><div class="finish-telemetry" id="finishTelemetry" hidden aria-label="本次驾驶记录"><div><label>最高车速</label><strong id="finishPeakSpeed">—</strong></div><div><label>碰撞次数</label><strong id="finishRailHits">—</strong></div><div><label>漂移时间</label><strong id="finishDriftTime">—</strong></div><div><label>离开路面</label><strong id="finishOffroadTime">—</strong></div></div>
+      <button type="button" id="tourResult" hidden></button>
       <div class="panel-buttons"><button class="primary" id="againBtn" type="button"><span id="againText">再跑一圈</span></button><button class="secondary" id="soloBtn" type="button">返回选赛</button></div>
     </div>
     <aside id="roadBook" aria-labelledby="surveyTitle" hidden>

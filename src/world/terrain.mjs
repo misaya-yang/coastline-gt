@@ -3,6 +3,7 @@ import {bakeGroundCover} from '../render/ground-cover.mjs';
 import {makeGinestreCape,paintGinestreCapes,colourCoastGround,dressGinestre,isCoastalPlantingParcel} from '../../assets/terrain/ginestre-districts.mjs';
 import {regionalTerrain} from '../../assets/terrain/regional-landscape.mjs';
 import {createFoliage} from './foliage.mjs';
+import {landscapeGroups} from './landscape-groups.mjs';
 import {buildFacadeKit,buildWaysides,locateWaysides} from './architecture.mjs';
 import {applyScannedGround,placeCoastMeshes,canLoadCoastal} from '../../assets/terrain/coastal-scans.mjs';
 import {refineCoastalCrowns,placeTornantiMaquis,placeGinestrePineGroves} from '../../assets/terrain/ginestre-verge.mjs';
@@ -165,6 +166,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
     roadDistances=coastArt?new Float32Array(nx*nz):null,rockMask=flyschShape?new Float32Array(nx*nz*3):null,index=[];
   function findCell(axis,v){let lo=0,hi=axis.length-1;while(hi-lo>1){const mid=(lo+hi)>>1;if(axis[mid]<=v)lo=mid;else hi=mid;}return lo;}
   function renderedGroundY(x,z){const i=findCell(xs,x),j=findCell(zs,z),k=j*nx+i,u=clamp((x-xs[i])/(xs[i+1]-xs[i])),v=clamp((z-zs[j])/(zs[j+1]-zs[j])),a=pos[k*3+1],b=pos[(k+1)*3+1],c=pos[(k+nx)*3+1],d=pos[(k+nx+1)*3+1];if((i+j)&1)return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);return u<=v?a+(d-c)*u+(c-a)*v:a+(b-a)*u+(d-b)*v;}
+  const bed=renderedGroundY;
   // Match GPU face windings (coast alternates its diagonal) in one local query.
   function groundVertexAt(x,z,out={}){const i=findCell(xs,x),j=findCell(zs,z),k=j*nx+i,u=clamp((x-xs[i])/(xs[i+1]-xs[i])),v=clamp((z-zs[j])/(zs[j+1]-zs[j]));let a,b,c,p,q,r;if((i+j)&1){if(u+v<=1){a=k;b=k+1;c=k+nx;p=1-u-v;q=u;r=v;}else{a=k+nx+1;b=k+nx;c=k+1;p=u+v-1;q=1-u;r=1-v;}}else if(u<=v){a=k;b=k+nx;c=k+nx+1;p=1-v;q=v-u;r=u;}else{a=k;b=k+1;c=k+nx+1;p=1-u;q=u-v;r=v;}out.hab=habitat[2*a+1]*p+habitat[2*b+1]*q+habitat[2*c+1]*r;a*=3;b*=3;c*=3;out.y=pos[a+1]*p+pos[b+1]*q+pos[c+1]*r;out.r=cols[a]*p+cols[b]*q+cols[c]*r;out.g=cols[a+1]*p+cols[b+1]*q+cols[c+1]*r;out.b=cols[a+2]*p+cols[b+2]*q+cols[c+2]*r;return out;}
   for(let j=0;j<nz;j++){const z=zs[j];for(let i=0;i<nx;i++){const x=xs[i],k=j*nx+i,q=k*3;const info=datum.near(x,z);
@@ -310,7 +312,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   // after drivers have had a painted frame (in Node/offline QA, keep it synchronous).
   let realFlora=null,floraQueue=[];const deferFlora=quickArt&&typeof window!=='undefined'&&typeof requestAnimationFrame==='function';
   const flora=deferFlora?{
-   plant(...args){floraQueue.push(args);},update(camera){realFlora?.update(camera);},photoReady:Promise.resolve(false),
+   plant(...args){floraQueue.push(args);},update(camera,force,pose){realFlora?.update(camera,force,pose);},photoReady:Promise.resolve(false),
    seal(){this.photoReady=new Promise(resolve=>{requestAnimationFrame(()=>requestAnimationFrame(()=>{
       const build=()=>{realFlora=createFoliage(T,group,{quickArt,coastal:true});for(const args of floraQueue)realFlora.plant(...args);floraQueue=null;realFlora.seal();finishCrowns();resolve(realFlora.photoReady);};
       if(typeof requestIdleCallback==='function')requestIdleCallback(build,{timeout:1800});else setTimeout(build,0);
@@ -403,12 +405,6 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   // earlier opening in the rail. Treat the slab and path as scenery only.
   // Visual construction uses the actual triangulated surface, not the smooth
   // analytical height used by vehicle collision. No floating paths or foundations.
-  function bracket(a,x){let lo=0,hi=a.length-1;while(hi-lo>1){const j=(lo+hi)>>1;if(a[j]>x)hi=j;else lo=j;}return lo;}
-  function bed(x,z){const i=bracket(xs,x),j=bracket(zs,z),u=clamp((x-xs[i])/(xs[i+1]-xs[i])),v=clamp((z-zs[j])/(zs[j+1]-zs[j])),k=3*(i+j*nx);
-    const a=pos[k+1],b=pos[k+4],c=pos[k+1+3*nx],d=pos[k+4+3*nx];
-    if((i+j)&1)return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
-    return v>=u?a+(d-c)*u+(c-a)*v:a+(b-a)*u+(d-b)*v;
-  }
   const villaY=ground(villaX,villaZ)+.27;
   villa(villaX,villaZ,8.4,6,5.6,villaRot,{landmark:true,y:villaY});
   function terrace(){
@@ -640,20 +636,21 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   surfaceReady.then(ok=>{if(ok&&groundMat.userData.shoreTile){chipMaterial.map=groundMat.userData.shoreTile;chipMaterial.color.setRGB(1.27,1.26,1.24);chipMaterial.needsUpdate=true;}});
   for(let j=0;j<490;j++){const z=rr(-847,1008),x=coast(z)+rr(-35,18),y=ground(x,z),r=rr(.5,3.4);if(y<-23||datum.near(x,z).d<roadWidth+2.7||atVilla(x,z,.7*r))continue;const color=[0x969286,0x858077,0xa39b8a,0x726f69][~~rr(0,4)],sx=r*rr(1.02,1.8),sy=r*rr(.5,1),sz=r*rr(.93,1.35),yaw=rr(-3,3),rx=rr(-.21,.19),rz=rr(-.12,.12);
     const adjoining=!!flyschShape&&((z>87&&z<187)||(z>236&&z<445)||grand&&z>610);
-    if(!atWayside(x,z,.65*r))inst(rocks,x,adjoining?bed(x,z)-r*.26:y-.16*r,z,sx,adjoining?sy*.56:sy,sz,yaw,color,rx,rz);}
-  for(let j=0;j<315;j++){const p=datum.pts[~~(rr(0,datum.pts.length-1))],dev=rr(10.2,37)*(random01()<.5?-1:1),x=p.x+Math.cos(p.yaw)*dev,z=p.z-Math.sin(p.yaw)*dev;if(!usable(x,z,2.6,false))continue;const r=rr(.15,1.16),sx=r*rr(1.1,1.72),sy=r*rr(.4,.69),sz=r*rr(.91,1.29),yaw=rr(0,TAU),c=random01()<.5?0x959082:0x8d8a7b;if(!atWayside(x,z,.65*r))inst(rocks,x,(grand?bed(x,z):ground(x,z))-r*.16,z,sx,sy,sz,yaw,c);}
+    if(!atWayside(x,z,.65*r))inst(rocks,x,bed(x,z)-(adjoining?.26:.16)*r,z,sx,adjoining?sy*.56:sy,sz,yaw,color,rx,rz);}
+  for(let j=0;j<315;j++){const p=datum.pts[~~(rr(0,datum.pts.length-1))],dev=rr(10.2,37)*(random01()<.5?-1:1),x=p.x+Math.cos(p.yaw)*dev,z=p.z-Math.sin(p.yaw)*dev;if(!usable(x,z,2.6,false))continue;const r=rr(.15,1.16),sx=r*rr(1.1,1.72),sy=r*rr(.4,.69),sz=r*rr(.91,1.29),yaw=rr(0,TAU),c=random01()<.5?0x959082:0x8d8a7b;if(!atWayside(x,z,.65*r))inst(rocks,x,bed(x,z)-r*.16,z,sx,sy,sz,yaw,c);}
   // Real photo-mapped, gently tilted ledges follow the coast line and rideable
   // roadside slope. Do not sprinkle isolated boulders across the playable ribbon.
   const mediumRand=random(0x198cb739),mr=(a,b)=>lerp(a,b,mediumRand()),rockSites=[],grassSites=[[],[],[]],motionBasis=new T.Matrix4();
   const normal=new T.Vector3(),orient=new T.Quaternion(),localYaw=new T.Quaternion(),up=new T.Vector3(0,1,0),point=new T.Vector3(),scale=new T.Vector3();
-  function surfaceMatrix(x,z,az,sx,sy,sz,embed=.03,seat=ground){const dx=(seat(x+.52,z)-seat(x-.52,z))/1.04,dz=(seat(x,z+.52)-seat(x,z-.52))/1.04;
-    normal.set(-dx,1,-dz).normalize();orient.setFromUnitVectors(up,normal).multiply(localYaw.setFromAxisAngle(up,az));point.set(x,seat(x,z)-embed,z);scale.set(sx,sy,sz);return motionBasis.compose(point,orient,scale).clone();}
+  function surfaceMatrix(x,z,az,sx,sy,sz,embed=.03){const dx=(bed(x+.52,z)-bed(x-.52,z))/1.04,dz=(bed(x,z+.52)-bed(x,z-.52))/1.04;
+    normal.set(-dx,1,-dz).normalize();orient.setFromUnitVectors(up,normal).multiply(localYaw.setFromAxisAngle(up,az));point.set(x,bed(x,z)-embed,z);scale.set(sx,sy,sz);return motionBasis.compose(point,orient,scale).clone();}
+  const shelf=(x,z,az,sx,sy,sz,embed)=>({x,z,az,sx,sy,sz,embed});
   for(let i=0;i<104;i++){const z=mr(-670,830),edge=mr(-20,12),x=coast(z)+edge,y=ground(x,z),q=datum.near(x,z);if(y<SEA-.7||q.d<roadWidth+9||atStop(x,z,7)||atVilla(x,z,5)||atWayside(x,z,2.2))continue;
     const az=Math.atan((coast(z+2)-coast(z-2))/4)+mr(-.39,.39),s=mr(.7,1.6);const recessed=grand&&z>610;
-    rockSites.push([surfaceMatrix(x,z,az,s*mr(.77,1.12),s*mr(.68,1.19)*(recessed?.61:1),s,
-      mr(.10,.34)+(recessed?.31:0),recessed?bed:ground),new T.Color().setRGB(mr(.88,1.08),mr(.88,1.05),mr(.89,1.04))]);}
+    rockSites.push([shelf(x,z,az,s*mr(.77,1.12),s*mr(.68,1.19)*(recessed?.61:1),s,
+      mr(.10,.34)+(recessed?.31:0)),new T.Color().setRGB(mr(.88,1.08),mr(.88,1.05),mr(.89,1.04))]);}
   for(let i=0;i<43;i++){const s=mr(0,track.length),p=track.sample(s),side=mediumRand()<.61?1:-1,d=side*mr(roadWidth+6.5,roadWidth+16),x=p.x+Math.cos(p.yaw)*d,z=p.z-Math.sin(p.yaw)*d;
-    if(!usable(x,z,4)||atStop(x,z,6)||atVilla(x,z,2.2))continue;const unit=mr(.48,.91);rockSites.push([surfaceMatrix(x,z,p.yaw+mr(-.19,.34),unit*mr(.70,1.1),unit*.83,unit,mr(.10,.32)),new T.Color().setScalar(mr(.90,1.06))]);}
+    if(!usable(x,z,4)||atStop(x,z,6)||atVilla(x,z,2.2))continue;const unit=mr(.48,.91);rockSites.push([shelf(x,z,p.yaw+mr(-.19,.34),unit*mr(.70,1.1),unit*.83,unit,mr(.10,.32)),new T.Color().setScalar(mr(.90,1.06))]);}
   // At driving speed patches and gaps read more naturally than uniformly scattered
   // cards. A local compact range makes these dense clumps free beyond two bends.
   for(let i=0;i<290;i++){const s=mr(0,track.length),p=track.sample(s),side=mediumRand()<.67?1:-1,dev=side*mr(roadWidth+1.8,roadWidth+8.2),n=mediumRand()<.3?7:3;
@@ -662,12 +659,12 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
       grassSites[type].push([surfaceMatrix(x,z,mr(0,TAU),sz*mr(.85,1.13),sz*mr(.50,.72),sz*mr(.87,1.13),.010),new T.Color().setRGB(c*mr(.82,.96),c*mr(.87,1.02),c*mr(.76,.91))]);}}
   if(grand)coastArt?.seatGinestreInlandVerge?.(track,bed,(x,z,pad)=>usable(x,z,pad),
     (x,y,z,size,yaw,shade)=>inst(rocks,x,y,z,size*1.31,size*.61,size*.97,yaw,shade>.46?0x8a8376:0x776f64),
-    (x,z,size,yaw)=>grassSites[2].push([surfaceMatrix(x,z,yaw,size,size*.73,size,.015,bed),new T.Color(0xaaa185)]),{low});
+    (x,z,size,yaw)=>grassSites[2].push([surfaceMatrix(x,z,yaw,size,size*.73,size,.015),new T.Color(0xaaa185)]),{low});
   coastArt?.seatGinestreScarp?.(track,(x,z,az,sx,sy,sz,embed,tone)=>{
-    if(usable(x,z,Math.max(4,sx*.72)))rockSites.push([surfaceMatrix(x,z,az,sx,sy,sz,embed,bed),new T.Color().setRGB(tone,tone*.97,tone*.91)]);
+    if(usable(x,z,Math.max(4,sx*.72)))rockSites.push([shelf(x,z,az,sx,sy,sz,embed),new T.Color().setRGB(tone,tone*.97,tone*.91)]);
   },{low});
   coastArt?.seatGinestreRoadLedges?.(track,bed,usable,(x,z,az,sx,sy,sz,embed,tone)=>{
-    rockSites.push([surfaceMatrix(x,z,az,sx,sy,sz,embed,bed),new T.Color().setRGB(tone,tone*.97,tone*.92)]);
+    rockSites.push([shelf(x,z,az,sx,sy,sz,embed),new T.Color().setRGB(tone,tone*.97,tone*.92)]);
   },{low,grand});
   coastArt?.seatGinestreCapeLedges?.(T,capes,track,bed,(site,litNormal,az,sx,sy,sz,embed,tone)=>{
     orient.setFromUnitVectors(up,litNormal.normalize()).multiply(localYaw.setFromAxisAngle(up,az));
@@ -675,10 +672,10 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
     scale.set(sx,sy,sz);
     rockSites.push([motionBasis.compose(point,orient,scale).clone(),new T.Color().setRGB(tone,tone*.97,tone*.92)]);
   },{low,level:SEA});
-  const coastal=placeCoastMeshes(T,group,rockSites,grassSites,terrainScans);const landmarks={lighthouse:{x:lx,y:ly,z:lz},campanile:bellSite,villa:{x:villaX,y:villaY,z:villaZ,rot:villaRot},waysides};let coastPOI=null;
+  const coastal=placeCoastMeshes(T,group,rockSites,grassSites,terrainScans,bed);const landmarks={lighthouse:{x:lx,y:ly,z:lz},campanile:bellSite,villa:{x:villaX,y:villaY,z:villaZ,rot:villaRot},waysides};let coastPOI=null;
   const extra=()=>Promise.all([import('../../assets/terrain/port-coast98.mjs').then(m=>m.installRimessa(T,group,track,bed)),import('../../assets/terrain/region-poi.mjs').then(mod=>{const a=mod.installPOI(T,group,{id:'ginestre',track,datum,landmarks,groundY:ground});coastPOI=a.update;group.userData.v9Poi=a.stats;}),...(canLoadCoastal()?[import('../../assets/terrain/region-light.mjs').then(a=>a.limewash(T,stucco.mat))]:[])]);
   const defer=typeof window!=='undefined'&&typeof requestAnimationFrame==='function';const moreTask=defer?new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const f=()=>resolve(extra().catch(e=>console.warn('Optional coastal landmark',e)));if(typeof requestIdleCallback==='function')requestIdleCallback(f,{timeout:1900});else setTimeout(f,0);}))) :extra();
-  let understory;
+  let understory,updateParcels;
   const understoryTask=canLoadCoastal()?import('../../assets/terrain/coast-understory/index.mjs').then(m=>{
    understory=m.mountCoastalUnderstory(T,group,track,bed,usable,{low,weather});
    return understory.ready;
@@ -714,7 +711,8 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   const tgt=new T.Vector3(Infinity,Infinity,Infinity),camForward=new T.Vector3(),sunVec=new T.Vector3(...sunlight).normalize();
   const shadowRight=new T.Vector3(0,1,0).cross(sunVec).normalize(),shadowUp=new T.Vector3().crossVectors(sunVec,shadowRight).normalize(),focus=new T.Vector3();
   const waysideVineMeshes=group.children.filter(o=>o.name===artisanVines.name),waysideChapelTrees=group.children.filter(o=>o.name===chapelCypresses.name);
-  function update(time,camera){oceanMat.uniforms.clock.value=Number.isFinite(time)?time:0;if(!camera?.position)return;flora.update(camera);coastal.setWind?.(time);coastal.update(camera);coastPOI?.(time,camera);understory?.update(time,camera);
+  function update(time,camera,pose){oceanMat.uniforms.clock.value=Number.isFinite(time)?time:0;if(!camera?.position)return;flora.update(camera,false,pose);coastal.setWind?.(time);coastal.update(camera,false,pose);coastPOI?.(time,camera);understory?.update(time,camera,pose);
+    updateParcels?.(camera,pose);
     for(const site of waysideSites){
       const q=waysides[site.id],dx=camera.position.x-site.x,dz=camera.position.z-site.z,near=dx*dx+dz*dz<170*170;
       q.mesh.visible=near;if(q.plaque)q.plaque.visible=near;if(site.id==='vineyard')for(const o of waysideVineMeshes)o.visible=near;if(site.id==='chapel')for(const o of waysideChapelTrees)o.visible=near;
@@ -730,6 +728,7 @@ export function createTerrain(T,scene,track,{photographicSky=false,quickArt=!!tr
   update(0,{position:new T.Vector3(datum.pts[0].x,datum.pts[0].y+4,datum.pts[0].z)});
   const scansReady=Promise.all([...textureTasks,lateTask]).then(result=>{
    bakeGroundCover(T,group,groundMat,renderedGroundY,track);
+   updateParcels=landscapeGroups(T,group);
    return result;
   });
   return {group,sky,flora,scansReady,sun:light,sea:seaMesh,groundY:(x,z)=>ground(x,z),renderedGroundY,groundVertexAt,landmarks,update};

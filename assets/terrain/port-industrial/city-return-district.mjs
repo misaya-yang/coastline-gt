@@ -59,7 +59,7 @@ function frontage({place,ground,track},{start,end,offset,width,label,entries,civ
     const lift=Math.max(0,Math.min(1,(arc-start)/11.0,(end-arc)/12.7));
     return [dx*c-dz*s,(raw?land:land+(crest-land)*lift)-y+h,dx*s+dz*c];
    };
-   const face=(tone,...q)=>k.face('concrete',tone,sign>0?q:q.reverse());
+   const face=(tone,...q)=>k.paving(tone,sign>0?q:q.reverse());
    for(let a=from;a<to-.02;a+=3.98){
     const b=Math.min(to,a+3.98);
     const mouth=entries.some(([lo,hi])=>(a+b)*.5>lo&&(a+b)*.5<hi);

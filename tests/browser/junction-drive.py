@@ -4,6 +4,9 @@
     python tests/browser/junction-drive.py --output /tmp/junctions
     python tests/browser/junction-drive.py --output /tmp/grades --runs shortcuts --coast 2920 5126
     python tests/browser/junction-drive.py --output /tmp/touge --circuit akina --layout grand --time day
+    python tests/browser/junction-drive.py --output /tmp/snow --circuit alpine --runs main shortcuts
+    python tests/browser/junction-drive.py --output /tmp/shelf --circuit desert --layout grand --runs main shortcuts
+    python tests/browser/junction-drive.py --output /tmp/yard --circuit city --layout grand --weather rain --driver --runs main shortcuts
     python tests/browser/junction-drive.py --output /tmp/timing --live --runs shortcuts --seconds 55
 
 Default runs use controlled rAF and standard Gamepad input, plus the player's R
@@ -40,13 +43,16 @@ def wait_for_start(page, live):
     return page.evaluate('__coastState()')
 
 
-def check_save(page, report, live):
+def check_save(page, report, live, dest, reload_ghost):
     plan, end = report['plan'], report['end']
     slots = page.evaluate(SLOTS)
     if end['raceMode'] == 'rivals' or end['mode'] != 'finished':
         assert not slots, slots
         return
     assert slots == [plan['key']] and end['newBest'], (slots, plan['key'])
+    via = ':via-'+'+'.join(plan['selected']) if plan['separateRecords'] and plan['selected'] else ''
+    assert end['recordKey'] == plan['baseKey']
+    assert slots[0] == plan['baseKey']+via, slots
     assert (':grand-v1' in slots[0]) == (end['layout'] == 'grand'), slots
     raw = page.evaluate('key => localStorage[key]', slots[0])
     record = json.loads(raw)
@@ -54,6 +60,21 @@ def check_save(page, report, live):
     assert len(splits) == len(plan['gates']) and all(a < b for a, b in zip([0]+splits, splits+[end['time']]))
     assert all(a[0] < b[0] for a, b in zip(frames, frames[1:]))
     assert abs(frames[-1][0] - end['time']) < .002 and abs(record['time'] - end['time']) < 1e-6
+    if plan['separateRecords']:
+        assert slots[0] == end['lapRecordKey'], slots
+        # Every clean split goes to the roads actually taken before that
+        # gate. In particular, the two alpine forks have a gate between them.
+        sectors = page.evaluate("""() => Object.fromEntries(Object.keys(localStorage)
+            .filter(k=>k.startsWith('coast-gt-sectors-v1:')).map(k=>[k,JSON.parse(localStorage[k])]))""")
+        lines, boundaries = [], [0, *splits, end['time']]
+        for index, gate in enumerate(plan['gates']+[plan['length']]):
+            taken = [b['id'] for b in plan['edges'] if b['id'] in plan['selected'] and b['end'] < gate]
+            slot = 'coast-gt-sectors-v1:'+plan['baseKey']+(':via-'+'+'.join(taken) if taken else '')
+            elapsed = boundaries[index+1]-boundaries[index]
+            assert abs(sectors[slot][index]-elapsed) < 1e-6, (slot, index, sectors)
+            lines.append(slot)
+        assert sum(t is not None for line in sectors.values() for t in line) == len(lines), sectors
+        report['sectorSlots'] = lines
     # A replay saved only on the main spline must fail even if its time is correct.
     distances = {}
     for branch in plan['edges']:
@@ -61,12 +82,35 @@ def check_save(page, report, live):
         if branch['id'] in plan['selected']:
             distances[branch['id']] = min(math.dist(f[1:4], [mid[k] for k in 'xyz']) for f in frames)
     assert all(x < 5 for x in distances.values()), distances
-    page.reload(wait_until='domcontentloaded')
-    menu = wait_for_start(page, live)
+    if reload_ghost:
+        verify_ghost = runpy.run_path(str(HERE/'grand-drive.py'))['verify_ghost']
+        verify_ghost(page, dest, dict(key=slots[0], raw=raw), end)
+        report['captures'].append('ghost-reloaded.png')
+        menu = page.evaluate('__coastState()')
+    else:
+        page.reload(wait_until='domcontentloaded')
+        menu = wait_for_start(page, live)
     verify_case(menu, report['case'])
-    assert menu['best'] == record['time'] and page.evaluate('key => localStorage[key]', slots[0]) == raw
+    assert menu['best'] == record['time']
+    assert page.evaluate('key => localStorage[key]', slots[0]) == raw
+    # Ask the production ghost interpolator for the reloaded racing line.
+    # Compare with physical positions recorded during this lap, not with
+    # the nominal spline, or a ghost travelling the wrong road could pass.
+    probes = [e for e in report['events'] if e['name'].endswith(('-middle', '-approach'))]
+    replay = page.evaluate("""async ([key, probes]) => {
+        const [T, {createTrack}, {createRace}] = await Promise.all([
+            import('three'), import('/src/world/track.mjs'), import('/src/race/race.mjs')
+        ]);
+        const {circuitId, layout} = __coastState();
+        const race = createRace(createTrack(T, null, {circuitId, layout}), localStorage, key);
+        return Object.fromEntries(probes.map(({name,time,position:[x,y,z]})=>{
+            const pose = race.ghost(time);
+            return [name, Math.hypot(pose.x-x, pose.y-y, pose.z-z)];
+        }));
+    }""", [plan['baseKey'], probes])
+    assert replay and all(error < .5 for error in replay.values()), replay
     report['save'] = dict(key=slots[0], time=menu['best'], sha256=hashlib.sha256(raw.encode()).hexdigest(),
-                          frames=len(frames), splits=splits, ghostMidpointErrorM=distances)
+                          frames=len(frames), splits=splits, ghostMidpointErrorM=distances, replayErrorM=replay)
 
 
 def drive_backwards(page):
@@ -120,10 +164,30 @@ def check_lap(report):
     if end['raceMode'] == 'solo':
         dirty = [g['checkpoint'] for g in gates if not g['clean']]
         assert dirty == ([report['reset']['checkpoint']+1] if 'reset' in report else []), gates
+        if 'reset' not in report:
+            assert end['telemetry']['contacts'] == end['telemetry']['offroad'] == end['postHits'] == 0
+    if 'clearance' in report:
+        assert set(report['clearance']) == set(selected)
+        for name, sweep in report['clearance'].items():
+            assert sweep['samples'] > 0 and sweep['worst']['riseM'] < .003, (name, sweep)
+            assert sweep['maxDeckErrorM'] < .026, (name, sweep)
     if end['raceMode'] == 'rivals':
         assert len(end['rivals']) == 3 and len(end['standings']) == 4
         assert end['standings'][end['rank']-1]['id'] == 'player'
         assert all(r['next'] >= 1 and r['time'] > 0 for r in end['rivals']), end['rivals']
+        if plan.get('separateRecords'):
+            traffic = {r['id']: set() for r in end['rivals']}
+            edges = {b['id']: b for b in plan['edges']}
+            for row in report['trace']:
+                assert len(row['opponents']) == 3
+                for car in row['opponents']:
+                    assert not car['routeBlocked'], car
+                    if car['branchId']:
+                        road = edges[car['branchId']]
+                        assert 0 <= car['branchS'] <= road['length'] + .01
+                        assert road['start'] - 1 <= car['s'] <= road['end'] + 1
+                        traffic[car['id']].add(road['id'])
+            report['opponentRoutes'] = {k: sorted(v) for k,v in traffic.items()}
     expected = plan['length'] - report['startStation']
     for b in plan['edges']:
         name = b['id']
@@ -132,8 +196,8 @@ def check_lap(report):
         assert name+'-approach' in events
         if not b['deadEnd']:
             s = runs[name]
-            s['elapsedSec'] = s['out']['time'] - s['in']['time']
-            s['metres'] = s['out']['distance'] - s['in']['distance']
+            s['elapsedSec'] = s['exit']['time'] - s['entry']['time']
+            s['metres'] = s['exit']['distance'] - s['entry']['distance']
             s['averageKmh'] = 3.6*s['metres']/s['elapsedSec']
             surveyed = b['length'] if selected_edge else b['end']-b['start']
             assert abs(s['metres'] - (surveyed+90)) < .03*surveyed+6, s
@@ -158,7 +222,7 @@ def check_lap(report):
             continue
         edge, instant = name.rsplit('-', 1)
         dead = next(b['deadEnd'] for b in plan['edges'] if b['id'] == edge)
-        phase = {'approach':'approach', 'merge':'merge', 'middle':'dead' if dead else 'active', 'stop':'dead',
+        phase = {'approach':'approach', 'fork':'active', 'merge':'merge', 'middle':'dead' if dead else 'active', 'stop':'dead',
                  'turn':'dead', 'return':'return'}[instant]
         cue = event['cue']
         assert cue and cue['visible'] and cue['text'] and (cue['id'], cue['phase']) == (edge, phase), event
@@ -187,7 +251,8 @@ def live_timing(samples):
 
 def drive(browser, args, run):
     case = dict(scene='regional', circuit=args.circuit, car=args.car, weather=args.weather, quality=args.quality)
-    url = case_url(args.url, case)+'&'+urlencode(dict(layout=args.layout, grip=args.grip, resolution='native'))
+    url = case_url(args.url, case)+'&'+urlencode(dict(layout=args.layout, grip=args.grip,
+                                                    resolution='720p' if args.quality=='eco' else 'native'))
     if args.time:
         url += '&'+urlencode(dict(time=args.time))
     if args.weather=='dynamic':
@@ -208,7 +273,8 @@ def drive(browser, args, run):
             warnings.append(m.text) if m.type == 'warning' else None)
     page.on('response', lambda r: errors.append(f'{r.status} {r.url}') if r.status >= 400 else None)
     page.on('requestfailed', lambda r: errors.append(f'{r.failure} {r.url}'))
-    options = dict(run=run, speed=args.speed, hz=0 if args.live else args.hz, seconds=args.seconds, coast=args.coast)
+    options = dict(run=run, speed=args.speed, hz=0 if args.live else args.hz, seconds=args.seconds,
+                   coast=args.coast, earlyTurn=args.early_turn)
     report = dict(case=case, options=options, url=url, browser=browser.version, viewport=viewport,
                   errors=errors, warnings=warnings, captures=shots,
                   clock='browser rAF' if args.live else 'controlled rAF, not a performance test')
@@ -259,8 +325,10 @@ def drive(browser, args, run):
         end = report['end']
         verify_case(end, case)
         assert end['raceMode'] == ('rivals' if run == 'race' else 'solo') and end['grip'] == args.grip
-        if args.quality == 'high':
+        if args.quality in ('high', 'standard'):
             assert end['drawingBuffer'] == [viewport['width'], viewport['height']], end['drawingBuffer']
+        if args.quality == 'eco':
+            assert end['drawingBuffer'] == [1280, 720] and end['targetHz'] == 30
         if cabin:
             assert end['camera'] == cabin and end['cockpit'] is not None
             assert end['cockpit']['seat'] == ('race' if args.driver else 'standard')
@@ -278,7 +346,7 @@ def drive(browser, args, run):
             check_lap(report)
             if args.coast:
                 check_coasting(report)
-        check_save(page, report, args.live)
+        check_save(page, report, args.live, dest, args.reload_ghost)
         assert not errors and report['glError'] == 0, (errors, report['glError'])
         print(run, end['mode'], round(report['pathMetres'], 2), 'm', round(end['time'], 3), 's', flush=True)
     except Exception as exc:
@@ -311,9 +379,11 @@ def main():
     p.add_argument('--weather', choices=['clear', 'rain', 'fog', 'dynamic'], default='clear')
     p.add_argument('--forecast', type=int, choices=range(1,10))
     p.add_argument('--grip', choices=['classic', 'advanced', 'wheel'], default='classic')
-    p.add_argument('--quality', choices=['low', 'high'], default='high')
+    p.add_argument('--quality', choices=['low', 'eco', 'standard', 'high'], default='high')
     p.add_argument('--width', type=int, default=1440)
     p.add_argument('--speed', type=float, default=135)
+    p.add_argument('--early-turn', action='store_true',
+                   help='Faster pad strategy using 30 m of road and a 7.5 m/s² dry asphalt corner target')
     p.add_argument('--runs', nargs='+', help='main, shortcuts, recovery, return (physical U-turn), race, guard or any through branch id')
     p.add_argument('--coast', type=int, nargs=2, metavar=('UP','DOWN'),
                    help='Coast uphill and downhill for 2 seconds at matched speed, using main-route metres')
@@ -321,6 +391,7 @@ def main():
     seats.add_argument('--cockpit', action='store_true')
     seats.add_argument('--driver', action='store_true')
     p.add_argument('--no-images', action='store_true')
+    p.add_argument('--reload-ghost', action='store_true', help='Also measure the rendered ghost on the next grid')
     p.add_argument('--hz', type=int, choices=[15, 20, 24, 30, 60])
     p.add_argument('--live', action='store_true')
     p.add_argument('--seconds', type=float, help='Partial live run in game seconds')
@@ -339,6 +410,8 @@ def main():
         p.error('Partial duration requires --live and at least one second')
     if args.live and {'recovery', 'guard'} & set(runs):
         p.error('Use controlled rAF for the manual recovery check')
+    if args.reload_ghost and (args.live or args.no_images):
+        p.error('--reload-ghost needs the controlled clock and image captures')
     if args.coast and (args.seconds or len(runs) != 1 or runs[0] in ('recovery', 'guard', 'race')):
         p.error('--coast requires a single complete timed run')
     if any(not r.isascii() or not r.replace('-', '').isalnum() for r in runs):
@@ -349,7 +422,8 @@ def main():
         browser.close()
     if 'main' in reports and 'shortcuts' in reports and not args.seconds:
         a, b = reports['main'], reports['shortcuts']
-        assert a['save']['key'] == b['save']['key']
+        assert a['plan']['baseKey'] == b['plan']['baseKey']
+        assert (a['save']['key'] != b['save']['key']) == a['plan']['separateRecords']
         for edge in a['plan']['edges']:
             if edge['deadEnd']:
                 continue

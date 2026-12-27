@@ -5,6 +5,14 @@ import {vehicleStream} from '../../cars/geometry-stream.mjs';
 import {decodeTerraceArchive} from './canyon-reaches.mjs';
 
 const tiers=[new URL('./strike-high.bin.gz',import.meta.url),new URL('./strike-low.bin.gz',import.meta.url)];
+// The lower road uses the same Blender survey and near/far index buffers.
+// Hand the fitter to the verge before its root pass and release the package.
+const shelfFitters=new WeakMap();
+export function takeShelfFitter(group){
+ const fit=shelfFitters.get(group);
+ shelfFitters.delete(group);
+ return fit;
+}
 // Section, road station, side, lateral distance to outcrop, strike relative to
 // tangent, metres above road datum, scale along/across/vertical, apparent dip.
 const tower=[
@@ -99,8 +107,11 @@ const routeFans={
   [3522,1,2,.96,1.14,.17],[3571,-1,2,1.21,1.15,.83],[3687,1,1,.74,1.19,1.78],
   [4029,-1,2,1.18,1.03,.9],[4191,1,0,1.07,1.19,.8],[4427,-1,1,1.11,1.23,1.13],
   [4597,1,2,.73,.96,1.47],[4760,-1,0,.92,1.15,.74],[4990,1,1,.82,1.36,1.82],
-  [5163,-1,1,.86,.84,.27],[5720,-1,0,1.09,1.12,.12],[5922,1,2,1.19,1.25,.8],
-  [6067,1,0,.85,1.05,.33],[6282,-1,1,1.14,1.17,.14],[6488,1,2,1.12,.94,.41],
+  [5163,-1,1,.86,.84,.27],[5720,-1,0,1.09,1.12,.12],
+  // Keep the two upper fans on the interfluve. The old western toe ran
+  // across both lanes of the lower haul road at the return to Dry Creek.
+  [5906,1,2,1.19,1.07,.8],[6020,1,0,.85,.82,.33],
+  [6282,-1,1,1.14,1.17,.14],[6488,1,2,1.12,.94,.41],
   [6703,-1,0,1.2,1.3,.76],[6835,-1,1,1.14,1.05,1.13],[6967,1,2,.88,.9,2.11],
   [7051,-1,0,1.08,1.12,.41],[7088,1,1,1.13,1.03,.24],[7316,-1,2,.93,1.24,.75],
   [7482,1,0,1.12,1.08,.38],[7682,-1,1,.83,1.36,.72],[7901,1,2,.94,.84,1.55],
@@ -131,6 +142,10 @@ function strike(track,site,datum){
  const tx=Math.sin(q.yaw+turn),tz=Math.cos(q.yaw+turn),first=track.width+7;
  // The datum is expensive on a long alignment. Its distance field is
  // 1-Lipschitz, so each successive sample can skip safely over a clear area.
+ // The inset for the haul road is queried only inside its cut. Across that
+ // boundary the distance can drop abruptly, invalidating a cached radius.
+ const shelf=track.branchById?.get('painted-shelf');
+ const crossesCut=shelf&&station>=shelf.start-150&&station<=shelf.end+150;
  let sx=0,sz=0,free=0;
  function place(p,i,points){
   const u=p[i]*length,v=p[i+2]*width;
@@ -141,7 +156,7 @@ function strike(track,site,datum){
   let taper=1;
   if(free<=0||(sx-x)**2+(sz-z)**2>=free*free){
    const d=datum.near(x,z).d;
-   free=Math.min(47,d-first-24);sx=x;sz=z;
+   free=crossesCut?0:Math.min(47,d-first-24);sx=x;sz=z;
    taper=taperAt(d,first,first+24);
   }
   // The fitted unit can die into the hill. Only its consolidated fraction
@@ -277,16 +292,18 @@ export async function installStrikeBelts(T,group,survey,scarps){
  const mount=(site,parent)=>{
   const {formation,side}=site,form=forms[formation],key=formation*2+Number(side>0);
   if(!indices.has(key)){
-   const index=ranges(form,side,low,parent===fans);
+   const index=ranges(form,side,low,formation>=4);
    index.attribute=new T.BufferAttribute(index.order,1);
    indices.set(key,index);
   }
   const mesh=expose(T,form,site,survey,section?.children[0]?.material,foundations,indices.get(key));
   if(mesh)parent.add(mesh);
+  return mesh;
  };
  const grand=track.layout==='grand';
  for(const site of [...tower,...(grand?paintedRim:classic)])mount(strike(track,site,datum),walls);
  for(const site of [...commonFans,...(grand?routeFans.grand:routeFans.classic)])mount(drape(track,site),fans);
+ if(track.branchById?.has('painted-shelf'))shelfFitters.set(group,mount);
  group.add(walls,fans);
  return fans;
 }

@@ -109,6 +109,7 @@ function boxSection(T,k,from,to,start,end,color){
   const a=ring(lo,...start),b=ring(hi,...end);
   for(let i=0;i<8;i++)k.face('paint',color,[a[i],a[(i+1)%8],b[(i+1)%8],b[i]]);
   k.face('paint',color,[...a].reverse());k.face('paint',color,b);
+  return [a,b];
 }
 
 function portalIdentifier(k,slot,x,z,close){
@@ -146,12 +147,13 @@ export function createPortGantry(T,slot,{close=false}={}){
   const hinge=-gauge,hingeY=lift+.31,out=hinge-profile.boom;
   const head=lift+13.1,headX=-3.7;
   const bridgeZ=boxBoom?3.51:4.9;
-  const portal=gantryLegStations;
+  const portal=gantryLegStations,legs=[];
   for(const x of [-gauge,gauge])for(const z of portal){
-    travelGear(k,{x,z,paint:steel,close});
+    const truck=travelGear(k,{x,z,paint:steel,close});
     if(x>0&&z<0)fitRailClamp(k,x,z,steel,close);
     const leanX=x*.96,leanZ=z*.79;
-    boxSection(T,k,[x,1.25,z],[leanX,lift-1.78,leanZ],[1.46,1.25],[1.24,1.06],steel);
+    const rings=boxSection(T,k,[x,1.25,z],[leanX,lift-1.78,leanZ],[1.46,1.25],[1.24,1.06],steel);
+    legs.push({rings,truck});
     if(x>0){
       portalIdentifier(k,slot,leanX+.34,z,close);
       for(const h of [1.68,5.94]){
@@ -294,6 +296,6 @@ export function createPortGantry(T,slot,{close=false}={}){
   }
   const root=k.finish(`Meridian / ${stowed?'raised service crane':'ship-to-shore crane '+slot}`);
   for(const mesh of root.children)mesh.castShadow=close&&mesh.material.name!=='opaque safety glazing';
-  root.userData.gantry={railCenters:[-gauge,gauge],spreader:stowed?null:profile.pickup,stowed,close,boxBoom:!!boxBoom};
+  root.userData.gantry={railCenters:[-gauge,gauge],spreader:stowed?null:profile.pickup,stowed,close,boxBoom:!!boxBoom,legs};
   return root;
 }

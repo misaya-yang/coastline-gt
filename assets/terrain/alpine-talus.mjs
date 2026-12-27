@@ -475,7 +475,7 @@ export function installAlpineTalus(T, parent, {track, groundY, datum, low, landm
   const strata=cirques?.then(async field=>{
     if(!field)return;
     const {installAlpineStrata}=await import('./alpine-strata/loader.mjs');
-    const sites=await installAlpineStrata(T,group,{track,surface:field.surface,datum,landmarks,low,schist:groundY.alpineSchist});
+    const sites=await installAlpineStrata(T,group,{track,surface:field.surface,datum,landmarks,low,schist:groundY.alpineSchist,groundY});
     updaters.push(sites.update);
     if(lastCamera)update(lastCamera);
   }).catch(error=>console.warn('Optional Alpine strata unavailable',error));

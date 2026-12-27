@@ -7,7 +7,8 @@ export function createBarrierContact(track,{halfWidth,halfLength,clearance=.025}
  const W=halfWidth+clearance,L=halfLength+clearance,radius=Math.hypot(W,L),bounds={},pieces=[],found=[],pool=[];
  const result={time:0,contacts:found};
  let used=0;
- const scratch={time:0,depth:0,axisX:0,axisZ:0,axisEdge:-1,gap:0};
+ const corner={nx:0,nz:0,kind:''};
+ const scratch={time:0,depth:0,axisX:0,axisZ:0,axisEdge:-1,gap:0,face:null};
  function boxSupport(nx,nz,cos,sin){
   return W*Math.abs(nx*cos-nz*sin)+L*Math.abs(nx*sin+nz*cos);
  }
@@ -21,7 +22,7 @@ export function createBarrierContact(track,{halfWidth,halfLength,clearance=.025}
    for(const v of vertices){const d=v.x*nx+v.z*nz;lo=Math.min(lo,d);hi=Math.max(hi,d);}
    const d=x*nx+z*nz,r=boxSupport(nx,nz,cos,sin)+extra,step=dx*nx+dz*nz,dl=d+r-lo,dh=hi-d+r;
    if(dl<depth){depth=dl;penX=-nx;penZ=-nz;penEdge=e?-1:k;}
-   if(dh<depth){depth=dh;penX=nx;penZ=nz;penEdge=e?k:-1;}
+   if(dh<depth){depth=dh;penX=nx;penZ=nz;penEdge=k;}
    if(Math.abs(step)<EPS){if(dl< -EPS||dh< -EPS)return false;continue;}
    const t1=(lo-d-r)/step,t2=(hi-d+r)/step;
    const next=Math.min(t1,t2),end=Math.max(t1,t2);
@@ -37,6 +38,23 @@ export function createBarrierContact(track,{halfWidth,halfLength,clearance=.025}
   return true;
  }
  function selectEdge(p,x,z,cos,sin,dx,dz){
+  // When a terminal vertex touches a flat side of the vehicle, the vehicle
+  // axis is the separating normal. The adjacent beam face can be moving
+  // *away* even while that vertex enters the door. Only real ends qualify:
+  // a support vertex at a chord seam must not block longitudinal traffic.
+  if(scratch.axisEdge>=4&&(p.edges[1].exposed||p.edges[3].exposed)){
+   let best=-Infinity,index=0;
+   for(let i=0;i<4;i++){
+    const v=p.vertices[i],d=v.x*scratch.axisX+v.z*scratch.axisZ;
+    if(d>best){best=d;index=i;}
+   }
+   const cap=index===1||index===2?1:3;
+   if(p.edges[cap].exposed){
+    corner.nx=scratch.axisX;corner.nz=scratch.axisZ;corner.kind=p.edges[cap].kind;
+    scratch.face=corner;scratch.gap=-scratch.depth;
+    return cap;
+   }
+  }
   let edge=-1,best=-Infinity,bestGap=0;
   for(let k=0;k<p.edges.length;k++){
    const e=p.edges[k];if(!e.exposed)continue;
@@ -50,10 +68,10 @@ export function createBarrierContact(track,{halfWidth,halfLength,clearance=.025}
    const score=align*.80+Math.max(-.5,Math.min(.5,gap))*.65+(k===scratch.axisEdge?.16:0)+(approach>0?.03:0);
    if(score>best){best=score;bestGap=gap;edge=k;}
   }
-  scratch.gap=bestGap;return edge;
+  scratch.face=p.edges[edge];scratch.gap=bestGap;return edge;
  }
  function record(p,edge,time,depth,approach,tilt){
-  const e=p.edges[edge],rawX=scratch.axisX,rawZ=scratch.axisZ;
+  const e=scratch.face,rawX=scratch.axisX,rawZ=scratch.axisZ;
   for(const q of found)if(q.id===p.id&&q.nx*e.nx+q.nz*e.nz>.985){
    // Adjacent model chords are one surface when both report the same support.
    if(time>q.time+EPS||Math.abs(time-q.time)<=EPS&&depth<=q.depth)return;
@@ -88,17 +106,36 @@ export function createBarrierContact(track,{halfWidth,halfLength,clearance=.025}
    const left=rotatedInterval(p,a,m,steps-1);
    return left>=0?left:rotatedInterval(p,m,b,steps-1);
   }
+  function turnGrowth(p,e,cos,sin){
+   if(yawSlack<=EPS)return 0;
+   if(e!==corner)return boxSupport(e.nx,e.nz,c1,s1)-boxSupport(e.nx,e.nz,c0,s0);
+   // In the rotating vehicle frame the side stays flat. Project the beam
+   // onto the same signed car axis at both poses. Subtract translation
+   // along the contact normal because sweep accounts for it separately.
+   const side=scratch.axisEdge===4,sign=Math.sign(side?e.nx*cos-e.nz*sin:e.nx*sin+e.nz*cos);
+   const ax=sign*(side?c0:s0),az=sign*(side?-s0:c0),bx=sign*(side?c1:s1),bz=sign*(side?-s1:c1);
+   let a=-Infinity,b=-Infinity;
+   for(const v of p.vertices){
+    a=Math.max(a,(v.x-from.x)*ax+(v.z-from.z)*az);
+    b=Math.max(b,(v.x-to.x)*bx+(v.z-to.z)*bz);
+   }
+   return b-a+dx*e.nx+dz*e.nz;
+  }
   let earliest=Infinity;
   for(const p of pieces){
    if(interval(p,from.x,from.z,c0,s0,0,0,0)){
     const edge=selectEdge(p,from.x,from.z,c0,s0,dx,dz);
     if(edge>=0){
-     const e=p.edges[edge],growth=boxSupport(e.nx,e.nz,c1,s1)-boxSupport(e.nx,e.nz,c0,s0);
+     const e=scratch.face,growth=turnGrowth(p,e,c0,s0);
      const approach=growth-dx*e.nx-dz*e.nz,depth=Math.max(0,-scratch.gap);
      // An already-touching car that drives away is not re-captured by the
      // same strip next tick. Keep a genuine penetration only while advancing
      // toward it or while nearly stationary (for bounded depenetration).
-     if(approach>EPS||depth>.012&&approach>=-.006){
+     // A cap and the flat car side touch on a car axis, so its padding is
+     // exactly clearance. A stationary side inside just this margin must
+     // still be free to slide or rotate away from the tip.
+     const embedded=e===corner?depth>clearance+EPS&&approach>=-EPS:depth>.012&&approach>=-.006;
+     if(approach>EPS||embedded){
       record(p,edge,0,depth,approach,growth);earliest=0;
      }
     }
@@ -110,7 +147,7 @@ export function createBarrierContact(track,{halfWidth,halfLength,clearance=.025}
     if(time<0)continue;
     const cos=Math.cos(from.yaw+time*dyaw),sin=Math.sin(from.yaw+time*dyaw),edge=selectEdge(p,from.x+dx*time,from.z+dz*time,cos,sin,dx,dz);
     if(edge<0)continue;
-    const e=p.edges[edge],growth=boxSupport(e.nx,e.nz,c1,s1)-boxSupport(e.nx,e.nz,c0,s0),approach=growth-dx*e.nx-dz*e.nz;
+    const e=scratch.face,growth=turnGrowth(p,e,cos,sin),approach=growth-dx*e.nx-dz*e.nz;
     // For a fixed-yaw box entering a real terminal vertex on a car axis, the
     // two long faces may both be separating while the vertex still blocks.
     if(approach<=EPS&&yawSlack<=EPS&&-(dx*scratch.axisX+dz*scratch.axisZ)<=EPS)continue;

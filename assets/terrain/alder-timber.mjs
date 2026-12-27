@@ -113,6 +113,7 @@ export function mountAlderTimber(T,parent,track,ground,datum,low,extra=[]){
     mesh.setMatrixAt(i,log.matrix);mesh.setColorAt(i,color.setScalar(index?log.end:log.bark));
    }
    mesh.name=index?'Alder timber deck / photographed sawn ends':'Alder timber deck / tapered boles';
+   if(!index)mesh.userData.logTransforms=visit=>{for(const log of logs)visit(log.matrix);};
    mesh.receiveShadow=true;mesh.castShadow=!low;group.add(mesh);
   }
  }

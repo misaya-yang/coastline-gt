@@ -1,5 +1,6 @@
 // Late-loaded three-region foreground layer. All bounds use world meters; no collision or physics modifications.
 import {alderConifer,dressAlderNeedles} from './alder-conifers.mjs';
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
 import {forestHabitat,forestStemAllowed,forestStemIndex} from './forest-habitat.mjs';
 import {canyonBody,canyonSections} from './canyon-country96.mjs';
 import {mesaRubbleGeometry} from './arid-verge.mjs';
@@ -75,6 +76,9 @@ export function desertLedgeSeat(T,geometry,ground){
 }
 // The nominal regional height field and the final sampled triangles can diverge near steep cuts.
 function terrainSurface(parent,fallback){
+ // Local road cuts replace faces on the square grid. Its old vertices still
+ // exist in the shared buffer, but no longer support the road-side deposits.
+ if(fallback.rendered&&parent.children.some(o=>o.userData.forkCut))return fallback.rendered;
  const a=parent.children.find(o=>o.geometry?.attributes?.position&&/^(Harbour apron|Creek valley|Sedimentary benches)/.test(o.name))?.geometry.attributes.position;
  if(!a)return fallback;const n=Math.sqrt(a.count);if(!Number.isInteger(n)||n<3)return fallback;
  const axis=Array.from({length:n},(_,i)=>a.getX(i));if(axis[0]>=axis[1]||!axis.every((v,i)=>i===0||axis[i-1]<v))return fallback;
@@ -156,6 +160,7 @@ export function installRegionDetails(T,parent,{id,track,groundY,datum,landmarks=
   if(groveLods.has(b.key))b.lod=groveLods.get(b.key);
   const mesh=new T.InstancedMesh(b.geo,b.m,b.rows.length);mesh.name=id+' / '+b.a.label+' / '+b.key;mesh.userData.detailBatch=true;b.rows.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)});mesh.computeBoundingSphere();mesh.castShadow=false;mesh.receiveShadow=!b.m.isMeshBasicMaterial;
   if(Number.isFinite(last.x)){const V=mesh.boundingSphere,L=b.a.range+Math.min(55,V.radius*.38);mesh.visible=(V.center.x-last.x)**2+(V.center.z-last.z)**2<L*L;}
+  if(b.lod&&b.m===mats.bark)registerTrunks(mesh,null,b.lod.hi);
   if(b.a.label==='South Exchange truck marshalling'&&b.m===mats.rubber&&b.key==='drum')mesh.userData.axlesPerVehicle=4;
   G.add(mesh);b.mesh=mesh;b.tris=(b.geo.index?.count||b.geo.attributes.position.count)*b.rows.length/3;stats.draws++;stats.instances+=b.rows.length;stats.triangles+=b.tris;
  }

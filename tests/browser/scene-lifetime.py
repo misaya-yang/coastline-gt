@@ -160,7 +160,8 @@ def drive(page, frames):
 
 def transfer(page, model, next_subject):
     garage_start = perf_counter()
-    page.locator("#garageLink").click()
+    # Exercise a standalone studio deep link; car-change.py covers the embedded studio.
+    page.goto(page.locator("#garageLink").evaluate("link=>link.href"),wait_until="domcontentloaded")
     ready_garage(page, model)
     garage_ms = (perf_counter() - garage_start) * 1000
     next_circuit, next_model = next_subject
@@ -230,7 +231,7 @@ def preserved_activity(page, cdp, subject):
         page.locator("#pauseMenuBtn").click()
         ready_track(page, subject)
 
-    page.locator("#garageLink").click()
+    page.goto(garage_url,wait_until="domcontentloaded")
     ready_garage(page, subject[1])
     garage_url = page.url
     garage_document = page.evaluate("performance.timeOrigin")

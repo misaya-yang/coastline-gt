@@ -39,11 +39,11 @@ function quayApproach({place,track,ground}){
     const next=Math.min(end,s+4.9),a=side(s),b=side(next),n=nearEdge;
     const far=(s,d,h)=>position(s,d,level+h);
     const slab=(d0,d1,h0,h1,color)=>{
-     k.face('concrete',color,[far(s,d0,h0),far(s,d1,h1),far(next,d1,h1),far(next,d0,h0)]);
+     k.paving(color,[far(s,d0,h0),far(s,d1,h1),far(next,d1,h1),far(next,d0,h0)]);
     };
     slab(n,n+6.12,.002,.001,0x74786e);
     slab(n+6.12,n+8.62,.001,.0,0x9c9683);
-    k.face('concrete',tone,[far(s,n+8.62,0),far(s,a,0),far(next,b,0),far(next,n+8.62,0)]);
+    k.paving(tone,[far(s,n+8.62,0),far(s,a,0),far(next,b,0),far(next,n+8.62,0)]);
     k.beam('concrete',spanTrim,far(s,n,.07),far(next,n,.07),.44,.31);
     k.beam('concrete',concrete,far(s,a,-.21),far(next,b,-.21),.96,.45);
     const depth=bottom(s,a,tide-y-3.8);

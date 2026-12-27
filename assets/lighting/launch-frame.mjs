@@ -45,6 +45,68 @@ export function uploadEntryTextures(renderer,track){
  for(const texture of wanted)renderer.initTexture(texture);
 }
 
+// compileAsync links shaders, but a driver may defer the render pipeline
+// until its first draw for a vertex layout, framebuffer and sample count.
+// Entire districts, forest stands and the upper pass are hidden on the grid.
+// Submit one degenerate triangle per format through the grid, reflection and shadow
+// passes without touching the course buffers or rendering another scene.
+export function paintEntryFrame(T,renderer,scene,track,paint){
+ // High and low approaches share a course but expose different rock,
+ // retaining-wall and pavement formats as the camera clears the ridge.
+ const hiddenBatches=track.routeChoices||track.circuitId==='city'||track.circuitId==='forest'||
+  (track.circuitId==='akina'&&track.layout==='grand');
+ if(!hiddenBatches||!renderer.shadowMap?.enabled||!renderer.properties?.has)return paint();
+ const stage=new T.Group(),formats=new Map(),pipelines=new Map();
+ function collect(object){
+  const {material:m,geometry:g}=object;
+  if(!object.isMesh||!object.layers.isEnabled(0)||object.isSkinnedMesh||object.isBatchedMesh||
+   !m?.isMeshStandardMaterial||m.transparent||m.isMeshPhysicalMaterial||!g?.attributes.position||
+   g.isInstancedBufferGeometry||g.morphAttributes.position||!renderer.properties.has(m))return;
+  const program=renderer.properties.get(m).currentProgram;
+  if(!program)return;
+  const attrs=Object.entries(g.attributes);
+  if(attrs.some(([,a])=>a.isInterleavedBufferAttribute||!a.array))return;
+  const format=attrs.map(([n,a])=>n+':'+a.array.constructor.name+'/'+a.itemSize+'/'+Number(a.normalized)+
+   '/'+Number(!!a.isInstancedBufferAttribute)).join(',')+'|'+(g.index?.array.constructor.name??'');
+  const key=program.id+'|'+format+'|'+(object.isInstancedMesh?(object.instanceColor?'tint':'instanced'):'solid');
+  let proxy=pipelines.get(key);
+  if(!proxy){
+   let tiny=formats.get(format);
+   if(!tiny){
+    tiny=new T.BufferGeometry();
+    for(const [n,a] of attrs){
+     const A=a.isInstancedBufferAttribute?T.InstancedBufferAttribute:T.BufferAttribute;
+     const attr=new A(new a.array.constructor(a.itemSize*3),a.itemSize,a.normalized);
+     attr.gpuType=a.gpuType;
+     tiny.setAttribute(n,attr);
+    }
+    if(g.index)tiny.setIndex(new T.BufferAttribute(new g.index.array.constructor([0,1,2]),1));
+    formats.set(format,tiny);
+   }
+   proxy=object.isInstancedMesh?new T.InstancedMesh(tiny,m,1):new T.Mesh(tiny,m);
+   if(object.instanceColor)proxy.setColorAt(0,new T.Color());
+   proxy.frustumCulled=false;
+   proxy.name='First use / '+object.name;
+   pipelines.set(key,proxy);
+   stage.add(proxy);
+  }
+  proxy.layers.mask|=object.layers.mask;
+  if(object.castShadow){
+   proxy.castShadow=true;
+   proxy.customDepthMaterial=object.customDepthMaterial;
+  }
+ }
+ scene.traverse(collect);
+ if(!stage.children.length)return paint();
+ scene.add(stage);
+ try{return paint();}
+ finally{
+  scene.remove(stage);
+  for(const object of stage.children)if(object.isInstancedMesh)object.dispose();
+  for(const g of formats.values())g.dispose();
+ }
+}
+
 // Hold the poster until the final material set has actually drawn. Rendering a
 // series of interim material permutations synchronously can monopolise the GL
 // thread and starve the very idle tasks that finish the scene.

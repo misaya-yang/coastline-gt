@@ -204,7 +204,7 @@ export function buildAlpineStrata(T,patches,track,ground,datum,landmarks,low,{re
   });
 }
 
-export async function installAlpineStrata(T,parent,{track,surface,datum,landmarks,low,schist}){
+export async function installAlpineStrata(T,parent,{track,surface,datum,landmarks,low,schist,groundY}){
   const highSource=new URL('./limestone-high.bin.gz',import.meta.url);
   const lowSource=new URL('./limestone-low.bin.gz',import.meta.url);
   const load=url=>fetch(url,{signal:AbortSignal.timeout(13000)}).then(async response=>{
@@ -250,6 +250,7 @@ export async function installAlpineStrata(T,parent,{track,surface,datum,landmark
       `:''}`);
   };
   const group=new T.Group();group.name='Upper traverse / exposed scan lenses and weathered cut';
+  if(groundY&&track.branchById?.has('alpine-kept-road'))groundY.passScans={patches,material};
   const pieces=buildAlpineStrata(T,patches,track,surface,datum,landmarks,low);
   const compact=new Map();
   if(distant)for(const item of buildAlpineStrata(T,distant,track,surface,datum,landmarks,false,{reduceDistant:true})){

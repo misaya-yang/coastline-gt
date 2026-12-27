@@ -241,6 +241,6 @@ export function buildField(T,track,survey,dir,cuts,{low=false}={}){
  function mount(parent,material){
   mounted.push(mountMesaField(T,parent,material,{xs,zs,heights,distances,cover,low,start:track.sample(0)}));
  }
- function update(camera){for(const updateField of mounted)updateField(camera);}
+ function update(camera,pose){for(const updateField of mounted)updateField(camera,pose);}
  return {ground:(x,z)=>heightAt(heights,x,z),lightBoundary:(x,z)=>heightAt(horizon,x,z),near,mount,update,apron};
 }

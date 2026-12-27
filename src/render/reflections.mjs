@@ -14,35 +14,45 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
  cube.coordinateSystem=renderer.coordinateSystem;
  cube.updateCoordinateSystem();
  const materials=new Set();
- car.root.traverse(o=>{
-  if(!o.isMesh)return;
-  for(const m of Array.isArray(o.material)?o.material:[o.material]){
-   if(m?.isMeshStandardMaterial&&(regional?exteriorSurface(car.model,m):m.clearcoat>.08||m.roughness<.45))materials.add(m);
+ // Reuse the cube, terrain visibility set and layer registrations across
+ // car switches. A new driver changes only which surfaces sample this cube.
+ const linked=new WeakSet();
+ function bind(next,materials){
+  next.root.traverse(o=>{
+   if(!o.isMesh)return;
+   for(const m of Array.isArray(o.material)?o.material:[o.material]){
+    if(m?.isMeshStandardMaterial&&(regional?exteriorSurface(next.model,m):m.clearcoat>.08||m.roughness<.45))materials.add(m);
+   }
+  });
+  for(const m of materials){
+   if(linked.has(m))continue;
+   linked.add(m);
+   const old=m.onBeforeCompile,key=m.customProgramCacheKey();
+   const guardPaint=next.model==='f40'&&exteriorSurface(next.model,m)==='paint';
+   // Fall back to the sky lobe for a non-finite half-float probe tap.
+   const probeFallback=guardPaint?'if(any(isnan(local))||any(isinf(local)))local=envMapColor.rgb*max(.45,envMapIntensity);':'';
+   m.onBeforeCompile=function(s,r){
+    old.call(this,s,r);
+    s.uniforms.mesaProbe={value:rt.texture};
+    // Height atmosphere may already have expanded the envmap chunk.
+    s.fragmentShader='uniform highp samplerCube mesaProbe;\n'+s.fragmentShader
+     .replace('#include <envmap_physical_pars_fragment>',T.ShaderChunk.envmap_physical_pars_fragment)
+     .replace('return envMapColor.rgb * envMapIntensity;',`
+        float blur=clamp(log2(1.+roughness*roughness*${ultra?'150.':'75.'}),0.,7.);
+        vec3 local=textureLod(mesaProbe,reflectVec,blur).rgb;
+        ${probeFallback}
+        float closeLobe=${regional?'.79*(1.-smoothstep(.18,.48,roughness))':'1.-smoothstep(.22,.60,roughness)'};
+        // The live capture is scene-linear. Only the diffuse probe carries
+        // the global skylight intensity adjustment.
+        envMapColor.rgb=mix(envMapColor.rgb,local/max(.45,envMapIntensity),closeLobe);
+        return envMapColor.rgb * envMapIntensity;`);
+   };
+   m.customProgramCacheKey=()=>key+'|mesa-moving-probe'+(guardPaint?'|f40-finite-paint':'');m.needsUpdate=true;
   }
- });
- for(const m of materials){
-  const old=m.onBeforeCompile,key=m.customProgramCacheKey();
-  const guardPaint=car.model==='f40'&&exteriorSurface(car.model,m)==='paint';
-  // Fall back to the sky lobe for a non-finite half-float probe tap.
-  const probeFallback=guardPaint?'if(any(isnan(local))||any(isinf(local)))local=envMapColor.rgb*max(.45,envMapIntensity);':'';
-  m.onBeforeCompile=function(s,r){
-   old.call(this,s,r);
-   s.uniforms.mesaProbe={value:rt.texture};
-   // Height atmosphere may already have expanded the envmap chunk.
-   s.fragmentShader='uniform highp samplerCube mesaProbe;\n'+s.fragmentShader
-    .replace('#include <envmap_physical_pars_fragment>',T.ShaderChunk.envmap_physical_pars_fragment)
-    .replace('return envMapColor.rgb * envMapIntensity;',`
-       float blur=clamp(log2(1.+roughness*roughness*${ultra?'150.':'75.'}),0.,7.);
-       vec3 local=textureLod(mesaProbe,reflectVec,blur).rgb;
-       ${probeFallback}
-       float closeLobe=${regional?'.79*(1.-smoothstep(.18,.48,roughness))':'1.-smoothstep(.22,.60,roughness)'};
-       // The live capture is scene-linear. Only the diffuse probe carries
-       // the global skylight intensity adjustment.
-       envMapColor.rgb=mix(envMapColor.rgb,local/max(.45,envMapIntensity),closeLobe);
-       return envMapColor.rgb * envMapIntensity;`);
-  };
-  m.customProgramCacheKey=()=>key+'|mesa-moving-probe'+(guardPaint?'|f40-finite-paint':'');m.needsUpdate=true;
  }
+ function setCar(next){car=next;materials.clear();bind(next,materials);}
+ function prepareCar(next){bind(next,new Set());}
+ setCar(car);
  // The observer keeps the upright cliff sections. The 192px probe
  // resolves the co-located height field and nearby scans in their place.
  const detail=[],hidden=[];
@@ -108,5 +118,5 @@ export function localReflections(T,renderer,scene,car,{regional=false,woodland=f
  }
  // The wet-road resolve borrows this texture after the cube update.
  // Its ownership and render budget stay with the car.
- return {reset,update,size,localSky:materials.size?rt.texture:null,dispose(){rt.dispose();materials.clear();}};
+ return {reset,update,setCar,prepareCar,size,get localSky(){return materials.size?rt.texture:null;},dispose(){rt.dispose();materials.clear();}};
 }

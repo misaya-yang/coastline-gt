@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
 import {ridgeSettlements,ridgePlots,ridgeBuildingFootprint} from './ginestre-ridge-plan.mjs';
 import {makeGinestreFieldHomes} from './ginestre-hamlet.mjs';
 import {rubbleFace,stoneBuffer,stoneMaterial,sealMasonry} from '../track/ginestre-masonry.mjs';
@@ -278,6 +279,7 @@ export function buildGinestreRidgeReach(T,root,track,bed,plant,accept,low){
   for(const part of pines.crown('pine',variant,true,true,low)){
    const batch=new T.InstancedMesh(part.geometry,part.material,stand.length);
    batch.name='Ginestre / rooted stone pine forest belt';
+   if(!part.material.alphaTest)registerTrunks(batch);
    if(part.depth)batch.customDepthMaterial=part.depth;
    batch.receiveShadow=true;
    for(const [i,[x,y,z,h,a,f]] of stand.entries()){

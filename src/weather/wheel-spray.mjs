@@ -271,7 +271,8 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false,storm
  scene.add(crown.mesh,drops.mesh);
  const identity=new T.Matrix4(),centres=Array.from({length:4},()=>new T.Vector4());
  const axles=Array.from({length:4},()=>new T.Vector4());
- const hubs=riggedWheels(car),widths=new Float32Array(4).fill(.243);
+ let hubs;
+ const widths=new Float32Array(4);
  const aWorld=new T.Vector3(),aTarget=new T.Vector3();
  const carries=new Float32Array(8);
  const history=Array.from({length:4},()=>({x:0,z:0,y:0}));
@@ -279,7 +280,11 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false,storm
  let pickup=0;
  let clock=0,dropHead=0,mistHead=0,lastBorn=-1e6,prevX=NaN,prevZ=NaN,rng=621183,dirty=false;
  const rand=()=>((rng=(Math.imul(1664525,rng)+1013904223)>>>0)/4294967296);
- hubs.forEach((r,i)=>{widths[i]=r.width;});
+ function setCar(next){
+  car=next;hubs=riggedWheels(car);
+  widths.fill(.243);hubs.forEach((r,i)=>{widths[i]=r.width;});
+ }
+ setCar(car);
  function reset(){
   pickup=0;
   dropHead=0;mistHead=0;lastBorn=-1e6;prevX=NaN;prevZ=NaN;
@@ -522,5 +527,5 @@ export function createWheelSpray(T,scene,track,car,{low=false,canyon=false,storm
    scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();
   }
  }
- return {update,reset,dispose,get pickup(){return pickup;}};
+ return {update,reset,dispose,setCar,get pickup(){return pickup;}};
 }

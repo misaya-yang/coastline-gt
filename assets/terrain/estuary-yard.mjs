@@ -212,7 +212,7 @@ export function buildEstuaryYard(context){
       for(const [n,d] of [-7.1,.1,7.0].entries())truck(k,d,n%2?3.8:0,cargoPaint[n+1],!detail);
     },{near:120});
   }
-  for(const [x,z,yaw] of [[269,630,0],[279,780,.03],[489,922,Math.PI*.5],[607,989,Math.PI*.51],[627,914,Math.PI*.55],[681,991,Math.PI*.53],[716,1027,-.34],[764,582,-.89],[198,-437,.03]]){
+  for(const [x,z,yaw] of [[269,630,0],[279,780,.03],[489,922,Math.PI*.5],[607,989,Math.PI*.51],[627,914,Math.PI*.55],[681,991,Math.PI*.53],[716,1027,-.34],[198,-437,.03]]){
     place('Freight / marked container rows',[x,z],yaw,(k,detail)=>{
       for(let a=0;a<3;a++)for(let b=0;b<2;b++){
         shippingBox(k,(a-1)*3.38,.11,(b-.5)*15.17,cargoPaint[(a+2*b)%6],detail);

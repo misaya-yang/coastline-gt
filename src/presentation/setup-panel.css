@@ -639,7 +639,36 @@
   .setup-route-detail:has(.junction-list:not([hidden])) .setup-route-map svg {max-height:108px}
 }
 @media (max-height:490px) and (orientation:landscape),(max-width:360px) {
-  .junction-list > div {gap:3px;padding:3px 0 2px;font-size:10px}
+  .junction-list > div {grid-template-columns:minmax(max-content,1fr) auto max-content;gap:3px 7px;padding:3px 0 2px;font-size:10px}
+}
+@media (orientation:landscape) and (max-height:540px) {
+  #hud[data-route-choices=true] .event-detail {gap:3px 7px;flex-wrap:wrap}
+  #hud[data-route-choices=true] #eventCircuit {font-size:14px;letter-spacing:0}
+  #hud[data-route-choices=true] .weather-badge {gap:4px;font-size:12px;white-space:nowrap}
+  #hud[data-route-choices=true] .weather-badge::before {display:none}
+}
+/* Keep the touch rows still when switching between layouts. Both Needle
+   Pass choices should fit above the weather bar at 844×390. */
+@media (orientation:landscape) and (min-width:640px) and (max-height:425px) {
+  .setup-sheet {height:100dvh}
+  .setup-scroller {flex:1}
+  .setup-grid {padding-block:3px}
+  .setup-section-heading {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+  }
+  .setup-route-cards button {min-height:44px}
+  .setup-route-detail:has(#setupJunctions:not([hidden])) {row-gap:2px;margin-top:4px;padding-block:3px}
+  .setup-route-detail:has(#setupJunctions:not([hidden])) .setup-route-map {height:57px;min-height:0}
+  #setupJunctions {row-gap:2px}
+}
+@media (orientation:landscape) and (min-width:640px) and (max-width:764px) and (max-height:425px) {
+  .setup-route-cards button {grid-template:1fr 20px / 1fr auto;padding:2px 4px;align-items:center}
+  .setup-route-cards strong {grid-area:1/1/2/-1;white-space:nowrap}
+  .setup-route-figure {grid-area:2/1/3/2}
+  .setup-route-stats span,#setupRouteName {display:none}
+  .setup-layout-cards button {padding-inline:5px;font-size:11px}
+  .setup-route-detail {grid-template-columns:.9fr 1.1fr;column-gap:5px}
+  #setupRouteTerritory {margin-top:2px;font-size:10px}
 }
 #surveyJunctions [aria-current=true] {color:var(--branch-ink);background:#142727}
 /* Keep the surveyed line, its key and the active road profile together.
@@ -689,15 +718,20 @@
   .setup-options {gap:1px}
   .setup-options button {padding-inline:6px}
   .weather-picker .setup-options svg {display:none}
+}
 
 /* Six-character training names need room for the native disclosure arrow.
    Leave the touch font at 16px so Safari does not zoom the controls. */
 @media (pointer:coarse) and (max-height:540px) and (orientation:landscape){
-  #hud[data-route=akina][data-layout=grand] .practice-pick {grid-template-columns:22px 1fr minmax(134px,32%) minmax(82px,26%)}
-  #hud[data-route=akina][data-layout=grand] #bendPreset {padding-inline:5px 24px}
+  #hud:is([data-route=akina],[data-route-choices=true])[data-layout=grand] .practice-pick {grid-template-columns:22px 1fr minmax(134px,32%) minmax(82px,26%)}
+  #hud:is([data-route=akina],[data-route-choices=true])[data-layout=grand] #bendPreset {padding-inline:5px 24px}
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:730px){
+  #hud[data-route-choices=true] .paddock-links .route-layout-link {padding-inline:4px;white-space:nowrap}
+  #hud[data-route-choices=true] .route-layout-link svg {display:none}
 }
 @media (pointer:coarse) and (max-height:540px) and (orientation:landscape) and (max-width:630px){
-  #hud[data-route=akina][data-layout=grand] .practice-pick {grid-template-columns:1fr 131px 25%}
+  #hud:is([data-route=akina],[data-route-choices=true])[data-layout=grand] .practice-pick {grid-template-columns:1fr 131px 25%}
   #hud[data-route=akina] .event-detail {flex-wrap:wrap;gap:4px}
   #hud[data-route=akina] #eventCircuit {font-size:14px;letter-spacing:0}
   #hud[data-route=akina] .event-layout {font-size:10px}
@@ -717,3 +751,12 @@
   #setupTimeCards svg {display:none}
   .setup-route-detail[data-layout=grand] #setupRouteLabel {font-size:14px}
 }
+
+/* The showroom owns the viewport but never replaces a loaded circuit. */
+.race-studio{
+ position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;
+ max-width:none;max-height:none;background:#101518;color:#f8f7f2;overflow:hidden;
+}
+.race-studio iframe,.race-studio>div{position:absolute;inset:0;width:100%;height:100%;border:0}
+.race-studio>div:not([hidden]){display:grid;place-content:center;gap:14px;text-align:center;background:#101518}
+.race-studio button{padding:12px;background:var(--accent,#f7c787);color:#121615}

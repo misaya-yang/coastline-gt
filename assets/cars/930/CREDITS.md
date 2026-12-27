@@ -28,6 +28,10 @@ Coastline GT replaces the opaque centre of each round front headlamp in `headlam
 
 The original transfer stream remains intact. Runtime assembly omits 1,232 opaque source triangles at the two apertures, retaining 832 original cover triangles. Coastline GT authored 5,116 optical triangles, with profile-seam UVs for the turned hardware and front-plane UVs on the flutes.
 
+Coastline GT also removes the extended right-front radio aerial and its socket from the driving, workshop and garage meshes. [The assembly step](aerial.mjs) removes 912 chrome triangles and 108 rubber-tip triangles before GPU upload, preserving the continuous painted wing below the fitting. The credited Lionsharp Studios source and both transfer files remain unchanged. The adapted body retains the CC BY 4.0 attribution above.
+
+Coastline GT rendered the two 720 × 428 WebP preview cards from this same adapted CC BY 4.0 vehicle in the [local showroom](../../lighting/studio/SOURCES.md). From the source checkout with the game served on localhost, run `python tools/fleet/render-930-cards.py --url http://127.0.0.1:8090 --output assets/cars/930` using Playwright and Chrome.
+
 The Coastline GT team added an original passenger cell under the project
 terms. The exterior and cockpit share seat profiles from
 [`porsche-trim.mjs`](../cabins/porsche-trim.mjs). The fitted floor pan, door

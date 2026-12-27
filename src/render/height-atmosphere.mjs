@@ -1,10 +1,12 @@
+import {softenSunBoundary} from './sun-shadow.mjs';
+
 /** Distance-and-altitude aerial perspective. Actual optical depth is integrated along each
  * view ray through a near-ground exponential aerosol layer and a thin upper-air background.
  * The region's photographic horizon and sun, not a new sky bill/texture, colour the haze.
  * No new lights, targets, draws or CPU frame hook. High quality samples the existing
  * static sunlight tile along short clear-air sightlines. */
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const shaderKey='|coast-height-air-v7';
+const shaderKey='|coast-height-air-v8';
 const shaderSources=new Map();
 const sourceId=fn=>{const src=String(fn);if(!shaderSources.has(src))shaderSources.set(src,shaderSources.size+1);return shaderSources.get(src);};
 const PROFILE={
@@ -276,12 +278,33 @@ export function installHeightAtmosphere(T,scene,terrain,track,{weather='clear'}=
  }
  function patch(m,sea=false){
   if(!m||(!sea&&(m.fog!==true||m.isShaderMaterial||m.isMeshDepthMaterial||m.isMeshDistanceMaterial||m.isShadowMaterial)))return;
-  const last=materials.get(m);if(last&&m.onBeforeCompile===last.fn&&m.customProgramCacheKey===last.key)return;
+  const last=materials.get(m);
+  if(last&&m.onBeforeCompile===last.seenFn&&m.customProgramCacheKey===last.seenKey)return;
+  if(!last)m.addEventListener('dispose',forget);
+  // Wet paint, the moving probe and the static survey wrap our hook in
+  // turn. A refresh after a reparent must not wrap that chain again, or
+  // grow the cache key and force a fresh program for every car change.
+  if(m.customProgramCacheKey!==last?.key&&m.customProgramCacheKey().includes(shaderKey)){
+   materials.set(m,{...last,seenFn:m.onBeforeCompile,seenKey:m.customProgramCacheKey});
+   return;
+  }
   const oldFn=last&&m.onBeforeCompile===last.fn?last.oldFn:m.onBeforeCompile,oldKey=last&&m.customProgramCacheKey===last.key?last.oldKey:m.customProgramCacheKey;
   const idKey=sourceId(oldFn);
-  const fn=function(s,r){oldFn.call(this,s,r);patchShader(s,sea);};
+  const fn=function(s,r){
+   oldFn.call(this,s,r);patchShader(s,sea);
+   // Keep the clearcoat insertion point for the rain-on-paint wrapper.
+   // The high path also covers those materials at survey attachment.
+   if(!this.isMeshPhysicalMaterial&&!sea)s.fragmentShader=softenSunBoundary(T,s.fragmentShader);
+  };
   const key=function(){return oldKey.call(this)+shaderKey+idKey+(air?.key??'')+(dynamic?'|passing-front':'');};
-  materials.set(m,{fn,key,oldFn,oldKey,sea});m.onBeforeCompile=fn;m.customProgramCacheKey=key;m.needsUpdate=true;
+  materials.set(m,{fn,key,oldFn,oldKey,seenFn:fn,seenKey:key});m.onBeforeCompile=fn;m.customProgramCacheKey=key;m.needsUpdate=true;
+ }
+ function forget({target:m}){
+  const p=materials.get(m);
+  m.removeEventListener('dispose',forget);
+  if(m.onBeforeCompile===p.fn)m.onBeforeCompile=p.oldFn;
+  if(m.customProgramCacheKey===p.key)m.customProgramCacheKey=p.oldKey;
+  materials.delete(m);
  }
  function scan(o){
   if(!o||dead)return;
@@ -294,7 +317,7 @@ export function installHeightAtmosphere(T,scene,terrain,track,{weather='clear'}=
  function removed(e){unwatch(e.child);}
  function refresh(){if(dead)return;lighting();scan(scene);}
  function dispose(){if(dead)return;dead=true;for(const o of nodes){o.removeEventListener('childadded',added);o.removeEventListener('childremoved',removed);}nodes.clear();
-  for(const [m,p] of materials){if(m.onBeforeCompile===p.fn)m.onBeforeCompile=p.oldFn;if(m.customProgramCacheKey===p.key)m.customProgramCacheKey=p.oldKey;m.needsUpdate=true;}materials.clear();}
+  for(const m of materials.keys()){forget({target:m});m.needsUpdate=true;}}
  const captured=terrain?.scansReady,road=track?.scansReady;
  for(const job of [captured,road])if(typeof job?.then==='function'){pending++;Promise.resolve(job).then(()=>{pending--;refresh();},()=>{pending--;});}
  refresh();

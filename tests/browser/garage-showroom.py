@@ -13,7 +13,8 @@ def view_ready(page, car):
     page.wait_for_function(
         """id => document.querySelector('#garage-stage').dataset.model === id
           && document.querySelector('#garage-status').textContent === ''
-          && !document.querySelector('#garage-view').hidden""",
+          && !document.querySelector('#garage-view').hidden
+          && !window.__coastStudioState().traveling""",
         arg=car,
         timeout=90000,
     )
@@ -85,7 +86,7 @@ def main():
             assert len(cars) == 8
             cards = page.locator("#garage-lineup .car-card")
             assert cards.count() == len(cars)
-            assert page.locator("#garage-circuit option").count() == 7
+            assert page.locator("#garage-circuit option").count() == 8
             assert fits_on_screen(page.locator("#garage-drive"))
             assert fits_on_screen(cards.last)
             route = page.locator("#garage-route-path")
@@ -112,6 +113,8 @@ def main():
                     view_ready(page, car)
                     switches[car] = round((perf_counter() - started) * 1000)
                     if args.portraits:
+                        page.locator('[data-view="front"]').click()
+                        view_ready(page, car)
                         page.locator("#garage-view").screenshot(path=args.output / f"portrait-{car}.png")
                         page.locator('[data-view="rear"]').click()
                         view_ready(page, car)
@@ -129,13 +132,18 @@ def main():
                 cards.evaluate_all("buttons => {buttons[5].click();buttons[6].click();buttons[3].click();}")
                 view_ready(page, cars[3])
                 page.locator('[data-view="rear"]').click()
-                page.wait_for_function("document.querySelector('[data-view=rear]').getAttribute('aria-pressed') === 'true'")
+                view_ready(page, cars[3])
+                assert page.locator('[data-view="rear"]').get_attribute("aria-pressed") == "true"
                 page.screenshot(path=args.output / "desktop-gt3-rear.png", animations="disabled")
+                cards.nth(2).click()
+                view_ready(page, cars[2])
+                assert page.locator('[data-view="rear"]').get_attribute("aria-pressed") == "true"
             else:
                 cards.last.tap()
                 view_ready(page, cars[-1])
                 side = page.locator('[data-view="side"]')
                 side.tap()
+                view_ready(page, cars[-1])
                 assert side.get_attribute("aria-pressed") == "true"
                 page.screenshot(path=args.output / "landscape-gtr-side.png", animations="disabled")
                 page.locator("#garage-spin").tap()

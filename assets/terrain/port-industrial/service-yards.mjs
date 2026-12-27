@@ -18,7 +18,7 @@ function lane(k,at,width,length,palette) {
  const P=(a,z)=>[a,at(a,z)+.026,z];
  for(let z=-length/2;z<length/2;z+=2.7) {
   const b=Math.min(z+2.676,length/2),tone=palette[Math.round((z+length/2)/2.7)%palette.length];
-  k.face('concrete',tone,[P(-x,z),P(-x,b),P(x,b),P(x,z)]);
+  k.paving(tone,[P(-x,z),P(-x,b),P(x,b),P(x,z)]);
   for(const s of [-1,1]) {
    const u=(x-.22)*s;
    if(Math.round(z*10)%4===0)continue;
@@ -179,7 +179,7 @@ function treatmentCourt(k,at,low){
   for(let z=-length*.5;z<length*.5;z+=4.31){
    const end=Math.min(z+4.255,length*.5);
    if(end-z<.03)break;
-   k.face('concrete',palette[panel++%palette.length],[deck(xa,z),deck(xa,end),deck(xb,end),deck(xb,z)]);
+   k.paving(palette[panel++%palette.length],[deck(xa,z),deck(xa,end),deck(xb,end),deck(xb,z)]);
   }
  }
  for(let z=-11.5;z<11.5;z+=2.16){

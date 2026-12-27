@@ -1,6 +1,7 @@
 // The eastern interchange and the coastal steel works occupy existing dry
 // parcels. Stations describe the service frontage, not the driving surface.
 import {footing,localGround,shoreSlabs} from '../estuary-working-reaches.mjs';
+import {shippingBox} from '../estuary-yard.mjs';
 
 const concrete=0x9c9381,granite=0x7d786a,asphalt=0x5d615b;
 const burnished=0x85867a,iron=0x626c62,oxide=0x88634e;
@@ -47,7 +48,7 @@ export function railCurve({T,place,ground},name,knots,blockLength){
    const increments=Math.ceil(length/blocks/2.7);
    for(let step=0;step<increments;step++){
     const a=T.MathUtils.lerp(from,to,step/increments),b=T.MathUtils.lerp(from,to,(step+1)/increments);
-    k.face('concrete',granite,[p(a,-1.8,.07),p(b,-1.8,.07),p(b,1.8,.07),p(a,1.8,.07)]);
+    k.paving(granite,[p(a,-1.8,.07),p(b,-1.8,.07),p(b,1.8,.07),p(a,1.8,.07)]);
     for(const d of [-.7175,.7175]){
      k.beam('iron',oxide,p(a,d,.177),p(b,d,.177),.112,.164);
      k.beam('rail',burnished,p(a,d,.266),p(b,d,.266),.061,.046);
@@ -170,18 +171,46 @@ function stockApron({T,place,ground},{point,yaw,name,width,length,stock}){
  },{near:122,range:475,shadows:false});
 }
 
+// Cantilevered inspection bays face the scales. The opposing pair stays
+// open for shunting. The cold-store headers run to three roof condensers.
+function reeferService(k,at,detail){
+ const zinc=0x96a096,green=0x416460,cream=0xb8b399,sill=0x535d59;
+ const floor=footing(k,at,10.1,-3.5,4.17,26.06,.31);
+ k.slab('sheet',green,[10.1,floor+2.18,-3.5],[3.91,4.36,25.74]);
+ k.slab('concrete',concrete,[10.1,floor+4.47,-3.5],[4.37,.26,26.14]);
+ for(const z of [-13.24,-6.51,.25,6.75]){
+  k.slab('iron',sill,[8.02,floor+2.41,z],[.36,4.82,.29]);
+  k.beam('iron',green,[8.02,floor+4.51,z],[2.57,floor+4.88,z],.23,.27);
+  k.beam('iron',sill,[8.03,floor+3.06,z],[5.1,floor+4.72,z],.17);
+ }
+ k.slab('sheet',cream,[5.26,floor+4.94,-3.4],[5.9,.19,21.59],[0,0,-.068]);
+ k.slab('iron',green,[2.4,floor+4.94,-3.4],[.29,.34,21.69]);
+ for(const z of [-10,-3.25,3.5]){
+  k.slab('iron',sill,[10.12,floor+5.19,z],[3.62,1.24,5.49]);
+  k.round('sheet',cream,[10.12,floor+5.74,z],[10.12,floor+7.49,z],1.58);
+  k.round('iron',zinc,[10.12,floor+7.47,z],[10.12,floor+7.74,z],1.78);
+  k.round('iron',sill,[10.12,floor+7.72,z],[10.12,floor+7.77,z],1.43);
+  k.slab('iron',iron,[8.12,floor+2.55,z],[.16,2.72,4.67]);
+  if(detail)for(let i=0;i<8;i++)k.slab('iron',zinc,[8.03,floor+1.34+i*.34,z],[.23,.11,4.64],[0,0,.42]);
+ }
+ for(const z of [-19.8,16.2]){
+  const y=footing(k,at,5.39,z,2.76,12.44,.21);
+  shippingBox(k,5.39,y,z,z>0?0x67817e:cream,detail);
+ }
+}
+
 function consolidationPad({place,ground}){
- const point=[748,609],yaw=2.17;
+ const point=[713,620],yaw=Math.PI-1.02;
  place('North interchange / graded lorry inspection and refrigerated dispatch apron',point,yaw,(k,detail,y)=>{
   const at=localGround(ground,point,yaw,y);
-  shoreSlabs(k,at,{left:-9.4,right:13.0,start:-27,end:36});
-  for(let z=-27;z<35.9;z+=4.2){
-   const n=Math.min(36,z+4.2),x=12.8;
+  shoreSlabs(k,at,{left:-9.4,right:13.0,start:-27,end:22.5});
+  for(let z=-27;z<22.45;z+=4.2){
+   const n=Math.min(22.5,z+4.2),x=12.8;
    const a=[x,at(x,z)+.24,z],b=[x,at(x,n)+.24,n];
    k.beam('concrete',concrete,a,b,.38,.47);
    k.beam('iron',0x636b5f,[11.76,at(11.76,z)+.12,z],[11.76,at(11.76,n)+.12,n],.22,.09);
   }
-  for(const z of [-19.2,-5.11,12.79,27.08]){
+  for(const z of [-19.2,-7.2,4.8,16.8]){
    const x=5.39;
    for(const side of [-1,1]){
     const edge=x+side*2.02;
@@ -190,6 +219,7 @@ function consolidationPad({place,ground}){
    const f=footing(k,at,x,z+5.08,4.59,.81,.16);
    k.slab('concrete',concrete,[x,f,z+5.08],[4.38,.19,.59]);
   }
+  reeferService(k,at,detail);
   const scale=footing(k,at,-1.6,-14.1,3.29,16.34,.08);
   k.slab('iron',0x717570,[-1.6,scale+.03,-14.1],[3.03,.149,13.04]);
   for(const q of [-20.9,-7.25]){
@@ -198,11 +228,11 @@ function consolidationPad({place,ground}){
    if(detail)for(const x of [-3.31,.11])
     k.round('iron',oxide,[x,at(x,q),q],[x,at(x,q)+.96,q],.117);
   }
- },{near:108,range:400,shadows:false});
+ },{near:108,range:400});
 }
 
 const interchangeRoad=[[711,533],[732,525],[753,508],[773,497],[802,478],[819,458]];
-const refrigeratedRoad=[[712,632],[728,630],[748,619],[767,608],[787,601]];
+const refrigeratedRoad=[[712,632],[726,625],[735,615],[746,607],[751,604]];
 const coastalRoad=[[590,-660],[589,-691],[584,-718],[575,-745],[568,-767],
  [548,-793],[524,-813],[498,-833],[468,-854],[447,-866],[420,-875]];
 const millApronRoad=[[558,-762],[551,-774],[531,-777],[512,-779],[496,-790],[479,-810],[453,-822]];

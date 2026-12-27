@@ -316,9 +316,15 @@ export async function installRedMesaVerge(T,group,{track,datum,ground,profile,lo
  // The regional loader starts banks and vegetation together. Root fitting
  // must wait for the actual high/low bank mesh, even on a warm cache.
  await redMesaSurfaceReady(group)?.catch(()=>null);
+ const edge=track.branchById?.get('painted-shelf');
+ const shelf=edge?await import('../choices/desert.mjs'):null;
+ // Root the haul-road deposits in the fitted faces before sampling the
+ // colony heights. This consumes the survey once, including on cache hits.
+ shelf?.install(T,group,env);
  field.surface=exposedBenchSurface(group,field.surface);
  const rows=redMesaVergeSites({...env,ground:field.surface});
  rows.push(...piedmontCommunities(env,field,rows));
+ shelf?.shelfDeposits(rows,edge,field.surface,low);
  const distant=[];
  for(const tree of upland){
   const {x,z,h,w,yaw,tint,kind}=tree;

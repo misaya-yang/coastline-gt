@@ -222,6 +222,14 @@ def capture(browser, args, url, case):
             instrumentation["originalMainSha256"] = sha256(source.encode()).hexdigest()
             try:
                 modified = instrument(source)
+                if args.grid_m is not None:
+                    marker = "modeGeneration++;selectRace(next);hardReset();tour.start();"
+                    if modified.count(marker) != 1:
+                        raise ValueError("Missing start-grid hook")
+                    grid = f"vehicle.reset({args.grid_m});race.reset({args.grid_m});props.reset(state);"
+                    modified = modified.replace(marker, marker.replace("tour.start();",
+                        grid+"resetVisual();car.update(state,0);tour.start();"))
+                    instrumentation["stationaryGridM"] = args.grid_m
             except ValueError as error:
                 errors.append(str(error))
                 route.abort()
@@ -257,6 +265,8 @@ def capture(browser, args, url, case):
         launch_ms = page.evaluate("performance.now()")
         initial = page.evaluate("__coastState()")
         verify_case(initial, case)
+        if args.grid_m is not None and args.grid_m >= initial["trackLength"]:
+            raise ValueError("Test grid is outside the track")
         if args.forecast and initial.get("weatherSeed") != args.forecast:
             raise RuntimeError("Wrong forecast number")
         if "originalMainSha256" not in instrumentation:
@@ -437,12 +447,13 @@ def main():
     parser.add_argument("--feedback",choices=("yaw","off"), default="off")
     parser.add_argument("--views",default="",help="ordered sequence of in-game view shortcuts, e.g. bcccb")
     parser.add_argument("--interval",type=float,default=2.3,help="driving seconds between view shortcuts")
-    parser.add_argument("--quality",default="eco",choices=("eco","low","high"))
+    parser.add_argument("--quality",default="eco",choices=("eco","low","standard","high"))
     parser.add_argument("--layout",default="classic",choices=("classic","grand"))
     window=parser.add_mutually_exclusive_group()
     window.add_argument("--laps",type=int)
     window.add_argument("--seconds",type=float)
     parser.add_argument("--speed",type=float,default=117)
+    parser.add_argument("--grid-m",type=int,help="For a timed window only: start from rest at a specified main-road station")
     parser.add_argument("--deadline",type=int,default=360,help="real seconds after clicking Start")
     parser.add_argument("--preflight",action="store_true",help="check shader compile at launch and exit")
     parser.add_argument(
@@ -450,6 +461,8 @@ def main():
         help="replace only the served targets.mjs with this file (default: working tree source)",
     )
     args=parser.parse_args()
+    if args.grid_m is not None and (args.grid_m < 0 or args.seconds is None or args.preflight):
+        parser.error("--grid-m needs a nonnegative station and --seconds, without --preflight")
     if args.laps is None and args.seconds is None:
         args.laps=2
     duration = args.laps if args.laps is not None else args.seconds

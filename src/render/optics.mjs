@@ -200,12 +200,20 @@ const resolve = `
    #ifndef ROUGH_WATER
     traceWeight=step(.35,film)*step(-24.,p.z);
    #endif
+   #ifdef BALANCED_OPTICS
+    // Resolve contact with nearby scenery. Farther along the road use
+    // the same projected sky and prefiltered probe as a grazing ray.
+    const int traceSteps=12;
+    traceWeight*=1.-smoothstep(9.,16.,-p.z);
+   #else
+    const int traceSteps=22;
+   #endif
    vec3 fallback=base;
    if(traceWeight<1.)fallback=skyReturn(base,p,dir,facing,film);
    if(traceWeight<=.0)return fallback;
    float dist=.12,previous=.0;
    vec3 origin=p+n*.038;
-   for(int i=0;i<22;i++){
+   for(int i=0;i<traceSteps;i++){
      vec3 q=origin+dir*dist;
      vec2 uv=projectPoint(q);
      if(any(greaterThan(abs(uv-.5),vec2(.499))))break;
@@ -411,14 +419,14 @@ export function markBrakeHardware(root){
  return seen.size;
 }
 
-export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,mesa=false,low=false,lensRain=null,vehicleReturn=null,native=false,ultra=false}){
+export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,mesa=false,low=false,lensRain=null,vehicleReturn=null,native=false,ultra=false,samples=low?0:4,balanced=false}){
  if(coarse||!renderer.getContext)return null;
  const gl=renderer.getContext();
  if(!gl.getExtension('EXT_color_buffer_float')||
-    !low&&!gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES).includes(4))return null;
+    !low&&(!samples||!gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)?.includes(samples)))return null;
  const size=new T.Vector2(),up=new T.Vector3();
  const target=new T.WebGLRenderTarget(1,1,{
-   samples:low?0:4,type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
+   samples,type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
    generateMipmaps:false,depthBuffer:true,stencilBuffer:false,resolveDepthBuffer:true
  });
  target.texture.name='Coastline / road radiance';
@@ -438,7 +446,8 @@ export function createOptics(T,renderer,{circuit,weather,day=false,coarse=false,
  });
  if(!low&&!mesa)surface.defines.LANDSCAPE_CONTACT=1;
  if(!low&&circuit==='bayin')surface.defines.BASIN_RETURN=1;
- const mirror=weather==='rain'&&!low?vehicleReturn?.(T,renderer,surface,uniforms,{port:circuit==='city',ultra}):null;
+ if(balanced&&weather==='rain')surface.defines.BALANCED_OPTICS=1;
+ const mirror=weather==='rain'&&!low&&!balanced?vehicleReturn?.(T,renderer,surface,uniforms,{port:circuit==='city',ultra}):null;
  const updateLens=lensRain?.(T,surface,uniforms);
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));

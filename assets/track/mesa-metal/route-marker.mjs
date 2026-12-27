@@ -1,5 +1,7 @@
 // The survey sample uses Utah SR-24. Keep the fictional route art in the
 // base circuit and replace only the freestanding launch marker in this scene.
+import {hinge,postRegistry} from '../../../src/world/roadside-posts.mjs';
+
 function removeBaseMarker(T,track,x,z){
  const plaque=track.root.getObjectByName('Direction plaques and curve chevrons');
  const index=plaque?.geometry.index,position=plaque?.geometry.attributes.position;
@@ -18,29 +20,10 @@ function removeBaseMarker(T,track,x,z){
  remaining.set(array.subarray(0,old));
  remaining.set(array.subarray(old+6),old);
  plaque.geometry.setIndex(new T.BufferAttribute(remaining,1));
- const components=new Set(['Road sign posts','Back folded sign plates','Sign mount clips',
-  'Sign face hardware','Fold edges of traffic signs','Cast concrete footings','Sign mounting U-bars']);
- const m=new T.Matrix4(),p=new T.Vector3(),ink=new T.Color();
- track.root.updateWorldMatrix(true,true);
- track.root.traverse(mesh=>{
-  if(!mesh.isInstancedMesh||!components.has(mesh.name))return;
-  const initial=mesh.count;
-  for(let i=0;i<mesh.count;i++){
-   mesh.getMatrixAt(i,m);
-   p.setFromMatrixPosition(m).applyMatrix4(mesh.matrixWorld);
-   if(Math.hypot(p.x-x,p.z-z)>1.12)continue;
-   const last=--mesh.count;
-   if(last===i)break;
-   mesh.getMatrixAt(last,m);
-   mesh.setMatrixAt(i,m);
-   if(mesh.instanceColor){mesh.getColorAt(last,ink);mesh.setColorAt(i,ink);}
-   i--;
-  }
-  if(mesh.count===initial)return;
-  mesh.instanceMatrix.needsUpdate=true;
-  if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-  mesh.computeBoundingSphere();
- });
+ // The four vertices of each face have the same ordinal as its assembly.
+ // Swapping its instances with the last slot used to leave two phantom
+ // supports and steal the final sign's hinge while hardware was streaming.
+ postRegistry(track).retire('sign:'+Math.floor(array[old]/4)+':0');
  return true;
 }
 
@@ -131,6 +114,9 @@ export function installUtahRouteMarker(T,root,track,anchor,wet){
  g.rotateX(-Math.PI/2);
  const upright=add(g,zinc,'Open galvanized U-channel post',-.077,-.018);
  upright.castShadow=true;
+ const sx=x-.0475*Math.sin(marker.rotation.y),sz=z-.0475*Math.cos(marker.rotation.y);
+ const joint=hinge(T,track,'fruita:sr24',[sx,y,sz],center+.273,[[sx,sz,.035]],'sign');
+ joint.object(marker);
  const bolt=new T.CylinderGeometry(.012,.013,.007,7);
  bolt.rotateX(Math.PI/2);
  const clamp=new T.BoxGeometry(.090,.046,.033);

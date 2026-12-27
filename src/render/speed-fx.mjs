@@ -72,8 +72,12 @@ function rubberStrips(T,scene,track,roadWidth) {
 
 export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
  const max=clamp(Math.floor(finite(limit,152)),32,192);
- const rear=footprint?.axles?.find(a=>a.z<0)??{z:-1.3,halfTrack:.83};
- const halfTrack=finite(rear.halfTrack,.83),rearZ=finite(rear.z,-1.3);
+ let halfTrack,rearZ;
+ function setFootprint(f){
+  const rear=f?.axles?.find(a=>a.z<0);
+  halfTrack=finite(rear?.halfTrack,.83);rearZ=finite(rear?.z,-1.3);
+ }
+ setFootprint(footprint);
  const width=finite(track?.width,6.2);
  const marks=rubberStrips(T,scene,track,width);
  const pool=Array.from({length:max},()=>({life:0}));
@@ -366,5 +370,5 @@ export function createSpeedFX(T,scene,{track=null,footprint=null,limit=152}={}){
   if(disposed)return;
   disposed=true;retired=true;reset();marks.dispose();scene.remove(mesh);geometry.dispose();material.dispose();powderTexture?.dispose();
  }
- return {update,reset,dispose,ready:powderAssetReady};
+ return {update,reset,dispose,setFootprint,ready:powderAssetReady};
 }

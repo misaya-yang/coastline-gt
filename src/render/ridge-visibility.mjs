@@ -49,12 +49,19 @@ export function terrainVisibility(position,light){
 
 export function bakeRidgeVisibility(T,group,material){
  const sun=group.children.find(item=>item.isDirectionalLight);
- const tiles=group.children.filter(item=>item.material===material&&item.isMesh&&!item.userData.overhang);
+ const pieces=group.children.filter(item=>item.material===material&&item.isMesh&&!item.userData.overhang);
+ const tiles=pieces.filter(item=>!item.userData.forkCut);
  const position=tiles[0]?.geometry.attributes.position;
  if(!sun||!position||!tiles.every(o=>o.geometry.attributes.position===position))return false;
- const values=terrainVisibility(position,sun.position.clone().sub(sun.target.position));
+ const direction=sun.position.clone().sub(sun.target.position);
+ const values=terrainVisibility(position,direction);
  if(!values)return false;
  const horizon=new T.Uint8BufferAttribute(values,2,true);
  for(const tile of tiles)tile.geometry.setAttribute('ridgeLight',horizon);
+ for(const inset of pieces)if(inset.userData.forkCut){
+  const local=terrainVisibility(inset.geometry.attributes.position,direction);
+  inset.userData.blendHorizon(values,local);
+  inset.geometry.setAttribute('ridgeLight',new T.Uint8BufferAttribute(local,2,true));
+ }
  return true;
 }

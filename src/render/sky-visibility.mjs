@@ -2,6 +2,7 @@ import {groundBounce} from './ground-bounce.mjs';
 import {terrainSunView,selectTerrainCasters,terrainSunShader} from './terrain-sun.mjs';
 import {readDaySky,skySectors,cloudCover,applyCover,projectSurveyClouds} from './cloud-cover.mjs';
 import {analyticFogBeam} from './night-lighting.mjs';
+import {softenSunBoundary} from './sun-shadow.mjs';
 // Static visibility of the solar disc and the diffuse sky. All nine views are
 // captured once, from the course meshes, without the player or camera LOD.
 // The live shadow camera is still responsible for small, moving silhouettes.
@@ -164,12 +165,6 @@ const skyShader=`
     }
    #endif
    return mix(beyond,through,span/distanceM*smoothstep(24.,62.,distanceM));
- }
- // The moving near shadow is an orthographic map. Let the static survey
- // carry the outer edge, including along cliffs at a grazing sun angle.
- float localShadowWeight(vec4 coord){
-   vec2 offset=abs(coord.xy/coord.w-.5);
-   return 1.-smoothstep(.395,.491,max(offset.x,offset.y));
  }
  // A single texel of the static sun map can cover more than a metre.
  // Compare each texel centre against the corresponding point on the
@@ -368,17 +363,14 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
   const old=m.onBeforeCompile,key=m.customProgramCacheKey();
   m.onBeforeCompile=function(s,r){
    old.call(this,s,r);
-   if(!s.fragmentShader.includes('#include <lights_fragment_end>'))return;
+   if(!s.fragmentShader.includes('#include <lights_fragment_end>')||s.fragmentShader.includes('#define STATIC_SITE_LIGHT'))return;
    Object.assign(s.uniforms,uniforms);
    if(distant)s.defines={...s.defines,TERRAIN_SUN:1};
    if(weather==='rain'&&s.uniforms.mesaDrainage)
     s.defines={...s.defines,PASS_WET_APERTURE:1};
    // Scope the horizon to daylight. Fog lamps and headlamps must still
    // illuminate a shadowed corner even at the bottom of a ravine.
-   s.fragmentShader='#define STATIC_SITE_LIGHT\n'+skyShader+'\n'+s.fragmentShader
-    .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
-    .replace('directionalLightShadow.shadowIntensity,',
-     'directionalLightShadow.shadowIntensity*localShadowWeight(vDirectionalShadowCoord[ i ]),')
+   s.fragmentShader='#define STATIC_SITE_LIGHT\n'+skyShader+'\n'+softenSunBoundary(T,s.fragmentShader)
     .replace(direct,direct+`
      directLight.color*=siteSunlight(cameraPosition+geometryPosition*mat3(viewMatrix),
                                     nonPerturbedNormal*mat3(viewMatrix),
@@ -415,6 +407,11 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
   m.customProgramCacheKey=()=>key+'|site-visibility/'+weather+(track.circuitId==='forest'&&weather==='clear'?'|alder-near-sun':'')+(distant?'|terrain-sun':'')+(sectors?'|measured-sky':'')+(sky?'|projected-clouds':'')+(bounce?'|ground-return':'');
   m.needsUpdate=true;
  }
+ // Hot swaps share the same depth tiles, cloud field and return probe.
+ // The car is a receiver only and must never enter the static survey.
+ function attachReceivers(root){
+  root.traverse(o=>{if(Array.isArray(o.material))o.material.forEach(attach);else attach(o.material);});
+ }
  function capture(){
   const survey=surveyScene(T,terrain,track),previous=renderer.getRenderTarget(),auto=renderer.autoClear;
   try{
@@ -436,7 +433,7 @@ export function bakeSkyVisibility(T,renderer,scene,terrain,track,weather){
    renderer.setRenderTarget(previous);renderer.autoClear=auto;
    survey.dispose();
   }
-  scene.traverse(o=>{if(Array.isArray(o.material))o.material.forEach(attach);else attach(o.material);});
+  attachReceivers(scene);
  }
- return {capture,depth,clip:layout[0].projection,direction:layout[0].direction,dispose(){bounce?.dispose();sky?.texture.dispose();atlas.dispose();}};
+ return {capture,attachCar:attachReceivers,depth,clip:layout[0].projection,direction:layout[0].direction,dispose(){bounce?.dispose();sky?.texture.dispose();atlas.dispose();}};
 }

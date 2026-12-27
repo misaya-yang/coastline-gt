@@ -50,6 +50,12 @@ vec2 metre=vCyc.xz;
 vec2 scanP=mat2(.936,-.352,.352,.936)*metre/2.10;
 float baseTone=.95+.031*sin(metre.x*.73+metre.y*.21)+.033*cos(metre.y*.35-metre.x*.29);
 vec2 saw=mat2(.964,.267,-.267,.964)*metre;
+// In the Blender hall's own coordinates the floor meets four 17.5 cm
+// projecting plinths. Fade the room bounce into this inside corner, not
+// across a fixed screen-space strip that would travel with the camera.
+vec2 wall=vec2(15.2,16.)-abs(saw);
+float wallGap=min(wall.x,wall.y)-.175;
+float wallLight=.35+.34*smoothstep(-.04,.38,wallGap)+.31*smoothstep(0.,2.5,wallGap);
 float seam=abs(mod(saw.x+4.52,9.04)-4.52);
 float bay=abs(mod(saw.y+4.18,8.36)-4.18);
 float joints=(1.-smoothstep(.008,.018+fwidth(seam),seam))*smoothstep(2.6,4.5,abs(saw.y));
@@ -92,16 +98,21 @@ float block=(a*.72+(b+c)*.14)*studioActive;
  float contact=block*block;
 vec3 distanceToKey=studioKey-vCyc;
 float falloff=clamp((studioKey.y*studioKey.y+14.)/(dot(distanceToKey,distanceToKey)+14.),.06,1.);
-reflectedLight.directDiffuse *= (1.-.92*block)*(.14+.86*falloff);
-reflectedLight.indirectDiffuse *= (1.-.42*block-.25*contact)*(.55+.45*falloff);
-reflectedLight.indirectSpecular *= (1.-.77*block)*.81;
-reflectedLight.directSpecular *= 1.-.95*block;
+reflectedLight.directDiffuse *= (1.-.92*block)*(.14+.86*falloff)*wallLight;
+reflectedLight.indirectDiffuse *= (1.-.42*block-.25*contact)*(.55+.45*falloff)*wallLight;
+reflectedLight.indirectSpecular *= (1.-.77*block)*.81*wallLight;
+reflectedLight.directSpecular *= (1.-.95*block)*wallLight;
 vec2 refUV=studioRefUv.xy/studioRefUv.w;
 float border=smoothstep(0.,.035,min(min(refUV.x,1.-refUV.x),min(refUV.y,1.-refUV.y)));
 float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
 float polishedArea=1.-smoothstep(6.8,14.5,length(metre));
-float reflectance=.032+.105*grazing*grazing;
-vec3 echo=texture2D(studioReflection,refUV,2.55+roughnessFactor*2.20).rgb;
+float reflectance=.038+.12*grazing*grazing;
+// Close to the tyres there is little space for reflected rays to spread.
+// Let the reflection broaden towards the foreground, using the mip chain
+// of the existing planar target rather than blurring the whole floor.
+float beyond=length(max(abs(metre)-vec2(.97,2.1),vec2(0.)));
+float blur=roughnessFactor*(2.75+2.5*smoothstep(.08,1.9,beyond));
+vec3 echo=texture2D(studioReflection,refUV,blur).rgb;
 float glare=max(0.,max(echo.r,max(echo.g,echo.b))-.38);
 echo/=1.+.52*glare;
 reflectedLight.indirectSpecular+=echo*border*polishedArea*reflectance*(1.-.38*block)*studioActive;

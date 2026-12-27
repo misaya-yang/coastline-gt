@@ -161,8 +161,8 @@ function buildRim(T,{site,track,ground,datum,low,material,index}){
 // slip planes between the continuous beds and talus. Source texture charts
 // stay intact. Open backs and side boundaries are seated into terrain.
 function installSlab(T,{group,track,datum,ground,low,resources,materials,variant,station,side,offset,
-                       angle,lithology,scale,label,burial=1.13}){
- const world=rimFrame(track,station,side,offset,angle);
+                       angle,lithology,scale,label,burial=1.13,alignment=track}){
+ const world=rimFrame(alignment,station,side,offset,angle);
  const [anchorX,anchorZ]=world(0,0);
  const r=resources[variant],geometry=r.geometry.clone(),p=geometry.attributes.position;
  const color=new Float32Array(p.count*3);
@@ -176,7 +176,7 @@ function installSlab(T,{group,track,datum,ground,low,resources,materials,variant
   }
   const h=ground(x,z),sideFall=smooth(.67,.97,Math.abs(u)/max.x);
   const back=1-smooth(-.07,.15,v);
-  const heel=Math.max(sideFall,back);
+  const heel=Math.max(sideFall,back,alignment!==track?1-smooth(.015,.11,w):0);
   const trace=ground(...world(u*scale,0))-anchor;
   const slab=anchor+.62*trace+w*scale*(lithology==='dark'?.72:.71)-burial;
   const y=mix(slab,Math.min(slab,h-.71),heel);
@@ -245,4 +245,9 @@ export function installGrandRedMesaCuts(T,group,{track,datum,ground,low,rockMate
   installSlab(T,{group,track,datum,ground,low,resources,materials,lithology,variant,
    station,side,offset,angle,scale,burial,label:'Painted Rim / detached rockfall '+station});
  }
+ const shelf=track.branchById?.get('painted-shelf');
+ // Only the joint facing the saddle breaks through the upper fill.
+ if(shelf)installSlab(T,{group,track,datum,ground,low,resources,materials,alignment:shelf,
+  station:166,side:-1,offset:18.9,angle:-.18,variant:1,scale:12.5,burial:1.57,
+  lithology:'dark',label:'Painted Shelf / split cap 166'});
 }

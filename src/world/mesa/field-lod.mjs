@@ -176,10 +176,14 @@ export function mountMesaField(T,parent,material,{xs,zs,heights,distances,cover,
   parent.add(mesh);
   if(levels.length>1)tiles.push({geometry,levels,indices,current:0});
  }
- function update(camera){
+ function update(camera,pose){
   if(!camera?.position)return;
   const {x,z}=camera.position;
   const scale=(low?.0090:.0068)*Math.min(1.28,Math.max(.60,(camera.fov??53)/53));
+  const speed=pose?.speed??0;
+  const lead=Math.max(-96,Math.min(96,speed*1.25));
+  const nextX=x+Math.sin(pose?.yaw??0)*lead,nextZ=z+Math.cos(pose?.yaw??0)*lead;
+  let pending=null,worst=0;
   for(const tile of tiles){
    const {min,max}=tile.geometry.boundingBox;
    const distance=Math.hypot(Math.max(min.x-x,x-max.x,0),Math.max(min.z-z,z-max.z,0));
@@ -187,10 +191,19 @@ export function mountMesaField(T,parent,material,{xs,zs,heights,distances,cover,
    let level=tile.current;
    while(level>0&&tile.levels[level].error>budget*1.15)level--;
    while(level+1<tile.levels.length&&tile.levels[level+1].error<budget*.82)level++;
+   // The survey itself is resident. Only the next strip's stitched indices
+   // can still be missing. Prepare at most one ahead of a fast approach,
+   // keeping both contact triangles and the actual LOD thresholds untouched.
+   if(Math.abs(lead)>8&&level>0&&!tile.levels[level-1].attribute){
+    const edge=Math.hypot(Math.max(min.x-nextX,nextX-max.x,0),Math.max(min.z-nextZ,nextZ-max.z,0));
+    const miss=tile.levels[level].error-(.23+edge*scale)*1.15;
+    if(miss>worst){pending=tile;worst=miss;}
+   }
    if(level===tile.current)continue;
    tile.geometry.setIndex(tile.indices(tile.levels[level]));
    tile.current=level;
   }
+  if(pending)pending.indices(pending.levels[pending.current-1]);
  }
  update({position:start});
  return update;

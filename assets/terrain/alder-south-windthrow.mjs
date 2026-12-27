@@ -1,6 +1,6 @@
 // Bounded 5120–5280 m east-bank windthrow. The district is fictional; the
 // boles, glacial erratics and sword ferns reuse Alder Mill's attributed assets.
-import {alderWindfallGeometry} from './alder-windfall.mjs';
+import {alderWindfallMesh} from './alder-windfall.mjs';
 import {alderLitter} from './alder-ground.mjs';
 
 const lower = [
@@ -231,7 +231,7 @@ export function mountSouthWindthrow(T,parent,sites,ground,low) {
  banks.receiveShadow=true;
  parent.add(banks);
   for(const [i,site]of sites.entries()){
-    const mesh=new T.Mesh(alderWindfallGeometry(T,site,ground,low),material);
+    const mesh=alderWindfallMesh(T,site,ground,low,material);
     mesh.name='Alder 5152 / upturned root plate and broken timber';
     mesh.receiveShadow=true;
     mesh.castShadow=!low&&i<3;

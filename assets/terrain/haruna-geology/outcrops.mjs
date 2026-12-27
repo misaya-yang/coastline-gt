@@ -128,6 +128,7 @@ export async function installHarunaOutcrops(T,group,{track,groundY,datum,low=fal
   const batch=(geo,detail)=>{
    const mesh=new T.InstancedMesh(geo,material,instances.length);
    mesh.name='Haruna / embedded fractured outcrops / '+detail;
+   if(near&&detail==='far')mesh.userData.farRock=true;
    mesh.receiveShadow=true;
    mesh.castShadow=detail==='near';
    mesh.userData.groundOccluder=detail==='far';

@@ -30,7 +30,7 @@ function apronSlabs(k,level,{start,end,left,right,rails=false,detail}){
     const a=lo+(hi-lo)*i/count,b=lo+(hi-lo)*(i+1)/count;
     const c=nextLo+(nextHi-nextLo)*i/count,d=nextLo+(nextHi-nextLo)*(i+1)/count;
     const tint=concreteTints[(n+(band===0?2:0))%concreteTints.length];
-    k.face('concrete',tint,[P(a,z+gap),P(c,zs-gap),P(d,zs-gap),P(b,z+gap)]);
+    k.paving(tint,[P(a,z+gap),P(c,zs-gap),P(d,zs-gap),P(b,z+gap)]);
    }
   }
   n++;
@@ -131,7 +131,7 @@ function eastContainerDock({place,ground,track},shippingBox,wagon){
    const to=Math.min(96,from+2.7),bend=v=>18+(v-69)*.868;
    const A=bend(from),B=bend(to);
    const P=(a,b)=>[a,level(a,b)+.011,b];
-   for(let i=-2;i<2;i++)k.face('concrete',0x898476,[P(A+i*1.55,from+.017),P(B+i*1.55,to-.017),
+   for(let i=-2;i<2;i++)k.paving(0x898476,[P(A+i*1.55,from+.017),P(B+i*1.55,to-.017),
     P(B+(i+1)*1.55,to-.017),P(A+(i+1)*1.55,from+.017)]);
    if(detail&&Math.round((from-69)/2.7)%2===0)
     k.beam('paint',0xaca17c,P(A-2.84,from),P(B-2.84,to),.012,.093);
@@ -197,7 +197,7 @@ function siloServiceLane({place,ground}){
     const end=Math.min(v+3.47,length);
     for(const [a,b] of [[-3.46,0],[0,3.46]]){
      const tone=(Math.floor((v+i*8.4)/3.5)%3===1)?0x817c71:0x857f73;
-     k.face('concrete',tone,[point(v,a,.077),point(end,a,.071),point(end,b,.071),point(v,b,.077)]);
+     k.paving(tone,[point(v,a,.077),point(end,a,.071),point(end,b,.071),point(v,b,.077)]);
     }
    }
    for(const [lateral,radius,tint] of [[-1.15,.21,0x85735f],[-.41,.175,0x81877d],[.40,.158,0x6a7a72]]){

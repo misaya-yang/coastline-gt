@@ -168,7 +168,7 @@ export function buildEstuaryBerths({place,ground}){
       else bulker(k,L,W,waterline,detail,kind==='coaster');
     },{range:1120,near:150,shadows:false});
   }
-  for(const [x,z] of [[855,732],[749,664],[796,447],[892,373],[663,-572],[519,-633],
+  for(const [x,z] of [[855,732],[771,641],[796,447],[892,373],[663,-572],[519,-633],
     [493,-786],[404,-827],[315,-900],[162,-882],[-163,-897],[-112,-609],[-29,-570],[186,-608]]){
     place('Apron equipment / winches and transfer trailers',[x,z],0,(k,detail,y)=>berthYard(k,ground,x,z,y,detail),{near:99,range:490});
   }

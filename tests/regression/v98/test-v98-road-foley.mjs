@@ -15,6 +15,15 @@ const cruise={speed:25,surface:'asphalt',frontScrub:0,rearScrub:0,throttle:1,fro
 const sliding={...cruise,frontScrub:.35,rearScrub:.82,driftAngle:.28,rearTyreWork:.84};
 const dry=roadTargets(sliding,'clear'),rain=roadTargets(sliding,'rain');
 assert(dry.slide>.7&&dry.skate>.55&&dry.rub>.4);
+const catching={...sliding,steer:.14,handbrake:.01};
+const opposite=roadTargets(catching,'clear');
+assert(opposite.counter>.9&&opposite.rub>dry.rub,'corrective front slip joins the moving rear');
+assert.equal(roadTargets({...catching,steer:-.14},'clear').counter,0);
+assert.equal(roadTargets({...catching,steer:-.14,driftAngle:-.28},'clear').counter,opposite.counter);
+assert.equal(roadTargets({...catching,handbrake:.95},'clear').counter,0);
+assert.equal(roadTargets({...cruise,steer:.29,handbrake:1},'clear').slide,0,'the key alone cannot trigger drift audio');
+assert(rain.spray>1.7*roadTargets(cruise,'rain').spray);
+assert(roadTargets({...sliding,speed:35},'clear').scrubSpeed>roadTargets({...sliding,speed:13},'clear').scrubSpeed);
 assert.equal(rain.boost,0,'turbo pressure and throttle never operate the bottle');
 assert(rain.spray>.2&&rain.slide<dry.slide*.36);
 const residual=roadTargets({...sliding,wetness:.54,precipitation:0},'dynamic',.7);
@@ -33,6 +42,14 @@ const contact=(normalLoad,slipRatio=0)=>({normalLoad,slipRatio,grounded:true,sli
 const wheels=[contact(2800),contact(3600),contact(1700),contact(4100,-.87)];
 const spin=roadTargets({...cruise,wheels},'clear');
 assert(spin.pan>0&&spin.slide>.3,'a loaded, locking wheel produces directional tyre slip');
+wheels[0].surface='gravel';
+assert(roadTargets({...cruise,wheels},'clear').gravelPan<0,
+ 'a left wheel contacting loose stone is distinct from a heavier right axle load');
+assert(roadTargets({...cruise,lateral:-5,shoulderRatio:.5},'clear').gravelPan>.5);
+assert(roadTargets({...cruise,lateral:5,shoulderRatio:.5},'clear').gravelPan<-.5);
+assert(Math.abs(roadTargets({...cruise,lateral:-4,roadGravelRatio:1,shoulderRatio:.5},'clear').gravelPan)<1e-6,
+ 'continuous dirt track is not heard as a narrow shoulder');
+wheels[0].surface='asphalt';
 wheels[3].grounded=false;
 assert.equal(roadTargets({...cruise,wheels},'clear').slide,0,'a free wheel cannot squeal');
 for(const w of wheels)w.grounded=false;
@@ -48,12 +65,15 @@ globalThis.fetch=async (url,opt)=>{
 };
 const names=new Map(Object.entries(TREAD).map(([name,[i]])=>[i,name])),started=[],active=new Set();
 const param=()=>({value:0,setTargetAtTime(n,t,q){assert(Number.isFinite(n+t+q)&&q>0);this.value=n;}});
-const node=()=>({connect(){},disconnect(){},gain:param(),frequency:param(),Q:param(),pan:param()});
+const node=()=>({connect(dest){this.dest=dest;},disconnect(){this.dest=null;},gain:param(),frequency:param(),Q:param(),pan:param()});
+const shots=[];
+const loop=key=>[...active].find(n=>n.key===key);
 const ctx={state:'running',currentTime:0,createGain:node,createBiquadFilter:node,createStereoPanner:node,
  async decodeAudioData(arr){assert.equal(arr,source);return {duration:(end+400)/RATE};},
  createBufferSource(){return {...node(),playbackRate:param(),start(t,offset){
   const key=names.get(Math.round((this.loop?this.loopStart:offset)*RATE));assert(key);
-  started.push(key);active.add(this);if(!this.loop)this.stop();
+  this.key=key;started.push(key);active.add(this);
+  if(!this.loop){shots.push({key,rate:this.playbackRate.value,level:this.dest.gain.value});this.stop();}
  },stop(){active.delete(this);this.onended?.();}}}
 };
 try{
@@ -64,12 +84,31 @@ try{
  play({speed:0,gear:0});assert.equal(requests,0,'silent menu');
  play(cruise);await new Promise(resolve=>setImmediate(resolve));
  assert.equal(audio.status,'ready');
- const boost={...cruise,boostActive:true,boostAmount:1,boostReserve:.4};
- play(boost,68);play(cruise,38);
+ const boost={...cruise,boostActive:true,boostAmount:1,boostReserve:.4,longitudinalAccel:9};
+ play(boost,2);
+ const jet=loop('jet'),onset=jet.dest.gain.value,rise=jet.playbackRate.value;
+ play(boost,55);
+ const loaded=jet.dest.gain.value;
+ assert(onset>loaded*1.24&&jet.playbackRate.value>rise,'opening rush settles into loaded flow');
+ play({...boost,shifting:true},4);
+ assert(jet.dest.gain.value<loaded*.75,'the held jet yields through a shift');
+ play(boost,7);play(cruise,38);
  assert.deepEqual(started,['open','jet','vent'],'one pressure attack, one held loop and a single valve release');
- play(sliding,44);play(cruise,70);
+ assert(shots[0].rate>1.5&&shots[1].level>0&&shots[1].level<shots[0].level);
+ play(sliding,32);
+ const rear=loop('slide'),priorRate=rear.playbackRate.value,priorLevel=rear.dest.gain.value,priorRub=loop('rub').dest.gain.value;
+ play(catching,12);
+ assert(rear.playbackRate.value<priorRate*.90&&rear.dest.gain.value<priorLevel*.76&&loop('rub').dest.gain.value>priorRub,
+   'opposite lock transfers work to the front contact patch before grip returns');
+ play(cruise,70);
  assert.deepEqual(started.slice(3),['rub','slide','skate','bite']);
  assert.equal(active.size,0,'quiet loops retire');
+ for(const end of [{...cruise,airborne:true},{...cruise,impact:.66},{...cruise,surface:'gravel'}]){
+  play(sliding,19);play(end);play(cruise,58);
+ }
+ play({...sliding,wetness:1},33);play({...cruise,wetness:1},8);play(cruise,60);
+ assert(started.includes('spray'));
+ assert.equal(started.filter(k=>k==='bite').length,1,'no dry grip chirp over water, a jump, a strike or a loose verge');
  play(boost,16);audio.clear();play(boost,1);
  assert.equal(started.filter(k=>k==='open').length,2,'no replayed activation on resume');
  assert.equal(requests,1);audio.dispose();assert.equal(active.size,0);

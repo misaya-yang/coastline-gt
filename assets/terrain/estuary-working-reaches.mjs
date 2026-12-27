@@ -22,7 +22,7 @@ export function shoreSlabs(k,at,{left,right,start,end,light=false}){
   const b=Math.min(end,z+4.53);
   for(let x=left;x<right-.03;x+=4.69){
    const a=Math.min(right,x+4.69),tone=shades[(Math.floor((z-start)/4.53)+(x>0?1:0))%3];
-   k.face('concrete',tone,[P(x+.013,z+.013),P(x+.013,b-.013),P(a-.013,b-.013),P(a-.013,z+.013)]);
+   k.paving(tone,[P(x+.013,z+.013),P(x+.013,b-.013),P(a-.013,b-.013),P(a-.013,z+.013)]);
   }
  }
 }

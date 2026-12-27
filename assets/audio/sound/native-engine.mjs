@@ -106,7 +106,7 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = nu
   const induction = tuning?.induction ?? (spec.spool ? 'turbo' : 'na');
   const exhaust = tuning?.exhaust;
   let status = 'unloaded';
-  let spoolNode;
+  let spoolNode,passSample=null;
   let reflectionTime = 0;
   const reflections = [];
   // The two return paths reuse the decoded engine. Predelay and absorption
@@ -121,7 +121,8 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = nu
     const fader = ctx.createGain(), channel = ctx.createStereoPanner();
     fader.gain.value = 0;
     delay.delayTime.value = distance * 2 / 343;
-    channel.pan.value = .67 * side;
+    // The ground query below uses car-local positive x (driver's left).
+    channel.pan.value = -.67 * side;
     body.connect(delay);
     delay.connect(wall);
     wall.connect(fader);
@@ -200,6 +201,7 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = nu
       node.level.disconnect();
     }
     spoolNode = undefined;
+    passSample = null;
     loaded.length = 0;
     unloaded.length = 0;
   }
@@ -243,6 +245,9 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = nu
       if (induction !== 'na' && airSpec.spool) {
         spoolNode = loopNode(prepareSlice(ctx, airPCM, airSpec.spool, true), airSpec.spool, compressor ?? cutoff);
       }
+      // A nearby car with this exact powerplant may tap the same decoded
+      // loop, never the player's changing gain, pitch or source node.
+      passSample = {buffer: loaded[2].source.buffer, rpm: loaded[2].rpm};
       status = 'ready';
     } catch {
       clearLoops();
@@ -251,7 +256,7 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = nu
     }
     return status;
   }
-  function update({rpm, redline, load, engineBrake, boostPressure, frontMounted, view, pose, ground, stagedTurboRpm}, slide) {
+  function update({rpm, redline, load, engineBrake, boostPressure, injection = 0, frontMounted, view, pose, ground, stagedTurboRpm}, slide) {
     if (status !== 'ready') return;
     hillside(pose,ground,slide);
     const nearIdle = .28 + .72 * smooth(loaded[0].rpm * 1.03, loaded[1].rpm, rpm);
@@ -263,7 +268,10 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = nu
     const last = unloaded.at(-1).rpm;
     const coverage = smooth(first * .57, first * .83, rpm) * (1 - smooth(last * 1.65, last * 2.3, rpm));
     const coastMix = .96 * coverage * smooth(.08, .55, engineBrake);
-    const exhaustLevel = (.35 + .68 * pedal + .12 * engineBrake) * (.8 + .37 * rev);
+    // A metered bottle changes combustion load even on an NA engine.
+    // Keep the donor's own firing clock and the separate turbo spool.
+    const extraLoad = clamp(injection, 0, 1) * (.58 + .42 * pedal);
+    const exhaustLevel = (.35 + .68 * pedal + .12 * engineBrake + .132 * extraLoad) * (.8 + .37 * rev);
     const close = view === 'low';
     const hood = view === 'hood', cabin = view === 'cockpit';
     const quarter = view === 'quarter';
@@ -283,7 +291,7 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = nu
       if (compressor) slide(compressor.frequency, belt ? 2050 + 2350 * rev : 2600 + 1040 * boost, .072);
     }
     const transmission = cabin ? .43 : hood ? (frontMounted ? .78 : .47) : close ? 1.06 : 1;
-    slide(cutoff.frequency, transmission * (1900 + 3800 * pedal + 1150 * rev) * (exhaust?.cutoff ?? 1), .075);
+    slide(cutoff.frequency, transmission * (1900 + 3800 * pedal + 1150 * rev + 810 * extraLoad) * (exhaust?.cutoff ?? 1), .075);
     slide(presence.gain, -2.1 - 1.9 * rev - (cabin ? 2.4 : hood && !frontMounted ? 1.4 : 0) + (exhaust?.presence ?? 0), .12);
     slide(impulseColour.frequency, 4800 * transmission * (exhaust?.cutoff ?? 1), .075);
     if (pan) {
@@ -312,6 +320,15 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = nu
     active.add(entry);
     node.start(ctx.currentTime + delay);
   }
+  function clearEvents() {
+    // A vent or downshift can outlive the pause fade and be frozen partway
+    // through its clip. Retire the shot, keeping the decoded loop bank.
+    const now = ctx.currentTime;
+    for (const {node, level} of active) {
+      level.gain.setTargetAtTime(0, now, .006);
+      node.stop(now + .045);
+    }
+  }
   function dispose() {
     request.abort();
     status = 'disposed';
@@ -327,5 +344,5 @@ export function mountNativeEngine(ctx, bedOutput, eventOutput, spec, tuning = nu
     for (const path of reflections) if (path) for (const node of Object.values(path)) node.disconnect();
     for (const node of [cutoff, presence, body, impulseColour, pan, eventPan, compressor]) node?.disconnect();
   }
-  return {start, update, event, dispose, get status() { return status; }};
+  return {start, update, event, clearEvents, dispose, get status() { return status; }, get passSample() { return passSample; }};
 }

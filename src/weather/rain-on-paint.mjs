@@ -345,6 +345,7 @@ export function wetBodywork(car,weather,selectSurface=exteriorSurface){
   profile=next;
   for(const material of copies.values())material.needsUpdate=true;
  }
+ update.dispose=restore;
  active.set(car,{update,restore,setProfile});
  return update;
 }

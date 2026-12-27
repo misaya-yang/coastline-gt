@@ -151,8 +151,11 @@ function mountRockfall(T,parent,material,kit,sites,low,tiles){
 }
 
 export function erectCleavage(T,parent,{track,datum,groundY,low,rockMaterial,kit,field}){
+ // The service cuts share the decoded Blender solids. Their own parcels
+ // follow the open roads, outside the old gallery's visibility interval.
  const material=new T.MeshStandardMaterial({map:rockMaterial.map,normalMap:rockMaterial.normalMap,
   vertexColors:true,roughness:.91,normalScale:new T.Vector2(.76,.76),envMapIntensity:.53});
+ if(track.branchById?.has('alpine-kept-road'))groundY.passCleavage={kit,material};
  material.onBeforeCompile=sh=>{
   sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
   #if defined(USE_MAP) && defined(USE_INSTANCING)

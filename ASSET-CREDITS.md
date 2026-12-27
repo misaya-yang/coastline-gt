@@ -135,6 +135,8 @@ The [wheel housings, suspension and arch fit](assets/cars/axles/CREDITS.md) and 
 
 ## Route surveys, branch roads and driving sounds
 
+- Coastline GT authored the [four optional alignments](assets/track/choices/), junction sign faces, bank geometry and local pavement wear. Original project code follows the repository license. The new roads reuse existing elevation data, Blender forms and scanned material sources. See the [Needle Pass](assets/terrain/alpine-snowmelt-CREDITS.md), [Painted Shelf](assets/terrain/desert-survey/CREDITS.md) and [Port Meridian](assets/terrain/estuary-CREDITS.md) modification notes for the original credits and asset licenses.
+
 - [Yunling Gorge](assets/terrain/yunling/CREDITS.md) and [Akina Twin Ridges](assets/terrain/haruna-traverse/CREDITS.md) include the elevation references, authored roads and model build steps.
 - [Alder valley](assets/terrain/alder-skagit/CREDITS.md), [forest crowns](assets/terrain/woodland-v98/CREDITS.md), [quay and forest roads](assets/track/asphalt/CREDITS.md), [Meridian factories](assets/terrain/port-campus/CREDITS.md), [bridge](assets/terrain/port-industrial/SOURCES.md) and [cargo equipment](assets/terrain/port-industrial/MACHINERY-SOURCES.md) have separate source ledgers.
 - [Tyre, road and nitrous effects](assets/audio/traction/CREDITS.md) cover the original Sound recordings, local edits and game mix.

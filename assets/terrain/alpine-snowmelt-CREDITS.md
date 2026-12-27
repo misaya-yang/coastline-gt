@@ -28,6 +28,12 @@ Coastline GT 新建进山口、北发夹弯、上部冰斗、东壁长线和回�
 
 ## 山口清雪断面
 
-Coastline GT 在 Blender 中制作了五种冰雪断面，包含掏蚀、沉积层和融化缺口。沿上部两处鞍部用道路样条和地形高度重新放样，避开防雪廊和可驾驶路肩。经典线海拔较低，不放置这些雪堆。材质复用已有针峰山口的 `alpine2-albedo.webp` 与 `alpine2-relief.webp`。参考了 [La Grave 的 Galibier 公路实景](https://www.hautesvallees.com/la-grave/decouvrir/le-pays-de-la-meije/cols-du-lautaret-et-du-galibier/) 的通道尺度和积雪分布。没有使用照片像素。
+Coastline GT 在 Blender 中制作了五种冰雪断面，包含掏蚀、沉积层和融化缺口。沿上部两处鞍部用道路样条和地形高度重新放样，避开防雪廊和可驾驶路肩。经典线主路海拔较低，不放置连续高雪堆。材质复用已有针峰山口的 `alpine2-albedo.webp` 与 `alpine2-relief.webp`。参考了 [La Grave 的 Galibier 公路实景](https://www.hautesvallees.com/la-grave/decouvrir/le-pays-de-la-meije/cols-du-lautaret-et-du-galibier/) 的通道尺度和积雪分布。没有使用照片像素。
 
 执行 `blender -b --factory-startup --python tools/alpine-cirques/firn-cut.py -- /tmp/firn` 可再生原生 Blender 场景、GLB 和网页使用的厘米精度剖面系数。追加 `--reuse /tmp/firn/firn.blend` 可重烘保持横断面拓扑的编辑稿。
+
+## 经典线旧石坎与融雪便道
+
+两条分支的[线路](../track/choices/alpine.mjs)、[山侧切坡、干砌石墙、融雪涵口和索道基础](choices/alpine.mjs)均由 Coastline GT 原创建模，适用本项目许可。模型使用本地测区的可见三角面定位，复用上文的 Blender 冰雪断面和[破裂石灰岩几何](alpine-schist/CREDITS.md)。上行线按旧路基重新放样挡墙，下行线只在背阴处保留小块积雪，冰斗覆面按两条新路的实际标高局部下切。
+
+灰岩切面重用 Dario Barresi 与 Rico Cilliers 的 [Mountainside 扫描窗口及 PBR](alpine-strata/CREDITS.md)，按新切坡重新投射起伏，保留原始 UV。其余岩面沿用上文 Greg Zaal 与 Dario Barresi 的 Rock Face，均为 Poly Haven CC0。地势沿用 [IGN Galibier 测区](alpine-survey-CREDITS.md)（Licence Ouverte 2.0）。未新增外部下载。

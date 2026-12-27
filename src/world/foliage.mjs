@@ -1,4 +1,6 @@
+import {registerTrunks} from './solid-trunks.mjs';
 import {noteCanopy} from '../render/ground-cover.mjs';
+import {standTransitions} from './stand-transition.mjs';
 import {harunaCedarAge,shadeHarunaCanopy} from '../../assets/terrain/haruna-cedar.mjs';
 import {alderConifer,dressAlderNeedles,sugiConifer} from '../../assets/terrain/alder-conifers.mjs';
 import {leafPreview} from '../../assets/terrain/leaf-preview.mjs';
@@ -198,6 +200,7 @@ function assemble(T,kind,variant,lod,photoPine=false){
   return [make(branches),make(leaves)];
 }
 export function createFoliage(T,group,{quickArt=false,woodland=false,coastal=false,sugi=false,day=false,low=false}={}){
+  const stands=standTransitions(T);
   const atlas=quickArt?pixels(T,leafPreview(),96,96,true,'Foliage / indexed first-paint cutouts'):leafAtlas(T),[bark,bump]=barkMap(T);
   const barkMat=new T.MeshStandardMaterial({map:bark,bumpMap:bump,bumpScale:.069,color:0xffffff,vertexColors:true,roughness:.94,envMapIntensity:.26,side:T.DoubleSide});
   const leafMat=new T.MeshStandardMaterial({map:atlas,color:new T.Color(1.08,1.04,.99),vertexColors:true,roughness:.88,alphaTest:.28,alphaToCoverage:true,side:T.DoubleSide,envMapIntensity:.27});
@@ -267,7 +270,9 @@ export function createFoliage(T,group,{quickArt=false,woodland=false,coastal=fal
     const set=sets[k][species];
     pos.position.set(x,y-.065,z);pos.rotation.set(0,yaw,0);pos.scale.set(sx,sy,sz);pos.updateMatrix();
     const split=k===3?Math.min(27,8+sy*12):Math.min(hero?58:49,27+sy*2.1+(hero?12:0));
-    set.trees.push({x,y:y+.49*sy,z,r:Math.max(sx,sy,sz)*1.11+5.8,color,matrix:pos.matrix.clone(),splitIn:split*split,splitOut:(split+5)**2,lod:-1,slot:-1,prev:false});
+    const blend=k===3?3:6;
+    set.trees.push({x,y:y+.49*sy,z,r:Math.max(sx,sy,sz)*1.11+5.8,color,matrix:pos.matrix.clone(),
+      start:split-blend,end:split+blend,reach:k===3?275:1330,slots:[-1,-1]});
   }
   function seal(){
     for(let k=0;k<4;k++)for(let v=0;v<sets[k].length;v++){
@@ -288,6 +293,7 @@ export function createFoliage(T,group,{quickArt=false,woodland=false,coastal=fal
         // Bark and leaves represent the same trees. Share their immutable instance
         // transforms/colors, so Three updates one GPU buffer per attribute, not two.
         const [driver,crown]=draws;driver.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        if(!lod&&k!==3)registerTrunks(driver,set.trees);
         driver.instanceColor=new T.InstancedBufferAttribute(new Float32Array(N*3).fill(1),3).setUsage(T.DynamicDrawUsage);
         crown.instanceMatrix=driver.instanceMatrix;crown.instanceColor=driver.instanceColor;
         return {draws,list:[],gpuSlots:new Array(N),lo:Infinity,hi:-1,triangles:(driver.geometry.index.count+crown.geometry.index.count)/3};
@@ -330,16 +336,20 @@ export function createFoliage(T,group,{quickArt=false,woodland=false,coastal=fal
       }
     }
   }
-  function move(set,tr,next){
-    if(tr.lod>=0){
-      const b=set.bins[tr.lod],i=tr.slot,last=b.list.pop();
+  function membership(set,tr,lod,active){
+    const i=tr.slots[lod];
+    if(active===(i>=0))return;
+    const b=set.bins[lod];
+    if(i>=0){
+      const last=b.list.pop();
       // Swap-remove: unaffected trees keep their slots, so an offscreen tree
       // departing the start of a bin no longer rewrites every remaining instance.
-      if(i<b.list.length){b.list[i]=last;last.slot=i;b.lo=Math.min(b.lo,i);b.hi=Math.max(b.hi,i);}
+      if(i<b.list.length){b.list[i]=last;last.slots[lod]=i;b.lo=Math.min(b.lo,i);b.hi=Math.max(b.hi,i);}
+      tr.slots[lod]=-1;
+    }else{
+      const slot=b.list.length;
+      b.list.push(tr);tr.slots[lod]=slot;b.lo=Math.min(b.lo,slot);b.hi=Math.max(b.hi,slot);
     }
-    tr.lod=next;
-    if(next>=0){const b=set.bins[next],i=b.list.length;b.list.push(tr);tr.slot=i;b.lo=Math.min(b.lo,i);b.hi=Math.max(b.hi,i);}
-    else tr.slot=-1;
   }
   function pendingRange(attr,lo,hi){
     const stride=attr.itemSize,start=lo*stride,end=(hi+1)*stride,pend=attr.updateRanges[0];
@@ -351,31 +361,36 @@ export function createFoliage(T,group,{quickArt=false,woodland=false,coastal=fal
   }
   function sync(bin,lod){
     const n=bin.list.length,limit=Math.min(n-1,bin.hi),ob=bin.draws[0];let lo=Infinity,hi=-1;
+    // Coast refinements and late native meshes can replace the source buffers.
+    bin.bands=stands.bind(bin.draws,bin.bands);
     for(let i=bin.lo;i<=limit;i++){
       const tree=bin.list[i];if(bin.gpuSlots[i]===tree)continue;
       bin.gpuSlots[i]=tree;ob.setMatrixAt(i,tree.matrix);ob.setColorAt(i,tree.color);lo=Math.min(lo,i);hi=i;
+      if(lod)bin.bands.setXYZW(i,tree.start,tree.end,.86*tree.reach,tree.reach);
+      else bin.bands.setXYZW(i,0,0,tree.start,tree.end);
     }
     bin.lo=Infinity;bin.hi=-1;
     for(const draw of bin.draws){draw.count=n;draw.visible=n>0;}
-    if(hi>=0){pendingRange(ob.instanceMatrix,lo,hi);pendingRange(ob.instanceColor,lo,hi);}
+    if(hi>=0){pendingRange(ob.instanceMatrix,lo,hi);pendingRange(ob.instanceColor,lo,hi);pendingRange(bin.bands,lo,hi);}
     if(lod)stats.distant+=n;else stats.near+=n;
     stats.tris+=bin.triangles*n;
   }
-  function update(cam,force=false){
+  function update(cam,force=false,pose){
     if(!cam?.position)return;const p=cam.position;
+    stands.prepare(cam,pose);
     if(!force&&before.distanceToSquared(p)<2.25&&(!cam.quaternion||1-Math.abs(oldCam.dot(cam.quaternion))<.0013))return;
     before.copy(p);if(cam.quaternion)oldCam.copy(cam.quaternion);
     if(cam.isCamera){cam.updateMatrixWorld();frustum.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));}
     stats.near=stats.distant=stats.tris=0;
     for(let k=0;k<4;k++)for(let v=0;v<sets[k].length;v++){
-      const set=sets[k][v],rangeSq=k===3?275**2:1330**2;if(!set.bins.length)continue;
+      const set=sets[k][v];if(!set.bins.length)continue;
       for(const tr of set.trees){
-        const dx=tr.x-p.x,dz=tr.z-p.z,d2=dx*dx+dz*dz;let lod=-1;
-        if(d2<=rangeSq){
-          sphere.center.set(tr.x,tr.y,tr.z);sphere.radius=tr.r;
-          if(!cam.isCamera||d2<=38**2||frustum.intersectsSphere(sphere)){lod=d2<(tr.prev?tr.splitOut:tr.splitIn)?0:1;tr.prev=!lod;}
-        }
-        if(lod!==tr.lod)move(set,tr,lod);
+        const dx=tr.x-p.x,dz=tr.z-p.z,d2=dx*dx+dz*dz;
+        const prefetch=stands.ahead(tr.x,tr.z);
+        sphere.center.set(tr.x,tr.y,tr.z);sphere.radius=tr.r+prefetch;
+        const active=d2<=(tr.reach+prefetch+1.5)**2&&(!cam.isCamera||d2<=38**2||frustum.intersectsSphere(sphere));
+        membership(set,tr,0,active&&d2<(tr.end+Math.max(1.5,prefetch))**2);
+        membership(set,tr,1,active&&d2>(tr.start-1.5)**2);
       }
       sync(set.bins[0],0);sync(set.bins[1],1);
     }

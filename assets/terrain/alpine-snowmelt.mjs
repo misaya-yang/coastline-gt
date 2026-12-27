@@ -4,6 +4,8 @@ import {buildExposure} from './exposures98.mjs';
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
 import {buildAlpineRetaining} from './alpine-retaining.mjs';
 
+export {surface as alpineSurface,batchBoxes as alpineFrames};
+
 const mix=(a,b,t)=>a+(b-a)*t;
 const meltStation=92;
 const meltPath=t=>meltStation+16*t+1.6*Math.sin(t*9)+.70*Math.sin(t*23);
@@ -90,7 +92,7 @@ const weatheredTint=[.66,.57,.43];
 function clamp01(x){return Math.max(0,Math.min(1,x));}
 function blendRamp(a,b,x){const t=clamp01((x-a)/(b-a));return t*t*(3-2*t);}
 
-function surface(T,parent,name,material,rows){
+function surface(T,parent,name,material,rows,stripRows=0){
  const positions=[],colors=[],uv=[],indices=[],width=rows[0].length;
  const tintSize=rows[0][0].tint.length;
  for(const row of rows)for(const {point,tint,tex} of row){
@@ -100,6 +102,7 @@ function surface(T,parent,name,material,rows){
  const [a,b]=rows[0].map(p=>p.point),c=rows[1][0].point;
  const facing=(b[2]-a[2])*(c[0]-a[0])>(b[0]-a[0])*(c[2]-a[2]);
  for(let i=0;i<rows.length-1;i++)for(let j=0;j<width-1;j++){
+  if(stripRows&&(i+1)%stripRows===0)continue;
   const q=i*width+j, n=q+width;
   if(rows[i][j].active===false||rows[i][j+1].active===false||rows[i+1][j].active===false||rows[i+1][j+1].active===false)continue;
   if(facing)indices.push(q,q+1,n,q+1,n+1,n);
@@ -381,6 +384,10 @@ export function installAlpineSnowmelt(T,parent,{track,groundY,rockMaterial,low=f
  const ready=detailSnow(T,[snow,firn]).catch(e=>console.warn('Optional snow surface detail unavailable',e));
  const concrete=new T.MeshStandardMaterial({roughness:.91,envMapIntensity:.42});
  const steel=new T.MeshStandardMaterial({roughness:.68,metalness:.35,envMapIntensity:.63});
+ const oldPass=track.branchById?.has('alpine-kept-road');
+ // The two working roads use this pass's actual stone, snow and wet bed.
+ // The regional install waits for these material maps before dressing them.
+ if(oldPass)groundY.passMaterials={stone,snow,melt,concrete,steel};
  const foundation=batchBoxes(T,group,concrete,'Pass drains / headwalls and anchorage');
  const supports=batchBoxes(T,group,steel,'Snow bridges / galvanised beams and hangers');
  const clearance=(x,z)=>Math.abs(track.project(x,z).lateral)-track.width;
@@ -534,7 +541,7 @@ export function installAlpineSnowmelt(T,parent,{track,groundY,rockMaterial,low=f
   {name:'High saddle / retaining toe',start:6508,end:6544,side:-1,setback:12.4,height:.92},
   {name:'Lower moraine / grazing boundary stone wall',start:7497,end:7559,side:1,setback:12.3,height:.67},
   {name:'Moraine return / pasture shoulder wall',start:8010,end:8048,side:1,setback:11.8,height:.93},
- ]:stoneWalls;
+ ]:oldPass?[{...stoneWalls[0],start:757,end:793},...stoneWalls.slice(1)]:stoneWalls;
  buildAlpineRetaining(T,group,stone,walls,{at,clearance,low});
  foundation.finish();supports.finish();parent.add(group);
  return {group,ready,banks,stations:{meltwater:meltStation,snowBridges:snowBridges.map(row=>row.start),retaining:{...retaining}},

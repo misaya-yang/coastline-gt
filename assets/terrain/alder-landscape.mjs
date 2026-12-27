@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
 // Alder Mill uses the original Creek valley terrain and track. Forest
 // structure references https://research.fs.usda.gov/silvics/red-alder and
 // https://www.dnr.wa.gov/publications/lm_hcp_ch4d.pdf. Timber districts are fictional.
@@ -9,6 +10,7 @@ import {alderFirLaterals,alderForestNeedles,alderNeedles,alderStandConifer} from
 import {alderLitter,stampAlder} from './alder-ground.mjs';
 import {mountPlantBatches} from './mesa-flora/index.mjs';
 import {lightFoliage} from '../../src/render/foliage-light.mjs';
+import {standTransitions} from '../../src/world/stand-transition.mjs';
 import {bakeBranchSky} from './woodland-v98/branch-sky.mjs';
 import {lightAlderNeedles,shapeAlderCrown} from './woodland-v98/alder-needle-light.mjs';
 import {noteCanopy} from '../../src/render/ground-cover.mjs';
@@ -658,6 +660,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
  const temp=new T.Object3D(),color=new T.Color(),tiles=new Map(),sets=[];
  const size=54,key=(x,z)=>x+4096*z;
  const counts=species.map(()=>0),staged=[],limit=low?250:428;
+ const stands=standTransitions(T);
  let broadleaf=null,lastCamera=null,disposed=false;
  function gather(site,type){
   const keyX=Math.floor(site.x/size),keyZ=Math.floor(site.z/size),id=key(keyX,keyZ);
@@ -684,7 +687,8 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
    color.b*=broad?1.20-.47*flush:1.48-.73*flush;
   }
   tiles.get(id).push({type,height:site.height,young:site.young,position:new T.Vector3(site.x,site.y+site.height*.50,site.z),
-   radius:Math.hypot(site.height*.60,site.width*(broad?.76:.40)),matrix:temp.matrix.clone(),tint:color.clone(),tier:1,rank:0});
+   radius:Math.hypot(site.height*.60,site.width*(broad?.76:.40)),matrix:temp.matrix.clone(),tint:color.clone(),
+   weight:.65+clamp(site.height/22,.30,1.65),distance:0,rank:0});
   counts[type]++;
  }
  for(const site of sites.conifers)gather(site,pineType(track,site));
@@ -732,6 +736,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
     const capacity=Math.min(limit,counts[type]);
     const a=new T.InstancedMesh(body,trunk,capacity),b=new T.InstancedMesh(crown,shade,capacity);
     a.name='Alder timber / '+species[type]+' '+tier;
+    if(!tier)registerTrunks(a,occluders[type]);
     b.name='Alder canopy / '+species[type]+' '+tier;
     a.instanceMatrix.setUsage(T.DynamicDrawUsage);
     a.instanceColor=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
@@ -749,7 +754,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
      if(ob.castShadow&&!hardwood)ob.customDepthMaterial=canopyDepth(ob.material);
      group.add(ob);
     }
-    return {bark:a,crown:b,slots:[],size:0,triangles:(body.index.count+crown.index.count)/3};
+    return {bark:a,crown:b,bands:stands.bind([a,b]),slots:[],size:0,triangles:(body.index.count+crown.index.count)/3};
    });
   }
  }
@@ -767,11 +772,27 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   if(lastCamera)update(lastCamera);
   return stats;
  });
- function update(camera){
+ function assign(b,row,start,finish,fade,reach){
+  const index=b.size++;
+  if(b.slots[index]!==row){
+   b.slots[index]=row;
+   b.bark.setMatrixAt(index,row.matrix);
+   b.bark.setColorAt(index,row.tint);
+   b.changed=true;
+  }
+  const data=b.bands.array,i=index*4;
+  if(data[i]!==Math.fround(start)||data[i+1]!==Math.fround(finish)||
+     data[i+2]!==Math.fround(fade)||data[i+3]!==Math.fround(reach)){
+   b.bands.setXYZW(index,start,finish,fade,reach);
+   b.reband=true;
+  }
+ }
+ function update(camera,pose){
   if(!camera?.position||disposed)return;
+  stands.prepare(camera,pose);
   lastCamera=camera;
   const p=camera.position;
-  ridge.update(camera);
+  ridge.update(camera,pose);
   floodplain.update(camera);
   escarpment.update(camera);
   stumps.update(camera);
@@ -783,7 +804,7 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   duffBanks.update(camera);
   understory.update(camera);
   broadleaf?.update(camera);
-  if(prev.distanceToSquared(p)<4.8&&(!camera.quaternion||1-Math.abs(orientation.dot(camera.quaternion))<.0018))return;
+  if(prev.distanceToSquared(p)<4&&(!camera.quaternion||1-Math.abs(orientation.dot(camera.quaternion))<.00016))return;
   prev.copy(p);
   if(camera.quaternion)orientation.copy(camera.quaternion);
   if(camera.isCamera){
@@ -799,40 +820,53 @@ export function installAlderLandscape(T,parent,{track,groundY,datum,landmarks,gr
   staged.length=0;
   for(let z=minZ;z<=maxZ;z++)for(let x=minX;x<=maxX;x++)for(const row of tiles.get(key(x,z))??[]){
    if(!sets[row.type])continue;
-   const d2=p.distanceToSquared(row.position);
+   const dx=p.x-row.position.x,dz=p.z-row.position.z,d2=dx*dx+dz*dz;
    const visibleRange=row.young?range*.65:range;
    // The canopy behind the lens is visible in the roof and rear quarter.
    // Keep a small all-azimuth ring for the high-quality vehicle probe.
    const inProbe=!low&&d2<44*44;
-   if(d2>visibleRange**2||!inProbe&&camera.isCamera&&!frustum.intersectsSphere(bounds.set(row.position,row.radius)))continue;
+   if(d2>visibleRange**2||!inProbe&&camera.isCamera&&
+    !frustum.intersectsSphere(bounds.set(row.position,row.radius+2+.035*Math.sqrt(d2))))continue;
+   row.distance=Math.sqrt(d2);
+   row.rank=d2/row.weight;
+   staged.push(row);
+  }
+  if(staged.length>limit)staged.sort((a,b)=>a.rank-b.rank);
+  const total=Math.min(staged.length,limit);
+  const edge=staged.length>limit?staged[limit].rank:Infinity;
+  for(const tiers of sets)for(const b of tiers??[])b.size=0;
+  for(let i=0;i<total;i++){
+   const row=staged[i],bins=sets[row.type],d=row.distance;
+   // A valley-spanning view can fill the draw budget before the normal
+   // distance limit. Fade the last ranked trees too, including on low.
+   const reach=Math.min(row.young?range*.65:range,Math.sqrt(edge*row.weight));
+   if(bins.length===1){assign(bins[0],row,0,0,.86*reach,reach);continue;}
    const swept=row.type<stems.length||row.type===hemlockIndex||row.type===hemlockIndex+1||row.type>=eastForkIndex;
    const scale=row.height*focal;
    const alder=row.type===openIndex||row.type===broadleafIndex||row.type===broadleafIndex+1;
    // Short coppice and nursery stock disappear under the same camera
    // angle as the overstorey at a much smaller ground distance.
    const sapling=row.young&&row.height<10&&sets[row.type].length===3;
-   const near=(sapling?clamp(scale/.32,14,34):alder?clamp(scale/.24,19,46):swept?clamp(scale/.40,27,63):clamp(row.height*1.3+24,36,60))+
-    (row.tier===0?3:-2);
-   const middle=(sapling?clamp(scale/.14,34,76):swept?clamp(scale/.17,56,118):clamp(row.height*2.25+46,72,136))+
-    (row.tier===2?-3:4);
-   row.tier=low||d2<near*near?0:sets[row.type].length===3&&d2>middle*middle?2:1;
-   row.rank=d2/(.65+clamp(row.height/22,.30,1.65));
-   staged.push(row);
-  }
-  if(staged.length>limit)staged.sort((a,b)=>a.rank-b.rank);
-  const total=Math.min(staged.length,limit);
-  for(const tiers of sets)for(const b of tiers??[])b.size=0;
-  for(let i=0;i<total;i++){
-   const row=staged[i],b=sets[row.type][row.tier],index=b.size++;
-   if(b.slots[index]===row)continue;
-   b.slots[index]=row;
-   b.bark.setMatrixAt(index,row.matrix);
-   b.bark.setColorAt(index,row.tint);
-   b.changed=true;
+   const near=sapling?clamp(scale/.32,14,34):alder?clamp(scale/.24,19,46):swept?clamp(scale/.40,27,63):clamp(row.height*1.3+24,36,60);
+   const middle=sapling?clamp(scale/.14,34,76):swept?clamp(scale/.17,56,118):clamp(row.height*2.25+46,72,136);
+   const a=near-6,b=near+5,c=middle-9,e=middle+8;
+   const guard=Math.max(2,stands.ahead(row.position.x,row.position.z));
+   if(d<b+guard)assign(bins[0],row,0,0,a,b);
+   if(d>a-2){
+    if(bins.length===2)assign(bins[1],row,a,b,.86*reach,reach);
+    else{
+     if(d<e+guard)assign(bins[1],row,a,b,c,e);
+     if(d>c-2)assign(bins[2],row,c,e,.86*reach,reach);
+    }
+   }
   }
   stats.visible=total;stats.draws=0;stats.triangles=0;
   for(const tiers of sets)for(const b of tiers??[]){
    b.crown.count=b.bark.count=b.size;b.crown.visible=b.bark.visible=b.size>0;
+   if(b.reband){
+    b.reband=false;
+    b.bands.clearUpdateRanges();b.bands.addUpdateRange(0,b.size*4);b.bands.needsUpdate=true;
+   }
    if(b.changed){
     b.changed=false;
     for(const attribute of [b.bark.instanceMatrix,b.bark.instanceColor]){

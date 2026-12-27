@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../../src/world/solid-trunks.mjs';
 import {assembly} from './geometry.mjs';
 import {shoreTree,streetAtlas} from './shore-tree.mjs';
 import {coastalTexture,decodeCoastalGeometry} from '../coastal-scans.mjs';
@@ -224,6 +225,7 @@ export async function buildStationGardens(T,track,ground,{low=false,scan=true}={
     if(i)batch.setColorAt(index,tint.setHex([0xcdcd99,0xcac998,0xdacad0,0xc9cfac,0xb3b47c][index%5]));
    }
    batch.name=panel.name+(i?' / shaded canopy':' / park branches');
+   if(!i)registerTrunks(batch);
    batch.castShadow=!low;batch.receiveShadow=true;
    batch.computeBoundingSphere();
    path.add(batch);

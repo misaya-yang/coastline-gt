@@ -90,21 +90,40 @@ export async function installInnerHarbour(T,parent,{track,ground,wet=false,low=f
    district.add(lod);
    if(plan.replaces){
     const prior=plan.replacesName??'Outer industrial lots / split-bay transit shed';
+    const [px,pz]=plan.relocated?plan.point:plan.replaces;
     const seed=parent.children.find(child=>child.name===prior
-      &&Math.hypot(child.position.x-plan.replaces[0],child.position.z-plan.replaces[1])<.1);
+      &&Math.hypot(child.position.x-px,child.position.z-pz)<.1);
     retireEstuaryLot(seed);
    }
-   stats.sites.push({id:plan.id,position:lod.position.toArray(),...footprint});
+   stats.sites.push({id:plan.id,position:lod.position.toArray(),yaw:lod.rotation.y,...footprint});
   }catch(error){
    stats.skipped.push({id:plan.id,reason:String(error)});
   }
  }));
  stats.slipway=await slipway;
- if(place)linkSortingFloors(place,stats.sites);
+ if(place){
+  linkSortingFloors(place,stats.sites);
+  const hall=stats.sites.find(site=>site.id==='north-established-receipt');
+  if(hall){
+   const [x,y,z]=hall.position;
+   place('North transfer belt / receiving bays',[x,z],hall.yaw,receivingBays,{datum:y,near:105,range:380});
+  }
+ }
  await art.ready;
  if(stats.skipped.length)console.warn('Port district placements unavailable',stats.skipped);
  parent.add(district);
  return district;
+}
+
+// The three original door openings are recessed 4 m into the converted
+// goods hall. Transfer boxes sit on raised dock levellers inside the bays,
+// leaving space between the shed apron and the weigh office for lorries.
+function receivingBays(k,detail){
+ for(const [x,color] of [[-19,0x7a5243],[-15.9,0x44626a],[-2,0x98865e],[13,0x8b4d39]]){
+  k.slab('concrete',0x7f776a,[x,.19,20.91],[2.93,.66,12.53]);
+  for(const u of [-1.09,1.09])k.slab('iron',steel,[x+u,.62,20.91],[.22,.2,12.32]);
+  shippingBox(k,x,.72,20.91,color,detail);
+ }
 }
 
 // Only bridge real bearing walls. If a remote mesh was unavailable, the
@@ -113,7 +132,7 @@ function linkSortingFloors(place,sites){
  const end=(id,x,z)=>{
   const site=sites.find(p=>p.id===id);
   if(!site)return;
-  const {yaw}=innerHarbourBuildings.find(p=>p.id===id);
+  const {yaw}=site;
   const [u,y,v]=site.position,c=Math.cos(yaw),s=Math.sin(yaw);
   return [u+x*c+z*s,y+5.49,v-x*s+z*c];
  };
@@ -166,8 +185,8 @@ function serviceStreet({place,ground},name,points,{width=8.3,pedestrian=false}={
     const top=(x,q,lift=.127)=>atLift(x,q,lift);
     const left=top(-half,z),right=top(half,z),left1=top(-half,next),right1=top(half,next);
     const tone=pedestrian?0x9a917f:road;
-    k.face('concrete',tone,[left,left1,top(0,next,.18),top(0,z,.18)]);
-    k.face('concrete',0x777b6e,[top(0,z,.18),top(0,next,.18),right1,right]);
+    k.paving(tone,[left,left1,top(0,next,.18),top(0,z,.18)]);
+    k.paving(0x777b6e,[top(0,z,.18),top(0,next,.18),right1,right]);
     for(const x of [-half,half]){
      const side=Math.sign(x);
      k.beam('concrete',concrete,atLift(x,z,.18),atLift(x,next,.18),.30,.39);
@@ -193,8 +212,14 @@ function serviceStreet({place,ground},name,points,{width=8.3,pedestrian=false}={
 const quayAccess=[[969,-89],[947,-118],[946,-155],[913,-178],[888,-184],[853,-207]];
 const northAccess=[[584,867],[615,840],[638,822],[656,773],[629,749],[618,721]];
 const northCarrierAccess=[[828,826],[823,779],[808,756],[812,721],[807,691]];
-const beltAccess=[[811,746],[778,740],[760,731],[734,702],[704,678],[714,652],[747,632],
- [767,619],[795,608],[814,594],[827,574],[857,552],[890,530],[914,519]];
+// The raised scale approach divides the old drayage road into two
+// feeders. The western leg serves the rail berth, the eastern leg follows
+// the back of the new receiving shed to the cold store and customs gate.
+const beltAccess=[
+ [[745,694],[734,702],[704,678],[714,652],[720,634],[712,622]],
+ [[786,757],[792,730],[828,713],[838,691],[837,648],[842,626],
+  [858,606],[857,552],[890,530],[914,519]]
+];
 const townFreightAccess=[[613,745],[615,708],[599,688],[582,656],[553,643],[526,646]];
 const releaseAccess=[[639,572],[676,552],[716,531],[749,509],[783,488]];
 const repairAccess=[[558,-476],[542,-526],[537,-579],[548,-616],[551,-664]];
@@ -308,12 +333,41 @@ function transferBench({place,track,ground}){
  }
 }
 
+// The former container rows straddled the service road and the rising
+// side of the causeway. A level transfer table and two runway girders
+// now share the adjacent dispatch apron's alignment.
+function inspectionTransfer({place,ground}){
+ const point=[742,593],yaw=-1.02;
+ place('North transfer belt / retained reefer loading table',point,yaw,(k,detail,y)=>{
+  const at=localGround(ground,point,yaw,y);
+  const levels=[-5.6,0,5.6].flatMap(x=>[-14,0,14].map(z=>at(x,z)));
+  const top=Math.max(...levels)+.14,base=Math.min(...levels)-.22;
+  k.slab('concrete',concrete,[0,(top+base)*.5,0],[11.36,top-base,28.34]);
+  for(const side of [-1,1]){
+   const x=7.45*side;
+   for(let z=-14;z<14;z+=4){
+    const a=at(x,z)-.32,b=at(x,z+4)-.32;
+    const bottom=Math.min(a,b,base);
+    k.slab('concrete',0x827f74,[x,(bottom+top)*.5,z+2],[1.04,top-bottom,4.04]);
+   }
+   k.slab('iron',steel,[x,top+.077,0],[.24,.16,28.4]);
+  }
+  for(let i=0;i<3;i++)for(let j=0;j<2;j++){
+   const x=3.38*(i-1),z=(j-.5)*15.17;
+   shippingBox(k,x,top,z,cargo[(i*2+j)%cargo.length],detail);
+   if(i+j!==2)shippingBox(k,x,top+2.591,z,cargo[(i+j+1)%cargo.length],false);
+  }
+  transferPortal(k,()=>top+.08,{x:0,z:.61,span:14.9,top:10.15,paint:0x9d6641,detail});
+ },{near:115,range:454});
+}
+
 function northTransferBelt(context){
  const {place,ground}=context;
- serviceStreet(context,'North transfer belt / inside freight distributor',beltAccess,{width:8.6});
+ for(const lane of beltAccess)serviceStreet(context,'North transfer belt / inside freight distributor',lane,{width:8.6});
  serviceStreet(context,'North transfer belt / bonded west service street',townFreightAccess,{width:10.1});
  serviceStreet(context,'North transfer / outbound works and bonded release road',releaseAccess,{width:9.7});
  transferBench(context);
+ inspectionTransfer(context);
  // This siding ends behind the waiting line. Freight reaches the downslope
  // floor through the portal and moves east through the inspected-truck lane.
  const interchange=[701,666],axis=-1.09;
@@ -488,7 +542,7 @@ function northTransferBelt(context){
  },{near:146,range:525,shadows:false});
 
  for(const [point,yaw,width,length,cargoYard] of [
-  [[744,642],.57,29,67,true],[[797,633],1.06,34,62,true],
+  [[861,636],-.03,25,65,true],[[804,624],1.57,21,48,true],
   [[865,552],2.24,29,52,false],[[910,530],1.63,32,66,true],
   // The older yards ran through both loading buildings. Align the
   // release lane in the gap and move the containers west of the bond.
@@ -575,7 +629,7 @@ export function buildInnerHarbourGround(context){
  serviceStreet(context,'South Exchange / workers street and civic return',cottageAccess,{width:6.2,pedestrian:true});
  const courts=[
   {name:'North inland port / staggered mixed load hardstand',point:[667,863],yaw:.12,width:48,length:67,cargoYard:true},
-  {name:'North inland port / return truck transfer court',point:[819,693],yaw:-.09,width:33,length:70,cargoYard:true},
+  {name:'North inland port / return truck transfer court',point:[885,642],yaw:-.03,width:20,length:62,cargoYard:true},
   {name:'Inner quay / check and holding pad between bridge and berth',point:[966,-205],yaw:.45,width:26,length:44,cargoYard:true},
   {name:'Inner quay / steel stock and equipment reserve',point:[892,-216],yaw:quarter,width:26,length:43,cargoYard:false},
   {name:'Tank exchange / isolated pump skids and inspection pads',point:[855,-283],yaw:quarter,width:23,length:38,cargoYard:false},

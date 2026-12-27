@@ -4,8 +4,10 @@ import {grandRoute} from '../../assets/track/grand-routes.mjs';
 // persist or forward arbitrary URL parameters to other pages or save slots.
 const choose=(list,id,fallback)=>list.some(entry=>entry.id===id)?id:fallback;
 const validTime=(circuit,time)=>circuit==='akina'&&(time==='day'||time==='night');
-const qualityOptions=['high','low','eco'];
-const resolutionOptions=['native','1080p','1440p','2160p'];
+// Keep old low-budget replay links intact, even though the setup panel
+// now groups low and eco in the same device class.
+const qualityOptions=['high','standard','low','eco'];
+const resolutionOptions=['native','720p','1080p','1440p','2160p'];
 const assistKeys=['abs','tcs','esp'];
 export function selectedGrip(selection){
  if(selection.grip==='advanced'||selection.grip==='wheel')return selection.grip;

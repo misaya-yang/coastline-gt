@@ -86,6 +86,7 @@ export async function installEstuary(T,parent,{track,groundY,low=false,weather='
   const group=new T.Group();
   group.name='Meridian Freight Belt / eastern reclaimed shore';
   const materials=estuaryMaterials(T,weather==='rain',wind,low);
+  group.apronFinishes=materials;
   const sites=[];
   const stats={sites,skipped:[],scans:0};
   group.userData.estuary=stats;

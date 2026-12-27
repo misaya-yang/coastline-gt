@@ -39,9 +39,10 @@ export function travelGear(k,{x,z,paint,close}){
  // them has a separate pivot, so the load reaches the two girders evenly.
  const outline=[[-1.61,.416],[-1.49,.77],[-1.02,.95],[.69,.95],[1.34,.73],[1.42,.43],
   [1.17,.37],[.72,.46],[-.26,.46],[-.56,.35],[-1.43,.35]].map(([a,b])=>[z+a,b]);
+ const webOffset=.349,webWidth=.147;
  for(const side of [-1,1]){
-  const bx=x+side*.349;
-  k.profile('paint',side===outward?paint:footPalette[3],outline,.147,{x:bx,bevel:.021});
+  const bx=x+side*webOffset;
+  k.profile('paint',side===outward?paint:footPalette[3],outline,webWidth,{x:bx,bevel:.021});
   k.round('metal',0x4b534a,[bx-side*.08,.831,supportZ],[bx+side*.125,.831,supportZ],.151);
   k.round('metal',pin,[bx+side*.119,.831,supportZ],[bx+side*.163,.831,supportZ],.102);
   for(const zw of wheelbed){
@@ -73,7 +74,8 @@ export function travelGear(k,{x,z,paint,close}){
  k.slab('paint',0x67746a,[mx,.568,engineZ],[.61,.52,.605]);
  k.round('metal',0x646d65,[mx,.532,engineZ],[mx+outward*.46,.532,engineZ],.231);
  k.round('metal',dull,[mx+outward*.462,.532,engineZ],[mx+outward*.51,.532,engineZ],.179);
- if(!close)return;
+ const bed={x,halfWidth:webOffset+webWidth*.5,outline};
+ if(!close)return bed;
  for(let i=0;i<5;i++){
   const u=outward*(.13+.058*i);
   k.round('metal',0x768074,[mx+u,.532,engineZ],[mx+u+outward*.021,.532,engineZ],.242);
@@ -84,6 +86,7 @@ export function travelGear(k,{x,z,paint,close}){
  k.round('metal',0x858175,[anchor,.408,z-.25],[anchor,.671,z-.25],.095);
  k.beam('metal',pin,[x+outward*.59,.620,engineZ+.151],[x+outward*.597,1.252,z+.139],.045);
  k.beam('metal',pin,[x+outward*.597,1.252,z+.139],[x+outward*.694,1.673,z+.037],.042);
+ return bed;
 }
 
 export function hangingCable(k,from,to,sag,r,color=black,segments=10){

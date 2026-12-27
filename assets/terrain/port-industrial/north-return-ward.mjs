@@ -38,8 +38,9 @@ export const northReturnBuildings=Object.freeze([
  {id:'north-town-assembly-bay',kind:'freight-exchange',pack:'belt',
   title:'North returns / freight exchange on the old borough street',point:[680,844],yaw:1.60,range:735},
  {id:'north-established-receipt',kind:'receiving',pack:'south',
-  title:'North returns / brick and steel consolidated receipt hall',point:[766,686],yaw:-1.08,range:755,
-  replaces:[766,686]},
+  title:'North returns / brick and steel consolidated receipt hall',point:[805,668],yaw:-1.16,range:755,
+  // Keep the original parcel key. Its fallback shed moved with the hall.
+  replaces:[766,686],relocated:true},
  {id:'north-platform-cold-dispatch',kind:'dispatch',pack:'east-basin',
   title:'North returns / dedicated cold dispatch and upper crew gallery',point:[840,793],yaw:-1.61,range:755,
   replaces:[840,793]},
@@ -75,7 +76,7 @@ function street({place,ground},{name,points,rail=false}){
      // Keep the S-bend to the existing quay on its dry land bench.
      if(Math.min(P(left,a)[1],P(right,a)[1],P(left,b)[1],P(right,b)[1])+y<.87)continue;
      for(const [u,v,tone] of [[left,left+1.1,rim],[left+1.1,right-1.02,ballast],[right-1.02,right,wet]]){
-      k.face('concrete',tone,[P(u,a+.012,.123),P(u,b-.012,.123),P(v,b-.012,.122),P(v,a+.012,.122)]);
+      k.paving(tone,[P(u,a+.012,.123),P(u,b-.012,.123),P(v,b-.012,.122),P(v,a+.012,.122)]);
      }
      if(!throat){
       k.beam('concrete',kerb,P(left+.23,a,.17),P(left+.23,b,.17),.24,.25);
@@ -168,7 +169,7 @@ function returnedEmbankment({place,ground,track}){
     const h=form==='crest'?top:form==='step'?Math.max(land+.15,top-fade*.72):land+.11;
     return [dx*cos-dz*sin,h-y,dx*sin+dz*cos];
    };
-   const face=(color,a,b,c,d)=>k.face('concrete',color,[a,b,c,d]);
+   const face=(color,a,b,c,d)=>k.paving(color,[a,b,c,d]);
    for(let a=from;a<stop-.03;a+=2.59){
     const b=Math.min(stop,a+2.59);
     const crest0=P(a,tread,'crest'),crest1=P(b,tread,'crest');
@@ -210,7 +211,7 @@ export function buildNorthReturnWard(context){
   {name:'dock workers and sack sorting forecourt',point:[415,1133],yaw:-1.08,width:16.9,length:56.1,rails:true},
   {name:'branch line to goods house and mechanical court',point:[549,1111],yaw:1.50,width:18.9,length:51.85,rails:true},
   {name:'truck checking and delivery forecourt facing the inshore work bank',point:[502,845],yaw:1.14,width:18.8,length:56.3,rails:false},
-  {name:'city receipt hall transfer and wagon bank',point:[785,715],yaw:1.25,width:17.9,length:59.2,rails:true}
+  {name:'city receipt hall transfer and wagon bank',point:[817,708],yaw:1.56,width:15.6,length:53.4,rails:true}
  ])yard(context,plan);
  millHeadworks(context);
  returnedEmbankment(context);

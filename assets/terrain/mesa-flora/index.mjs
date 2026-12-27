@@ -1,5 +1,7 @@
+import {registerTrunks} from '../../../src/world/solid-trunks.mjs';
 // Photo-derived Plateau vegetation, placed in distinct communities along the circuit.
 import {decodeCoastalGeometry,coastalTexture} from '../coastal-scans.mjs';
+import {standTransitions} from '../../../src/world/stand-transition.mjs';
 import {screeCommunitySites,riparianUnderstory} from './communities.mjs';
 import {riverPlantSites} from './river-sites.mjs';
 import {loadJunipers} from './juniper.mjs';
@@ -289,6 +291,7 @@ export async function mountPlantBatches(T,parent,rows,{
  parent.add(rootGroup);
  const up=new T.Vector3(0,1,0),normal=new T.Vector3(),rotation=new T.Quaternion(),temp=new T.Object3D(),contact=new T.Vector3();
  const tileSpan=48,index=(x,z)=>x+4096*z;
+ const stands=standTransitions(T);
  const bins=models.map(form=>{
   const set=rows.filter(r=>r.species===form.species&&r.variant===form.variant);
   const roots=ground?rootSupports(T,form):[];
@@ -296,7 +299,9 @@ export async function mountPlantBatches(T,parent,rows,{
    const scale=r.height/form.height;
    temp.position.set(r.x,r.y,r.z);
    const follow=r.species==='wood'?.91:r.species==='grass'?.49:r.species==='river'||r.species==='juniper'?.06:.18;
-   normal.set(-follow*r.dx,1,-follow*r.dz).normalize();
+   // Some riparian plantings already sit on surveyed footings and carry
+   // no slope vector. Leave those upright (NaN would hide the entire tree).
+   normal.set(-follow*(r.dx??0),1,-follow*(r.dz??0)).normalize();
    temp.quaternion.setFromUnitVectors(up,normal).multiply(rotation.setFromAxisAngle(up,r.yaw));
    temp.scale.set(scale*r.aspect,scale,scale*(1.05/r.aspect));
    temp.updateMatrix();
@@ -308,11 +313,15 @@ export async function mountPlantBatches(T,parent,rows,{
    const sink=Math.min(gap+.001,r.height*(r.species==='grass'?.21:.13));
    if(roots.length){temp.position.y-=sink;temp.updateMatrix();}
    return {...r,center:new T.Vector3(r.x,temp.position.y+r.height*.48,r.z),radius:Math.max(r.height,form.radius*scale)*1.5,
-    matrix:temp.matrix.clone(),tint:new T.Color(r.color),lod:low?0:1};
+    matrix:temp.matrix.clone(),tint:new T.Color(r.color)};
   });
   const draws=form.lod.map((parts,lod)=>parts.map(({geo,material},i)=>{
    const mesh=new T.InstancedMesh(geo,material,slots.length);
    mesh.name='Captured mesa '+form.species+' '+form.variant+(lod||low?' / mid field':' / roadside');
+   if(!lod&&(form.species==='stone'||form.species==='talus')){
+    mesh.userData.rockTransforms=visit=>{for(const s of slots)visit(s.matrix);};
+   }
+   if(!i&&!lod&&(form.species==='river'||form.species==='juniper'))registerTrunks(mesh,slots,null,form.species==='juniper'?'forked':'coppice');
    mesh.frustumCulled=false;mesh.visible=false;mesh.count=0;mesh.receiveShadow=!low;
    mesh.castShadow=!low&&!lod&&form.species!=='grass';
    // A shrub at 28 m is only a few texels on a 192 px cube face.
@@ -330,20 +339,26 @@ export async function mountPlantBatches(T,parent,rows,{
    meshes[i].instanceMatrix=meshes[0].instanceMatrix;
    meshes[i].instanceColor=meshes[0].instanceColor;
   }
+  const range=ranges[form.species],split=tiers[form.species],width=Math.min(5,split*.20);
+  const a=split-width,b=split+width;
+  const paired=draws.length>1;
+  if(paired)stands.fixed(draws[0],0,0,a,b);
+  stands.fixed(draws.at(-1),paired?a:0,paired?b:0,range*.83,range);
   const tiles=new Map();
   for(const row of slots){
    const ix=Math.floor(row.x/tileSpan),iz=Math.floor(row.z/tileSpan),key=index(ix,iz);
    if(!tiles.has(key))tiles.set(key,[]);
    tiles.get(key).push(row);
   }
-  return {...form,tiles,draws};
+  return {...form,tiles,draws,range,a,b,paired,drivers:draws.map(group=>group[0]),n:[0,0]};
  });
  const last=new T.Vector3(Infinity,Infinity,Infinity),orientation=new T.Quaternion();
  const frustum=new T.Frustum(),frustumMatrix=new T.Matrix4(),sphere=new T.Sphere();
- function update(camera){
+ function update(camera,pose){
   if(!camera?.position)return;
+  stands.prepare(camera,pose);
   const pos=camera.position;
-  if(last.distanceToSquared(pos)<4.5&&(!camera.quaternion||1-Math.abs(orientation.dot(camera.quaternion))<.0015))return;
+  if(last.distanceToSquared(pos)<4&&(!camera.quaternion||1-Math.abs(orientation.dot(camera.quaternion))<.0002))return;
   last.copy(pos);
   if(camera.quaternion)orientation.copy(camera.quaternion);
   if(camera.isCamera){
@@ -351,19 +366,22 @@ export async function mountPlantBatches(T,parent,rows,{
    frustum.setFromProjectionMatrix(frustumMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   }
   for(const bin of bins){
-   const n=[0,0], drivers=bin.draws.map(m=>m[0]);
-   const range=ranges[bin.species];
+   const {n,drivers,a,b,paired}=bin,range=bin.range+2;
+   n[0]=n[1]=0;
    const minX=Math.floor((pos.x-range)/tileSpan),maxX=Math.floor((pos.x+range)/tileSpan);
    const minZ=Math.floor((pos.z-range)/tileSpan),maxZ=Math.floor((pos.z+range)/tileSpan);
    for(let z=minZ;z<=maxZ;z++)for(let x=minX;x<=maxX;x++)for(const row of bin.tiles.get(index(x,z))??[]){
-    const d2=pos.distanceToSquared(row.center);
+    const d2=(pos.x-row.x)**2+(pos.z-row.z)**2;
     if(d2>range**2)continue;
-    if((low||d2>22**2)&&camera.isCamera&&!frustum.intersectsSphere(sphere.set(row.center,row.radius)))continue;
-    const L=tiers[bin.species]+(row.lod===0?4:-2),k=low||d2<L*L?0:1;
-    row.lod=k;
-    const driver=drivers[k],i=n[k]++;
-    driver.setMatrixAt(i,row.matrix);
-    driver.setColorAt(i,row.tint);
+    if((low||d2>22**2)&&camera.isCamera&&!frustum.intersectsSphere(sphere.set(row.center,row.radius+2+.04*Math.sqrt(d2))))continue;
+    if(!paired||d2<(b+Math.max(2,stands.ahead(row.x,row.z)))**2){
+     const slot=n[0]++;
+     drivers[0].setMatrixAt(slot,row.matrix);drivers[0].setColorAt(slot,row.tint);
+    }
+    if(paired&&d2>(a-2)**2){
+     const slot=n[1]++;
+     drivers[1].setMatrixAt(slot,row.matrix);drivers[1].setColorAt(slot,row.tint);
+    }
    }
    for(let i=0;i<bin.draws.length;i++){
     for(const mesh of bin.draws[i]){mesh.visible=!!n[i];mesh.count=n[i];}

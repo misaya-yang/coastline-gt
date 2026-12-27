@@ -20,9 +20,9 @@ export function twinRidges(T,scene,track,{group,sky,sun,dir,low,weather,localArt
   const {installPass}=await import('./pass.mjs');
   setting=await installPass(T,group,{scene,sky,field,soil,track,landmarks,weather,sunDirection,low});
  });
- function update(time,camera){
+ function update(time,camera,pose){
   if(!camera?.position)return;
-  shadow(camera);setting?.update(camera,time);
+  shadow(camera);setting?.update(camera,time,pose);
  }
  update(0,{position:new T.Vector3(start.x,start.y+4,start.z)});
  return {group,sky,sun,groundY,renderedGroundY:groundY,groundVertexAt,groundReady,landmarks,scansReady,update,climate:'akina'};

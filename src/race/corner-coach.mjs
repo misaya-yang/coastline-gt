@@ -13,8 +13,8 @@ const forward=(a,b,l)=>((b-a)%l+l)%l;
 const clip=(v,a,b)=>Math.max(a,Math.min(b,v));
 const curvature=(track,s,h=8)=>angle(track.sample(s+h).yaw-track.sample(s-h).yaw)/(2*h);
 const label=k=>k>.043?'发卡弯':k>.024?'紧弯':k>.012?'中速弯':'缓弯';
-function regionalNotes(track){
- const L=track.length,sections=track.practiceSections??[];if(!sections.length)return [];
+function regionalNotes(track,open=false){
+ const L=track.length,sections=track.practiceSections??[];if(!open&&!sections.length)return [];
  const step=4,candidates=[];let passage=null;
  // Scan an extra turn either side of the seam. The rotating horizon must not
  // split a real turn merely because the finish line happens to be inside it.
@@ -23,7 +23,7 @@ function regionalNotes(track){
    candidates.push({s:passage.s,k:passage.peak*passage.sign});
   passage=null;
  }
- for(let s=-160;s<L+160;s+=step){
+ for(let s=open?10:-160;s<(open?L-10:L+160);s+=step){
   const k=curvature(track,s,10),abs=Math.abs(k),sign=Math.sign(k);
   if(passage&&(s-passage.last>16||abs>=.004&&sign!==passage.sign))flush();
   if(abs<.004)continue;
@@ -34,9 +34,20 @@ function regionalNotes(track){
  flush();
  // Keep the named practice apex and merge in full-route calls rather than
  // calling the same corner twice. Opposite-hand S curves stay separate.
- const notes=sections.map(({apex:s,name})=>[s,name,curvature(track,s)]);
+ const notes=sections.map(({apex:s,name})=>{
+  // Practice gates describe timing, not necessarily the tightest part of
+  // a decreasing-radius turn. Keep the gate and look up the limiting arc
+  // on this side only. Never borrow the next bend of a switchback.
+  let k=curvature(track,s),apex=s;
+  for(const dir of [-1,1])for(let d=2;d<=20;d+=2){
+   const at=s+dir*d,c=curvature(track,at,5);
+   if(c*k<=0)break;
+   if(Math.abs(c)>Math.abs(k)){k=c;apex=at;}
+  }
+  return [s,name,k,apex];
+ });
  for(const {s,k} of candidates.sort((a,b)=>Math.abs(b.k)-Math.abs(a.k))){
-  if(!notes.some(([t,,v])=>Math.sign(k)===Math.sign(v)&&Math.min(forward(s,t,L),forward(t,s,L))<50))
+  if(!notes.some(([t,,v])=>Math.sign(k)===Math.sign(v)&&(open?Math.abs(t-s):Math.min(forward(s,t,L),forward(t,s,L)))<50))
    notes.push([s,label(Math.abs(k)),k]);
  }
  return notes.sort((a,b)=>a[0]-b[0]);
@@ -44,34 +55,60 @@ function regionalNotes(track){
 export function createCornerCoach(track,{circuitId='ginestre',weather='clear'}={}){
  const authored=circuitId==='ginestre'&&track?.layout!=='grand'&&track?.length>2345;
  const zones=authored?ZONES:regionalNotes(track);
- const L=track.length;
- const notes=zones.map(([s,name,surveyK])=>{
-  const k=surveyK??curvature(track,s);
-  const material=ROAD_MATERIALS[track.surfaceType?.(s)]??ROAD_MATERIALS.asphalt;
+ const survey=(road,turns)=>turns.map(([s,name,surveyK,limitAt=s])=>{
+  const k=surveyK??curvature(road,s);
+  const gate=ROAD_MATERIALS[road.surfaceType?.(s)]??ROAD_MATERIALS.asphalt;
+  const tight=ROAD_MATERIALS[road.surfaceType?.(limitAt)]??gate;
+  const material=tight.lateral<gate.lateral?tight:gate;
   // Recommended speeds are conservative targets, not an optimal lap solver.
   const speed=3.6*Math.sqrt(7*material.lateral/Math.max(.004,Math.abs(k)));
   return {s,direction:k>0?'left':'right',name,speed,material};
  });
+ const main=survey(track,zones),side=new Map();
+ // Closed-loop station is only for ranking. Do not read a faster main-road
+ // bend under a gravel shelf or wrap past the exit back to its first bend.
+ // Timing groups are independent of which roads have real corners.
+ // The original valley and twin-ridge networks also use open splines.
+ for(const road of track.branches??[]){
+  side.set(road.id,survey(road,regionalNotes(road,true)));
+ }
  let warning=null;
  function reset(){warning=null;}
- function update({s,speed,direction=1,active=true,section=null,brake=0,wetness=0,brakingOnly=false}={}){
-  if(!active||direction<0||!Number.isFinite(s)||!Number.isFinite(speed)||speed<7||!notes.length){reset();return null;}
+ function update({s,branchId,branchS,speed,yaw,direction=1,active=true,section=null,brake=0,wetness=0,brakingOnly=false,limits,brakeFade=0}={}){
+  const edge=branchId&&track.branchById?.get(branchId);
+  const road=edge||track,notes=branchId?side.get(branchId):main,L=road.length;
+  if(branchId)s=branchS;
+  if(!active||direction<0||!Number.isFinite(s)||!Number.isFinite(speed)||speed<7||!notes?.length){reset();return null;}
+  // The lookout is a two-way spur. Facing back towards its entry,
+  // the outbound calls would advise the inverse bend in the wrong order.
+  if(edge?.deadEnd&&Number.isFinite(yaw)&&Math.cos(yaw-edge.sample(s).yaw)<=0){reset();return null;}
   const scoped=section&&Number.isFinite(section.start)&&Number.isFinite(section.end);
   const water=weather==='dynamic'?wetness:weather==='rain'?1:0;
-  const wet=1-.28*water,adjust=Math.sqrt(wet);
+  const wet=1-.28*water;
+  const entry=ROAD_MATERIALS[road.surfaceType?.(s)]??ROAD_MATERIALS.asphalt;
+  // Use the tyres fitted to this car. Brake on the approach material,
+  // then corner on the apex material. Keep a reserve for turn-in and
+  // avoid advertising the full theoretical stopping force to the driver.
+  const tire=limits?.tire;
+  const paved=tire?tire.dry+(tire.wet-tire.dry)*water:1;
+  const approach=tire?paved+(tire.loose-paved)*entry.loose:1;
+  const longitudinal=(1+.72*(approach-1))*(tire?.longitudinal??1);
+  const brakeStep=clip((limits?.brake??12)/12,.84,1.12)*longitudinal*(1-clip(brakeFade,0,.24));
+  const lateral=clip((limits?.grip??12.45)/12.45,.9,1.08);
   let chosen=null,recommended,bestSlack=Infinity,chosenD=Infinity,urgent=false;
   for(const note of notes){
    if(scoped&&(note.s<section.start+12||note.s>=section.end-8))continue;
-   const d=forward(s,note.s,L);
+   const d=edge?note.s-s:forward(s,note.s,L);
+   if(d<0)continue;
    // Bound the preview to the next section, including very fast approaches;
    // do not let a severe hairpin call hide an even nearer turn-in.
-   if(d>Math.min(430,L*.45))continue;
-   const kph=5*Math.round(note.speed*adjust/5),target=kph/3.6;
+   if(d>(edge?430:Math.min(430,L*.45)))continue;
+   const apex=tire?paved+(tire.loose-paved)*note.material.loose:1;
+   const kph=5*Math.round(note.speed*Math.sqrt(wet*lateral*apex)/5),target=kph/3.6;
    let need=0;
    if(speed>target+2.3){
-    const grade=clip((track.sample(s+Math.min(d,65)).y-track.sample(s).y)/Math.max(1,Math.min(d,65))||0,-.18,.18);
-    const entryGrip=(ROAD_MATERIALS[track.surfaceType?.(s)]??ROAD_MATERIALS.asphalt).longitudinal;
-    const decel=Math.max(2.5,4.9*wet*Math.min(entryGrip,note.material.longitudinal)+9.81*grade);
+    const grade=clip((road.sample(s+Math.min(d,65)).y-road.sample(s).y)/Math.max(1,Math.min(d,65))||0,-.18,.18);
+    const decel=Math.max(2.5,4.9*brakeStep*wet*Math.min(entry.longitudinal,note.material.longitudinal)+9.81*grade);
     need=(speed*speed-target*target)/(2*decel)+speed*.45+4;
    }
    const preview=Math.max(70,speed*(3.17+.83*water),need+speed*.45);
@@ -97,7 +134,7 @@ export function createCornerCoach(track,{circuitId='ginestre',weather='clear'}={
    if(!warning)return null;
   }else reset();
   const phase=urgent&&brake<.32?'brake':chosenD<23?'turn':'preview';
-  return {label:chosen.name,direction:chosen.direction,recommended,distance:Math.round(chosenD),phase};
+  return {...(edge?{branchId}:{}),label:chosen.name,direction:chosen.direction,recommended,distance:Math.round(chosenD),phase};
  }
  return {update,reset};
 }

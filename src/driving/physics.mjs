@@ -1,6 +1,8 @@
+import {keyboardRack,gridBearing} from './road-steering.mjs';
 import {roadAhead,roadSupport} from '../world/road-network.mjs';
 import {createBarrierContact} from './barrier-contact.mjs';
 import {createPostContact} from './post-contact.mjs';
+import {createSolidContact} from './solid-contact.mjs';
 import {createTyreContact} from './tyre-contact.mjs';
 import {AXLES,VEHICLE_DYNAMICS} from './vehicle-specs.mjs';
 import {performanceFor} from '../workshop/performance.mjs';
@@ -47,8 +49,9 @@ export const ROAD_MATERIALS=Object.freeze({
 const roadPatch=id=>ROAD_MATERIALS[id]??ROAD_MATERIALS.asphalt;
 const UP = 9.81;
 const BOOST_BURN = 4.45;  // full-power seconds per full bottle
-const BOOST_FILL = 7.65;  // forward asphalt driving to restore an empty bottle
+const BOOST_FILL = 7.65;  // recharge time at reference load
 const BOOST_COOLDOWN = 1.15, BOOST_REARM = .10;
+const SCRAPE_TICKS=Math.round(.05/H);
 // At higher speeds a sustained opposite-lock catch exposes tyre scrub and
 // briefly interrupts engine torque. Neither a speed clamp nor speed scaling.
 const smoothCatchSpeed=(speed,gesture)=>
@@ -56,22 +59,36 @@ const smoothCatchSpeed=(speed,gesture)=>
 // Contact patches cross the painted shoulder before the centre of the car does.
 // A wheel footprint, rather than one centre-point switch, also makes diagonal
 // entries progressive. No decorative noise or artificial camera movement.
-function roadMaterials(state,width,trackHalf=.83,axleHalf=1.34,junction) {
-  const a=state.yaw-state.roadYaw, c=trackHalf*Math.cos(a), s=axleHalf*Math.sin(a);
-  const lat=state.lateral;
+function roadMaterials(state,pose,px,pz,width,trackHalf,axleHalf,junction,fork) {
+  const a=state.yaw-pose.yaw, c=trackHalf*Math.cos(a), s=axleHalf*Math.sin(a);
+  const lat=pose.lateral;
   const sn=junction?Math.sin(state.yaw):0,cs=junction?Math.cos(state.yaw):0;
   let shoulder=0, grass=0;
+  if(fork){fork.front=fork.rear=fork.pitch=fork.bank=0;fork.surface=null;}
   for(let i=0;i<4;i++) {
     let d=Math.abs(lat+(i&1?c:-c)+(i&2?s:-s))-width;
     if(junction){
       const x=i&1?trackHalf:-trackHalf,z=i&2?axleHalf:-axleHalf;
-      const q=junction.project(state.x+x*cs+z*sn,state.z-x*sn+z*cs);
-      d=Math.abs(q.lateral)-q.width;
+      const q=junction.project(px+x*cs+z*sn,pz-x*sn+z*cs);
+      if(!junction.retainMainDynamics||pose.branchId||q.branchId)d=Math.abs(q.lateral)-q.width;
+      if(fork){
+        const y=roadSupport(junction,q);
+        fork.pitch+=i&2?y:-y;
+        fork.bank+=i&1?y:-y;
+        if(q.branchId){
+          fork.surface=junction.branchById.get(q.branchId).surface;
+          if(i&2)fork.front+=.5;else fork.rear+=.5;
+        }
+      }
     }
     shoulder+=ramp(-.10,.66,d);grass+=ramp(1.6,2.55,d);
   }
   state.shoulderRatio=shoulder*.25;
   state.grassRatio=grass*.25;
+  if(fork){
+    fork.pitch=clamp(fork.pitch/(4*axleHalf),-.4,.4);
+    fork.bank=clamp(fork.bank/(4*trackHalf),-.22,.22);
+  }
 }
 
 export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover=true,inputTelemetry=false,
@@ -82,7 +99,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   const forecast=weather==='dynamic'?createFront(track,weatherSeed):null;
   const sky=(forecast||weather==='rain'||weather==='fog')?weather:'clear';
   const stockSpec=VEHICLE_DYNAMICS[modelId],stockAxle=AXLES[modelId];
-  const applied=performance?.carId===modelId?performance:build?performanceFor(modelId,build):null;
+  const applied=performance?.carId===modelId?performance:performanceFor(modelId,build);
   const workshop=applied?.stock===false?applied:null;
   const modified=workshop?configureWorkshop(stockSpec,stockAxle,workshop):null;
   const spec=modified?.driveSpec??stockSpec,ax=modified?.axleSpec??stockAxle;
@@ -113,6 +130,14 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   const foundation=profile!=='legacy',polished=profile==='polished'||profile==='polished-v1';
   // An explicit old profile is an actual deterministic replay, including lap records.
   const newPatch=profile==='polished'&&(tyreModel==='v96'||(handling==='grip-v96'&&tyreModel!=='v94'));
+  const axleDriven=fleet||newPatch;
+  const brakeHardware=applied.setup.brakes;
+  const brakeBias=workshop?.setup.brakeBias??clamp(ax.frontMass+.20,.58,.76);
+  const adaptiveSplit=newPatch&&tunedBrake&&!gripAssists&&!wheelContact&&brakeBias===workshop.setup.factoryBrakeBias;
+  // Specific energy (J/kg) which adds one game heat unit. Actual hardware
+  // capacity stays fixed when an engine swap or weight reduction changes kg.
+  const heatPerWork=spec.kg/(1430*stockSpec.kg*brakeHardware.capacity);
+  const fadeAt=heat=>.10*ramp(brakeHardware.fadeStart,brakeHardware.fadeStart+.78,heat);
   // Estimate closed-throttle loss from a fraction of off-boost torque.
   // Divide by redline road speed in the engaged gear to get m/s².
   const overrunScale=.25*ENGINES[modelId].torque[0][1]*(REDLINE*Math.PI/30)/spec.kg;
@@ -123,13 +148,17 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   const state = {};
   let v=0, velocityYaw=0, yawRate=0, pedal=0, brakePedal=0, lock=0, drift=0;
   let acc=0, shiftTime=0, shiftHold=0, shiftDirection=0, pendingShift=0, reverseWait=0, impactHold=0, grade=0, gradeAge=0, offTime=0;
-  let previousLateral=0,spool=0,railRecovery=0,railOutward=0,brakeHeat=0;
+  let previousLateral=0,spool=0,railRecovery=0,railOutward=0,railPulse=0,brakeHeat=0;
   let frontDrive=ax.frontIdle,frontLoad=ax.frontMass,shaftLoad=0,rearUse=0,frontUse=0,wheelspin=0;
   const barrierSide=new Map();
   // Only actual end-cap neighborhoods use swept corner contact; steady rails
   // retain the existing side-brush steering and feedback. Open track, legacy
   // tracks and the optional whole-track contact experiment are unaffected.
   const terminal=track.barrierSegmentsIn?createBarrierContact(track,{halfWidth:half,halfLength:span}):null;
+  const solids=createSolidContact(track,{halfWidth:half,halfLength:span,
+    height:({'930':1.30,svj:1.14,f40:1.13,gt3:1.28,gtr:1.37,amggt:1.29,r8:1.24,chiron:1.21})[modelId]});
+  const priorPose={},proposed={};
+  let solidLatch=0;
   const posts=roadsidePosts?createPostContact(track,{halfWidth:half,halfLength:span,mass:spec.kg}):null;
   let driftLine=0, driftWindow=0, driftDirection=0, previousHand=0, releasedRear=1;
   let keyAge=0, keyDir=0, catchGrace=0, loadedFront=0;
@@ -137,25 +166,39 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
   let boostFuel=1, boostBlend=0, boostDelay=0, boostLocked=false;
   const roadHeight=typeof track.surfaceY==='function'?track.surfaceY:null;
   const mixedRoad=typeof track.surfaceType==='function';
+  const retained=track.retainMainDynamics===true;
+  const forkContact=retained?{front:0,rear:0,surface:null,pitch:null,bank:0}:null;
   const liveGutter=typeof track.gutterAt==='function'&&typeof track.gutterDepth==='function';
   const verticalCourse=liveGutter||track.circuitId==='akina'||track.circuitId==='bayin'||track.crestPhysics===true;
   const stripBlend=response(14),treadHalf=half*.82;
   let longPatch=1,latPatch=1,roadLoss=0,patchFreq=1.62,susp=0,suspV=0,airV=0,airY=0,airYaw=0,afterLanding=0;
   let grooveForce=0,grooveBank=0,wheelDrop=0,curveAge=0,verticalK=0,deckSlope=0;
-  function readStrip(station,h,edge){
+  function readStrip(station,h,edge,fork){
     // A front axle enters a new surface before its rear axle. The finite
     // contact-patch blend prevents an instantaneous patch-index impulse.
-    const halfAxle=wheelbase*.5*Math.cos(state.yaw-state.roadYaw);
     const seg=(edge||track).segmentAt?.(station),id=seg?.type??track.surfaceType(loop(station));
-    const fr=roadPatch(edge?edge.surface:track.surfaceType(loop(station+halfAxle))),
-      rr=edge?fr:roadPatch(track.surfaceType(loop(station-halfAxle))),f=ax.frontMass,g=1-f,t=h?stripBlend:1;
+    // An oblique fork can split *either* axle. Reuse the four world-space
+    // shoulder samples to blend branch and original pavement by axle load.
+    let fr,rr,f=ax.frontMass;
+    if(retained){
+      fr=roadPatch(fork?.surface??edge?.surface);
+      rr=ROAD_MATERIALS.asphalt;
+      f=fork?mix(fork.rear,fork.front,ax.frontMass):edge?1:0;
+    }else{
+      const halfAxle=wheelbase*.5*Math.cos(state.yaw-state.roadYaw);
+      fr=roadPatch(edge?edge.surface:track.surfaceType(loop(station+halfAxle)));
+      rr=edge?fr:roadPatch(track.surfaceType(loop(station-halfAxle)));
+    }
+    const primary=retained&&!edge&&!fork?.surface,g=1-f;
+    const t=h&&!(primary&&state.roadRoughness<1e-5)?stripBlend:1;
     longPatch=mix(longPatch,fr.longitudinal*f+rr.longitudinal*g,t);
     latPatch=mix(latPatch,fr.lateral*f+rr.lateral*g,t);
     roadLoss=mix(roadLoss,fr.rolling*f+rr.rolling*g,t);
     state.roadGravelRatio=mix(state.roadGravelRatio||0,fr.loose*f+rr.loose*g,t);
-    state.roadRoughness=mix(state.roadRoughness||0,fr.rough*f+rr.rough*g,t);
+    const rough=fr.rough*f+(retained?0:rr.rough*g);
+    state.roadRoughness=mix(state.roadRoughness||0,rough,t);
     state.roadLongGrip=longPatch;state.roadLatGrip=latPatch;state.roadRollingResistance=roadLoss;
-    state.roadSurface=state.roadSegment=id;state.roadSection=seg?.id??null;state.roadSectionName=seg?.label??null;
+    state.roadSurface=state.roadSegment=id;state.roadSection=primary?null:seg?.id??null;state.roadSectionName=primary?null:seg?.label??null;
     patchFreq=roadPatch(id).freq;
   }
   // Only a real inside tire on the channel wall can obtain lateral support.
@@ -203,13 +246,14 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       285*suspension.spring*(groundInput*suspension.roughness-susp)-18*suspension.damper*suspV:
       285*(groundInput-susp)-18*suspV;
     suspV+=springA*h;susp+=suspV*h;
+    if(!verticalCourse&&!edge&&!rough&&Math.abs(susp)+Math.abs(suspV)*h<1e-5)susp=suspV=0;
     state.suspensionTravel=susp;
     state.landingImpact*=landingFade;afterLanding=Math.max(0,afterLanding-h);
     // True geometric centre profile, filtered over a wheelbase and two road
     // samples. Roughness/gutter Art never invent launch ramps on flat ground.
     const span=Math.max(3.5,wheelbase*1.6);
     curveAge-=h;
-    if(Math.abs(along)>6){if(curveAge<=0){
+    if((verticalCourse||edge)&&Math.abs(along)>6){if(curveAge<=0){
       const yh=edge?edge.surfaceY(station,0):track.sample(station).y,
        a=edge?edge.surfaceY(station+span,0):track.sample(station+span).y,
        b=edge?edge.surfaceY(station-span,0):track.sample(station-span).y;
@@ -238,10 +282,15 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     }
     state.verticalSpeed=airV;return airY+susp;
   }
+  const rack=keyboardRack(track);
   function reset(s=8,options) {
-    boostBlend=0;barrierSide.clear();
+    rack.reset();state.roadSteerLimit=1;
+    if(forkContact)forkContact.pitch=null;
+    boostBlend=railPulse=0;barrierSide.clear();
     posts?.reset();
+    solidLatch=0;state.solidHits=0;state.lastSolidHit=null;
     if(posts){state.postHits=0;state.lastPostHit=null;}
+    if(!newPatch||options?.refillBoost!==false)brakeHeat=0;
     if(options?.refillBoost!==false) {
       boostFuel=1;boostDelay=0;boostLocked=false;
       forecast?.reset(state);
@@ -252,22 +301,24 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     if(!forecast)state.precipitation=state.wetness=sky==='rain'?1:0;
     const p=track.sample(loop(Number.isFinite(s)?s:8));
     const rs=Number.isFinite(s)?s:8, front=track.sample(loop(rs+1.5)),rear=track.sample(loop(rs-1.5));
+    const facing=options?.startingGrid?gridBearing(track,rs,p):p.yaw;
     const resetGrade=clamp((front.y-rear.y)/3,-.4,.4);
-    Object.assign(state,{x:p.x,y:roadHeight?.(loop(rs),0)??p.y,z:p.z,yaw:p.yaw,s:loop(Number.isFinite(s)?s:8),lateral:0,
+    Object.assign(state,{x:p.x,y:roadHeight?.(loop(rs),0)??p.y,z:p.z,yaw:facing,s:loop(Number.isFinite(s)?s:8),lateral:0,
       speed:0,steer:0,gear:1,model:modelId,weather:sky,driveLayout:spec.layout,maxGear:tops.length-1,halfWidth:half,halfLength:span,rpm:spec.idle,slip:0,impact:0,accel:0,surface:'asphalt',redline:spec.red,
       throttle:0,brake:0,handbrake:0,roll:0,pitch:Math.atan(resetGrade),roadPitch:Math.atan(resetGrade),roadBank:0,wheelRotation:0,
       driftAngle:0,drifting:false,drift:0,handling:reportedHandling,
-      impactMaterial:null,boostActive:false,boostReserve:boostFuel,boostAmount:0,boostLocked,
+      impactMaterial:null,railContact:0,boostActive:false,boostReserve:boostFuel,boostAmount:0,boostLocked,boostRecharge:0,
+      brakeHeat:newPatch||workshop?brakeHeat:undefined,brakeFade:newPatch?fadeAt(brakeHeat):0,
       vx:0,vz:0,sideSpeed:0,yawRate:0,roadYaw:p.yaw,lateralAccel:0,longitudinalAccel:0,shifting:false,
       shiftDirection:0,frontScrub:0,rearScrub:0,tireUsage:0,shoulderRatio:0,grassRatio:0});
-    v=0; velocityYaw=p.yaw; yawRate=pedal=brakePedal=lock=drift=0;
-    acc=shiftTime=shiftHold=shiftDirection=pendingShift=reverseWait=impactHold=gradeAge=offTime=previousLateral=spool=railRecovery=railOutward=brakeHeat=0;grade=resetGrade;
+    v=0; velocityYaw=facing; yawRate=pedal=brakePedal=lock=drift=0;
+    acc=shiftTime=shiftHold=shiftDirection=pendingShift=reverseWait=impactHold=gradeAge=offTime=previousLateral=spool=railRecovery=railOutward=0;grade=resetGrade;
     longPatch=latPatch=1;curveAge=verticalK=deckSlope=0;roadLoss=susp=suspV=airV=airYaw=afterLanding=grooveForce=grooveBank=wheelDrop=0;airY=state.y;
     Object.assign(state,{onCourse:true,roadSurface:'asphalt',roadSegment:'asphalt',roadSection:null,roadSectionName:null,roadLongGrip:1,roadLatGrip:1,roadRollingResistance:0,roadGravelRatio:0,roadRoughness:0,
       airborne:false,airTime:0,lastAirTime:0,groundClearance:0,verticalSpeed:0,normalLoad:1,suspensionTravel:0,landingImpact:0,
       gutterSupport:0,gutterDepth:0,gutterContact:false,gutterSide:0,gutterWheels:0});
     if(track.branches){state.branchId=null;state.branchS=0;state.roadWidth=track.width;}
-    if(mixedRoad){readStrip(rs,0);state.surface=state.roadSurface;}
+    if(mixedRoad&&!retained){readStrip(rs,0);state.surface=state.roadSurface;}
     frontDrive=ax.frontIdle;frontLoad=ax.frontMass;shaftLoad=rearUse=frontUse=wheelspin=0;
     tyreContact?.reset();
     Object.assign(state,{frontLoad,frontDriveShare:frontDrive,boostPressure:0,frontTyreWork:0,rearTyreWork:0,driveWheelspin:0,
@@ -275,7 +326,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       staticFrontLoad:newPatch?ax.frontMass:undefined,centreOfGravityHeight:newPatch?ax.cg:undefined});
     if(workshop)Object.assign(state,{
       donorId:workshop.donorId,rideHeight:modified.rideHeight,mass:spec.kg,
-      shiftDuration:workshop.shiftDuration,brakeHeat:0,
+      shiftDuration:workshop.shiftDuration,
     });
     if(gripAssists||wheelContact){
       gripAssists?.reset();
@@ -291,7 +342,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     catchKey=catchStart=catchSettled=catchBlend=brushBlend=relink=nextDrift=0;
     return state;
   }
-  function advance(gas,b,steerInput,hand,digital,gain,boostInput,shiftRequest) {
+  function advance(gas,b,steerInput,hand,digital,gain,boostInput,shiftRequest,assistRack) {
     const h=H;
     forecast?.step(state,h);
     const wet=state.wetness;
@@ -303,7 +354,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const gravel=state.shoulderRatio-grass,onPavement=1-state.shoulderRatio;
     const dryGrip=1-.22*gravel-.38*grass-(mixedRoad?(1-latPatch)*onPavement:0);
     const dryLong=mixedRoad?1-.22*gravel-.38*grass-(1-longPatch)*onPavement:dryGrip;
-    const aloft=verticalCourse&&state.airborne;
+    const aloft=state.airborne;
     // Damp tarmac remains predictable: less available stopping/cornering
     // force and slightly softer driven traction, never a random hydroplane.
     // Gravel/grass is affected less than the wet asphalt. Fog is visibility
@@ -379,9 +430,9 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const engineCoupling=tunedPower?powerCut(workshop,shiftTime,shiftDirection):(shiftTime>0?.16:1);
     const slipBefore=wrap(state.yaw-velocityYaw);
     const slideLoad=Math.max(lock*.58,ramp(.070,.32,Math.abs(slipBefore))*(.52+.48*drift));
-    let axleDiff=0,workCorner=0,pitchYaw=1,tailFactor=1,axleDrive=1;
-    const axleForces=fleet||inputTelemetry;
-    const turnSpeed=fleet?ramp(7,22,abs):0;
+    let axleDiff=0,workCorner=0,pitchYaw=1,tailFactor=1,axleDrive=1,brakeSplit=brakeBias;
+    const axleForces=axleDriven||inputTelemetry;
+    const turnSpeed=axleDriven?ramp(7,22,abs):0;
     if(axleForces||tyreContact||wheelContact){
       // Springs take a short time to unload the rear axle on a lift or trail brake.
       // Negative acceleration pitches weight forward. Rear slip also commands
@@ -393,7 +444,8 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       }
       const wheelThrust=drive>0?motor*power*engineCoupling:0;
       const friction=spec.grip*grip;
-      const brakeSplit=workshop?.setup.brakeBias??clamp(ax.frontMass+.20,.58,.76),stopDemand=spec.brake*braking;
+      if(adaptiveSplit)brakeSplit=frontLoad;
+      const stopDemand=spec.brake*braking*(newPatch?1-state.brakeFade:1);
       const fxF=wheelThrust*frontDrive-stopDemand*brakeSplit;
       const fxR=wheelThrust*(1-frontDrive)-stopDemand*(1-brakeSplit);
       const fxUseF=clamp(Math.abs(fxF)/(friction*frontLoad),0,1.42);
@@ -416,7 +468,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       // to a magical unlimited rear. Only spin up the wheels with leftover
       // torque. Neither effect requires a Shift gesture or a timer.
       let spinGoal=0;
-      if(fleet&&wheelThrust>.05&&turnSpeed>0&&fy>.30){
+      if(axleDriven&&wheelThrust>.05&&turnSpeed>0&&fy>.30){
         const fyF=clamp(loadF,0,.98),fyR=clamp(loadR+.25*lock,0,.985);
         const rearRoom=Math.sqrt(1-fyR*fyR);
         axleDrive=mix(1,(Math.min(wheelThrust*frontDrive,friction*frontLoad*Math.sqrt(1-fyF*fyF))+
@@ -428,6 +480,14 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
         }
       }
       wheelspin=mix(wheelspin,spinGoal,spinGoal>wheelspin?spinRise:spinFall);
+    }
+    // A caught slide can leave time on the powered-slide window even after
+    // the tyres track straight. A fresh steering input would then reapply
+    // the old yaw bias and bypass the keyboard rack. Only disarm on settled
+    // ground contact, never while passing through centre in a countersteer.
+    if(newPatch&&driftWindow>0&&!aloft&&hand<.10&&lock<.10&&Math.abs(steerInput)<.08&&
+       Math.abs(state.steer)<.015&&Math.abs(slipBefore)<.025&&Math.abs(yawRate)<.08){
+      driftWindow=driftDirection=catchGrace=0;
     }
     const sameHandAtTyre=driftDirection&&Math.sign(steerInput)===-driftDirection;
     const oppositeHandAtTyre=driftDirection&&Math.sign(steerInput)===driftDirection;
@@ -465,17 +525,38 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     }
     const boostHeld=boostInput>.16;
     const forward=drive===1 && (v>3.6||(v>.75&&gas>.60));
-    const canBoost=boostHeld&&forward&&!boostLocked&&boostFuel>0&&b<.16&&braking<.28
+    // Nitrous enters the powertrain upstream of the rev limiter. Without
+    // this gate a manual car could double first-gear speed on the bottle.
+    // Do not bill a full pulse when the engine is already at the torque cap.
+    const boostRoom=Math.max(0,14.45-accelPower);
+    const revRoom=newPatch&&driverAssists?.manual&&drive===1?
+      1-ramp(.94,.985,Math.max(abs,shaftSpeed)/tops[state.gear]):1;
+    const injection=boostInput*revRoom;
+    const canBoost=boostHeld&&forward&&(!newPatch||boostRoom>0&&injection>.01)&&!boostLocked&&boostFuel>0&&b<.16&&braking<.28
         &&!aloft&&hand<.16&&lock<.28&&priorSurface!=='grass'&&state.impact<(newPatch?.24:.66);
     boostDelay=Math.max(0,boostDelay-h);
     let boostDemand=0;
+    state.boostRecharge=0;
     if(canBoost) {
-      const want=h*boostInput/BOOST_BURN, used=Math.min(boostFuel,want);
+      const want=h*injection/BOOST_BURN, used=Math.min(boostFuel,want);
       boostFuel-=used;boostDelay=BOOST_COOLDOWN;
-      boostDemand=boostInput*used/want;
+      boostDemand=injection*used/want;
       if(boostFuel<1e-9){boostFuel=0;boostLocked=true;}
-    } else if(!boostHeld&&boostDelay===0&&drive===1&&v>4.5&&(priorSurface==='asphalt'||mixedRoad&&state.onCourse)) {
-      boostFuel=Math.min(1,boostFuel+h/BOOST_FILL);
+    } else if(!boostHeld&&boostDelay===0&&drive===1&&v>4.5&&boostFuel<1&&(priorSurface==='asphalt'||mixedRoad&&state.onCourse)) {
+      // Recharge from forward travel on the course. A loaded, rolling tyre
+      // replenishes faster than a straight cruise. A rail ride, holding a
+      // brake, a spin or a ballistic arc cannot be used to fill the bottle.
+      let rate=1/BOOST_FILL;
+      if(newPatch){
+        const rolling=state.onCourse&&!aloft&&state.impact<.06&&
+          b<.10&&braking<.14&&hand<.10&&lock<.18;
+        const progress=rolling?v*Math.cos(velocityYaw-state.roadYaw):0;
+        const load=Math.abs(previousLateral)/Math.max(1,spec.grip*grip);
+        const contact=(1-ramp(.09,.45,Math.abs(slipBefore)))*(1-state.shoulderRatio);
+        rate*=ramp(4.5,14,progress)*contact*(.54+.66*ramp(.16,.82,load));
+      }
+      boostFuel=Math.min(1,boostFuel+h*rate);
+      state.boostRecharge=boostFuel<1?rate:0;
       if(boostFuel>=BOOST_REARM)boostLocked=false;
     }
     boostBlend=damp(boostBlend,boostDemand,boostDemand>boostBlend?20:19,h);
@@ -484,8 +565,11 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     // torque, traction-limited shoulder and taper toward the aero ceiling.
     const boostTorque=((classic?3.60:4.55)+(classic?2.10:2.55)*ramp(7,42,abs))*(1-.75*ramp(82,110,abs));
     const pressBite=1+.40*(1-boostBlend);
-    let boostDrive=Math.min(Math.max(0,14.45-accelPower),boostTorque*pressBite*Math.min(boostBlend,boostDemand)
-      *(shiftTime>0?.58:1)*(priorSurface==='gravel'?.68:1)*(classic?(1-.67*slideLoad)*(1-.30*turnLoad):1)*(1-.52*slideEnergy)*(1-.76*catchSpeed));
+    // The four-wheel and advanced solvers already apply tyre limits to
+    // additional torque. The arcade path needs the same wet/loose transition.
+    const boostGrip=!newPatch?(priorSurface==='gravel'?.68:1):wheelContact||gripAssists?1:Math.min(1,longGrip);
+    let boostDrive=Math.min(boostRoom,boostTorque*pressBite*Math.min(boostBlend,boostDemand)
+      *(shiftTime>0?.58:1)*boostGrip*(classic?(1-.67*slideLoad)*(1-.30*turnLoad):1)*(1-.52*slideEnergy)*(1-.76*catchSpeed));
     const drag=.12+spec.aero*abs*abs+(1-power)*Math.min(1,.020*abs)
       +gravel*.55+grass*(1.3+.009*abs*abs)+(mixedRoad?roadLoss*onPavement:0)
       +Math.min(2.0,Math.abs(Math.sin(slipBefore))*abs*.16)+ (classic?slideLoad*(1.0+.95*ramp(17,31,abs)):0)
@@ -501,18 +585,28 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const lateralDemand=sat(Math.abs(previousLateral)/lateralCapacity);
     const brakeGrip=Math.sqrt(1-(.72*lateralDemand)**2);
     let serviceBrake=wheelContact?spec.brake*braking:spec.brake*braking*longGrip*brakeGrip;
-    if(tunedBrake){
-      const hardware=workshop.setup.brakes;
-      const cooling=(.12+.0027*abs)*hardware.cooling;
+    if(newPatch){
+      // Heat lags applied work by a single physics tick. A cold stop or
+      // short trail brake keeps the original force. The hardware's thermal
+      // capacity and cooling matter on repeated approaches and long descents.
+      serviceBrake*=1-state.brakeFade;
+    }else if(tunedBrake){
+      // Earlier handling profiles retain their workshop replay calibration.
+      const cooling=(.12+.0027*abs)*brakeHardware.cooling;
       const powerIntoRotors=aloft?0:serviceBrake*abs*spec.kg/stockSpec.kg;
-      brakeHeat=clamp(brakeHeat+h*(powerIntoRotors/(730*hardware.capacity)-cooling*brakeHeat),0,1.7);
-      const fade=1-.24*ramp(hardware.fadeStart,1.58,brakeHeat);
-      const normal=clamp(state.normalLoad,.30,1.24);
-      const tyreLimit=(spec.grip*1.07+Math.min(spec.down,abs*abs*spec.downK)*.38)*longGrip*brakeGrip*normal;
-      serviceBrake=gripAssists||wheelContact?serviceBrake*fade:
-        brakeForceWithBias(serviceBrake*fade,tyreLimit,frontLoad,workshop.setup.brakeBias);
+      brakeHeat=clamp(brakeHeat+h*(powerIntoRotors/(730*brakeHardware.capacity)-cooling*brakeHeat),0,1.7);
+      state.brakeFade=.24*ramp(brakeHardware.fadeStart,1.58,brakeHeat);
+      serviceBrake*=1-state.brakeFade;
     }
-    const brakeBias=workshop?.setup.brakeBias??clamp(ax.frontMass+.20,.58,.76);
+    if(tunedBrake&&!gripAssists&&!wheelContact){
+      const normal=clamp(state.normalLoad,.30,1.24);
+      // A brake-only upgrade must not discard the stock car's pressure
+      // distribution. On the default arcade split the controller follows
+      // dynamic load. An explicit workshop split still fixes the balance.
+      const baseline=adaptiveSplit?Math.max(spec.grip*1.07,stockSpec.brake):spec.grip*1.07;
+      const tyreLimit=(baseline+Math.min(spec.down,abs*abs*spec.downK)*.38)*longGrip*brakeGrip*normal;
+      serviceBrake=brakeForceWithBias(serviceBrake,tyreLimit,frontLoad,brakeSplit);
+    }
     let engineDrag=tunedPower&&drive>0?(1-power)*ramp(.34,.95,runningRpm/REDLINE)*workshop.setup.engineBrake:0;
     if(newPatch&&drive>0&&!tunedPower){
       const overrun=ramp(spec.idle*1.15,.9*REDLINE,wheelRPM);
@@ -538,6 +632,12 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       serviceBrake=combined.brake;
       wheelspin=.62*combined.wheelspin;
     }
+    if(newPatch){
+      const powerIntoRotors=aloft?0:(wheelStep?.brakePower??serviceBrake*abs);
+      const cooling=(.037+.0010*abs+.016*wet)*brakeHardware.cooling;
+      brakeHeat=clamp(brakeHeat+h*(powerIntoRotors*heatPerWork-cooling*brakeHeat),0,1.7);
+      state.brakeFade=fadeAt(brakeHeat);
+    }
     const brakeForce=serviceBrake+handBrakeForce;
     const coastForce=wheelStep?
       .12+spec.aero*abs*abs+(1-power)*Math.min(1,.020*abs)+gravel*.55+grass*(1.3+.009*abs*abs)
@@ -551,7 +651,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       grade=clamp((ahead.y-before.y)/4,-.40,.40);
     }
     const roadYaw=state.roadYaw ?? state.yaw;
-    const alongSlope=grade*Math.cos(state.yaw-roadYaw);
+    const alongSlope=forkContact?.pitch??grade*Math.cos(state.yaw-roadYaw);
     // A near-stationary arcade hill hold prevents cars creeping away from the grid.
     const slope=(abs<.33 && power<.1)?0:UP*alongSlope;
     targetV=v+((wheelStep?wheelStep.longAccel:drive*accelPower+boostDrive)-slope)*h;
@@ -619,6 +719,12 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     } else {
       keyAge=keyDir=catchGrace=0;
     }
+    state.roadSteerLimit=1;
+    if(assistRack&&keyCorner&&steerInput){
+      const clipped=rack.limit(state,desiredSteer,u,velocityYaw,yawRate,wheelbase,h);
+      if(desiredSteer)state.roadSteerLimit=clipped/desiredSteer;
+      desiredSteer=clipped;
+    }else rack.reset();
     const isCentering=Math.abs(desiredSteer)<Math.abs(state.steer)||desiredSteer*state.steer<0;
     const lockRate=(isCentering?2.10:1.43)/(1+.012*u);
     const analogResponse=9.5-3.1*sat(u/56)+(isCentering?.85:0);
@@ -627,14 +733,14 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const releasedKey=keyCorner&&Math.abs(steerInput)<.01&&Math.abs(beta)<.095;
     const unwindGain=releasedKey?ramp(9,30,u)*(1-ramp(.20,.36,drift)):0;
     const wheelResponse=digital?(isCentering?25.5+27.5*unwindGain:keyCorner?22:16.8):analogResponse;
-    const steeringInertia=fleet?mix(1,1/ax.inertia,turnSpeed):1;
+    const steeringInertia=axleDriven?mix(1,1/ax.inertia,turnSpeed):1;
     const filtered=damp(state.steer,desiredSteer,wheelResponse*spec.steerResponse*steeringInertia,h);
     state.steer=approach(state.steer,filtered,(digital?lockRate*1.27:lockRate)*h);
     const request=-Math.tan(state.steer)*v/wheelbase;
     const cornering=sat(Math.abs(request)/yawLimit);
     const contact=wheelStep??(tyreContact&&(aloft||drive<0||u<3?tyreContact.reset():tyreContact.step(h,u,beta,yawRate,
       state.steer,previousLateral,frontLoad,frontDrive,accelPower+boostDrive,serviceBrake,lock,
-      lateralCapacity,spec.brake*longGrip,clamp(state.normalLoad,.45,1.18))));
+      lateralCapacity,spec.brake*longGrip,clamp(state.normalLoad,.45,1.18),brakeSplit)));
     // The incremental axle forces assume small steering angles and an
     // even support surface. Blend back to geometric steering at full lock,
     // and progressively fade the correction as individual tyres cross the
@@ -674,15 +780,13 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       relink=Math.max(0,relink-h*(enter&&nextDrift===-Math.sign(steerInput)?2.1:4.3));
     }
     const counter=driftDirection&&Math.sign(request)===-driftDirection?Math.abs(steerInput):0;
-    // A released key cannot keep full rear axle pressure alive. Previously even
-    // 2 physics ticks carried the exact same powered slide as a 300ms pull.
-    // Keep the original sustained gesture, or an already-moving tail. The
-    // key-duration response follows actual rear hydraulic pressure and slip;
-    // a tap above the adhesion threshold still can start a genuine slide.
-    const release=previousHand>.4 && hand<=.4;
+    // Keyboard, pad and touch all release the same hydraulic pressure.
+    // Only a sustained pull or an already-moving tail can carry a long
+    // powered slide. A single input frame must not arm it for 1.75 seconds.
+    const release=newPatch?previousHand>.30&&hand<=.30:previousHand>.4&&hand<=.4;
     if(enter)releasedRear=1;
-    if(release&&newPatch&&digital&&drive>0){
-      const loose=1-latPatch,begin=.12-wet*.03-.10*loose,end=.73-wet*.05-.15*loose;
+    if(release&&newPatch&&drive>0){
+      const loose=1-latPatch,begin=.265-wet*.03-.10*loose,end=.79-wet*.05-.15*loose;
       releasedRear=Math.max(ramp(begin,end,lock),ramp(.045,.17,Math.abs(beta)));
       if(releasedRear<1)driftWindow=Math.min(driftWindow,.11+1.64*releasedRear);
     }
@@ -746,11 +850,11 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       limitedYaw-=driftDirection*yawLimit*.50*biteCatch;
     }
     // Rear-driven cars can carry the tail around on power; front coupling
-    // reclaims grip on exit. Reference chassis (930/SVJ) retain the tuned
-    // Shift/catch envelope; unassisted fleet cars use their axle reserve.
-    const responseTail=fleet?tailFactor:1;
+    // reclaims grip on exit. The 930 and SVJ retain their distinct Shift
+    // gestures but now use the same load and torque path on current profiles.
+    const responseTail=axleDriven?tailFactor:1;
     const newYaw=1+turnSpeed*(responseTail-1)*drift*.86;
-    if(fleet)limitedYaw*=newYaw*pitchYaw;
+    if(axleDriven)limitedYaw*=newYaw*pitchYaw;
     const yawResponse=(6.6+2.7*(1-drift))*spec.steerResponse*steeringInertia;
     const keyResponse=digital?(Math.abs(steerInput)<.01?9.6+21*unwindGain:5.8)*(1-.56*drift):0;
     const priorYawRate=yawRate;
@@ -773,7 +877,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     if(combined)velFollow*=combined.recovery;
     velFollow+=stability*3.8+2.6*counterCatch+(opposite>.68?(classic?1.45:1.7)*opposite:0)
       +(digital?(2.8+2.0*ramp(.10,.29,keyAge))*(1-drift)*(1-lock)*grip:0);
-    if(fleet){
+    if(axleDriven){
       // In a slide the fronts of an AWD car can keep steering the path;
       // unloaded RWD rear tyres stay loose until torque or slip falls.
       const reserve=clamp(1.05-(rearUse-.74)*.69,.48,1.24);
@@ -904,7 +1008,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     let x=state.x+vx*h,z=state.z+vz*h;
     let p=track.project(x,z);
     if(!p || !Number.isFinite(p.s)||!Number.isFinite(p.lateral)) {reset(state.s,{refillBoost:false});return;}
-    const w=p.width??p.halfWidth??track.width??6.2;
+    let w=p.width??p.halfWidth??track.width??6.2;
     let lat=p.lateral;
     const simpleY=p.yaw;
     function footprint(q,old=false){
@@ -1103,6 +1207,53 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       }
       p=track.project(x,z);lat=p.lateral;
     }
+    // Resolve scenery on the motion still permitted by steel. A tree
+    // behind a rail must never steal the impact from the actual beam.
+    if(track.worldSolids){
+      const width=p.width??w;
+      const beyond=Math.abs(lat)>width+1.2;
+      let predicted=state.y;
+      if(aloft)predicted+=airV*h;
+      else if(beyond||!state.onCourse){
+        const deck=roadSupport(track,p,lat);
+        const blend=sat((Math.abs(lat)-width-1.2)/4.6);
+        const soil=blend>0?track.groundY?.(x,z,p.s,lat):deck;
+        predicted=(Number.isFinite(soil)?mix(deck,soil,blend*blend*(3-2*blend)):deck)+susp;
+      }
+      priorPose.x=state.x;priorPose.z=state.z;priorPose.y=state.y;priorPose.yaw=preStepYaw;
+      priorPose.roadPitch=state.roadPitch;priorPose.roadBank=state.roadBank;
+      proposed.x=x;proposed.z=z;proposed.y=predicted;proposed.yaw=state.yaw;
+      const solid=solids.slide(priorPose,proposed,vx,vz);
+      solidLatch=Math.max(0,solidLatch-h);
+      if(solid){
+        const {object,nx,nz}=solid.hit;
+        // At the corner of a wall and a rail reject a blocked separating
+        // nudge, rather than exiting through the other side of the beam.
+        if(terminal&&nearRail&&terminal.intersectsBody(solid.x,solid.z,solid.yaw)){
+          x=priorPose.x;z=priorPose.z;state.yaw=preStepYaw;vx=vz=yawRate=0;
+        }else{
+          x=solid.x;z=solid.z;state.yaw=wrap(solid.yaw);
+          vx=solid.vx;vz=solid.vz;
+          yawRate*=.32;
+        }
+        normalHit=Math.max(normalHit,solid.peak);
+        // Count the strike, not every throttle tick or neighbouring stone
+        // in a continuous face. Still report a subsequent heavier impact.
+        const lastHit=state.lastSolidHit;
+        if(solid.peak>.12&&(!solidLatch||lastHit?.kind!==object.kind||solid.peak>lastHit.speed+3)){
+          const pulse=sat(.12+solid.peak/13);
+          if(pulse>=hit){hit=pulse;hitMaterial=object.kind;}
+          state.solidHits++;
+          state.lastSolidHit={kind:object.kind,source:object.source,id:object.id,
+            x:object.x,z:object.z,nx,nz,speed:solid.peak};
+          solidLatch=.22;
+        }else if(solidLatch)solidLatch=.22;
+        const sign=Math.sign(v)||drive;
+        v=sign*Math.hypot(vx,vz);
+        velocityYaw=Math.abs(v)>.05?Math.atan2(sign*vx,sign*vz):state.yaw;
+        p=track.project(x,z);lat=p.lateral;w=p.width??w;
+      }
+    }
     // A hard oblique hit deforms bodywork and scrubs tyres along the wall.
     // Bound tangential loss by the largest normal impulse, even when two
     // contact solvers see the same corner. Preserve grazes and low-speed exits.
@@ -1118,7 +1269,10 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
       if(state.branchId!==p.branchId){gradeAge=0;curveAge=0;}
       state.branchId=p.branchId;state.branchS=p.branchS;state.roadWidth=p.width;
     }
-    if(mixedRoad)readStrip(edge?p.branchS:p.s,h,edge);
+    const fork=retained&&inFork&&(edge||offset>w-2.4)?forkContact:null;
+    const junction=retained?!!fork:inFork;
+    roadMaterials(state,p,x,z,w,axleDriven?half*.82:.83,axleDriven?wheelbase*.5:1.34,junction?track:null,fork);
+    if(mixedRoad&&(!retained||edge||fork?.surface||state.roadRoughness))readStrip(edge?p.branchS:p.s,h,edge,fork);
     const surface=state.onCourse?(state.roadSurface==='gravel'||state.roadSurface==='packedGravel'?'gravel':'asphalt'):offset<w+2.05?'gravel':'grass';
     if(offset>w+26) offTime+=h; else offTime=0;
     if(autoRecover&&(offset>w+65 || offTime>1.9)) {reset(edge?edge.start-8:p.s,{refillBoost:false});return;}
@@ -1129,8 +1283,14 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     // surfaceY includes the depression. It is the wheels, not a point directly
     // under the middle of the chassis, that support its ride height.
     const gsafe=liveGutter&&!edge&&state.onCourse&&Math.abs(lat)>w-3.25?gbase+track.gutterDepth(p.s,lat)-wheelDrop:gbase;
-    const finalY=verticalCourse?verticalStep(gsafe,edge?p.branchS:p.s,vx*Math.sin(p.yaw)+vz*Math.cos(p.yaw),h,edge):gsafe;
+    const finalY=verticalCourse||edge||state.airborne||susp||state.normalLoad!==1?
+      verticalStep(gsafe,edge?p.branchS:p.s,vx*Math.sin(p.yaw)+vz*Math.cos(p.yaw),h,edge):gsafe;
     if(wheelStep&&!aloft&&state.airborne)wheelContact.unload();
+    // Scrape audio samples less often than physical contact. Retain the
+    // signed steel contact for 50 ms, independent of post and car impulses.
+    if(collision?.type==='rail'||hitMaterial==='rail')railPulse=Math.sign(lat)*SCRAPE_TICKS;
+    else if(railPulse)railPulse-=Math.sign(railPulse);
+    state.railContact=railPulse/SCRAPE_TICKS;
     if(posts){
       const tap=posts.apply({x:state.x,y:state.y,z:state.z,yaw:preStepYaw},
         {x,y:finalY,z,yaw:state.yaw},vx,vz,h);
@@ -1156,10 +1316,18 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const longBody=clamp(axWorld*bodySin+azWorld*bodyCos,-18,18);
     state.lateralAccel=mix(state.lateralAccel,state.airborne?0:lateralBody,bodyAccelBlend);
     state.longitudinalAccel=mix(state.longitudinalAccel,state.airborne?0:longBody,bodyAccelBlend);
-    const relYaw=state.yaw-p.yaw,roadCos=Math.cos(relYaw),roadSin=Math.sin(relYaw);
-    const crossGrade=roadHeight?clamp((roadSupport(track,p,lat+.63)-roadSupport(track,p,lat-.63))/1.26,-.22,.22)*(1-groundBlend):0;
-    state.roadPitch=Math.atan(grade*roadCos+crossGrade*roadSin);
-    state.roadBank=Math.atan(crossGrade*roadCos-grade*roadSin);
+    if(fork&&(edge||fork.surface)){
+      // The two road axes disagree at a Y. Gravity and body attitude use
+      // the same support plane under the tyres until the car clears it.
+      state.roadPitch=Math.atan(fork.pitch);
+      state.roadBank=Math.atan(fork.bank);
+    }else{
+      if(forkContact)forkContact.pitch=null;
+      const relYaw=state.yaw-p.yaw,roadCos=Math.cos(relYaw),roadSin=Math.sin(relYaw);
+      const crossGrade=roadHeight?clamp((roadSupport(track,p,lat+.63)-roadSupport(track,p,lat-.63))/1.26,-.22,.22)*(1-groundBlend):0;
+      state.roadPitch=Math.atan(grade*roadCos+crossGrade*roadSin);
+      state.roadBank=Math.atan(crossGrade*roadCos-grade*roadSin);
+    }
     if(suspension){
       const compliance=suspension.roll*ax.cg/stockAxle.cg;
       state.pitch=mix(state.pitch,state.roadPitch+clamp(state.longitudinalAccel*.0025*compliance,-.055,.036),chassisBlend);
@@ -1198,7 +1366,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     const rpmFloor=spec.idle+Math.max(0,1-u/14.5)*power*(classic?1950:2850);
     state.rpm=damp(state.rpm,tunedPower?runningRpm:
       clamp(Math.max(rpmFloor,wheelRPM),spec.idle-50,spec.red+50),shiftTime>0?14:10,h);
-    if(workshop)state.brakeHeat=brakeHeat;
+    if(newPatch||workshop)state.brakeHeat=brakeHeat;
     if(combined){
       state.absActive=combined.absActive;state.tcsActive=combined.tcsActive;state.espActive=combined.espActive;
       state.frontBrakeLock=combined.frontLock;state.rearBrakeLock=combined.rearLock;
@@ -1211,7 +1379,6 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     }
     state.x=x;state.z=z;state.y=finalY;state.s=loop(p.s);state.roadYaw=p.yaw;
     state.lateral=lat;state.surface=surface;state.speed=v;state.throttle=power;
-    roadMaterials(state,w,fleet?half*.82:.83,fleet?wheelbase*.5:1.34,inFork?track:null);
     state.brake=braking;state.handbrake=lock;state.vx=vx;state.vz=vz;
     state.sideSpeed=v*Math.sin(wrap(velocityYaw-state.yaw));
     state.yawRate=yawRate;state.shifting=shiftTime>0;
@@ -1236,7 +1403,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     while(acc+1e-12>=H) {
       acc-=H;
       const shift=pendingShift;pendingShift=0;
-      advance(gas,b,steerInput,hand,digital,gain,boost,shift);
+      advance(gas,b,steerInput,hand,digital,gain,boost,shift,input?.roadSteering===true);
     }
     return state;
   }
@@ -1253,7 +1420,8 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
         // is already against steel. A rival must not separate it *through*
         // the barrier just because the scalar road offset still fits.
         const nearBody=Math.abs(p.lateral)+Math.hypot(half,span)>(p.width??track.width)||!!p.branchId;
-        if(!terminal||!nearBody||!terminal.intersectsBody(x,z,state.yaw)){
+        if((!terminal||!nearBody||!terminal.intersectsBody(x,z,state.yaw))&&
+           (!track.worldSolids||!solids.sweep(state,{x,z,y:state.y,yaw:state.yaw}))){
           state.x=x;state.z=z;state.s=p.s;state.lateral=p.lateral;
           if(track.branches){state.branchId=p.branchId;state.branchS=p.branchS;state.roadWidth=p.width;}
         }
@@ -1271,5 +1439,7 @@ export function createVehicle(track,{model='svj',handling='grip-v96',autoRecover
     state.boostActive=false;
   }
   reset();
-  return {state,update,reset,trafficContact,halfWidth:half,halfLength:span};
+  // Read-only inputs for the brake marker. No controls or steering assistance.
+  const coachLimits=Object.freeze({brake:spec.brake,grip:spec.grip,tire});
+  return {state,update,reset,trafficContact,halfWidth:half,halfLength:span,coachLimits};
 }

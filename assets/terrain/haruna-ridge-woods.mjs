@@ -94,12 +94,21 @@ export function installHarunaRidgeWoods(T, root, sites, low = false) {
     roughness: .96, envMapIntensity: .26, side: T.DoubleSide, forceSinglePass: true,
   });
   material.name = 'Haruna uplands / diffuse map of fixed crowns';
+  const reach = low ? 643 : 884;
+  material.customProgramCacheKey = () => 'haruna-ridge-' + reach;
   material.onBeforeCompile = shader => {
+    // One 106 m sector can span several fingers of forest. Retire each
+    // crown at its own depth, retaining the whole sector until fully clear.
+    shader.vertexShader = 'varying float crestDepth;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+      #include <project_vertex>
+      crestDepth=distance((modelMatrix*vec4(position,1.)).xz,cameraPosition.xz);
+    `);
+    shader.fragmentShader = 'varying float crestDepth;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
       // A bay seen edge-on should disappear inside the volume of the other
       // bays. This keeps silhouette coverage as the car passes across a stand.
       float facing=abs(dot(normalize(vNormal),normalize(vViewPosition)));
-      diffuseColor.a *= smoothstep(.075,.31,facing);
+      diffuseColor.a *= smoothstep(.075,.31,facing)*(1.-smoothstep(${.86*reach},${reach}.,crestDepth));
       #include <alphatest_fragment>
     `).replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
@@ -157,7 +166,7 @@ export function installHarunaRidgeWoods(T, root, sites, low = false) {
     last.copy(p);
     for (const mesh of meshes) {
       const { center, radius } = mesh.geometry.boundingSphere;
-      mesh.visible = Math.hypot(center.x - p.x, center.z - p.z) < (low ? 643 : 884) + radius;
+      mesh.visible = Math.hypot(center.x - p.x, center.z - p.z) < reach + radius + 5;
     }
   }
   return { update, ready, count: sites.length };

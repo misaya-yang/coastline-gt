@@ -1,8 +1,8 @@
-// Compile against the actual world lights and colour target without adding
-// an invisible second car to the scene. A cabin has double-sided glass,
+// Compile against the actual world lights and colour target. Cars and
+// cabin inserts both have double-sided glass,
 // leather and late-loaded hands. Three's currentProgram is just one of the
 // glass variants, so wait for *both* sides before touching the uniform lists.
-export async function linkCabin(renderer,camera,scene,skin,optics,closed,yieldFrame){
+export async function linkVehicle(renderer,camera,scene,skin,optics,closed,yieldFrame){
  if(!renderer?.compile||!renderer.properties?.get||closed())return;
  const gather=()=>renderer.compile(skin,camera,scene);
  const materials=optics?.withWorldTarget?optics.withWorldTarget(gather):gather();
@@ -25,7 +25,9 @@ export async function linkCabin(renderer,camera,scene,skin,optics,closed,yieldFr
    if(p.isReady?.()===false)continue;
    work.delete(p);
    p.getUniforms?.();
+   p.getAttributes?.();
    if(performance.now()-mark>1.5)break;
   }
  }
 }
+export {linkVehicle as linkCabin};

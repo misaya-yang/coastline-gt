@@ -155,6 +155,7 @@ export function installVehicleReturn(T,renderer,material,uniforms,{port=false,ul
   }
   o.layers.enable(layer);
  }
+ let registeredRoot;
  return {
   resize(width,height){
    const scale=ultra?Math.min(.67,1536/width,960/height):Math.min(port?.54:.44,864/width,540/height);
@@ -171,12 +172,15 @@ export function installVehicleReturn(T,renderer,material,uniforms,{port=false,ul
     // Omit the receiver, tiny fasteners, background sky and dense surveys.
     stands=filmStands(T,scene,layer);
     scene.traverse(o=>addReflector(o));
-    car.root.traverse(o=>{
-     if(o.isMesh&&o.material?.isMeshStandardMaterial)o.layers.enable(layer);
-    });
     stands.mount();
     terrain=material.defines.MESA_LENS?reflectionTiles(scene):null;
     mounted=true;
+   }
+   if(registeredRoot!==car.root){
+    registeredRoot=car.root;
+    registeredRoot.traverse(o=>{
+     if(o.isMesh&&o.material?.isMeshStandardMaterial)o.layers.enable(layer);
+    });
    }
    // Operating facilities may mount after the first menu render. Set their
    // existing meshes on the same reflection layer when the district arrives.

@@ -27,7 +27,10 @@
 </header>
 <main class="garage-layout">
  <section class="model-info" aria-labelledby="garage-title">
-  <p id="garage-index" class="model-index"></p>
+  <div class="model-eyebrow">
+   <p id="garage-index" class="model-index"></p>
+   <span class="power-mass">功重比 <b id="garage-ratio"></b> kW/t</span>
+  </div>
   <h1 id="garage-title">Coastline GT</h1>
   <p class="model-label" id="garage-label"></p>
   <strong id="garageDriveProfile" class="drive-profile"></strong>
@@ -67,7 +70,7 @@
   </div>
  </section>
  <dl class="specs" aria-label="游戏车辆参数">
-   <div><dt>峰值功率</dt><dd><span id="garage-power"></span><small>kW</small></dd></div>
+   <div><dt id="garage-power-source">原厂功率</dt><dd><span id="garage-power"></span><small>kW</small></dd></div>
    <div><dt>车重</dt><dd><span id="garage-weight"></span><small>kg</small></dd></div>
    <div><dt>限转</dt><dd><span id="garage-redline"></span><small>rpm</small></dd></div>
  </dl>
@@ -99,7 +102,7 @@
   </a>
  </aside>
 </main>
-<footer class="page-width garage-footer"><a href="./ASSET-CREDITS.md">素材来源</a></footer>
+<footer class="page-width garage-footer"><a href="./ASSET-CREDITS.md" target="_blank" rel="noopener">素材来源</a></footer>
 <div id="workshop" hidden role="dialog" aria-modal="true" aria-label="改装工坊"></div>
 <p id="workshop-notice" role="alert" hidden></p>
 <script type="module" src="./src/app/garage.mjs"></script>

@@ -3,6 +3,7 @@ import {coastalSuccession} from '../ginestre-macchia.mjs';
 import {coastalTexture,decodeCoastalGeometry} from '../coastal-scans.mjs';
 import {lightFoliage} from '../../../src/render/foliage-light.mjs';
 import {noteCanopy} from '../../../src/render/ground-cover.mjs';
+import {standTransitions} from '../../../src/world/stand-transition.mjs';
 
 // The opening coastal road passes through orchard margins, the cliff toe
 // and low exposed pastures. Leave the driveways and the open viewpoints.
@@ -185,6 +186,7 @@ export function mountCoastalUnderstory(T,parent,track,surface,accept,{low,weathe
  const plants=planCoastalUnderstory(track,surface,accept,low);
  const shrubs=ginestreTreeSet(T,parent,low);
  const wind={value:0},tiles=[],bins=new Map();
+ const stands=standTransitions(T);
  const root=new T.Group();
  root.name='Ginestre / cliff grass and coastal understory';
  parent.add(root);
@@ -254,19 +256,24 @@ export function mountCoastalUnderstory(T,parent,track,surface,accept,{low,weathe
     root.add(mesh);
     return mesh;
    });
-   tiles.push({levels,bounds:levels[0].boundingSphere,range:type==='scrub'?126:60,near:type==='scrub'?28:20});
+   const range=type==='scrub'?126:60,split=type==='scrub'?31:21;
+   if(!low)stands.fixed([levels[0]],0,0,split-5,split+5);
+   stands.fixed([levels.at(-1)],low?0:split-5,low?0:split+5,.82*range,range);
+   const bounds=levels[0].boundingSphere.clone().union(levels.at(-1).boundingSphere);
+   tiles.push({levels,bounds,range,split});
   }
   root.userData.plantCount=plants.length;
   return shrubs.ready;
  });
- function update(time,camera){
+ function update(time,camera,pose){
   wind.value=Number.isFinite(time)?time:0;
-  for(const {levels,bounds,range,near} of tiles){
-   const distance=camera.position.distanceTo(bounds.center);
-   const gap=distance-bounds.radius;
-   const close=levels.length===2&&distance<near+Math.min(9,bounds.radius)+(levels[0].visible?4:0);
-   levels[0].visible=levels.length===1?gap<range:close;
-   if(levels.length===2)levels[1].visible=!close&&gap<range;
+  stands.prepare(camera,pose);
+  for(const {levels,bounds,range,split} of tiles){
+   const {center,radius}=bounds;
+   const distance=Math.hypot(camera.position.x-center.x,camera.position.z-center.z);
+   const lead=stands.ahead(center.x,center.z);
+   if(!low)levels[0].visible=distance-radius<split+5+lead;
+   levels.at(-1).visible=distance-radius<range+lead&&(low||distance+radius>split-5);
   }
  }
  return {ready,update};

@@ -1,6 +1,8 @@
+import {registerTrunks} from '../../../src/world/solid-trunks.mjs';
 import {loadHarunaWoods} from '../haruna-flora/models.mjs';
 import {lightFoliage} from '../../../src/render/foliage-light.mjs';
 import {noteCanopy} from '../../../src/render/ground-cover.mjs';
+import {standTransitions} from '../../../src/world/stand-transition.mjs';
 import {shadeHarunaCanopy} from '../haruna-cedar.mjs';
 import {coastalTexture} from '../coastal-scans.mjs';
 import {installHarunaWoods} from '../haruna-woods.mjs';
@@ -169,7 +171,7 @@ export async function installStands(T,group,{track,field,index,low,wet,reservati
   return m;
  });
  const p=new T.Object3D();
- const layers=[];
+ const layers=[],stands=standTransitions(T);
  // Keep all openings fixed in world space while compacting only the current
  // frustum into the two live mesh tiers. Wood and leaves share one transform.
  for(let kind=0;kind<5;kind++){
@@ -186,6 +188,7 @@ export async function installStands(T,group,{track,field,index,low,wet,reservati
   for(const tier of (low?[1]:[0,1])){
    const parts=(tier?models:high)[kind],n=entries.length;
    const stem=new T.InstancedMesh(parts[0],wood[conifer],n);
+   if(tier===(low?1:0))registerTrunks(stem,entries);
    const leaf=new T.InstancedMesh(parts[1],crown[conifer],n);
    leaf.instanceMatrix=stem.instanceMatrix;leaf.instanceMatrix.setUsage(T.DynamicDrawUsage);
    leaf.instanceColor=new T.InstancedBufferAttribute(new Float32Array(3*n),3).setUsage(T.DynamicDrawUsage);
@@ -195,6 +198,9 @@ export async function installStands(T,group,{track,field,index,low,wet,reservati
     m.visible=false;m.count=0;group.add(m);
    }
    if(tier&&!low)stem.userData.skyOccluders=leaf.userData.skyOccluders=entries.filter(e=>e.gap<23).map(t=>t.matrix);
+   const reach=low?229:354;
+   if(tier)stands.fixed([stem,leaf],low?0:42,low?0:53,reach*.86,reach);
+   else stands.fixed([stem,leaf],0,0,42,53);
    layers.push({entries,stem,leaf,tier});
   }
  }
@@ -203,9 +209,10 @@ export async function installStands(T,group,{track,field,index,low,wet,reservati
  await Promise.all([scrub.ready,ridge.ready]);
  const prev=new T.Vector3(Infinity,0,Infinity),orientation=new T.Quaternion();
  const sphere=new T.Sphere(),view=new T.Frustum(),vp=new T.Matrix4();
- function update(camera){
+ function update(camera,pose){
   const {position:at}=camera;
   if(!camera.isCamera)return;
+  stands.prepare(camera,pose);
   if(prev.distanceToSquared(at)<4&&Math.abs(camera.quaternion.dot(orientation))>.99982)return;
   prev.copy(at);orientation.copy(camera.quaternion);
   camera.updateMatrixWorld();view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -214,9 +221,11 @@ export async function installStands(T,group,{track,field,index,low,wet,reservati
    let last=0;
    for(const t of entries){
     const d2=(at.x-t.x)**2+(at.z-t.z)**2;
-    if(d2>(low?229:354)**2||(!low&&(tier?d2<48**2:d2>=48**2)))continue;
+    if(d2>(low?235:360)**2||(!low&&tier&&d2<40**2))continue;
+    const guard=Math.max(2,stands.ahead(t.x,t.z));
+    if(!tier&&d2>(53+guard)**2)continue;
     sphere.center.set(t.x,t.y+t.height*.48,t.z);
-    sphere.radius=t.height*.81+7;
+    sphere.radius=t.height*.81+7+guard;
     if(d2>45*45&&!view.intersectsSphere(sphere))continue;
     stem.setMatrixAt(last,t.matrix);leaf.setColorAt(last,t.colour);last++;
    }

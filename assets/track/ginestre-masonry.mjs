@@ -24,6 +24,7 @@ export function sealMasonry(T,group,name,data,material,{shadow=false}={}){
   geometry.setAttribute(key,new T.Float32BufferAttribute(values,size));
  geometry.setIndex(data.i);geometry.computeVertexNormals();geometry.computeBoundingSphere();
  geometry.userData.rubbleCells=data.cells;
+ if(data.wallFaces)geometry.userData.wallFaces=new Uint32Array(data.wallFaces);
  const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.receiveShadow=true;mesh.castShadow=shadow;group.add(mesh);
  return mesh;
 }
@@ -124,6 +125,9 @@ export function rubbleFace(T,data,{start,end,pitch=.59,height=1,rows=3,seed,poin
   const a=start+(end-start)*i/n,b=start+(end-start)*(i+1)/n;
   if(!keep((a+b)/2))continue;
   const j=data.p.length/3,depth=backed?-.041:-.015;
+  // The chinking strip already follows the live field gates. Road parapets
+  // have a separate continuous barrier model and must not be counted twice.
+  if(backed)(data.wallFaces??=[]).push(j,j+1,j+2,j+3);
   for(const [s,h] of [[a,0],[b,0],[a,1],[b,1]])entry(data,point(s,h,depth),s,h,grout,.68,.33);
   data.i.push(j,j+1,j+2,j+1,j+3,j+2);
  }

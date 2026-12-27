@@ -58,6 +58,28 @@ function openEdge(T,main,def,bins,all){
  }
  const entry=mouth(false),exit=def.deadEnd?null:mouth(true);
  edge.mouths=exit?[entry,exit]:[entry];
+ // The approach and return of an added road may meet *at the centreline*
+ // while differing by metres at the edge of the original pavement. Fit a
+ // vertical curve from that lip to the surveyed grade, before sampling the
+ // crossfall. A lateral blend alone can turn this discrepancy into a ramp.
+ if(main.retainMainDynamics)for(const m of edge.mouths){
+  const at=u=>sample(m.atEnd?length-u:u);
+  const project=u=>{const p=at(u);return main.projectMain(p.x,p.z);};
+  const crown=u=>{const p=project(u);return main.surfaceY(p.s,clamp(p.lateral,-main.width,main.width));};
+  let lo=0,hi=m.d;
+  for(let i=0;i<16;i++){
+   const u=(lo+hi)*.5;
+   if(project(u).lateral*m.side<main.width+halfWidth)lo=u;else hi=u;
+  }
+  const run=Math.min(62,length*.46-hi),end=hi+run;
+  const from=crown(hi),to=at(end).y;
+  const rise=(from-crown(hi-3))*run/3,fall=(at(end+2).y-at(end-2).y)*run/4;
+  for(let i=0;i*ds<end;i++){
+   const u=i*ds,t=(u-hi)/run;
+   pts[m.atEnd?count-i:i].y=t<0?crown(u):
+    lerp(from,to,t*t*(3-2*t))+t*(1-t)*((1-t)*rise-t*fall);
+  }
+ }
  edge.atMouth=s=>s<=entry.d+5||!!exit&&length-s<=exit.d+5;
  // Keep the actual metres near a junction. Distribute only the saved distance
  // over the interior. The dead end never earns race distance beyond the fork.
@@ -111,8 +133,9 @@ function nearestEdge(segments,x,z){
  return p;
 }
 
-export function installNetwork(T,main,definitions){
+export function installNetwork(T,main,definitions,{retainMainDynamics=false}={}){
  main.projectMain=main.project;
+ if(retainMainDynamics)main.retainMainDynamics=true;
  const bins=new Map(),all=[];
  const branches=definitions.map(def=>openEdge(T,main,def,bins,all));
  const byId=new Map(branches.map(b=>[b.id,b]));
@@ -129,13 +152,19 @@ export function installNetwork(T,main,definitions){
  }
  main.branches=branches;
  main.branchById=byId;
- main.crestPhysics=true;
+ if(!retainMainDynamics)main.crestPhysics=true;
+ // A bin and its neighbours cover all bank excavation and placement
+ // queries (radius < 35 m). Do not scan the full spline for each DEM post.
+ const nearby=(x,z)=>{
+  const list=bins.get(key(Math.floor(x/cell),Math.floor(z/cell)));
+  return list?nearestEdge(list,x,z):null;
+ };
+ if(retainMainDynamics)main.nearbyBranch=nearby;
  main.project=(x,z)=>{
   // Avoid falling back to a full main-loop search for a vehicle hundreds
   // of metres up a shortcut. The grid lookup is shared by all four tyres.
-  const list=bins.get(key(Math.floor(x/cell),Math.floor(z/cell)));
-  let b=list&&nearestEdge(list,x,z);
-  const p=main.projectMain(x,z,b&&b.distance<30?Math.max(main.width+1,b.distance+3):Infinity);
+  let b=nearby(x,z);
+  const p=main.projectMain(x,z,b&&b.distance<30?Math.max(main.width+(retainMainDynamics?5:1),b.distance+3):Infinity);
   if((!b||b.distance>30)&&p&&Math.abs(p.lateral)>30)b=nearestEdge(all,x,z);
   // Select an in-lane projection on the overlap. The 20 cm clean-line
   // margin at the main edge must not turn the open fork into dirt.
@@ -147,6 +176,12 @@ export function installNetwork(T,main,definitions){
   }
   const edge=byId.get(b.branchId),d=b.s;
   b.branchS=d;b.s=edge.progressAt(d);
+  // The two longitudinal coordinates need not agree at an oblique cut.
+  // Carry the main-road station through the common pavement and converge
+  // to race progress as the roads separate. Never stretch physical branchS.
+  if(retainMainDynamics&&p&&edge.atMouth(d)&&!edge.deadEnd){
+   b.s=lerp(p.s,b.s,smooth(0,5,Math.abs(p.lateral)-main.width));
+  }
   if(edge.deadEnd&&d>=edge.length-1e-5&&b.distance>b.width)b.lateral=Math.sign(b.lateral||1)*b.distance;
   return b;
  };

@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../../src/world/solid-trunks.mjs';
 import {loadAlderPines} from '../woodland-v98/alder-pines.mjs';
 import {shoreTree,streetAtlas} from './shore-tree.mjs';
 import {canLoadCoastal} from '../coastal-scans.mjs';
@@ -161,6 +162,7 @@ export async function growBank(T,parent,track,ground,low){
     function setTier(shapes){
       const set=new T.Group();
       const body=new T.InstancedMesh(shapes[0],bark,plants.length);
+      if(!model.levels.length)registerTrunks(body);
       const crown=new T.InstancedMesh(shapes[1],reserve?shoreLeaf:leaf,plants.length);
       for(const [j,p] of plants.entries()){
         const h=4.36*p.scale/(reserve?5:1),spread=h*((reserve?1.14:.79)+.17*Math.cos(p.yaw*.71));

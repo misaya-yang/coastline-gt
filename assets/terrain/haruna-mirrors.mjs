@@ -1,5 +1,7 @@
 // Eighty-centimetre convex road mirrors with an adjustable bracket, a
 // capped galvanised pole and a separate steel skin inside the rubber seal.
+import {hinge} from '../../src/world/roadside-posts.mjs';
+
 export function mountHarunaMirrors(T, parent, track, installations, low){
  const root=new T.Group();
  root.name='Haruna / convex road safety mirrors';
@@ -45,8 +47,8 @@ export function mountHarunaMirrors(T, parent, track, installations, low){
   const dx=Math.sin(bearing),dz=Math.cos(bearing);
   link(group,a.set(0,-.18,0),b.set(0,height+.08,0),.044,paint);
   const foot=new T.Mesh(concrete,foundation);
-  foot.position.y=-.03;
-  group.add(foot);
+  foot.position.set(site.x,site.y-.03,site.z);
+  root.add(foot);
   const top=new T.Mesh(cap,paint);
   top.position.y=height+.093;
   group.add(top);
@@ -71,10 +73,13 @@ export function mountHarunaMirrors(T, parent, track, installations, low){
   }
   group.add(mount);
   root.add(group);
-  groups.push({group,site});
+  const joint=hinge(T,track,'haruna:mirror:'+site.key,[site.x,site.y,site.z],
+   height+.106,[[site.x,site.z,.044]],'sign');
+  joint.object(group);
+  groups.push({group,foot,site});
  }
  return {update(camera){
-  for(const {group,site} of groups)
-   group.visible=(site.x-camera.position.x)**2+(site.z-camera.position.z)**2<178**2;
+  for(const {group,foot,site} of groups)
+   group.visible=foot.visible=(site.x-camera.position.x)**2+(site.z-camera.position.z)**2<178**2;
  }};
 }

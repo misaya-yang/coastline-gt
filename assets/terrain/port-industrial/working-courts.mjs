@@ -32,7 +32,7 @@ function slabs(k,bed,ranges,tint){
    const lo=a+(b-a)*i/nx+.019,hi=a+(b-a)*(i+1)/nx-.019;
    const A=c+(d-c)*j/nz+.023,B=c+(d-c)*(j+1)/nz-.023;
    const v=[p(lo,A),p(lo,B),p(hi,B),p(hi,A)];
-   k.face('concrete',tint[(i+j*3)%tint.length],v);
+   k.paving(tint[(i+j*3)%tint.length],v);
   }
  }
 }

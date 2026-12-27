@@ -311,6 +311,10 @@ export function mountAlderFloor(T,group,sites,low,leafAtlas=null){
     tiles.get(key).push({at:cursor,center:new T.Vector3(s.x,s.y+s.scale*.40,s.z),scale:s.scale});
     cursor+=19;
    }
+   if(kind==='stone')mesh.userData.rockTransforms=visit=>{
+    const matrix=new T.Matrix4();
+    for(let i=0;i<poses.length;i+=19)visit(matrix.fromArray(poses,i));
+   };
    group.add(mesh);bins.push({kind,mesh,tiles,poses,slots:[]});
   }
   last.set(Infinity,Infinity,Infinity);

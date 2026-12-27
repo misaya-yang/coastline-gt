@@ -51,14 +51,15 @@ export async function createMesaScene(T,scene,track,weather,{low=false,model}={}
  group.add(sun,sun.target,bounce);
  const follow=followSun(T,sun,dir);
  const contacts=contactField(T,low);
+ const f40Panels=()=>Promise.all([
+   import('../../../assets/cars/f40/coachwork.mjs').then(m=>m.loadPanels(T)),
+   import('../../../assets/cars/f40/plate.mjs').then(m=>m.mountFruitaPlate)
+  ]);
  const [survey,material,rocks,scarps,reflectionField,body,southernBeds]=await Promise.all([
   loadSurvey(),
   surfaceMaterial(T,contacts,{low,wet}),loadOutcrops(T,{low}),loadScarps(low),
   weather==='clear'?loadLight(T):null,
-  !low&&model==='f40'?Promise.all([
-   import('../../../assets/cars/f40/coachwork.mjs').then(m=>m.loadPanels(T)),
-   import('../../../assets/cars/f40/plate.mjs').then(m=>m.mountFruitaPlate)
-  ]):null,
+  !low&&model==='f40'?f40Panels():null,
   low?null:loadSouthernBeds(),
   mountRegionalSky(T,sky,weather==='clear'?(low?'canyonLow':'canyon'):wet?'storm':'fruita',file=>coastalTexture(T,'../lighting/sky/'+file,false)),resurfaceMesa(T,track)
  ]);
@@ -120,7 +121,7 @@ export async function createMesaScene(T,scene,track,weather,{low=false,model}={}
    scene.environment=probe.texture;
   }finally{gen.dispose();dome.material.dispose();}
  }
- let beadFlow,meter;
+ let meter;
  function light(renderer){
   refreshSky(renderer);
   const shadow=sun.shadow;
@@ -143,17 +144,19 @@ export async function createMesaScene(T,scene,track,weather,{low=false,model}={}
    site.y=field.ground(x,z);
    site.r=.211;site.g=.146;site.b=.098;
   },
-  prepareCar(car){
-   if(body){body[0](car);body[1](T,car);}
-   beadFlow=wetBodywork(car,weather);
+  async prepareCar(car){
+   if(!low&&car.model==='f40'){
+    const panels=body??await f40Panels();
+    panels[0](car);panels[1](T,car);
+   }
+   return wetBodywork(car,weather);
   },
   reflections:(renderer,car)=>localReflections(T,renderer,scene,car),
   update(clock,camera,pose,calm){
    if(!calm)meter?.(pose,clock);
    air.update(calm?0:clock);
-   beadFlow?.(pose.speed,calm?0:clock);
-   follow(camera);field.update(camera);
-   deposits.update(camera);talus.update(camera);plants.update(camera);river.update(camera);
+   follow(camera);field.update(camera,pose);
+   deposits.update(camera);talus.update(camera);plants.update(camera,pose);river.update(camera,pose);
    ranch?.update?.(camera);
   }
  };

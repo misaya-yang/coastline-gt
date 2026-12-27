@@ -1,7 +1,10 @@
 // Dimensions are metres. The camera can orbit the staged car without seeing
 // an open back, a cyclorama edge or exterior light entering behind the rig.
 const depth=16.0,width=15.2,height=8.1;
-export const STUDIO_FLOOR_SIZE=[38,38];
+// This slab is world-aligned. Both wall sets rotate by 0.27 rad, putting
+// the two deepest inside corners 19.48 m from the centre on the Z axis.
+// Extend the same two triangles under the wall footings (up to 19.91 m).
+export const STUDIO_FLOOR_SIZE=[40,40];
 
 export function buildStudioHall(T,scene,probe,{light=false}={}) {
  const room=new T.Group(),capture=new T.Group();

@@ -57,8 +57,8 @@ export function buildYunlingLandscape(T,scene,track,{low=false,weather='clear',s
   forest?.update({position:p});
  }):groundReady;
  const scansReady=browser?Promise.all([habitat,fitScans(T,surface,low,weather==='rain',habitat)]):groundReady;
- function update(time,camera){
-  if(camera?.position){shadow(camera);water?.update(time);forest?.update(camera);verge?.(camera);}
+ function update(time,camera,pose){
+  if(camera?.position){shadow(camera);water?.update(time);forest?.update(camera,pose);verge?.(camera);}
  }
  update(0,{position:new T.Vector3(p.x,p.y+4,p.z)});
  return {group,sun,sky,groundY,renderedGroundY:groundY,groundVertexAt,climate:'yunling',landmarks:{},groundReady,scansReady,update};

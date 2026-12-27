@@ -75,6 +75,13 @@ export function buildAlpineGallery(T,group,{track,ground,block,pole,local}) {
       for(let i=1;i<cross.length-1;i++)indices.push(k,k+i,k+i+1);
     }
     const geometry=new T.BufferGeometry();
+    if(name==='Avalanche gallery / uphill retaining wall'){
+      // First strip is the wall base; the next rises to the slab. Keep
+      // both sides of the concrete in one footprint per curved section.
+      const faces=[],front=(segments+1)*2+1;
+      for(let i=0;i<segments*2;i+=2)faces.push(i,i+2,i+front,i+front+2);
+      geometry.userData.wallFaces=new Uint32Array(faces);
+    }
     geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();

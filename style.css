@@ -188,6 +188,15 @@ kbd{display:inline-block;padding:1px 5px 2px;min-width:20px;text-align:center;bo
 .tune-title{font-weight:600;font-size:14px}
 .tune-title span{display:block;font:600 12px/1.4 var(--type);color:var(--muted);letter-spacing:.1em}
 .tune-title kbd{display:none}
+#roadSteer{font-size:12px;min-height:38px;background:#ffffff0c;color:var(--soft)}
+#roadSteer[aria-pressed=true]{color:var(--accent);background:#f2be7c17}
+.pause-settings #steeringHelp{grid-column:2;line-height:1.35}
+@media(pointer:coarse){
+ #roadSteer{min-height:44px}
+}
+@media(max-width:490px){
+ #roadSteer,.pause-settings #steeringHelp{grid-column:1/-1}
+}
 .tune-options{grid-template-columns:repeat(3,1fr);gap:3px}
 .tune-options button{font-size:13px;min-height:39px}
 .pause-settings p,.coach-tune span{font-size:12px;color:var(--muted);margin:0;grid-column:1/-1}
@@ -415,6 +424,12 @@ kbd{display:inline-block;padding:1px 5px 2px;min-width:20px;text-align:center;bo
     text-shadow:0 1px 16px #10121277;
   }
   #screenTitle{max-width:9em}
+  /* Keep both words of the crossing on the first line, clear of the grid. */
+  #hud[data-route=yunling] #screenTitle{font-size:clamp(45px,min(8.65vh,4.8vw),77px)}
+  @media(max-height:810px){
+    .entry-overview{padding-bottom:10px}
+    .index-menu{row-gap:16px}
+  }
   .event-detail{margin-bottom:clamp(14px,2vh,29px)}
   .event-spec{gap:clamp(17px,1.8vw,35px)}
   #hud .menu-actions{

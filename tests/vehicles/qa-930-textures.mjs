@@ -14,6 +14,10 @@ const plateKey='../registration/930.webp',keyOf=url=>relative(textureDir,fileURL
 const decoder=String.raw`import sys,json,pathlib,hashlib,os
 from PIL import Image
 root=pathlib.Path(sys.argv[1]); out={}
+for view in ('front','rear'):
+ with Image.open(root/f'garage-{view}.webp') as im:
+  assert im.format=='WEBP' and im.size==(720,428)
+  im.load()
 plate=root.parent/'registration'/'930.webp'
 for p in [*root.glob('*.webp'), *([plate] if plate.is_file() else [])]:
  if p.name in ('garage-front.webp','garage-rear.webp'): continue

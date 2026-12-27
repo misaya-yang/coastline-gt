@@ -65,6 +65,7 @@ class Flow:
                                            reduced_motion='reduce', locale='zh-CN')
         self.context.add_init_script(f'({GAMEPAD})()')
         self.page = self.context.new_page()
+        self.surface = self.page
         self.errors = []
         self.warnings = []
         self.steps = {}
@@ -85,11 +86,11 @@ class Flow:
             self.errors.append(f'HTTP {response.status} {response.url}')
 
     def hit(self, selector):
-        control = self.page.locator(selector)
+        control = self.surface.locator(selector)
         (control.tap if self.touch else control.click)()
 
     def wait(self, condition, arg=None, timeout=20_000):
-        self.page.wait_for_function(condition, arg=arg, timeout=timeout)
+        self.surface.wait_for_function(condition, arg=arg, timeout=timeout)
 
     def state(self):
         return self.page.evaluate('__coastState()')
@@ -104,17 +105,17 @@ class Flow:
 
     def set_pad(self, index, value, axis=False):
         method = 'axis' if axis else 'button'
-        self.page.evaluate(f'([index,value])=>testPad.{method}(index,value)', [index, value])
+        self.surface.evaluate(f'([index,value])=>testPad.{method}(index,value)', [index, value])
 
     def connect_pad(self):
-        self.page.evaluate('testPad.connect(true)')
+        self.surface.evaluate('testPad.connect(true)')
 
     def button(self, index, condition, arg=None):
         self.set_pad(index, 1)
         try:
             self.wait(condition, arg)
         finally:
-            before = self.page.evaluate('testPad.reads')
+            before = self.surface.evaluate('testPad.reads')
             self.set_pad(index, 0)
             self.wait('reads=>testPad.reads>=reads+2', before)
 
@@ -122,15 +123,81 @@ class Flow:
         self.wait(READY, timeout=110_000)
         return self.state()
 
+    def open_studio(self, pad=False):
+        if self.args.baseline:
+            self.hit('#garageLink')
+            self.page.wait_for_url('**/garage.html?*')
+            return self.page
+        self.page.evaluate("""() => {
+            const canvas=document.querySelector('#world');
+            window.testRace={canvas,gl:canvas.getContext('webgl2'),state:__coastState};
+        }""")
+        if pad:
+            self.set_pad(2, 1)
+        else:
+            self.hit('#garageLink')
+        frame = self.page.locator('#gtStudio')
+        expect(frame).to_be_visible(timeout=12_000)
+        if pad:
+            self.set_pad(2, 0)
+        self.wait("""() => __coastState().carSwitch.studioOpen &&
+            document.activeElement === document.querySelector('#gtStudio') &&
+            document.querySelector('.race-studio > div[hidden]')""", timeout=60_000)
+        assert frame.evaluate("""el => {
+            const r=el.getBoundingClientRect();
+            return Math.abs(r.width-innerWidth)<2 && Math.abs(r.height-innerHeight)<2 &&
+                Math.abs(r.left)<2 && Math.abs(r.top)<2;
+        }"""), frame.bounding_box()
+        self.surface = frame.element_handle().content_frame()
+        assert self.surface and self.surface != self.page.main_frame
+        return self.surface
+
+    def return_to_grid(self, model, pad=False):
+        if pad:
+            self.set_pad(9, 1)  # Start acts in the frame that will be removed.
+        else:
+            self.hit('#garage-drive')
+        self.surface = self.page
+        if not self.args.baseline:
+            expect(self.page.locator('#gtStudio')).to_have_count(0, timeout=12_000)
+            self.wait("""model => {
+                const s=__coastState();
+                return s.launchReady && s.carModel===model && !s.carSwitch.switching && !s.carSwitch.studioOpen;
+            }""", model, timeout=60_000)
+            # An identical URL, cache hit or freshly replaced canvas is not a
+            # retained course. Verify the original live closure and GL context.
+            assert self.page.evaluate("""() => {
+                const canvas=document.querySelector('#world');
+                return window.testRace && testRace.canvas===canvas && testRace.state===__coastState &&
+                    testRace.gl===canvas.getContext('webgl2') && !testRace.gl.isContextLost();
+            }""")
+        grid = self.ready()
+        assert grid['carModel'] == model and not grid['carFallback'], grid
+        return grid
+
     def garage(self, model):
-        expect(self.page.locator('#garage-stage')).to_have_attribute('data-model', model, timeout=60_000)
-        expect(self.page).to_have_title('Coastline GT · ' + self.page.locator('#garage-title').inner_text() + ' · 车库')
-        expect(self.page.locator('#garage-view')).to_be_visible()
-        expect(self.page.locator('#garage-workshop')).to_be_enabled()
-        expect(self.page.locator('#garage-car')).to_have_value(model)
-        expect(self.page.locator('#garage-lineup .car-card[aria-pressed=true]')).to_have_count(1)
-        query = parse_qs(urlsplit(self.page.locator('#garage-drive').get_attribute('href')).query)
+        studio = self.surface
+        expect(studio.locator('#garage-stage')).to_have_attribute('data-model', model, timeout=60_000)
+        assert studio.title() == 'Coastline GT · ' + studio.locator('#garage-title').inner_text() + ' · 车库'
+        expect(studio.locator('#garage-view')).to_be_visible()
+        expect(studio.locator('#garage-workshop')).to_be_enabled()
+        expect(studio.locator('#garage-car')).to_have_value(model)
+        expect(studio.locator('#garage-lineup .car-card[aria-pressed=true]')).to_have_count(1)
+        query = parse_qs(urlsplit(studio.locator('#garage-drive').get_attribute('href')).query)
         assert query['car'] == [model], query
+        if not self.args.baseline:
+            assert studio.evaluate("""() => {
+                const box=sel=>document.querySelector(sel).getBoundingClientRect();
+                const title=box('#garage-title'),stats=box('.specs');
+                const clipped=Array.from(document.querySelectorAll('.car-card-name')).some(el=>{
+                    const card=el.closest('.car-card').getBoundingClientRect(),text=el.getBoundingClientRect();
+                    return el.scrollWidth>el.clientWidth+1 || text.right>card.right+1;
+                });
+                const n=id=>Number(document.getElementById(id).textContent);
+                return !clipped && (title.right<=stats.left || title.bottom<=stats.top) &&
+                    n('garage-ratio')===Math.round(n('garage-power')*1000/n('garage-weight')) &&
+                    document.querySelector('#garage-view').getContext('webgl2').getError()===0;
+            }"""), model
         self.models.add(model)
         return query
 
@@ -150,7 +217,12 @@ def old_workshop(page):
 def desktop(flow):
     page, args = flow.page, flow.args
     url = case_url(args.url, {'car': '930', 'circuit': 'ginestre', 'weather': 'clear', 'quality': 'low', 'scene': 'regional'})
-    page.goto(url, wait_until='domcontentloaded')
+    # A direct showroom bookmark remains a full page with ordinary links.
+    page.goto(args.url+'/garage.html?'+urlsplit(url).query, wait_until='domcontentloaded')
+    flow.garage('930')
+    assert page.evaluate('window.top===window && !document.querySelector("#gtStudio")')
+    flow.hit('#garage-drive')
+    page.wait_for_url('**/?*')
     assert flow.ready()['carModel'] == '930'
     gpu = read_hardware_webgl(page)
     flow.record('webgl', gpu)
@@ -163,20 +235,18 @@ def desktop(flow):
 
     flow.hit('#setupBtn')
     expect(page.locator('#setupDialog')).to_be_visible()
-    expect(page.locator('#setupCircuitCards button')).to_have_count(7 if args.baseline else 8)
+    expect(page.locator('#setupCircuitCards button')).to_have_count(8)
     expect(page.locator('#setupCarCards button')).to_have_count(8)
-    expect(page.locator('#setupWeatherCards button')).to_have_count(3 if args.baseline else 4)
+    expect(page.locator('#setupWeatherCards button')).to_have_count(4)
     if args.baseline:
         page.keyboard.press('Escape')
-        flow.hit('#garageLink')
     else:
         flow.connect_pad()
         flow.button(1, "!document.querySelector('#setupDialog').open")
-        flow.set_pad(2, 1)
-        page.wait_for_url('**/garage.html?*', timeout=12_000)
 
+    studio = flow.open_studio(pad=not args.baseline)
     flow.garage('930')
-    showroom_order = page.locator('#garage-car option').evaluate_all('items=>items.map(item=>item.value)')
+    showroom_order = studio.locator('#garage-car option').evaluate_all('items=>items.map(item=>item.value)')
     assert len(showroom_order) == 8 and set(showroom_order) == CARS, showroom_order
     if not args.baseline:
         for i in range(1, len(showroom_order)):
@@ -185,12 +255,12 @@ def desktop(flow):
         page.keyboard.press('BracketLeft')
         flow.garage(showroom_order[-2])
 
-    chosen = page.locator('#garage-lineup .car-card[aria-pressed=true]')
+    chosen = studio.locator('#garage-lineup .car-card[aria-pressed=true]')
     chosen.press('Home')
     flow.garage('930')
-    page.locator('#garage-lineup .car-card[aria-pressed=true]').press('ArrowRight')
+    chosen.press('ArrowRight')
     flow.garage(showroom_order[1])
-    page.locator('#garage-lineup .car-card[aria-pressed=true]').press('Home')
+    chosen.press('Home')
     flow.garage('930')
     if not args.baseline:
         flow.connect_pad()
@@ -200,7 +270,7 @@ def desktop(flow):
         flow.garage('930')
         flow.button(3, "document.querySelector('[data-view=front]').getAttribute('aria-pressed')==='false'")
         flow.save('controller-camera')
-    page.locator('#garage-lineup .car-card').filter(has_text='F40').click()
+    studio.locator('#garage-lineup .car-card').filter(has_text='F40').click()
     flow.garage('f40')
     if not args.baseline:
         assert flow.models == CARS, flow.models
@@ -210,25 +280,32 @@ def desktop(flow):
         flow.hit('#garage-workshop')
     else:
         flow.button(2, "!document.querySelector('#workshop').hidden")
-    expect(page.locator('#wk-tab-exterior')).to_be_visible()
+    expect(studio.locator('#wk-tab-exterior')).to_be_visible()
     if not args.baseline:
         flow.button(5, "document.querySelector('#wk-tab-paint').getAttribute('aria-selected')==='true'")
     flow.hit('#wk-tab-saves')
-    expect(page.get_by_text('旧车库涂装', exact=True)).to_be_visible()
+    expect(studio.get_by_text('旧车库涂装', exact=True)).to_be_visible()
     flow.save('legacy-workshop')
     if args.baseline:
         flow.hit('#wk-cancel')
     else:
         flow.button(1, "document.querySelector('#workshop').hidden")
-    expect(page.locator('#workshop')).not_to_be_visible()
+    expect(studio.locator('#workshop')).not_to_be_visible()
     assert page.evaluate('key=>localStorage.getItem(key)', WORKSHOP_SLOT) == workshop
-    page.locator('#garage-lineup .car-card[aria-pressed=true]').press('Home')
+    if not args.baseline:
+        painted = flow.return_to_grid('f40', pad=True)
+        assert painted['workshop']['paint'] == ['body'] and not painted['workshop']['tuned'], painted
+        assert painted['carSwitch']['count'] == 1
+        studio = flow.open_studio()
+        flow.garage('f40')
+    studio.locator('#garage-lineup .car-card[aria-pressed=true]').press('Home')
     query = flow.garage('930')
     assert query == {'car': ['930'], 'circuit': ['ginestre'], 'quality': ['low']}, query
     flow.save('garage')
-    flow.hit('#garage-drive')
-    grid = flow.ready()
-    assert grid['carModel'] == '930' and not grid['carFallback'], grid
+    grid = flow.return_to_grid('930')
+    if not args.baseline:
+        assert grid['carSwitch']['count'] == 2 and not grid['carSwitch']['failed'], grid
+        flow.record('hotSwaps', {'f40': painted['carSwitch'], '930': grid['carSwitch'], 'retainedWorld': True})
     assert grid['best'] == BEST and grid['assists'] is None and grid['layout'] == 'classic', grid
     page.evaluate(GHOST_OBSERVER)
     flow.connect_pad()
@@ -279,15 +356,16 @@ def mobile(flow):
     initial = flow.ready()
     assert initial['carModel'] == 'f40' and not initial['carFallback'], initial
     assert initial['manualTransmission'] and initial['assists']['tcs'] is False, initial
-    flow.hit('#garageLink')
+    studio = flow.open_studio()
     route = flow.garage('f40')
     assert route == {'car': ['f40'], 'circuit': ['ginestre'], 'quality': ['low'], 'tcs': ['0'],
                      'manual': ['1'], 'grip': ['advanced']}, route
     flow.hit('[data-view=rear]')
-    expect(page.locator('[data-view=rear]')).to_have_attribute('aria-pressed', 'true')
+    expect(studio.locator('[data-view=rear]')).to_have_attribute('aria-pressed', 'true')
     flow.save('portrait-garage')
-    flow.hit('#garage-drive')
-    returned = flow.ready()
+    returned = flow.return_to_grid('f40')
+    if not args.baseline:
+        assert returned['carSwitch']['count'] == 0 and not returned['carSwitch']['failed'], returned
     assert returned['manualTransmission'] and returned['assists'] == initial['assists'], returned
     assert returned['carModel'] == initial['carModel'] and returned['circuitId'] == initial['circuitId'], returned
     page.set_viewport_size({'width': 844, 'height': 390})

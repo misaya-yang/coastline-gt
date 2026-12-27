@@ -80,6 +80,8 @@ export function seatFeeder(T,parent,models,track,surface,materials,low){
         if(!places.length)continue;
         for(const {slot,geometry} of parts){
           const mesh=new T.InstancedMesh(geometry,materials[slot],places.length);
+          // Only the concrete shaft reaches grade, not the wires or crossarm.
+          if(model===0&&slot===2)mesh.name='Haruna / concrete feeder poles';
           mesh.castShadow=mesh.receiveShadow=true;
           for(const [i,site] of places.entries()){
             node.position.set(site.x,site.y,site.z);

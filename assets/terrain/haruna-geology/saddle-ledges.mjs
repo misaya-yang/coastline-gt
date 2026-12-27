@@ -241,6 +241,7 @@ export async function installHarunaLedges(T,group,track,ground,datum,low,weather
    return obj;
   };
   const far=add(scan.farGeometry);
+  if(!low&&!site.toe)far.userData.farRock=true;
   // The smaller foot uses the 4.8k scan for both distances, preserving
   // the contact without another copy of the 18k face on either tier.
   rows.push({near:low||site.toe?null:add(scan.geometry),far,range:site.toe?(low?92:143):(low?139:208)});

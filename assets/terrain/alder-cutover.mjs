@@ -36,6 +36,11 @@ export function alderStumpSites(track,ground,datum,landmarks,stems){
 export function mountAlderStumps(T,group,sites,low){
  const last=new T.Vector3(Infinity,0,Infinity),pose=new T.Object3D(),shade=new T.Color();
  let mesh=null,disposed=false;
+ function footing({x,y,z,scale,width,yaw}){
+  pose.position.set(x,y,z);pose.rotation.y=yaw;
+  pose.scale.set(scale*width,scale,scale/width);pose.updateMatrix();
+  return pose.matrix;
+ }
  const ready=canLoadCoastal()&&sites.length?Promise.all([
   fetch(new URL('./woodland-v98/stump.geo',import.meta.url),{signal:AbortSignal.timeout(18000)})
    .then(r=>r.ok?r.arrayBuffer():Promise.reject(Error('Stump geometry HTTP '+r.status))),
@@ -52,17 +57,17 @@ export function mountAlderStumps(T,group,sites,low){
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;
   mesh.name='Alder cutover / scanned old stumps';
+  mesh.userData.logTransforms=visit=>{for(const site of sites)visit(footing(site));};
   group.add(mesh);
  }).catch(error=>console.warn('Alder cutover scan unavailable',error)):Promise.resolve();
  function update(camera){
   if(!mesh||last.distanceToSquared(camera.position)<14)return;
   last.copy(camera.position);
   let count=0;
-  for(const {x,y,z,scale,width,yaw,gray} of sites){
+  for(const site of sites){
+   const {x,z,gray}=site;
    if(Math.hypot(x-last.x,z-last.z)>(low?52:82))continue;
-   pose.position.set(x,y,z);pose.rotation.y=yaw;
-   pose.scale.set(scale*width,scale,scale/width);pose.updateMatrix();
-   mesh.setMatrixAt(count,pose.matrix);
+   mesh.setMatrixAt(count,footing(site));
    mesh.setColorAt(count,shade.setScalar(gray));
    count++;
   }

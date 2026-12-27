@@ -4,7 +4,7 @@ These are actual, locally bundled derivatives of Poly Haven **CC0** assets: no m
 
 | Original source | Shipped use | Derivative |
 |---|---|---|
-| [Coast Land Rocks 02](https://polyhaven.com/a/coast_land_rocks_02), photography/processing Rob Tuytel, cleanup Rico Cilliers | Primary geological ledges | 1,291,146-triangle source simplified in Blender to 1,700 / 159 triangle tiers; keep original photographed UVs and normal map; 1K colour / 512px normal; starts from a 10.45 m long surveyed shelf. |
+| [Coast Land Rocks 02](https://polyhaven.com/a/coast_land_rocks_02), photography/processing Rob Tuytel, cleanup Rico Cilliers | Primary geological ledges | 1,291,146-triangle source simplified in Blender to 1,700 / 159 triangle tiers; keep original photographed UVs and normal map; 1K colour / 512px normal; starts from a 10.45 m long surveyed shelf. Ginestre fits the rigid placement of both tiers to the rendered ground or the separate cape mesh at load time. |
 | [Coast Land Rocks 01](https://polyhaven.com/a/coast_land_rocks_01), Poly Haven | Seaward faces and steep inland outcrops | Normalize diffuse colour for per-vertex geology; preserve fine albedo, micro normals and real roughness. 1K / 512px. |
 | [Grass Path 3](https://polyhaven.com/a/grass_path_3), Rob Tuytel | Inland terrain, pasture, gravel-worn verges | Normalize diffuse colour for macro habitat tint and bake normal XY and roughness into a single 512 px texture. |
 | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01), modeling Rico Cilliers, photography Rob Tuytel | Three close native tuft geometries (40, 310 and 340 triangles) | Original mesh, UVs, photographed green/dry atlases and alpha; crop by draw distance, group by sector, and avoid the road. |

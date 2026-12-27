@@ -25,6 +25,7 @@ export function mountHarunaLavaFaces(T,group,ground,material,low,{anchors,stem,l
     for(const geometry of decodeHarunaStrata(T,bytes,ground,{contact:true})){
      const mesh=new T.Mesh(geometry,material);
      mesh.name=label;
+     mesh.userData.lavaFace=true;
      mesh.receiveShadow=true;mesh.castShadow=!low;mesh.visible=false;
      group.add(mesh);meshes.push(mesh);
     }

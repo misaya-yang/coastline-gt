@@ -29,6 +29,14 @@ The slope continues to use the two Grand Wash photographs and Castle Valley reli
 
 ## Painted Rim Highway
 
+### Painted Shelf haul road
+
+The lower quarry alignment (5,650–6,140 m on the highway) and the fitting code are original Coastline GT work under the project terms. The route uses the internal Painted Shelf survey. Its cut follows the local 3DEP grade, with independent bedding recesses, two re-seated upper fans and clearance for the existing power line. The compact and detailed cuts reshape the same [Blender strike sections](#claron-strike-belts-and-outwash) with their CC0 geometry, scanned relief and baked occlusion. The exposed faces retain the [Chalk Narrows material sources](#chalk-narrows-sandstone-and-marl-52655666-km).
+
+The upper spur exposes [Namaqualand Cliff 01 and 02](../mesa-outcrops/CREDITS.md) by Jenelle van Heerden, Dario Barresi and Rico Cilliers. The toe deposits reuse [Namaqualand Rocks 01](../mesa-outcrops/CREDITS.md) by Greg Zaal and Jenelle van Heerden and [Wild Rooibos Bush](../mesa-flora/CREDITS.md) by James Ray Cock and Jenelle van Heerden. All four are Poly Haven CC0 1.0. The game resizes, tints and seats the scans on the cut and in the eroded gullies. The source mesh files and PBR maps are unchanged.
+
+### Adjacent rim and shoulders
+
 The long alignment adds original cross sections at the Claron gate, eastern varnished cut, chalk apron, South Rim, dry creek bench and the salt-pan remnants. The cross sections model resistant caps over alternating weaker beds. Their outer skirts extend beneath the actual surveyed mesh. Sediment colors and steep faces use the Grand Wash photography, Castle Valley relief pack and the existing Red Mesa triplanar projection. The open washes remain broad and flatter than the cuts through resistant rock.
 
 Exposed slump blocks reuse the existing CC0 Namaqualand Cliff 01 and 02 assets credited above. Their texture charts and captured relief remain visible at the exposed face. Ends, toes and heels are inclined and sunk into the rendered terrain individually. The new surface sections and scan placements load only with the extended alignment. The fixed surveyed depth pass lights the large cuts, while local dynamic shadows handle the smaller visible blocks.

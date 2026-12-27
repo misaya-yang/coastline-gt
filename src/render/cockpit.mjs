@@ -13,6 +13,19 @@ function readDial(needle,reading){
  needle.rotation.z=sweep*Math.min(1,Math.max(0,reading/range));
 }
 
+// Minimum emission of the actual scales, light pipes and needle inserts.
+// A fitted cluster and the original car can share the same surface.
+const panelLight=new Map([
+ ['Instrument graduations',[.52,.94]],
+ ['Analogue parked needles',[.95,1.35]],
+ ['Tachometer redline',[.57,.83]],
+ ['Silk-screened instrument numerals',[.52,.88]],
+ ['Light-pipe readout needle',[.73,.93]],
+ ['Instrument redline and marker',[.46,.72]],
+ ['Ice blue TFT pixels',[.70,.79]],
+ ['Dim backlit status readout',[.55,.66]]
+]);
+
 // The vehicle probe is outside the glass and the leather was authored for
 // the showroom. Capture a small amount of side-window fill on the hands and
 // the rim. At night use the instrument cluster as the local spill source.
@@ -20,9 +33,10 @@ function readDial(needle,reading){
 function cabinLight(T,skin,wheel,speedo,vintage,night,rain){
  const lamps=[],rims=[],source={value:new T.Vector3()};
  const cold=!vintage;
- if(night)skin.traverse(o=>{
-  if(!o.isMesh||!['Instrument graduations','Analogue parked needles'].includes(o.material.name))return;
-  lamps.push([o.material,o.material.emissiveIntensity]);
+ skin.traverse(o=>{
+  const mat=o.material,levels=panelLight.get(mat?.name);
+  if(!levels||lamps.some(([m])=>m===mat))return;
+  lamps.push([mat,mat.emissiveIntensity,Math.max(mat.emissiveIntensity,levels[Number(!!night)])]);
  });
  function addLight(mat){
   const build=mat.onBeforeCompile,key=mat.customProgramCacheKey();
@@ -47,7 +61,7 @@ function cabinLight(T,skin,wheel,speedo,vintage,night,rain){
   };
  }
  for(const part of wheel.children){
-  if(part.material?.name!=='Leather rim and horn skin')continue;
+  if(!['Leather rim and horn skin','Perforated leather rim'].includes(part.material?.name))continue;
   const rim=part.material.clone();
   rim.onBeforeCompile=part.material.onBeforeCompile;
   rim.customProgramCacheKey=part.material.customProgramCacheKey;
@@ -56,7 +70,7 @@ function cabinLight(T,skin,wheel,speedo,vintage,night,rain){
  }
  return {
   set(on){
-   for(const [mat,v] of lamps)mat.emissiveIntensity=on?(mat.name==='Instrument graduations'?.87:1.11):v;
+   for(const [mat,original,lit] of lamps)mat.emissiveIntensity=on?lit:original;
    for(const [o,old,rim] of rims)o.material=on?rim:old;
   },
   hands(root){
@@ -79,12 +93,16 @@ export function createCockpit(T,car,camera,rain,high,night,fitting){
  const racing=raceSeat(car.model,config);
  const speedo=skin.getObjectByName('driver-speedometer-needle');
  const tach=skin.getObjectByName('driver-tachometer-needle');
- const exteriorNear=camera.near,eye=new T.Vector3(),body=new T.Quaternion();
+ const eye=new T.Vector3(),body=new T.Quaternion();
+ // On the F40 and Chiron the wheel and gauges belong to the real exterior
+ // shell. A cached shell must not carry the last turn or RPM into the garage.
+ const parked=[wheel,speedo,tach].filter(Boolean).map(part=>[part,part.rotation.z]);
+ let exteriorNear,exteriorFov;
  // The donor glazing is lit for an exterior observer. In the cabin the dark
  // interior faces a laminated pane (Chiron has two skins). Keep its original
  // Fresnel at grazing angles, with the correct transmission per interface.
  const glass=skin.getObjectByName(config.glass)?.material;
- const windowLoss=glass?.opacity,windowLight=glass?.envMapIntensity,side=glass?.side;
+ const windowLoss=glass?.opacity,windowLight=glass?.envMapIntensity,windowSpec=glass?.specularIntensity,side=glass?.side;
  const lighting=cabinLight(T,skin,wheel,speedo,car.model==='f40',night,rain);
  const visor=rain?fitWindscreen(T,skin,car.model,config.pane,config.parked):null;
  let seat=config,glance=0,level=0;
@@ -101,17 +119,33 @@ export function createCockpit(T,car,camera,rain,high,night,fitting){
  const reflected=high?import('./driver-mirror.mjs').then(({fitMirror})=>{
   if(!disposed)mirror=fitMirror(T,skin,car.model,seat.eye);
  }).catch(error=>console.warn('Driver mirror unavailable',error.message)):null;
+ // The HUD samples the physics state less often than the interpolated
+ // steering and needle poses. Latch just the two numerical readouts at
+ // that instant, including the frame on which the HUD itself is painted.
+ const digits={speed:0,gear:0,rpm:0,redline:0};
+ let latched=false;
+ function syncInstruments(state){
+  if(!active||disposed)return;
+  latched=true;
+  digits.speed=state.speed;digits.gear=state.gear;
+  digits.rpm=state.rpm;digits.redline=state.redline;
+  kit?.update?.(digits,0);
+ }
  function update(state,dt,cut,reduced,driver=false,fovSetting){
+  if(disposed)return;
   const next=driver?racing:config;
   if(next!==seat){
    seat=next;cut=true;
    mirror?.align(seat.eye);
   }
   if(!active||cut){
-   if(!active)kit?.show();
+   if(!active){exteriorNear=camera.near;exteriorFov=camera.fov;kit?.show();}
    active=true;lighting.set(true);
    if(glass?.transparent){
-    glass.opacity=config.loss??(car.model==='f40'?.054:.028);glass.envMapIntensity=.29;
+    // The exterior probe sees the road, not the inside of the dashboard.
+    // Retain grazing tint without projecting a second centre line onto it.
+    glass.opacity=config.loss??(car.model==='f40'?.054:.028);glass.envMapIntensity=.080;
+    if(windowSpec!==undefined)glass.specularIntensity=windowSpec*.22;
     if(glass.side!==T.DoubleSide){glass.side=T.DoubleSide;glass.needsUpdate=true;}
    }
    camera.userData.cockpit=true;
@@ -134,27 +168,27 @@ export function createCockpit(T,car,camera,rain,high,night,fitting){
   wheel.rotation.z=turn;
   readDial(speedo,Math.abs(state.speed)*3.6);readDial(tach,state.rpm||0);
   visor?.update(dt,state.speed,reduced,state.precipitation);
-  kit?.update?.(state,dt);
+  if(latched){digits.rpm=state.rpm;digits.redline=state.redline;}
+  kit?.update?.(latched?digits:state,dt);
   hands?.update(turn);
   if(gloves)gloves.visible=true;
   skin.getWorldQuaternion(body);
   eye.fromArray(seat.eye);
+  // Share a damped glance across seats. Opposite lock should not kick the
+  // stock camera from one A-pillar to the other during a slide.
+  const grade=car.roadPlane?-car.roadPlane.rotation.x:(state.roadPitch||0);
+  level+=(limit((driver?.255:.17)*grade,.053)-level)*(cut||reduced?1:-Math.expm1(-dt*9));
+  glance+=((reduced?0:cornerGlance(state,turn)*(driver?1:.62))-glance)*(cut?1:-Math.expm1(-dt*7.4));
   if(driver){
    // Leave room under the header at full brake and on compressions. Keep
    // suspension pitch through the shell transform, not a second road tilt.
    eye.x+=lateral*.009;eye.z+=brake*.010;eye.y+=heave*.50-.002*brake;
-   // A small fraction of world up stabilizes the driver's gaze. The road
-   // moves visibly against the dashboard on climbs and descents while the
-   // sprung body carries the rest of the grade and the true brake dive.
-   const grade=car.roadPlane?-car.roadPlane.rotation.x:(state.roadPitch||0);
-   level+=(limit(.255*grade,.053)-level)*(cut||reduced?1:-Math.expm1(-dt*9));
-   glance+=((reduced?0:cornerGlance(state,turn))-glance)*(cut?1:-Math.expm1(-dt*7.4));
   }else{
    eye.x+=lateral*.018;eye.z+=brake*.019;eye.y+=heave-.004*brake;
   }
   camera.position.copy(eye).applyMatrix4(skin.matrixWorld);
   camera.quaternion.copy(body);
-  camera.rotateY(Math.PI+(reduced?0:driver?glance:-turn*.034));
+  camera.rotateY(Math.PI+(reduced?0:glance));
   camera.rotateX((seat.pitch??-.054)-level-brake*(driver?.005:.011));
   camera.rotateZ(lateral*(driver?.007:.012));
   lighting.aim(camera);
@@ -165,13 +199,15 @@ export function createCockpit(T,car,camera,rain,high,night,fitting){
  }
  function hide(){
   if(!active)return;
-  active=false;lighting.set(false);
+  active=false;latched=false;lighting.set(false);
   if(glass?.transparent){
    glass.opacity=windowLoss;glass.envMapIntensity=windowLight;
+   if(windowSpec!==undefined)glass.specularIntensity=windowSpec;
    if(glass.side!==side){glass.side=side;glass.needsUpdate=true;}
   }
   camera.userData.cockpit=false;
-  camera.near=exteriorNear;camera.updateProjectionMatrix();
+  camera.near=exteriorNear;camera.fov=exteriorFov;camera.updateProjectionMatrix();
+  for(const [part,angle] of parked)part.rotation.z=angle;
   if(gloves)gloves.visible=false;
   mirror?.hide();
   visor?.hide();kit?.hide();
@@ -234,8 +270,12 @@ export function createCockpit(T,car,camera,rain,high,night,fitting){
   await Promise.all([first,(gloves||mirror)&&!disposed?submit():null]);
   if(!disposed&&!active)return ()=>{if(!disposed&&!active)primeView(renderer,scene,optics);};
  }
- return {update,hide,fitted,prepare,rearView,snapshot:()=>active?{seat:seat===racing?'race':'standard',glance,turn,eye:eye.toArray(),driver:!!gloves?.visible,
+ return {update,syncInstruments,hide,fitted,prepare,rearView,snapshot:()=>active?{seat:seat===racing?'race':'standard',glance,turn,eye:eye.toArray(),driver:!!gloves?.visible,
    mirrors:mirror?.snapshot?.()??null,
    speedNeedle:speedo?.rotation.z,tachNeedle:tach?.rotation.z,wiper:visor?.snapshot()??null}:null,
-  dispose(){disposed=true;hide();lighting.dispose();hands?.dispose();visor?.dispose();mirror?.dispose();kit?.dispose();}};
+  dispose(){
+   if(disposed)return;
+   disposed=true;hide();
+   lighting.dispose();hands?.dispose();visor?.dispose();mirror?.dispose();kit?.dispose();
+  }};
 }

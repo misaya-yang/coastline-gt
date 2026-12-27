@@ -62,5 +62,5 @@ export async function installPass(T,group,{scene,sky,field,soil,track,landmarks,
  if(painted)paintTraverse(soil,wet);
  group.userData.traverseStands=woods?.counts;
  bakeGroundCover(T,group,soil,field.ground,track);
- return {update(camera,time){water(camera,time);woods?.update(camera);wayside?.(camera);cuts?.(camera);}};
+ return {update(camera,time,pose){water(camera,time);woods?.update(camera,pose);wayside?.(camera);cuts?.(camera);}};
 }

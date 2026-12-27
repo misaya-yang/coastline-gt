@@ -5,13 +5,35 @@ import {canLoadCoastal} from '../coastal-scans.mjs';
 const tileSide=128;
 const vertexStride=new Map([[0x41435233,14],[0x41435234,15],[0x41435235,16],[0x41435236,17]]);
 
-export function decodeAlpineCirques(T, buffer, ground){
+// The baked cirque is a second, displaced surface. A cut in the base grade
+// alone can still leave a slab of turf across the old pass. Bury the mantle
+// through the shoulder and allow for the longest chord of a coarse cell.
+function shoulderCut(roads){
+  if(!roads?.length)return;
+  const strips=roads.map(road=>{
+    const xx=road.points.map(p=>p[0]),zz=road.points.map(p=>p[2]);
+    return {road,x0:Math.min(...xx)-21,x1:Math.max(...xx)+21,z0:Math.min(...zz)-21,z1:Math.max(...zz)+21};
+  });
+  return (x,z,base,lift)=>{
+    for(const {road,x0,x1,z0,z1} of strips){
+      if(x<x0||x>x1||z<z0||z>z1)continue;
+      const q=road.project(x,z);
+      const u=Math.min(1,Math.max(0,(q.distance-q.width-6.8)/8));
+      const cut=Math.min(lift,-.32,q.y-base-.96);
+      lift=cut+(lift-cut)*u*u*(3-2*u);
+    }
+    return lift;
+  };
+}
+
+export function decodeAlpineCirques(T, buffer, ground, roads){
   if(buffer.byteLength<8)throw new Error('Incomplete Alpine cirques');
   const view=new DataView(buffer);
   const version=view.getUint32(0),tileCount=view.getUint32(4,true);
   const stride=vertexStride.get(version);
   if(!stride||!tileCount||tileCount>529)throw new Error('Invalid Alpine cirque header');
   const tiles=[];
+  const grade=shoulderCut(roads);
   let offset=8;
   for(let tile=0;tile<tileCount;tile++){
     if(offset+6>view.byteLength)throw new Error('Incomplete Alpine cirque tile');
@@ -26,8 +48,9 @@ export function decodeAlpineCirques(T, buffer, ground){
     for(let i=0;i<count;i++,offset+=stride){
       const x=view.getInt16(offset,true)/16,z=view.getInt16(offset+2,true)/16;
       positions[i*3]=x;
-      depth[i]=view.getInt16(offset+4,true)/512;
-      positions[i*3+1]=ground(x,z)+depth[i];
+      const bed=ground(x,z),lift=view.getInt16(offset+4,true)/512;
+      depth[i]=grade?grade(x,z,bed,lift):lift;
+      positions[i*3+1]=bed+depth[i];
       positions[i*3+2]=z;
       // Prominent crests rising above the base DEM must already be
       // present when crossing the far side of the same basin.
@@ -430,7 +453,7 @@ async function readField(T,track,ground,low){
     if(!response.ok||!response.body)throw new Error(`Alpine cirques ${response.status}`);
     return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   });
-  const geometries=decodeAlpineCirques(T,await source,ground);
+  const geometries=decodeAlpineCirques(T,await source,ground,track.branches);
   return {geometries,surface:alpineCirqueSurface(geometries,ground,low?8:4)};
 }
 
@@ -446,6 +469,9 @@ export async function installAlpineCirques(T,parent,{track,ground,low,rockPhotos
   });
   group.userData.cirqueQuality=low?'8m':'4m';
   parent.add(group);
+  // Publish the final driving surface only once the displaced tiles exist.
+  // The base function stays unchanged: field.surface itself samples it.
+  ground.contactSurface=field.surface;
   let x=Infinity,z=Infinity;
   return {group,surface:field.surface,geometries:field.geometries,update(camera){
     const p=camera.position;

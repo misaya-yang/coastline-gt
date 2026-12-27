@@ -133,7 +133,11 @@ for(const circuit of GAME_CATALOG.circuits)for(const layout of grandRoute(circui
   assert.equal(chosen.getAttribute('display'),'inline');
   const path=chosen.children[1].getAttribute('d').match(/-?[\d.]+/g).map(Number);
   let closest=Infinity;
-  for(let k=0;k<path.length;k+=2)closest=Math.min(closest,Math.hypot(px-path[k],py-path[k+1]));
+  for(let k=0;k<path.length;k+=2){
+   closest=Math.min(closest,Math.hypot(px-path[k],py-path[k+1]));
+   if(k)assert.ok(Math.hypot(path[k]-path[k-2],path[k+1]-path[k-1])<1.015,
+    b.id+' segment is within one map unit plus rounding at two decimal places');
+  }
   assert(closest<.55,'the player arrow tracks the actual branch, including the spur');
   const ink=byRole(chosen,'branch-progress');
   if(b.deadEnd)assert.equal(ink,null);

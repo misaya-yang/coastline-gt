@@ -273,6 +273,7 @@ export function buildMesaDistribution(T,{atS,track,inst,pole,block,bar,local,gro
   [.094,.004],[.063,.013],[.066,.023],[.089,.030],[.082,.064],[.047,.084],[.005,.088]]
   .map(p=>new T.Vector2(...p)),low?8:15);
  const poles=mesaServicePoles(atS,track,ground,local);
+ const shelf=track.branchById?.get('painted-shelf');
  // Grade is evaluated at intermediate anchors. It prevents sag burying a
  // span in the rocky outside of a folded curve.
  for(let i=1;i<poles.length;i++){
@@ -280,6 +281,15 @@ export function buildMesaDistribution(T,{atS,track,inst,pole,block,bar,local,gro
   const paths=mesaConductor(a.ends[1],b.ends[1],1.42,8);
   let lift=0;
   for(const p of paths)lift=Math.max(lift,ground(p[0],p[2])+5.65-p[1]);
+  // The neutral hangs below the phases. At both split-road crossings its
+  // clearance is measured from the gravel crown, not the excavated subgrade.
+  if(shelf&&a.s<=shelf.end&&b.s>=shelf.start){
+   const span=Math.hypot(a.o[0]-b.o[0],a.o[2]-b.o[2]);
+   for(const [x,y,z] of mesaConductor(a.neutral,b.neutral,1.18*(span/58)**2,32)){
+    const hit=shelf.project(x,z);
+    if(hit.distance<hit.width+2)lift=Math.max(lift,shelf.surfaceY(hit.s,hit.lateral)+5.77-y);
+   }
+  }
   const raise=Math.min(lift,2.45);
   if(raise>.015)for(const p of [a,b]){
    p.h+=raise;p.groove+=raise;

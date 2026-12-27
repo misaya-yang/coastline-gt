@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
 import {shoreTree,streetAtlas} from './port-industrial/shore-tree.mjs';
 import {assembly} from './port-industrial/geometry.mjs';
 import {coastalTexture,decodeCoastalGeometry,canLoadCoastal} from './coastal-scans.mjs';
@@ -167,6 +168,7 @@ export function installMeridianStreets(T,parent,track,groundY,{low=false,loadTex
       function trees(label, geo, mat, street, leafPart) {
         const batch=new T.InstancedMesh(geo,mat,street.plants.length);
         batch.name='Meridian / '+label;
+        if(!leafPart)registerTrunks(batch);
         for (const [i,{x,y,z,scale,yaw}] of street.plants.entries()) {
           pivot.position.set(x,y,z);pivot.rotation.y=yaw;pivot.scale.set(scale*.94,scale,scale*.94);pivot.updateMatrix();
           batch.setMatrixAt(i,pivot.matrix);

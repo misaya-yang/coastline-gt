@@ -1,3 +1,5 @@
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
+import {hinge,postRegistry} from '../../src/world/roadside-posts.mjs';
 import {harunaRoadsideSites} from './haruna-architecture/sites.mjs';
 import {harunaGroveRoots} from './haruna-roots.mjs';
 import {makeNaturalBank,cutProfile,seeded95,featherBankToe} from './natural-cuts.mjs';
@@ -6,6 +8,7 @@ import {installEcology} from './ecological-verge.mjs';
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {bayinRiverFrame} from '../track/routes.mjs';
 import {lightFoliage} from '../../src/render/foliage-light.mjs';
+import {standTransitions} from '../../src/world/stand-transition.mjs';
 import {sugiConifer,dressAlderNeedles} from './alder-conifers.mjs';
 import {shadeHarunaCanopy} from './haruna-cedar.mjs';
 import {installMesaTalus,makeSandstoneWindow} from './desert-landmarks.mjs';
@@ -300,7 +303,14 @@ diffuseColor.rgb=mix(vec3(.020,.081,.089),vec3(.095,.176,.136),rBank)*rippleLigh
 vec3 rNormal=normalize(vec3((.056*d1+.034*sideWave)*(.36+.64*waveNear),1.,(.039*d2-.046*d1)*(.36+.64*waveNear)));normal=normalize(mat3(viewMatrix)*rNormal);`);};
   const ribbon=new T.Mesh(geo,riverMat);ribbon.name='Nine bends / wetland shallows and main stream';
   ribbon.userData.skyOccluder=false;G.add(ribbon);
-  for(let i=0;i<8;i++){const t=.389+i*.017;const m=site('gravelSurvey'+i,t,(i%2?1:-1)*14.2,.6,175);bar(m,rough,[0,-.2,0],[0,1.55,0],.10,0xa27b55);box(m,pale,[0,1.48,0],[.39,.29,.14],0xe59d4e);}
+  for(let i=0;i<8;i++){
+   const m=site('gravelSurvey'+i,.389+i*.017,(i%2?1:-1)*14.2,.6,175);
+   // A new survey tier may replace the landscape on the same road.
+   postRegistry(track).retire('bayin:'+m.key+':0');
+   m.hinge=hinge(T,track,'bayin:'+m.key,[m.x,m.y,m.z],1.625,[[m.x,m.z,.05]],'stake');
+   bar(m,rough,[0,-.2,0],[0,1.55,0],.10,0xa27b55);
+   box(m,pale,[0,1.48,0],[.39,.29,.14],0xe59d4e);
+  }
   // Three primary vistas on this section: short wind-bent steppe cover in the
   // braking periphery, a broad willow-free alluvial mouth, and exposed red strata.
   // Every patch is local. Skirt the rail before falling away into the plains:
@@ -489,16 +499,61 @@ vec3 rNormal=normalize(vec3((.056*d1+.034*sideWave)*(.36+.64*waveNear),1.,(.039*
   for(let k=0;k<6;k++)bar(o,rough,[-9.5,1+Math.abs(k-2)*.3,-15.5+k*1.55],[9.5,1+Math.abs(k-2)*.3,-15.5+k*1.55],.045,0x74836e);
  }
  let instances=0;
+ const groves=[],stands=standTransitions(T);
  for(const {o,kind,mat,items} of groups.values()){
   const draws=new T.InstancedMesh(geos[kind],mat,items.length);draws.name=o.key+' / '+kind;draws.castShadow=false;draws.receiveShadow=!mat.isMeshBasicMaterial;items.forEach((row,i)=>{draws.setMatrixAt(i,row[0]);draws.setColorAt(i,row[1]);});
-  draws.computeBoundingSphere();G.add(draws);res.push({o:draws,x:o.x,z:o.z,range:o.maxRange+Math.min(160,draws.boundingSphere.radius),near:geos[kind],far:geos[kind].userData.far,cutoff:119+Math.min(25,draws.boundingSphere.radius*.20)});instances+=items.length;
+  if(o.hinge)for(let i=0;i<items.length;i++)o.hinge.mount(draws,i);
+  draws.computeBoundingSphere();G.add(draws);instances+=items.length;
+  const far=geos[kind].userData.far;
+  if(kind.startsWith('fork'))registerTrunks(draws);
+  if(!far){
+   res.push({o:draws,x:o.x,z:o.z,range:o.maxRange+Math.min(160,draws.boundingSphere.radius)});
+   continue;
+  }
+  // The five hairpin groves extend 100 m either side of each apex. A
+  // distance to the apex used to re-grow the entire stand in a single tick.
+  // Keep the survey and colours shared. Each *root* now crosses the band.
+  const distant=new T.InstancedMesh(far,mat,items.length);
+  distant.name=draws.name+' / valley';
+  distant.instanceMatrix=draws.instanceMatrix;
+  distant.instanceColor=draws.instanceColor;
+  distant.receiveShadow=draws.receiveShadow;
+  distant.userData.groundOccluder=distant.userData.skyOccluder=false;
+  distant.computeBoundingSphere();
+  G.add(distant);
+  stands.fixed([draws],0,0,99,123);
+  stands.fixed([distant],99,123,292,350);
+  groves.push({draws,distant,items});
  }
  const last=new T.Vector3(Infinity,Infinity,Infinity);
  function update(time,cam,pose){
+  if(groves.length)stands.prepare(cam,pose);
   eco?.update(time,cam);harunaRetaining?.update(cam);harunaMirrors?.update(cam);harunaStructures?.update(cam);alpineTalus?.update(cam,time);alpineOutcrops?.(cam);cleavage?.(cam);if(streamClock)streamClock.value=time;
   if(head){if(pose&&Number.isFinite(pose.x)&&Number.isFinite(pose.z)&&Number.isFinite(pose.yaw)){const sx=Math.sin(pose.yaw),sz=Math.cos(pose.yaw),px=pose.x+sx*1.9,pz=pose.z+sz*1.9;head.position.set(px,(pose.y||0)+.72,pz);const p=track.sample((pose.s||0)+28);head.target.position.set(px+sx*37,(p.y||0)-1.18,pz+sz*37);}
    else{head.position.copy(cam.position);if(typeof cam.getWorldDirection==='function')cam.getWorldDirection(target);else target.set(0,-.12,1);target.y-=.068;head.target.position.copy(head.position).addScaledVector(target,35);}head.target.updateMatrixWorld();head.updateMatrixWorld();}
-  if(!Number.isFinite(last.x)||cam.position.distanceToSquared(last)>64){last.copy(cam.position);for(const q of res){const d=(last.x-q.x)**2+(last.z-q.z)**2;q.o.visible=d<q.range**2;if(q.o.name.endsWith(' / steppeGrass')||q.o.name.endsWith(' / photoGrass')){const S=q.o.boundingSphere;const rx=last.x-S.center.x,rz=last.z-S.center.z;q.o.visible=rx*rx+rz*rz<(30+S.radius)**2;}if(q.far){const cutoff=q.cutoff+(q.o.geometry===q.near?9:-9);q.o.geometry=d<cutoff*cutoff?q.near:q.far;}}}
+  if(!Number.isFinite(last.x)||cam.position.distanceToSquared(last)>64){
+   last.copy(cam.position);
+   for(const q of res){
+    const d=(last.x-q.x)**2+(last.z-q.z)**2;
+    q.o.visible=d<q.range**2;
+    if(q.o.name.endsWith(' / steppeGrass')||q.o.name.endsWith(' / photoGrass')){
+     const S=q.o.boundingSphere;
+     const rx=last.x-S.center.x,rz=last.z-S.center.z;
+     q.o.visible=rx*rx+rz*rz<(38+S.radius)**2;
+    }
+   }
+   for(const {draws,distant,items} of groves){
+    let close=false,outer=false;
+    for(const [matrix] of items){
+     const m=matrix.elements,d=(m[12]-last.x)**2+(m[14]-last.z)**2;
+     close ||= d<131**2;
+     outer ||= d>91**2&&d<358**2;
+     if(close&&outer)break;
+    }
+    draws.visible=close;
+    distant.visible=outer;
+   }
+  }
  }
- return{update,detailReady:Promise.allSettled([surveyLoad,eco?.ready,...lateTextures]),stats:{siteCount:sites.length,sites,draws:res.length,instances},group:G};
+ return{update,detailReady:Promise.allSettled([surveyLoad,eco?.ready,...lateTextures]),stats:{siteCount:sites.length,sites,draws:res.length+groves.length*2,instances},group:G};
 }

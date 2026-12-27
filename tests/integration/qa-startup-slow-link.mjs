@@ -44,8 +44,13 @@ globalThis.fetch=async function(url,{signal}={}){
  }});return new Response(stream);
 };
 let triangles=0,error=null;const start=performance.now();
-try{const kit=await load930(T,{progressive:true}),body=new T.Group();kit.mount('body',body);triangles=body.children.reduce((n,m)=>n+m.geometry.index.count/3,0);}
+try{
+ const kit=await load930(T,{progressive:true}),body=new T.Group();kit.mount('body',body);
+ body.traverse(m=>{
+  if(m.isMesh&&m.name.startsWith('930 / '))triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;
+ });
+}
 catch(e){error=e.message;}
 console.log(JSON.stringify({file,transferred,total,trianglesBodyOnly:triangles,error,seconds:+((performance.now()-start)/1000).toFixed(2),KiBPerSecond:chunk*1000/interval/1024}));
 if(expectOld){assert.match(error||'',/network timed out/);assert.ok(transferred>0&&transferred<total);}
-else{assert.equal(error,null);assert.equal(triangles,148719);assert.equal(transferred,total);}
+else{assert.equal(error,null);assert.equal(triangles,148719-1232+5116-912-108);assert.equal(transferred,total);}

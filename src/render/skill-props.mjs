@@ -156,7 +156,7 @@ export function createSkillProps(T,scene,track,options={}){
     const contact=a.contact;a.contact=null;
     a.hit=a.active=true;a.t=0;hits++;nHits++;
     const direction=contact?contact.dirX*Math.sin(m.yaw)+contact.dirZ*Math.cos(m.yaw):Math.cos(curr.yaw-m.yaw)*Math.sign(state.speed);
-    const heading=direction||1,run=clamp((contact?.speed??speed)*.095,.13,3.15);
+    const launch=contact?.speed??speed,heading=direction||1,run=clamp(launch*.095,.13,3.15);
     const s2=m.s+Math.sign(heading)*run,edge=Math.min(edgeLimit(track,s2,m.side),m.limit);
    let landingS=s2,landingLateral=m.side*Math.min(edge,Math.abs(m.lateral)+.16);
    a.end=worldAt(track,landingS,landingLateral);
@@ -166,17 +166,21 @@ export function createSkillProps(T,scene,track,options={}){
     if(throwDistance>3.22){const k=3.22/throwDistance;a.end.x=m.x+(a.end.x-m.x)*k;a.end.z=m.z+(a.end.z-m.z)*k;
      const landing=track.project(a.end.x,a.end.z);landingS=landing.s;landingLateral=landing.lateral;
      a.end.y=track.surfaceY(landingS,landingLateral);}
-    a.flight=clamp(.53+.0045*speed,.55,.87);a.arc=clamp(.055+.018*speed,.075,1.25);
+    a.flight=clamp(.53+.0045*launch,.55,.87);a.arc=clamp(.055+.018*launch,.075,1.25);
+    a.sweep=contact?launch:0;
     a.spin=contact?1.49*direction:m.side*(i%2?1:-1)*1.38;
     a.roll=contact?-1.49*(contact.dirX*Math.cos(m.yaw)-contact.dirZ*Math.sin(m.yaw)):m.side*.65;
    a.lift=restingLift(m,a,landingS,landingLateral);
-    if(typeof onHit==='function')onHit({type:'destruction',kind:m.kind,id:m.id,points:m.kind==='cone'?100:150,x:m.x,y:m.y,z:m.z});
+    // A rival can knock a marker over, but must not earn the player points.
+    if(typeof onHit==='function'&&(!live||state.lastPostHit===contact))
+     onHit({type:'destruction',kind:m.kind,id:m.id,points:m.kind==='cone'?100:150,x:m.x,y:m.y,z:m.z});
    }
    if(a.active){
     a.t=Math.min(a.flight,a.t+Math.min(dt,.12));const u=a.t/a.flight,e=1-(1-u)**2;
     const w={x:m.x+(a.end.x-m.x)*e,z:m.z+(a.end.z-m.z)*e,
      y:m.y+(a.end.y-m.y)*e+4*a.arc*u*(1-u)+a.lift*e};
-    write(m,a,w,a.roll*e,a.spin*e);if(u>=1){a.active=false;released.delete(i);}
+    const tip=Math.min(1,Math.max(e,Math.atan2(a.sweep*a.t,.165)/1.49));
+    write(m,a,w,a.roll*tip,a.spin*tip);if(u>=1){a.active=false;released.delete(i);}
    }
   }return nHits;
  }
@@ -261,7 +265,7 @@ export function createCarHeatFX(T,car,{shortBursts=false}={}){
   const speed=Math.abs(s.speed||0),brake=clamp(s.brake??s.braking??0,0,1),throttle=s.throttle||0;
   // Heat comes from brake work (speed * pedal), not a stationary brake lamp.
   const load=clamp((brake-.22)/.78,0,1)*clamp((speed-4)/36,0,1.6);
-  heat=clamp(heat+dt*(load*.46-heat*(.070+.0011*speed)),0,1.25);
+  heat=Number.isFinite(s.brakeHeat)?s.brakeHeat:clamp(heat+dt*(load*.46-heat*(.070+.0011*speed)),0,1.25);
   // Normalised visual heat. Brake work accumulates below visible red heat
   // and dissipates between bends. A single stop should leave the fixed
   // caliper visible in daylight without turning every spoke opening red.

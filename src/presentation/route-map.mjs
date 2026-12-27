@@ -114,7 +114,8 @@ export function makeMap(track,el){
  const series=routeLine(sample,project,0,length,Math.max(64,Math.min(points.length,380)));
  const closed=series.d+'Z';
  const practice=el('mapPractice'),rivals=el('mapRivals');
- set(svg,{viewBox:'0 0 220 154','aria-label':'赛道地图，白色箭头标示车辆方向，琥珀色标示行驶进度'+(forks.length?'，青色捷径，红叉表示尽头':'')});
+ set(svg,{viewBox:'0 0 220 154','aria-label':'赛道地图，白色箭头标示车辆方向，琥珀色标示行驶进度'+
+  (forks.some(e=>!e.deadEnd)?'，青色捷径':'')+(forks.some(e=>e.deadEnd)?'，红叉表示尽头':'')});
 
  const prefix=svg.id||'routeMap';
  const fadeId=prefix+'-relief-fade',maskId=prefix+'-relief-mask';
@@ -173,7 +174,10 @@ export function makeMap(track,el){
  const badgeAvoid=forks.length?points.filter((_,i)=>i%4===0).map(project):null;
  const forkInk=forks.map((e,i)=>{
   const {id,road,length,start,end,deadEnd,colour}=e;
-  const route=routeLine(road.sample,project,0,length,Math.ceil(length/8));
+  // Cap the segment in both metres and map units. On the compact Alpine
+  // circuit an eight-metre interval spans more than a whole SVG pixel.
+  const count=Math.ceil(length*Math.max(1/8,lap.scale));
+  const route=routeLine(road.sample,project,0,length,count);
   const group=node('g',{'data-map':'branch','data-branch':id,fill:'none',...rounded});
   layer(group,practice??gates);
   node('path',{d:route.d,stroke:INK,'stroke-width':5.4},group);

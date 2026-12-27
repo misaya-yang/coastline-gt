@@ -221,6 +221,10 @@ function securityEdge(T, materials, track, groundY, config, low) {
   }
   const model = kit.finish(`Meridian / ${dock?'berth access boundary':'dispatch perimeter'} ${Math.round(from)}`);
   const panel = new T.BufferGeometry();
+  // Preserve every individual fenced run. The streets in between stay open.
+  const runs=[];
+  for(let j=0;j<meshVertices.length/3;j+=4)runs.push(j,j+1,j+3,j+2);
+  panel.userData.wallFaces=new Uint32Array(runs);
   panel.setAttribute('position',new T.Float32BufferAttribute(meshVertices,3));
   panel.setAttribute('uv',new T.Float32BufferAttribute(meshUV,2));
   panel.setIndex(meshIndices);

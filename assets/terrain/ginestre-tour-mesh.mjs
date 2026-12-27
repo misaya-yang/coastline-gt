@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
 import {noteCanopy} from '../../src/render/ground-cover.mjs';
 import {replacedRidgeHomes} from './ginestre-fonti-plan.mjs';
 import {ginestreTour} from './ginestre-tour-plan.mjs';
@@ -125,6 +126,7 @@ export function decodeGinestreTour(T,buffer,materials=styles.map((_,i)=>finishMa
    }
    grove.name=ginestreTour[site].name+' / '+(parts.length>1?'photographic canopy with forked branches':'instanced canopy');
    grove.userData.ginestreTourSite=ginestreTour[site].id;
+   if(origin&&!index&&parts.length>1)registerTrunks(grove);
    grove.receiveShadow=true;
    grove.computeBoundingSphere();parent.add(grove);
   }

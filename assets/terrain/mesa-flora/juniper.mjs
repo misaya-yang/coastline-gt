@@ -60,14 +60,16 @@ export function utahJuniper(T,variant,low=false){
   }
  }
  // Make the same primary limbs and crown nuclei in both LODs.
- const taps=[];
+ const taps=[],leaders=[];
  for(const [i,[azimuth,reach,height,live]] of tree.entries()){
   const a=direction+azimuth+(rand()-.5)*.46;
   const extent=reach*(.91+.13*rand());
   const heel=rad(a,.031+.02*i,-.055),fork=rad(a+.32,.075+.028*i,.109+.035*i),
    bend=rad(a-.34,.34*extent,.46*height+.044),
    crown=rad(a+.16,.73*extent,height*.71),tip=rad(a+.38,extent,height);
+  const start=wood.i.length;
   stem([heel,fork,bend,crown,tip],[.055,.049,.034,.021,.005].map(r=>r*(i===0?1.19:.73)));
+  leaders.push([start,wood.i.length]);
   const sideKnee=rad(a+.82,extent*.54,height*.48);
   const sideTip=rad(a+.73,extent*(live>.61?.84:.66),height*(live>.61?.76:.58));
   stem([bend,sideKnee,sideTip],[.017,.010,.0026]);
@@ -116,7 +118,9 @@ export function utahJuniper(T,variant,low=false){
   geo.computeBoundingBox();geo.computeBoundingSphere();
   return geo;
  }
- return {wood:geometry(wood),leaves:geometry(leaves)};
+ const trunk=geometry(wood);
+ trunk.userData.trunkSpans=leaders;
+ return {wood:trunk,leaves:geometry(leaves)};
 }
 
 const materials=new WeakMap();

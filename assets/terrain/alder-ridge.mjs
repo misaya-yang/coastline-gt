@@ -4,6 +4,7 @@
 import {canLoadCoastal,coastalTexture} from './coastal-scans.mjs';
 import {alderFirLaterals,alderForestNeedles} from './alder-conifers.mjs';
 import {shapeAlderCrown} from './woodland-v98/alder-needle-light.mjs';
+import {standTransitions} from '../../src/world/stand-transition.mjs';
 import {alderDrainageAt} from './alder-relief.mjs';
 const mix=(a,b,t)=>a+(b-a)*t;
 const TAU=Math.PI*2;
@@ -398,6 +399,7 @@ export function alderDivideCrown(T,kind){
 }
 
 export function mountAlderRidge(T,group,sites,low){
+ const stands=standTransitions(T);
  const material=new T.MeshStandardMaterial({
   color:0xeeeeeb,roughness:1,envMapIntensity:low?.22:.32,side:T.DoubleSide,
   forceSinglePass:true,alphaTest:low?.18:.139,alphaToCoverage:!low,vertexColors:!low
@@ -505,12 +507,27 @@ export function mountAlderRidge(T,group,sites,low){
    const cell=cells.get(key);
    cell.rows.push(site);cell.divide||=!!site.divideForest;cell.bounds.union(cellSphere.set(site.center,site.drawRadius));
   }
-  bins.push({meshes,cells:[...cells.values()],divideTier});
+  const layers=meshes.map(mesh=>{
+   mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(3*mesh.instanceMatrix.count),3).setUsage(T.DynamicDrawUsage);
+   const band=stands.bind([mesh]);
+   return {mesh,band,rows:[],attributes:[mesh.instanceMatrix,mesh.instanceColor,band],count:0};
+  });
+  bins.push({meshes,layers,cells:[...cells.values()],divideTier});
  }
- function update(camera){
+ function add(layer,row,start,finish,fade,end){
+  const slot=layer.count++;
+  if(layer.rows[slot]===row)return;
+  layer.rows[slot]=row;
+  layer.mesh.setMatrixAt(slot,row.pose);
+  layer.mesh.setColorAt(slot,row.color);
+  layer.band.setXYZW(slot,start,finish,fade,end);
+  layer.changed=true;
+ }
+ function update(camera,pose){
   if(!ready||disposed)return;
+  stands.prepare(camera,pose);
   const p=camera.position,q=camera.quaternion;
-  if(previous.distanceToSquared(p)<24&&(!q||1-Math.abs(view.dot(q))<.0025))return;
+  if(previous.distanceToSquared(p)<24&&(!q||1-Math.abs(view.dot(q))<.00014))return;
   previous.copy(p);if(q)view.copy(q);
   if(camera.isCamera){
    camera.updateMatrixWorld();
@@ -518,32 +535,41 @@ export function mountAlderRidge(T,group,sites,low){
   }
   const reach=low?605:830;
   const divideReach=low?2370:2780,divideSwitch=low?465:681;
-  for(const {meshes,cells,divideTier} of bins){
-   const count=meshes.map(()=>0);
+  for(const {layers,cells,divideTier} of bins){
+   for(const layer of layers)layer.count=0;
    for(const {bounds,rows,divide} of cells){
-    if(p.distanceToSquared(bounds.center)>((divide?divideReach:reach)+bounds.radius)**2||
-      camera.isCamera&&!clip.intersectsSphere(bounds))continue;
+    const d2=(p.x-bounds.center.x)**2+(p.z-bounds.center.z)**2;
+    if(d2>((divide?divideReach:reach)+bounds.radius+6)**2||
+      camera.isCamera&&!clip.intersectsSphere(cellSphere.set(bounds.center,bounds.radius+5+.035*Math.sqrt(d2))))continue;
     for(const row of rows){
-     const distance=p.distanceToSquared(row.center);
+     const distance=Math.sqrt((p.x-row.x)**2+(p.z-row.z)**2);
      const maximum=row.divideForest?divideReach:reach;
-     if(distance>maximum*maximum||
-       camera.isCamera&&!clip.intersectsSphere(cellSphere.set(row.center,row.drawRadius)))continue;
-     let tier=0;
+     if(distance>maximum+6||camera.isCamera&&
+       !clip.intersectsSphere(cellSphere.set(row.center,row.drawRadius+5+.035*distance)))continue;
+     const guard=Math.max(5,stands.ahead(row.x,row.z));
+     const change=row.old?274:328;
+     const a=low?0:change-26,b=low?0:change;
+     const c=row.divideForest?divideSwitch-47:.88*reach;
+     const e=row.divideForest?divideSwitch:reach;
      if(!low){
-      const divide=row.old?274:328;
-      if(distance>(row.ridgeTier===2?divide-22:divide)**2)tier=2;
-      else if(distance>(row.ridgeTier===0?239:224)**2)tier=1;
+      const offset=row.broken?3:0;
+      if(distance<238+guard)add(layers[offset],row,0,0,218,238);
+      if(distance>213&&distance<b+guard)add(layers[offset+1],row,218,238,a,b);
      }
-     row.ridgeTier=tier;
-     const variation=row.divideForest&&distance>divideSwitch*divideSwitch?divideTier:
-      !low&&row.broken&&tier<2?tier+3:tier;
-     const mesh=meshes[variation],slot=count[variation]++;
-     mesh.setMatrixAt(slot,row.pose);mesh.setColorAt(slot,row.color);
+     if(distance>a-5&&distance<e+guard)add(layers[low?0:2],row,a,b,c,e);
+     if(row.divideForest&&distance>c-5)add(layers[divideTier],row,c,e,.91*divideReach,divideReach);
     }
    }
-   for(const [tier,mesh] of meshes.entries()){
-    mesh.visible=count[tier]>0;mesh.count=count[tier];
-    if(mesh.count){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
+   for(const layer of layers){
+    const {mesh,count,attributes}=layer;
+    mesh.visible=count>0;mesh.count=count;
+    if(!count||!layer.changed)continue;
+    layer.changed=false;
+    for(const attribute of attributes){
+     attribute.clearUpdateRanges();
+     attribute.addUpdateRange(0,count*attribute.itemSize);
+     attribute.needsUpdate=true;
+    }
    }
   }
  }

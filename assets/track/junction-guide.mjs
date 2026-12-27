@@ -2,9 +2,18 @@
 // points left when looking forwards along +Z. Recompute the side at the merge
 // because a side road can cross a ridge and rejoin on the opposite bank.
 const labels={asphalt:'柏油',wornAsphalt:'旧柏油',chipSeal:'封层',gravel:'松砂石',packedGravel:'压实砂石'};
+// Road-book instructions, not a promised time saving. The numerical gain
+// below is the difference between the lengths of the two driveable paths.
+const technique={
+ 'alpine-kept-road':'上坡保速',
+ 'alpine-melt-shelf':'砂石下坡',
+ 'painted-shelf':'砂石急弯',
+ 'bonded-scale':'连续反向弯'
+};
 const cache=new WeakMap();
 const empty=Object.freeze([]);
 export const routeInk={through:'#75e6c8',closed:'#ff8975'};
+export const MAIN_JOIN_LEAD=72;
 // Pull each numbered callout inwards, clear of the pin and the spur cap.
 export function insetMarker([x,y],cx,cy,offset,roadPoints){
  const bearing=Math.atan2(cy-y,cx-x);
@@ -45,7 +54,7 @@ export function junctions(track){
   const material=labels[surface]??'支路';
   const elevationChange=deadEnd?0:Math.round(road.sample(length).y-road.sample(0).y);
   return {road,id,name,start,end,length,deadEnd,saved,side,joinSide,decision,elevationChange,
-   material,width,colour:deadEnd?routeInk.closed:routeInk.through,
+   material,width,technique:technique[id],colour:deadEnd?routeInk.closed:routeInk.through,
    gain:deadEnd?'不通':saved>0?'短 '+saved+' m':saved<0?'多 '+(-saved)+' m':'等长'};
  }).sort((a,b)=>a.start-b.start);
  cache.set(track,entries);

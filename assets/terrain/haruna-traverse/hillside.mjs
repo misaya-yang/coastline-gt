@@ -70,6 +70,7 @@ export async function installCuts(T,group,{field,index,reservations,wet,low}){
    if(!g)return null;
    const mesh=new T.InstancedMesh(g,material,poses.length);
    mesh.name='Twin Ridges / rooted andesite joints';
+   if(!lod&&!low)mesh.userData.farRock=true;
    mesh.receiveShadow=true;mesh.castShadow=!!lod;mesh.visible=false;
    mesh.userData.groundOccluder=!lod;
    for(const [k,[pose,tint]] of poses.entries()){

@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
 // Mixed cedar stands, broadleaf regeneration, and bamboo-grass colonies on
 // the fictional Akina route. Related photographs and CC0 atlas credits live
 // in haruna-CREDITS.md.
@@ -677,6 +678,7 @@ export function installHarunaWoods(T, parent, plantings, { low = false, ridgeTra
       const material = grass ? bamboo : kind ? broadleaf : bark;
       const mesh = new T.InstancedMesh(geometry, material, plants.length);
       mesh.name = grass ? 'Haruna bamboo-grass / culms and foliage' : 'Haruna broadleaf / ' + (kind ? 'sprigs' : 'rooted stems');
+      if (!grass && !kind) registerTrunks(mesh, null, geometry, 'sapling');
       mesh.visible = false;
       mesh.receiveShadow = true;
       root.add(mesh);

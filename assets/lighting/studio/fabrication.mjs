@@ -40,7 +40,7 @@ export function decodeFabrication(T,buffer,{light=false}={}){
       roughness:.87,envMapIntensity:.32}),
     new T.MeshStandardMaterial({name:'Galvanized steel and dark anodised trim',color:light?0xffffff:0xb9b9b6,
       vertexColors:true,roughness:.57,metalness:.27,envMapIntensity:.26}),
-    new T.MeshBasicMaterial({name:'Etched glass and opal diffusers',color:light?0xc5c9c5:0x91989d,vertexColors:true}),
+    new T.MeshBasicMaterial({name:'Etched glass and opal diffusers',color:light?0xffffff:0xd4dce1,vertexColors:true}),
     new T.MeshBasicMaterial({name:'Footprint occlusion',vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,
       polygonOffsetFactor:-1,polygonOffsetUnits:-1}),
   ];
@@ -58,6 +58,11 @@ export function decodeFabrication(T,buffer,{light=false}={}){
       float serviceBay=exp(-length((wallSurface.xz-vec2(-14.,-12.)))*.22);
       float deliveryBay=exp(-length((wallSurface.xz-vec2(12.,14.)))*.19);
       totalEmissiveRadiance+=diffuseColor.rgb*(.148+.19*lowWall+.38*max(serviceBay,deliveryBay)*lowWall);
+    `).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      float sill=smoothstep(0.,.54,wallSurface.y);
+      reflectedLight.directDiffuse*=.56+.44*sill;
+      reflectedLight.indirectDiffuse*=.38+.62*sill;
     `);
   };
   batches.forEach(({xyz,normal,color,indices},i)=>{

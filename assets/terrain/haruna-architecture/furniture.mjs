@@ -1,5 +1,6 @@
 import {canLoadCoastal,coastalTexture} from '../coastal-scans.mjs';
 import {finishSignPanels} from '../../track/road-sign-art.mjs';
+import {hinge} from '../../../src/world/roadside-posts.mjs';
 
 export function harunaPanelSites(track, ground) {
   const sites=[];
@@ -47,18 +48,21 @@ export async function installHarunaSigns(T,parent,track,ground) {
   const bolt=new T.CylinderGeometry(.011,.011,.023,6).rotateX(Math.PI/2);
   const part=new T.Object3D(),anchor=new T.Object3D(),combined=new T.Matrix4();
   const bins=new Map();
+  let joint=null,index=0;
   function add(name,geometry,material,x,y,z,sx,sy,sz,roll=0) {
     part.position.set(x,y,z);part.scale.set(sx,sy,sz);part.rotation.z=roll;part.updateMatrix();
     combined.multiplyMatrices(anchor.matrix,part.matrix);
     if (!bins.has(material)) bins.set(material,new Map());
     const group=bins.get(material);
     if (!group.has(geometry)) group.set(geometry,{name,instances:[]});
-    group.get(geometry).instances.push(combined.clone());
+    group.get(geometry).instances.push([combined.clone(),joint]);
   }
 
   for (const {x,y,z,yaw,height:h,kind,hand} of harunaPanelSites(track,ground)) {
     anchor.position.set(x,y,z);anchor.rotation.y=yaw;anchor.updateMatrix();
+    joint=null;
     add('Cast footing',foot,base,0,-.11,0,1,1,1);
+    joint=hinge(T,track,'haruna:panel:'+index++,[x,y,z],h+.191,[[x,z,.037]],'sign');
     add('Galvanised capped post',pole,zinc,0,h*.5-.019,0,1,h+.42,1);
     const diamond=kind==='winding',w=diamond?.92:1.05,length=diamond?.92:.50;
     const shell=diamond?.650:w;
@@ -73,7 +77,9 @@ export async function installHarunaSigns(T,parent,track,ground) {
   }
   for(const [material,geometries] of bins)for(const [geometry,bin] of geometries) {
     const mesh=new T.InstancedMesh(geometry,material,bin.instances.length);mesh.name=bin.name;
-    for (const [i,m] of bin.instances.entries())mesh.setMatrixAt(i,m);
+    for (const [i,[m,owner]] of bin.instances.entries()){
+      mesh.setMatrixAt(i,m);owner?.mount(mesh,i);
+    }
     mesh.computeBoundingSphere();mesh.receiveShadow=true;
     root.add(mesh);
   }

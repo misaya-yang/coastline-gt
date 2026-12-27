@@ -79,3 +79,82 @@ export function alignPursuit(want,target,state,speed){
  want.y+=((want.x-state.x)*sx+(want.z-state.z)*sz)*.82*running;
  target.y+=((target.x-state.x)*sx+(target.z-state.z)*sz)*.82*running;
 }
+
+function smooth(a,b,v){
+ const t=Math.min(1,Math.max(0,(v-a)/(b-a)));
+ return t*t*(3-2*t);
+}
+
+// A road preview is useful while the nose is following the occupied lane.
+// Once the driver leaves it, the nearest spline can be tens of metres away,
+// or even on another level. Release the whole bearing, including elevation.
+export function roadPreview(state,width){
+ const edge=state.roadWidth??width;
+ const aligned=Math.cos(state.yaw-state.roadYaw);
+ return .29*(1-smooth(.8*edge,edge+2.4,Math.abs(state.lateral)))*
+  smooth(.36,.87,aligned)*smooth(-2,0,state.speed);
+}
+
+// Clip the sight line from the cabin to the boom tip against the same real
+// cross sections as the body. A small radius keeps the lens out of bark and
+// mortar. A plan overlap alone would retract it under bridges or above kerbs.
+const clearance=.28;
+function entry(o,x,y,z,dx,dy,dz,lengthSq){
+ let a=0,b=1;
+ if(Math.abs(dy)<1e-6){
+  if(y<o.minY-clearance||y>o.maxY+clearance)return 1;
+ }else{
+  const lo=(o.minY-clearance-y)/dy,hi=(o.maxY+clearance-y)/dy;
+  a=Math.max(a,Math.min(lo,hi));b=Math.min(b,Math.max(lo,hi));
+  if(a>b)return 1;
+ }
+ if(o.radius){
+  const u=o.x-x,v=o.z-z,along=u*dx+v*dz,cross=u*dz-v*dx;
+  const disc=(o.radius+clearance)**2*lengthSq-cross*cross;
+  if(disc<0)return 1;
+  const span=Math.sqrt(disc);
+  a=Math.max(a,(along-span)/lengthSq);b=Math.min(b,(along+span)/lengthSq);
+ }else{
+  const planes=o.planes;
+  for(let i=0;i<planes.length;i+=3){
+   const nx=planes[i],nz=planes[i+1],rate=nx*dx+nz*dz;
+   const gap=planes[i+2]+clearance-nx*x-nz*z;
+   if(Math.abs(rate)<1e-7){if(gap<0)return 1;}
+   else if(rate<0)a=Math.max(a,gap/rate);
+   else b=Math.min(b,gap/rate);
+   if(a>b)return 1;
+  }
+ }
+ return a<=b?a:1;
+}
+
+// Only the displayed pose is shortened. Keep the underlying orbit intact
+// and let the tip return gradually when pulling out from under an obstacle.
+export function createPursuitGuard(){
+ const solids=[],bounds={};
+ let reach=1;
+ return (eye,aim,state,track,dt,cut)=>{
+  const {x,y,z,roadYaw}=state,dx=eye.x-x,dz=eye.z-z;
+  const span=dx*dx+dz*dz,anchor=y+.72;
+  let free=1;
+  const across=dx*Math.cos(roadYaw)-dz*Math.sin(roadYaw);
+  const width=state.roadWidth??track.width;
+  if(track.worldSolids&&span>.01&&Math.abs(state.lateral)+Math.abs(across)>width-1.4){
+   bounds.minX=Math.min(x,eye.x)-clearance;bounds.maxX=Math.max(x,eye.x)+clearance;
+   bounds.minZ=Math.min(z,eye.z)-clearance;bounds.maxZ=Math.max(z,eye.z)+clearance;
+   track.worldSolids.query(bounds,solids);
+   for(const o of solids)free=Math.min(free,entry(o,x,anchor,z,dx,eye.y-anchor,dz,span));
+   solids.length=0;
+  }
+  reach=cut||free<=reach?free:free+(reach-free)*Math.exp(-5*dt);
+  if(reach>.999){reach=1;return;}
+  reach=Math.max(.08,reach);
+  eye.x=x+reach*dx;eye.z=z+reach*dz;
+  // Trade setback for elevation when the bumper is against a wall.
+  // Looking at the former distant aim point here would lose the whole car.
+  const rise=1-smooth(.28,1,reach),centre=1-smooth(.69,1,reach);
+  eye.y+=Math.max(0,y+6.15-eye.y)*rise;
+  aim.x+=(x-aim.x)*centre;aim.z+=(z-aim.z)*centre;
+  aim.y+=(anchor-aim.y)*centre;
+ };
+}

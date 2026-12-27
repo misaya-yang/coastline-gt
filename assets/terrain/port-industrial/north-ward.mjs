@@ -28,7 +28,10 @@ const frontage=[
  {key:'Bonded intake',side:1,start:1533,end:1773,near:21.8,edge:45.3,open:[[1548,1581],[1624,1671],[1711,1744]],style:'receiving'},
  {key:'Inlet light freight',side:-1,start:1594,end:1858,near:15.6,edge:42.8,open:[[1628,1665],[1711,1753],[1809,1842]],style:'industrial'},
  {key:'Northern interchange loop',side:1,start:1779,end:2042,near:16.9,edge:40.9,open:[[1789,1822],[1911,1946],[1990,2023]],style:'forklift'},
- {key:'Customs and outbound cold chain',side:-1,start:1871,end:2119,near:16.7,edge:43.7,open:[[1912,1950],[1997,2046],[2071,2105]],style:'receiving'},
+ // The outbound ramp crosses the old lower siding. Finish each end as
+ // an access instead of laying a continuous loading deck through the ramp.
+ {key:'Customs and outbound cold chain',side:-1,start:1871,end:2025,near:16.7,edge:43.7,open:[[1912,1950],[1997,2025]],style:'receiving'},
+ {key:'Customs and outbound cold chain',side:-1,start:2071,end:2119,near:16.7,edge:43.7,open:[[2071,2105]],style:'receiving'},
  {key:'Town-side cargo inspection',side:1,start:2049,end:2261,near:16.05,edge:41.2,open:[[2067,2108],[2177,2206],[2223,2250]],style:'historic'}
 ];
 

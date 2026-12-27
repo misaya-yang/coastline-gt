@@ -1,4 +1,6 @@
 // Axle-centred metres, measured from the licensed R8 Type 42 and AMG C190 shells.
+// Coastline GT fitted the gauge backing and extended the CC BY 4.0 Audi
+// inner roof contour from lotus_overlord's donor. See SPORT-CREDITS.md.
 export const specs = {
   r8: {
     eye: [.322, .983, .132], fov: 61, pitch: -.063, ratio: 12.8, glass: 'r8 / body / glass',
@@ -37,7 +39,7 @@ import {addDial, digit, rectangularVent, rounded, skinSurface, turbine, wheelRig
 
 const fits = {
   r8: { centre: [.322, .716, .568], radius: .163, tilt: .267,
-    gauge: [.322, .884, .736], dash: .798, upper: .823, mirror: [.012, 1.103, .655] },
+    gauge: [.322, .870, .736], dash: .798, upper: .823, mirror: [.012, 1.103, .655] },
   amggt: { centre: [.345, .746, -.100], radius: .162, tilt: .243,
     gauge: [.345, .895, .040], dash: .118, upper: .844, mirror: [.024, 1.103, .035] },
 };
@@ -158,20 +160,29 @@ function dash(T, kit, model, fit) {
   const brow = [[-.178,-.062,.016],[-.165,.004,-.011],[-.130,.044,-.027],
     [-.076,.067,-.037],[0,.071,-.043],[.077,.067,-.037],[.129,.048,-.024],
     [.164,.008,-.010],[.176,-.064,.020]];
-  skinSurface(T,kit,brow,'binnacle',([x,top,depth],t) => {
-    const v=(t+1)/2;
-    const taper=amg?.015:.027;
+  const span=amg?.153:.174, taper=amg?.015:.027;
+  function surround([x,top,depth],v) {
     return [gx+x*(1-taper*v),gy+top+.014*Math.sin(v*Math.PI)-v*v*.035,
-      gz+depth-.027+v*(amg?.153:.174)];
-  });
+      gz+depth-.027+v*span];
+  }
+  skinSurface(T,kit,brow,'binnacle',(row,t)=>surround(row,(t+1)/2));
+  // Close the well behind the two gauge barrels. Without the backing the
+  // lower windshield, cowl and hood show through the instrument recess.
+  const back=[],faces=[];
+  for(const [i,row] of brow.entries()){
+    const [x,y,z]=surround(row,(.042-row[2])/span);
+    back.push(x,y,z,x,gy-.075,z);
+    if(i){const n=i*2;faces.push(n-2,n-1,n,n,n-1,n+1);}
+  }
+  kit.append('well',back,faces);
   kit.cord('thread',brow.map(([x,top,depth])=>[gx+x,gy+top-.001,gz+depth-.030]),.00135);
   if (!amg) {
     // The Type 42's monoposto crescent comes down into the console.
     kit.cord('fascia',[[.640,.695,.623],[.611,.812,.638],[.558,.888,.668],
-      [.478,.922,.698],[.330,.949,.719],[.193,.919,.698],[.133,.826,.661],
+      [.478,gy+.038,.698],[.330,gy+.065,.719],[.193,gy+.035,.698],[.133,.826,.661],
       [.075,.741,.613],[.044,.674,.544]],.0132);
     kit.cord('alloy',[[.643,.693,.614],[.615,.81,.626],[.561,.883,.655],
-      [.477,.920,.683],[.332,.943,.705],[.198,.916,.682],[.140,.824,.647],
+      [.477,gy+.036,.683],[.332,gy+.059,.705],[.198,gy+.032,.682],[.140,.824,.647],
       [.080,.741,.602]],.0018);
   }
 }
@@ -189,7 +200,7 @@ function r8Liner(kit,skin) {
       const x=(p.getX(a)+p.getX(b)+p.getX(c))/3;
       const y=(p.getY(a)+p.getY(b)+p.getY(c))/3;
       const z=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
-      const header=y>1.128 && y<1.224 && z>.461 && z<.713 && Math.abs(x)<.66;
+      const header=y>1.128 && y<1.224 && z>.202 && z<.713 && Math.abs(x)<.66;
       const withinJamb=Math.max(Math.abs(p.getX(a)),Math.abs(p.getX(b)),Math.abs(p.getX(c)))<.802;
       const pillar=withinJamb && y>.845 && y<1.178 && z>.363 && z<1.064 &&
         Math.abs(x)>.51+(1.14-y)*.34;
@@ -212,16 +223,10 @@ function screen(T,kit,{x,y,z,width,height,top=false,tilt=0}) {
   place('binnacle',rounded(T,width,height,.031,.016),0,0,0);
   place('alloy',rounded(T,width-.005,height-.006,.018,.012),0,0,-.010);
   place('monitor',rounded(T,width-.013,height-.014,.011,.009),0,0,-.017);
-  place('ui',new T.BoxGeometry(width*.63,.0018,.0008),0,height*.27,-.0275);
-  if(top){
-    for (const [i,yy] of [-.013,-.026,-.038].entries()) {
-      place(i===1?'accent':'ui',new T.BoxGeometry(width*(.42-i*.08),.0026,.0008),
-        width*.11,yy,-.0275);
-    }
-    digit(kit,2,x+width*.28,y-.014,z-.028,.012,'ui');
-    for (const t of [-.34,-.23,-.12])place('ui',new T.BoxGeometry(.0045,.014,.001),
-      width*.253,height*t,-.028);
-  } else {
+  // The C190 top screen receives its live speed, gear and shift-light mesh
+  // at the driver mount. Leave the glass clear of the static radio graphic.
+  if(!top){
+    place('ui',new T.BoxGeometry(width*.63,.0018,.0008),0,height*.27,-.0275);
     for (const [i,xx] of [-.057,-.034,-.010,.016,.039,.069].entries()) {
       place('ui',new T.BoxGeometry(.013,i%2?.0021:.0032,.0008),
         xx,-height*.26+(i%3)*.011,-.0275);
@@ -311,9 +316,9 @@ export function mount(T, skin, model) {
   addDial(T,kit,material,root,{x:x+spread,y,z,r:radius,range:amg?8000:10000,
     labels:amg?[0,1,2,3,4,5,6,7,8]:[0,1,2,3,4,5,6,7,8,9,10],kind:'tachometer',red:true});
   addDial(T,kit,material,root,{x:x-spread,y,z,r:radius,range:360,
-    labels:[0,40,80,120,160,200,240,280,320,360],kind:'speedometer'});
+    labels:[0,60,120,180,240,300,360],kind:'speedometer'});
   kit.solid('monitor',rounded(T,.040,.060,.011,.004),x,y,z+.004);
-  kit.solid('ui',new T.BoxGeometry(.022,.002,.001),x,y-.011,z-.004);
+  if(amg)kit.solid('ui',new T.BoxGeometry(.022,.002,.001),x,y-.011,z-.004);
   const gear=new T.Group();
   gear.name=model+' / live gear readout';
   for (let i=0;i<=7;i++) {
@@ -345,6 +350,7 @@ export function mount(T, skin, model) {
   };
   root.visible=false;
   return {
+    gauge:fit.gauge,
     show(){set(true);},
     hide(){set(false);},
     dispose(){

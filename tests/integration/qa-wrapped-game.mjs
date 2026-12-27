@@ -785,6 +785,7 @@ if(process.env.COAST_QA_PRACTICE==='1'){
   const {createTrack}=await import(archiveURL('./src/world/track.mjs',base));
   const {PRACTICE_SECTIONS}=await import(archiveURL('./src/race/practice.mjs',base));
   const track=createTrack(T), before=new Map(store);
+  let coastalSeconds;
   const angular=a=>Math.atan2(Math.sin(a),Math.cos(a));
   for(const section of PRACTICE_SECTIONS){
     if(state().mode==='drive')click('pauseBtn');
@@ -816,12 +817,19 @@ if(process.env.COAST_QA_PRACTICE==='1'){
     if(nodes.has('cornerNote')){assert.ok(coachSeen,'corner note appeared on the actual approach');assert.equal(nodes.get('cornerNote').hidden,true,'corner note disappears after finish');assert.match(nodes.get('finishApex').textContent,/^\d+ km\/h$/);}
     assert.equal(state().practice.result.status,'baseline');
     assert.match(nodes.get('resultText').textContent,/首次干净过弯/,'results expose the comparison loop to the driver');
+    if(section.id==='coastal')coastalSeconds=state().time;
     console.log('Practice through real keyboard and HUD',section.id,state().time,state().practice.apexSpeed);
   }
   const practiceKeys=[...store.keys()].filter(k=>k.startsWith('coast-gt-practice-v1:'));
   assert.deepEqual(practiceKeys.length,3,'three bends use three isolated clean-sector records');
   for(const k of practiceKeys){const r=JSON.parse(store.get(k));assert.ok(r.time>r.apex&&r.apex>0);}
-  assert.deepEqual(new Map([...store].filter(([k])=>!k.startsWith('coast-gt-practice-v1:'))),before,'practice and its resets never write solo or grid data');
+  const tourKey='coast-gt-tour-v1';
+  const earned=JSON.parse(before.get(tourKey)??'{"version":1,"medals":{},"scores":{}}');
+  earned.medals['ginestre-0']={circuitId:'ginestre',carId:'930',layout:'classic',mode:'practice',
+   seconds:coastalSeconds,weather:'clear',section:'coastal',status:'baseline'};
+  before.set(tourKey,JSON.stringify(earned));
+  assert.deepEqual(new Map([...store].filter(([k])=>!k.startsWith('coast-gt-practice-v1:'))),before,
+   'practice only adds the completed coastal bronze to the tour, preserving prior scores, solo and grid bytes');
   click('soloBtn');click('startBtn');assert.equal(state().raceMode,'solo');
 }
 

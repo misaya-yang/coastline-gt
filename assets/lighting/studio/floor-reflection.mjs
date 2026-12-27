@@ -32,6 +32,10 @@ export function createStudioFloorReflection(T,renderer,{small=false,level=0}={})
   virtual.up.copy(up);virtual.lookAt(forward.add(virtual.position));
   virtual.updateMatrixWorld();
   virtual.projectionMatrix.copy(camera.projectionMatrix);
+  // Reflecting both forward and up reverses the camera's right vector.
+  // Reflect the optical centre as well. Otherwise an off-axis workshop
+  // crop can remove the very part of the floor underneath the near wheels.
+  virtual.projectionMatrix.elements[8]*=-1;
   matrix.copy(project).multiply(virtual.projectionMatrix).multiply(virtual.matrixWorldInverse);
 
   viewPlane.copy(clipPlane).applyMatrix4(virtual.matrixWorldInverse);

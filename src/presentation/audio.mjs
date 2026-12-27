@@ -10,6 +10,7 @@ import {mountVehicleCaptures} from '../../assets/audio/captures/loader.mjs';
 import {BANKS} from '../../assets/audio/sound/banks.mjs';
 import {mountNativeEngine} from '../../assets/audio/sound/native-engine.mjs';
 import {workshopSoundProfile} from '../workshop/sound-profile.mjs';
+import {mountRaceSound} from './race-sound.mjs';
 
 const TAU = Math.PI * 2;
 const MASTER = .46; // Mix headroom even on engines with no compressor implementation.
@@ -222,10 +223,17 @@ function makeGraph(ctx,bankSize,arcade,recordProfile,baseline,voice,allowFleetSa
   const boostGain=gain(0,master),boostJet=filter('lowpass',360,.65,boostGain);
   fallbackTyres.push(noiseSource(boostJet,.36));
   return {ctx,master,held,limiter,traction:null,fallbackTyres,engineCut,hitDuck,noise,banks,crankGain,crank,gearGain,gearMesh,intakeGain,intakeBp,
-    airGain,air,rollGain,roll,aggregateGain,aggregate,scrubGain,scrub,squealGain,squeal,boostGain,boostJet,collector,collectorGain,contact,recordedBark,recordedColour,recordedOut,
+    airGain,air,airHp,rollGain,roll,aggregateGain,aggregate,scrubGain,scrub,squealGain,squeal,boostGain,boostJet,collector,collectorGain,contact,recordedBark,recordedColour,recordedOut,
     wetGain,wetFilter,samples,fleetSamples,micGain,micFilter,captures,voice,orders,
     combustion,crankBody,textureLevel,textureBand,textureMix:low ? .56 : 1,intakeLp,turboAir,turboAirGain,
-    native,legacyEngine,legacySources};
+    native,legacyEngine,legacySources,transients:new Map()};
+}
+
+function fade(param,value,time,tau){
+  // cancelAndHold is not universal. Drop future ramps before releasing a cue.
+  if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(time);
+  else param.cancelScheduledValues(time);
+  param.setTargetAtTime(value,time,tau);
 }
 
 // A transient's nodes are stopped and released. Event gates in update()/cue() avoid per-frame allocation.
@@ -260,14 +268,20 @@ function transient(g, kind, amount=1, delay=0, pitch=1, side=0) {
     node.frequency.setValueAtTime(f*pitch,start);
     if(kind!=='tone')node.frequency.exponentialRampToValueAtTime(Math.max(23,f*.43*pitch),start+tail);
   }
-  const env=ctx.createGain();env.gain.setValueAtTime(.00001,start);
-  env.gain.linearRampToValueAtTime(Math.max(.0001,peak*amount),start+atk);
+  const env=ctx.createGain(),level=Math.max(.0001,peak*amount);
+  env.gain.value=.00001;env.gain.setValueAtTime(.00001,start);
+  env.gain.linearRampToValueAtTime(level,start+atk);
+  // The contact buffer already contains damped panel modes. Give the
+  // first rebound and a few cycles of the low body knock room to sound.
+  if(Object.hasOwn(g.contact,kind))env.gain.linearRampToValueAtTime(.53*level,start+tail*.34);
+  if(kind==='bump')env.gain.linearRampToValueAtTime(.37*level,start+.046);
   env.gain.exponentialRampToValueAtTime(.00001,start+tail);
   (shaped || node).connect(env);
   if(side&&typeof ctx.createStereoPanner==='function'){
-    panned=ctx.createStereoPanner();panned.pan.value=limit(side,-1,1)*.48;env.connect(panned);panned.connect(master);
+    panned=ctx.createStereoPanner();panned.pan.value=limit(side,-1,1)*.73;env.connect(panned);panned.connect(master);
   }else env.connect(master);
-  node.onended=()=>{node.disconnect();if(shaped)shaped.disconnect();if(panned)panned.disconnect();env.disconnect();};
+  g.transients.set(node,env.gain);
+  node.onended=()=>{g.transients.delete(node);node.disconnect();if(shaped)shaped.disconnect();if(panned)panned.disconnect();env.disconnect();};
   if(shaped)node.start(start,(((start*.723)%1)+1)*.38);else node.start(start);
   node.stop(start+tail+.02);
 }
@@ -288,23 +302,39 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
   let graph=null, muted=false, paused=false, block=false, timer=null;
   let rpm=tuning?.idle??900, load=0, lastGear=null, releaseArmed=false, prevImpact=0, nextHit=0, nextShift=0, nextLift=0,downBlip=0,spool=0;
   let boostLatch=false,boostBed=0,nextBoost=0,release=0,shiftBlink=0,boostAttack=0,pedalEnvelope=0;
-  let view='chase', nextLimit=0, wasShifting=false;
+  let view='chase', nextLimit=0, wasShifting=false, needsFrame=false;
   let lastHitSeverity=0,lastHitAt=-10;
   const cueAt=Object.create(null);
   // setTargetAtTime continues until complete. Don't queue thousands of identical
   // Web Audio automation points when idling on the grid or sustaining a note.
   const scheduled=new WeakMap(),gripOut={};
-  const slide=(param,value,tau=.055)=>{
+  const glide=(param,value,tau=.055)=>{
     const was=scheduled.get(param);if(was!=null&&Math.abs(value-was)<=Math.max(.000015,Math.abs(value)*.00007))return;
     scheduled.set(param,value);param.setTargetAtTime(value,graph.ctx.currentTime,tau);
   };
+  // Resuming can mean the very same corner, a stationary grid, or entirely
+  // different telemetry after driving muted. Settle old loop levels and pitch
+  // faster than the master fades in, only on that first live frame.
+  const catchUp=(param,value,tau=.055)=>glide(param,value,Math.min(tau,.004));
+  function interrupt(){
+    if(graph){
+      if(lastGear!==null)needsFrame=true;
+      graph.traction?.clear();graph.raceSound?.clear();graph.native?.clearEvents();
+      const now=graph.ctx.currentTime;
+      for(const [node,envelope] of graph.transients){
+        fade(envelope,0,now,.006);
+        node.stop(now+.045);
+      }
+      graph.transients.clear();
+    }
+    lastGear=null;releaseArmed=boostLatch=wasShifting=false;
+    prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;
+    lastHitSeverity=0;lastHitAt=-10;nextHit=nextShift=nextLift=nextBoost=nextLimit=0;
+  }
   const stopTimer=()=>{if(timer!==null){clearTimeout(timer);timer=null;}};
   const syncMaster=()=>{
     if (!graph) return;
-    const p=graph.master.gain, time=graph.ctx.currentTime;
-    // cancelAndHold is not universal. setTarget continues from the actual instantaneous value.
-    if (typeof p.cancelAndHoldAtTime==='function') p.cancelAndHoldAtTime(time); else p.cancelScheduledValues(time);
-    p.setTargetAtTime(muted||paused?0:MASTER*(arcade?.82:1),time,.018);
+    fade(graph.master.gain,muted||paused||needsFrame?0:MASTER*(arcade?.82:1),graph.ctx.currentTime,.018);
   };
   const resume=()=>{if(graph && graph.ctx.state==='suspended' && typeof graph.ctx.resume==='function') {
     try { return Promise.resolve(graph.ctx.resume()).then(()=>true,()=>false); } catch { return Promise.resolve(false); }
@@ -319,8 +349,8 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
     const escalates=t-lastHitAt>.038&&severity>=Math.max(.32,lastHitSeverity+.23,1.65*lastHitSeverity);
     if(severity<.055||(t<nextHit&&!escalates))return false;
     const side=limit(finite(details?.side),-1,1), material=details?.material;
-    const kind=material==='stone'||material==='wall'?'stone':
-      material==='car'?'body':details?.glancing===true||severity<.21?'glance':material==='rail'?'rail':'body';
+    const kind=material==='stone'||material==='wall'||material==='rock'||material==='building'?'stone':
+      material==='car'?'body':details?.glancing===true||severity<.21?'glance':material==='rail'||material==='pole'?'rail':'body';
     const size=Math.pow(severity,.67);
     const pitch=.92+.15*Math.sin(t*418.33)+.17*severity;
     nextHit=t+(kind==='glance'?.16:.23);lastHitAt=t;lastHitSeverity=severity;
@@ -359,7 +389,7 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
         if(graph!==g||tuning)return;
         void g.fleetSamples?.start();
         void g.captures?.start();
-        if(g.native)slide(g.legacyEngine.gain,1,.05);
+        if(g.native)glide(g.legacyEngine.gain,1,.05);
       };
       if(!g.native)startFallback();
       else if(!muted&&g.native.status==='unloaded'){
@@ -379,7 +409,7 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
       }
       return paused ? Promise.resolve(true) : resume();
     },
-    update(d={},dt=1/60,pickup) {
+    update(d={},dt=1/60,pickup,rivals) {
       if(!graph||paused||muted||!d||graph.ctx.state==='closed')return;
       const time=graph.ctx.currentTime, s=Math.abs(finite(d.speed)), h=limit(finite(dt,1/60),.001,.12);
       const sourceRpm=limit(finite(d.rpm,tuning?.idle??900),600,tuning?11050:9500), throttle=limit(finite(d.throttle),0,1);
@@ -390,6 +420,12 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
       const shoulder=limit(Math.max(finite(d.shoulderRatio,d.surface==='gravel'||d.surface==='grass'?1:0),finite(d.roadGravelRatio)),grass,1);
       const rough=Math.min(1,Math.max(shoulder-.32*grass,finite(d.roadRoughness)*.50)),boost=d.boostActive===false?0:limit(finite(d.boostAmount),0,1);
       const slip=limit(Math.abs(finite(d.slip)),0,1),impact=limit(finite(d.impact),0,1);
+      const slide=needsFrame?catchUp:glide;
+      if(needsFrame){
+        rpm=targetRpm;load=pedalEnvelope=throttle;prevImpact=impact;
+        spool=limit(finite(d.boostPressure),0,1);boostBed=boost;boostLatch=boost>.18;
+        needsFrame=false;syncMaster();
+      }
       const front=d.airborne?0:limit(finite(d.frontScrub),0,1),rear=d.airborne?0:limit(finite(d.rearScrub,slip),0,1);
       const g=graph;
       const nativeReady=g.native?.status==='ready';
@@ -465,8 +501,12 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
           nextLift=time+.54;
         }
       }
-      if(impact>.055&&impact>prevImpact+.04)hit({severity:impact,material:d.impactMaterial,side:Math.sign(finite(d.lateral))*.65});
+      if(impact>.055&&impact>prevImpact+.04)hit({severity:impact,material:d.impactMaterial,side:-Math.sign(finite(d.lateral))*.8});
       prevImpact=impact;
+      if(!g.raceSound&&(rivals?.length||d.railContact)){
+        g.raceSound=mountRaceSound(g.ctx,g.hitDuck,g.noise,g.aggregate.buffer,glide,{low,voice,native:g.native});
+      }
+      g.raceSound?.update(d,rivals,view);
       if(boost>.18&&!boostLatch&&s>2){
         boostLatch=true;
         if(time>=nextBoost){
@@ -507,7 +547,8 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
       const engineBrake=orders&&gear!==0?rolling*(1-up(.07,.41,throttle))*(1-downBlip)*
         up((tuning?.idle??voice.idle)*1.50,(tuning?.redline??voice.red)*.73,rpm):0;
       if(nativeReady){
-        g.native.update({rpm,redline:tach,load,engineBrake,boostPressure:spool,frontMounted,view,
+        const injection=d.boostActive&&!d.boostLocked&&!d.airborne?Math.min(boost,boostBed)*(d.shifting?.58:1):0;
+        g.native.update({rpm,redline:tach,load,engineBrake,boostPressure:spool,injection,frontMounted,view,
           pose:d,ground:low?null:reflectionSurface,stagedTurboRpm:tuning?tuning.stagedTurboRpm:orders.stagedTurboRpm},slide);
       }
       if(useLegacy){
@@ -610,11 +651,23 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
         slide(g.wetFilter.frequency,(1360+1550*speedNorm+510*film-710*loose)*(cabin?.61:1),.09);
         slide(g.wetGain.gain,(cabin?.013:.022)*rain+spray*(cabin?.56:1),d.airborne?.035:.083);
       }
-      const road=orders?listener.road:1;
-      slide(g.air.frequency,540+1250*speedNorm,.14);slide(g.airGain.gain,Math.min(.37,.27*speedNorm**1.68)*road,.17);
-      slide(g.roll.frequency,(285+260*speedNorm)*(1-rough)+(210+110*rolling)*rough,.10);
-      const grip=gripFoley(d,weather,gripOut);
-      slide(g.rollGain.gain,d.airborne?0:road*(rolling*(.026+speedNorm*.054)*(1+rough*1.65)+.046*rear*rolling),d.airborne?.035:.10);
+      // Aerodynamic pressure persists in a jump. Glass damps the high end
+      // more than the low-frequency buffeting around the cab and mirrors.
+      const road=orders?listener.road:1,cabin=view==='cockpit';
+      const airSpeed=Math.min(1.08,s/75),rush=up(25,72,s),crossflow=up(1,11,Math.abs(finite(d.sideSpeed)));
+      slide(g.airHp.frequency,(93+86*rush)*(cabin?.64:1),.14);
+      slide(g.air.frequency,(590+1520*airSpeed+780*rush+260*crossflow)*(cabin?.45:1),.12);
+      slide(g.airGain.gain,.269*airSpeed**1.86*(1+.24*crossflow)*(cabin?.61:view==='low'?1.10:1),.127);
+      // The tread atlas carries individual grains, skids and water. Below
+      // that, shape the existing unsprung broadband resonance by real load
+      // on the verge, road roughness and the measured gutter cut.
+      const groove=d.gutterContact?up(.003,.066,finite(d.gutterDepth)):0;
+      const corrugation=limit(finite(d.roadRoughness)-.055,0,1);
+      const rumble=1+limit(finite(d.suspensionTravel)*11,-.23,.23);
+      const rollingGain=(.026+speedNorm*.054)*(1+rough*1.65+.46*corrugation+1.12*groove)*(1-.39*grass);
+      slide(g.roll.frequency,(285+260*speedNorm)*(1-rough)+(210+110*rolling)*rough-68*grass-70*groove,.071);
+      slide(g.roll.Q,.50+.46*grass+1.09*groove,.061);
+      slide(g.rollGain.gain,d.airborne?0:road*rolling*(rollingGain*rumble+.046*rear),d.airborne?.035:groove?.024:.076);
       g.traction?.update(d,pickup,view,road);
       if(g.traction?.status==='ready'){
         // Retire the fallback oscillators once, after crossfading their tails.
@@ -624,6 +677,7 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
         }
         return;
       }
+      const grip=gripFoley(d,weather,gripOut);
       slide(g.aggregateGain.gain,grip.pebbles,.060);if(g.aggregate.playbackRate)slide(g.aggregate.playbackRate,grip.pebblePitch,.095);
       // Scrubbing the front on entry sounds airy; a stepped-out rear builds a
       // more tonal howl. Both die away on the soft shoulder rather than abruptly
@@ -646,12 +700,13 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
     get engineModel(){return voice?.label??'legacy';},
     get engineDonorId(){return voice?engineModelId:null;},
     mute(value) {
-      const m=!!value;if(muted===m)return;muted=m;if(m)graph?.traction?.clear();lastGear=null;releaseArmed=false;prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;boostLatch=false;syncMaster();
-      wasShifting=false;nextLimit=0;
+      const m=!!value;if(muted===m)return;muted=m;
+      if(m)interrupt();
+      syncMaster();
     },
     pause(value) {
-      const p=!!value;if(paused===p)return;paused=p;if(p)graph?.traction?.clear();lastGear=null;releaseArmed=false;prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;boostLatch=false;
-      wasShifting=false;nextLimit=0;
+      const p=!!value;if(paused===p)return;paused=p;
+      if(p)interrupt();
       stopTimer();syncMaster();
       if(!graph)return;
       if(paused){
@@ -675,20 +730,18 @@ export function createAudio({model,cylinders=12,turbo=false,arcade=false,recorde
       if(id==='skill-bank'){transient(graph,'tone',.28,0,1.32);transient(graph,'tone',.22,.07,1.59);}
       if(id==='finish'||id==='best'||id==='win'){[1,1.25,1.5,2].forEach((p,i)=>transient(graph,'tone',i===3?.70:.47,i*.092,p));}
       if(id==='reset'||id==='respawn'){
-        graph.traction?.clear();
-        lastGear=null;releaseArmed=false;prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;boostLatch=false;
-        wasShifting=false;lastHitSeverity=0;lastHitAt=-10;nextHit=nextShift=nextLift=nextBoost=nextLimit=0;
+        interrupt();
       }
     },
     dispose() {
       stopTimer();
       if(!graph)return;
-      const g=graph;graph=null;g.traction?.dispose();g.native?.dispose();g.fleetSamples?.dispose();g.samples?.dispose();g.captures?.dispose();
+      const g=graph;graph=null;g.raceSound?.dispose();g.traction?.dispose();g.native?.dispose();g.fleetSamples?.dispose();g.samples?.dispose();g.captures?.dispose();
       for(const n of [...g.held,...g.legacySources]){try{n.stop?.();n.disconnect();}catch{}}
       if(g.recordedBark){g.recordedOut.disconnect();g.recordedBark.disconnect();g.recordedColour.disconnect();}
       g.master.disconnect();g.limiter.disconnect();
       try{if(g.ctx.close)Promise.resolve(g.ctx.close()).catch(()=>{});}catch{}
-      rpm=900;load=0;lastGear=null;releaseArmed=false;prevImpact=downBlip=spool=boostBed=release=shiftBlink=boostAttack=pedalEnvelope=0;boostLatch=false;wasShifting=false;lastHitSeverity=0;lastHitAt=-10;nextHit=nextShift=nextLift=nextBoost=nextLimit=0;
+      interrupt();needsFrame=false;rpm=tuning?.idle??900;load=0;
       for(const k of Object.keys(cueAt))delete cueAt[k];
     }
   };

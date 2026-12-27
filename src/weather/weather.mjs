@@ -357,7 +357,11 @@ export function applyWeather(T,scene,terrain,track,{weather='clear',reducedEffec
   }
   a.addSky=ev=>{const o=ev?.child;if(o?.isMesh&&(o===terrain?.sky||o.renderOrder<=-9900)&&o!==a.cloud){val(o,'visible','ref',()=>false);}};
   a.addSky({child:terrain?.sky});for(const child of scene.children)a.addSky({child});scene.addEventListener('childadded',a.addSky);
-  function surface(o){const kind=coatKind(o?.name);if(!kind||!o?.isMesh||(!wet&&!snow))return;
+  function surface(o){
+   // A regional fork can own the only instance of its material. It has a
+   // local road name, not the main loop's historical mesh label.
+   const kind=o?.userData?.weatherCoat??coatKind(o?.name);
+   if(!kind||!o?.isMesh||(!wet&&!snow))return;
    const m=o.material;if(!m?.isMeshStandardMaterial||a.surfaces.has(m))return;a.surfaces.add(m);
    if(wet){
     if(physicalRain&&(kind==='road'||o.name.startsWith('Sealed road shoulder /'))&&

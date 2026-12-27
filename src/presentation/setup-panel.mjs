@@ -1,8 +1,9 @@
 import {fittedSpecs,savedSetup} from './workshop-specs.mjs';
 import {readStorage} from '../workshop/build.mjs';
 import {selectionHref,fillOptions,routeLayout,selectedGrip} from '../app/selection.mjs';
-import {CAR_CHARACTER,ROUTE_CHARACTER,ROUTE_DETAIL} from '../catalog/tour-profile.mjs';
+import {CAR_CHARACTER,ROUTE_CHARACTER,ROUTE_DETAIL,routeNote} from '../catalog/tour-profile.mjs';
 import {grandRoute} from '../../assets/track/grand-routes.mjs';
+import {regionalForks} from '../../assets/track/choices/index.mjs';
 import {VEHICLE_DYNAMICS} from '../driving/physics.mjs';
 import {WEATHER_CHOICES,weatherProfile} from '../weather/weather-profile.mjs';
 import {routeArt,routeGlyph,elevationGlyph,formatDistance,branchLegend} from './tour-graphics.mjs';
@@ -11,8 +12,9 @@ const SVG='http://www.w3.org/2000/svg';
 const weatherOptions=[{id:'clear',label:'晴'},{id:'rain',label:'雨'},{id:'fog',label:'雾'},{id:'dynamic',label:'动态'}];
 const timeOptions=[{id:'day',label:'白天',icon:'clear'},{id:'night',label:'夜间',icon:'night'}];
 const layouts=[{id:'classic',label:'经典线'},{id:'grand',label:'长线'}];
-const qualityOptions=[{id:'auto',label:'自动'},{id:'high',label:'高画质'},{id:'low',label:'低画质'},{id:'eco',label:'续航 · 30 FPS'}];
-const resolutionOptions=[{id:'auto',label:'自适应'},{id:'1080p',label:'1080p'},{id:'1440p',label:'1440p'},{id:'2160p',label:'2160p'},{id:'native',label:'固定原生'}];
+const qualityOptions=[{id:'auto',label:'自动选档'},{id:'eco',label:'兼容 · 节能'},{id:'standard',label:'标准'},{id:'high',label:'旗舰'}];
+const qualityChoice=q=>q==='low'?'eco':q??'auto';
+const resolutionOptions=[{id:'auto',label:'自适应'},{id:'720p',label:'720p'},{id:'1080p',label:'1080p'},{id:'1440p',label:'1440p'},{id:'2160p',label:'2160p'},{id:'native',label:'固定原生'}];
 const gripOptions=[{id:'classic',label:'经典'},{id:'advanced',label:'进阶'},{id:'wheel',label:'四轮动态'}];
 
 function add(doc,parent,tag,value,className){
@@ -68,7 +70,7 @@ function picker(doc,control,container,entries,draw,onChange){
   };
 }
 
-export function connectSetup(doc,el,put,catalog,selection,installed){
+export function connectSetup(doc,el,put,catalog,selection,installed,onSelect,onPreview){
   const dialog=el('setupDialog'),open=el('setupBtn'),apply=el('applySetup');
   const route=el('setupCircuit'),vehicle=el('setupCar'),weather=el('setupWeather'),time=el('setupTime');
   const layout=el('setupLayout'),forecast=el('setupForecast');
@@ -89,7 +91,7 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
   fillOptions(doc,forecast,forecasts,e=>e.id+' 号',String(selection.weatherSeed??1));
   fillOptions(doc,time,timeOptions,e=>e.label,initial.time);
   fillOptions(doc,lighting,[{id:'auto',label:'标准'},{id:'ultra',label:'增强 · Ultra'}],e=>e.label,selection.lighting??'auto');
-  fillOptions(doc,quality,qualityOptions,e=>e.label,selection.quality??'auto');
+  fillOptions(doc,quality,qualityOptions,e=>e.label,qualityChoice(selection.quality));
   fillOptions(doc,resolution,resolutionOptions,e=>e.label,selection.resolution??'auto');
   fillOptions(doc,grip,gripOptions,e=>e.label,selection.grip??'classic');
   put('routeCount',catalog.circuits.length+' 条赛道');put('carCount',catalog.cars.length+' 辆车');
@@ -104,7 +106,9 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
   function updateRouteCard(id,variant){
     const {button,figure,distance,marker}=routeCards.get(id);
     const art=routeArt(id,variant),grand=variant==='grand',supportsGrand=routeLayout(id,'grand',selection.scene);
-    const label=grand?(art.branches.length?'长线岔路':'长线'):supportsGrand?'有长线':art.branches.length?'岔路':'';
+    const longForks=supportsGrand&&(grandRoute(id)?.branches??regionalForks(id,'grand'));
+    const label=grand?(art.branches.length?'长线岔路':'长线'):art.branches.length?'岔路':
+      longForks?.length?'长线有岔':supportsGrand?'有长线':'';
     distance.textContent=formatDistance(art.length);
     marker.textContent=label||ROUTE_DETAIL[id]?.difficulty||'';
     marker.setAttribute('class',label?'setup-grand-available':'');
@@ -143,8 +147,7 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
   },refresh);
   const layoutDistances=new Map();
   const routeVariants=picker(doc,layout,el('setupLayoutCards'),layouts,(button,entry)=>{
-    add(doc,button,'span',entry.label);
-    layoutDistances.set(entry.id,add(doc,button,'strong'));
+    layoutDistances.set(entry.id,{entry,title:add(doc,button,'span',entry.label),distance:add(doc,button,'strong')});
   },refresh);
   const pickers=[routes,routeVariants,cars,choice(weather,'setupWeatherCards',weatherOptions),choice(time,'setupTimeCards',timeOptions)];
 
@@ -162,13 +165,13 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
     map.setAttribute('aria-label',label+'的赛道路线，圆点为起终点和检查点'+
       (forks?'，青色为 '+forks+' 条捷径':'')+(spurs?'，红叉为尽头':''));
     put('setupLengthLabel',art.branches.length?'主路':'全程');
-    branchLegend(doc,el('setupJunctions'),art.branches,entry.id==='akina');
+    branchLegend(doc,el('setupJunctions'),art.branches,entry.id==='akina'||entry.id==='alpine');
     put('setupRouteDistance',formatDistance(art.length));
     put('setupRouteRise',Math.round(art.rise)+' m');
     put('setupRouteLabel',label);
     put('setupRouteName',grand?.name??(sample?'FRUITA GORGE':entry.id==='akina'?'AKINA TOUGE':entry.name));
     put('setupRouteTerritory',detail?[detail.terrain,art.gravelFork?'柏油 / 砂石':detail.surface,detail.difficulty].join('  ·  '):'');
-    put('setupRouteCharacter',grand?.note??character?.note??'');
+    put('setupRouteCharacter',routeNote(entry.id,grand));
   }
   function updateCar(){
     const entry=car(),fitted=vehicleCards.get(entry.id)?.spec;
@@ -179,8 +182,15 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
     put('setupCarMass',spec?.kg??'—');
     put('setupCarRedline',spec?.red??'—');
     const pic=el('setupCarPhoto'),src=entry.preview?.front;
-    if(pic&&src&&pic.getAttribute('src')!==src)pic.setAttribute('src',src);
+    if(pic&&src&&pic.getAttribute('src')!==src){
+      // A pending decode may still display the previous model and paint.
+      pic.hidden=true;
+      pic.onload=()=>{if(pic.getAttribute('src')===src)pic.hidden=false;};
+      pic.setAttribute('src',src);
+    }
   }
+  let pickedTier=false;
+  quality.addEventListener('change',()=>{pickedTier=true;});
   function advancedOptions(){
     const driving=Object.fromEntries(assists.map(([key,control])=>[key,control.checked?undefined:false]));
     if(manual.checked)driving.manual=true;else driving.manual=undefined;
@@ -191,9 +201,14 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
     const note=el('setupGripNote');
     note.hidden=!needsAssists;
     note.textContent=mode==='wheel'?'当前辅助与换挡设置使用四轮动态。':'当前辅助与换挡设置使用进阶抓地。';
+    // Old low URLs have an uncapped clock and a 720p budget. Keep them
+    // intact across a car change, but honour the displayed 30 Hz economy
+    // tier when the user explicitly picks it or edits the raster target.
+    const target=resolution.value==='auto'?undefined:resolution.value;
+    const legacy=selection.quality==='low'&&quality.value==='eco'&&!pickedTier&&target===selection.resolution;
     return {...driving,grip:mode,
       lighting:lighting?.value==='ultra'?'ultra':undefined,
-      quality:quality.value==='auto'?undefined:quality.value,resolution:resolution.value==='auto'?undefined:resolution.value};
+      quality:legacy?'low':quality.value==='auto'?undefined:quality.value,resolution:target};
   }
   function revealAdvanced(show){
     panel.hidden=!show;advancedToggle.setAttribute('aria-expanded',String(show));
@@ -205,18 +220,20 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
       active.hidden=!light||!Array.isArray(size)||size.length!==2||!size.every(n=>n>0);
       if(!active.hidden){
         const raster=state.resolution==='fixed'?'固定':'自适应';
-        const economySelected=selection.quality==='low'||selection.quality==='eco';
-        const limited=state.limited&&!economySelected?'当前画质或显卡限制了所选设置，偏好已保留。':'';
+        const limited=state.limited?'当前画质或显卡限制了所选设置，偏好已保留。':'';
+        const tier=state.software?'软件绘制':({high:'旗舰',standard:'标准',eco:'兼容 · 节能',low:'兼容'}[state.quality]);
+        if(tier)quality.children[0].textContent='自动选档'+(!selection.quality?' · '+tier:'');
         put('setupActiveRendering',`当前绘制 ${size.join(' × ')}（${raster}），${light}。${limited}`);
       }
     }
     panel.scrollIntoView?.({block:'start'});quality.focus({preventScroll:true});
   }
   function refresh(){
-    const lightBudget=quality.value==='eco'||quality.value==='low';
+    const lightBudget=quality.value==='eco';
     if(lighting)lighting.disabled=lightBudget;
-    put('setupRenderingHint',lightBudget?'该档位使用自适应分辨率和轻量光照，固定分辨率和增强光照偏好会保留。':
-      '高画质可固定分辨率。增强光照提升阴影、近车反射和雾层精度。');
+    put('setupRenderingHint',lightBudget?'兼容档优先节能，建议自适应。超出设备上限时保留偏好，自动调整绘制尺寸。':
+      quality.value==='high'?'旗舰档保留高精度反射与远景。增强光照提升阴影与雾层精度。':
+      '标准档兼顾续航和远景。自适应会根据帧时间调整分辨率，固定分辨率可单独选择。');
     const akina=route.value==='akina';
     const supportsGrand=routeLayout(route.value,'grand',selection.scene)==='grand';
     el('setupLayoutGroup').hidden=!supportsGrand;
@@ -225,14 +242,25 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
     const dynamic=weather.value==='dynamic';
     if(forecast)forecast.hidden=!dynamic;
     const changedForecast=dynamic&&Number(forecast?.value)!==(selection.weatherSeed??1);
-    const preferencesChanged=changedForecast||Object.entries(advancedOptions()).some(([key,value])=>selection[key]!==value);
-    apply.disabled=!preferencesChanged&&vehicle.value===initial.vehicle&&route.value===initial.route&&layout.value===initial.layout&&weather.value===initial.weather&&(!akina||time.value===initial.time);
+    const preferences=advancedOptions();
+    const preferencesChanged=changedForecast||Object.entries(preferences).some(([key,value])=>selection[key]!==value);
+    const samePlace=!changedForecast&&route.value===initial.route&&layout.value===initial.layout&&weather.value===initial.weather&&(!akina||time.value===initial.time);
+    const renderChanged=['resolution','quality','lighting'].some(key=>preferences[key]!==selection[key]);
+    const local=samePlace&&!renderChanged;
+    apply.disabled=!preferencesChanged&&samePlace&&vehicle.value===initial.vehicle;
+    put('applySetup',onSelect&&local&&!apply.disabled?(vehicle.value===initial.vehicle?'应用驾驶设置':'原地换车'):'载入所选组合');
+    onPreview?.(local&&vehicle.value!==initial.vehicle?{...selection,...preferences,carId:vehicle.value}:null);
     put('weatherNote',weather.value==='clear'?'干燥路面':weatherProfile(weather.value).note);
     if(activeRoute!==route.value||activeLayout!==layout.value){
       if(activeLayout==='grand'&&(activeRoute!==route.value||layout.value!=='grand'))updateRouteCard(activeRoute,'classic');
       if(layout.value==='grand')updateRouteCard(route.value,'grand');
       if(supportsGrand&&activeRoute!==route.value){
-        for(const [variant,distance] of layoutDistances)distance.textContent=formatDistance(routeArt(route.value,variant).length);
+        for(const {entry,title,distance} of layoutDistances.values()){
+          const art=routeArt(route.value,entry.id);
+          const count=art.branches.filter(b=>!b.deadEnd).length;
+          title.textContent=entry.label+(count?' · '+count+' 条捷径':'');
+          distance.textContent=formatDistance(art.length);
+        }
       }
       updateRoute();activeRoute=route.value;activeLayout=layout.value;
     }
@@ -245,12 +273,13 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
   open.disabled=false;
   open.addEventListener('click',()=>{
     if(dialog.open)return;
+    pickedTier=false;
     // Draw once on entry, never during driving. The number is selectable
     // before launch and remains in the URL for repeat attempts.
     if(forecast)forecast.value=String(selection.weatherSeed??(1+Math.floor(Math.random()*9)));
     route.value=initial.route;layout.value=initial.layout;vehicle.value=initial.vehicle;weather.value=initial.weather;time.value=initial.time;
     if(lighting)lighting.value=selection.lighting??'auto';
-    quality.value=selection.quality??'auto';resolution.value=selection.resolution??'auto';grip.value=selection.grip??'classic';
+    quality.value=qualityChoice(selection.quality);resolution.value=selection.resolution??'auto';grip.value=selection.grip??'classic';
     for(const [key,input] of assists)input.checked=selection[key]!==false;
     manual.checked=selection.manual===true;revealAdvanced(false);
     for(const item of pickers)item.mount();
@@ -259,13 +288,17 @@ export function connectSetup(doc,el,put,catalog,selection,installed){
     routes.focus();
   });
   el('cancelSetup').addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>open.focus());
+  dialog.addEventListener('close',()=>{onPreview?.(null);open.focus();});
   // Escape closes natively. Keep the global driving keys outside the picker.
   dialog.addEventListener('keydown',e=>e.stopPropagation());
   dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
   apply.addEventListener('click',()=>{
     if(apply.disabled)return;
-    window.location.assign(selectionHref(catalog,{...selection,...advancedOptions(),carId:vehicle.value,circuitId:route.value,layout:layout.value,
-      weather:weather.value,weatherSeed:forecast?.value,time:route.value==='akina'&&(time.value==='day'||selection.time)?time.value:undefined}));
+    const next={...selection,...advancedOptions(),carId:vehicle.value,circuitId:route.value,layout:layout.value,
+      weather:weather.value,weatherSeed:forecast?.value,time:route.value==='akina'&&(time.value==='day'||selection.time)?time.value:undefined};
+    if(!onSelect)return window.location.assign(selectionHref(catalog,next));
+    dialog.close();
+    onSelect(next);
   });
+  return setup=>{installed=setup;initial.vehicle=selection.carId;};
 }

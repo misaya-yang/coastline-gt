@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
 import {ginestreTreeSet} from './ginestre-crowns.mjs';
 import {noteCanopy} from '../../src/render/ground-cover.mjs';
 
@@ -105,6 +106,7 @@ export async function mountGinestreNorthFields(T,parent,plants,{low=false}={}) {
      if(i===1)model.setColorAt(j,tone.setRGB(.76+.23*p.age,.83+.16*p.age,.76+.17*p.age));
     }
     model.name=i===0?'Ronchi grove / trunks and branch forks':'Ronchi grove / needle and leaf sprays';
+    if(!i&&index===(low?2:0))registerTrunks(model);
     model.castShadow=shadows;
     model.receiveShadow=true;
     model.userData.groundOccluder=false;

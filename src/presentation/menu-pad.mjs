@@ -54,6 +54,17 @@ export function menuPad(pad,down,scope,home){
  else if(down===0&&doc.activeElement===doc.body)home?.click();
  else if(down===0||down>=12&&down<=15)navigate(scope,down,home);
 }
+// A and B confirm or leave a menu but are also the handbrake and boost.
+// Consume the menu press through release. A paused scene ticks less often
+// than the controller, so sample this on the menu poll, not the paint tick.
+export function padDriveButtons(){
+ let consumed=0;
+ return (pad,driving)=>{
+  const down=(pad?.buttons?.[0]?.value>.5?1:0)|(pad?.buttons?.[1]?.value>.5?2:0);
+  consumed=driving?consumed&down:down;
+  return down&~consumed;
+ };
+}
 export function padEdges(){
  let held=0,repeat=0;
  return (pad,now)=>{

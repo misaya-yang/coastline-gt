@@ -29,14 +29,14 @@ export function createPractice(track,{storage,key}={}){
  const state={};
  const reset=()=>{
   previous=section.start;maxSpeed=0;apexDistance=Infinity;apexTime=null;reason='';
-  Object.assign(state,{time:0,progress:section.start,lapProgress:0,done:false,best:null,newBest:false,next:0,resetS:section.start,wrongWay:false,impact:false,maxSlip:0,peakSpeed:0,apexKmh:null,result:null});
+  Object.assign(state,{time:0,progress:section.start,lapProgress:0,done:false,missedGate:null,best:null,newBest:false,next:0,resetS:section.start,wrongWay:false,impact:false,maxSlip:0,peakSpeed:0,apexKmh:null,result:null});
  };
  reset();
  return {
   state,get start(){return section.start},get section(){return section},get marks(){return [section.end]},
   choose(id){section=sections.find(x=>x.id===id)??sections[0];reset();},
   reset,
-  relocate(s){previous=wrap(s,track.length);reason='skip';},
+  relocate(s){previous=wrap(s,track.length);state.missedGate=null;reason='skip';},
   ghost(){return null},
   update(dt,car){
    if(state.done||!Number.isFinite(dt)||dt<=0)return;
@@ -53,11 +53,16 @@ export function createPractice(track,{storage,key}={}){
    if(!reason&&Math.abs(car.lateral)>track.width+.2)reason='offroad';
    if(apexTime===null&&ds>0&&ds<5&&previous<section.apex&&s>=section.apex)
     apexTime=state.time+dt*(section.apex-previous)/ds;
-   const crossing=!car.branchId&&ds>0&&ds<5&&previous<section.end&&s>=section.end&&Math.abs(car.lateral)<=track.width;
+   const reached=ds>0&&ds<5&&previous<section.end&&s>=section.end;
+   const crossing=reached&&!car.branchId&&Math.abs(car.lateral)<=track.width;
+   // Crossing outside the gate is not a completed drill. Tell the player
+   // how to retry instead of silently timing the rest of the circuit.
+   if(s<section.end||crossing)state.missedGate=null;
+   else if(reached){state.missedGate=section.end;reason||='offroad';}
    const fraction=crossing?(section.end-previous)/ds:1;
    state.wrongWay=movingWrongWay(ds,dt,car.speed);previous=s;
    state.time+=dt*fraction;state.progress=s;
-   state.lapProgress=Math.max(0,Math.min(1,(s-section.start)/(section.end-section.start)));
+   state.lapProgress=Math.max(0,Math.min(state.missedGate==null?1:.99,(s-section.start)/(section.end-section.start)));
    if(contact)state.impact=true;
    const fromApex=Math.abs(s-section.apex);
    if(fromApex<22&&Math.abs(car.lateral)<=track.width){

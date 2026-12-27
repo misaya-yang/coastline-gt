@@ -5,6 +5,7 @@ import meta from './meta.mjs';
 import {coachwork} from '../surface-finish.mjs';
 import {roadCabin930} from '../cabins/porsche-trim.mjs';
 import {refit930Headlamps,make930Headlamps} from './headlamps.mjs';
+import {remove930Aerial} from './aerial.mjs';
 import {cabinSurface,laminatedGlazing,layeredEnamel} from '../optical-materials.mjs';
 const BASE=new URL('./',import.meta.url);
 const geometryCache=new WeakMap(),textureCache=new WeakMap();
@@ -42,6 +43,7 @@ function geometry(T,progressive) {
     g.setAttribute('position',new T.BufferAttribute(p,3));
     g.setAttribute('normal',new T.BufferAttribute(n,3,true));g.setAttribute('uv',new T.BufferAttribute(uv,2,true));
     g.setIndex(new T.BufferAttribute(e.w?new Uint32Array(raw,e.i,e.l):new Uint16Array(raw,e.i,e.l),1));
+    if(e.g==='body'&&(e.m===1||e.m===6))remove930Aerial(T,g,e.m===1?'chrome':'cap');
     g.computeBoundingBox();g.computeBoundingSphere();(groups[e.g]??=[]).push({g,m:e.m});
    }
    groups.headlamps=refit930Headlamps(T,groups.body);

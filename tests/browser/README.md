@@ -31,6 +31,23 @@ python3 "$capture" --output "$out/grid" --live rivals --only 4
 
 `--live` 保留浏览器时钟和页面合成，包括菜单、仪表和倒计时。WebM 的编码帧率不能用于测性能。`--bends`、`--section`、`--quarter`、`--load`、`--live` 与 `--lap` 由 `line-driver.js` 读取弯道前方曲率和实时车况，向原输入接口提供虚拟摇杆和踏板值。游戏掌握车辆位置、碰撞、天气、计时和检查点。
 
+## 同输入复测与原地换车
+
+```sh
+python3 tests/browser/keyboard-bends.py --output "$out/keys"
+python3 tests/browser/keyboard-bends.py --line attack --output "$out/keys"
+python3 tests/browser/keyboard-bends.py --line early --output "$out/keys"
+python3 tests/browser/keyboard-bends.py --line lap --output "$out/keys"
+python3 tests/browser/car-change.py --output "$out/change"
+python3 tests/browser/device-fallback.py --output "$out/software"
+```
+
+前四条通过 Chrome 发送真实键盘事件，固定动画回调间隔。脚本从发车位或练弯入口启动，不修改车辆位姿。以每秒 60 拍记录输入，例如 `156w,48as` 表示 W 持续 2.6 秒，接着 A 和 S 同按 0.8 秒。用 `--baseline` 在旧版本记录相同的按键，中途失误也会保留下来。对比输入时间时要同时看里程，碰撞后两台车的位置会分开。金雀花的进攻跑法在长弯提早卸油再回正，`early` 则演示抢先打方向仍会出界。帧率另用 `endurance.py` 量实际时间。
+
+加上 `--line lap` 后，F40 沿经典线跑完五道门，出最后一个弯按下氮气。脚本核对接触与离道、结算、回车重开和刷新后保留的最佳成绩。
+
+原地换车脚本依次验证装配失败后仍可驾驶、八台车的图形上下文与成绩槽、车库返回及原地改装。测试会刻意让首个 GT-R 请求失败一次。软件绘制脚本在单独的 Chrome 进程中模拟缺少 WebGL 2 和仅有 SwiftShader 的情况。硬件性能需要另外实测。
+
 ## 冷启动、帧间隔与整圈
 
 ### 选图、选车与天气时间
@@ -260,6 +277,23 @@ python3 tests/browser/junction-drive.py --url "$base" --output "$out/shower" --r
 python3 tests/browser/junction-drive.py --url "$base" --circuit akina --layout grand --time day --output "$out/ridges" --runs main shortcuts --hz 15 --width 1120
 ```
 
+<a id="solid-contact"></a>
+## 路外实物与可折标杆
+
+以下脚本使用 Chrome WebGL 2。第一条读取旧包，其余读取本地候选版。两份静态包各用独立端口，输出放在仓外。
+
+```sh
+out=/tmp/coast-contacts
+python3 tests/browser/solid-drive.py --url http://127.0.0.1:8089 --baseline --output "$out/before"
+python3 tests/browser/solid-drive.py --url http://127.0.0.1:8090 --output "$out/after"
+python3 tests/browser/solid-drive.py --url http://127.0.0.1:8090 --quality eco --output "$out/eco"
+python3 tests/browser/roadside-posts.py --url http://127.0.0.1:8090 --output "$out/posts"
+```
+
+`solid-drive.py` 在道路中心静止起步，初始里程由脚本设置一次。键盘按住 W 和 N，穿过护栏开口，撞停后按 S 倒出。林场长线使用 Chiron，云岭主路和浅滩使用 F40。可用 `--case fir`、`cedar`、`boulder` 或 `shingle` 单跑。每组保存原图、逐帧轨迹、实景三角面射线样点与车体的间距。碰前应核对时间、位置和车速。节能档有两处没有对应实例，必须允许车辆通过。`roadside-posts.py` 从发车位用手柄输入比较轻碰、正撞、斜擦、避让与继续撞栏。
+
+两项均使用受控时钟。帧率单独用 `endurance.py` 采集。全路网的几何检查位于 `tests/regression/v98/test-v98-solid-corridors.mjs`，加载实际网格，分别检查高低档的起步队列、整幅道路、支路和路外接触。该检查不测驾驶帧率。
+
 ## 长线回归、实际分辨率和持续驾驶
 
 先在仓库根目录构建发布目录。用 `python3 tools/serve-local.py --port 8090` 在本机提供静态包。性能脚本使用硬件加速 Chrome，缺少硬件 WebGL 2 时应排查环境。使用单独的浏览器配置。将以下变量替换为自己的本地地址和仓外空目录。
@@ -344,4 +378,25 @@ For a paired sunny full-route inspection, run the **same** command against each 
 python3 tests/browser/grand-drive.py --url http://127.0.0.1:8090 --output /tmp/gt-reach --hz 15 --width 1920 --speed 111 --station-spacing 330 --circuits city bayin desert ginestre alpine
 python3 tests/browser/grand-drive.py --url http://127.0.0.1:8090 --output /tmp/gt-reach --hz 15 --width 1920 --speed 111 --station-spacing 330 --circuits forest --car f40
 python3 tests/browser/grand-drive.py --url http://127.0.0.1:8090 --output /tmp/gt-reach --hz 15 --width 1920 --speed 111 --station-spacing 330 --circuits akina --classic --time day
+```
+
+## Regional forks
+
+用同一辆 R8、同天气、同一套模拟手柄控制分别跑主路和支路。下列命令都从真实发车位开跑。检查五道门、路面净空、分段、不同存档键及幽灵重载。固定回调只用于可重复的驾驶回放。
+
+```sh
+python3 tests/browser/junction-drive.py --url "$base" --car r8 --circuit alpine --early-turn --runs main shortcuts --reload-ghost --output "$out/pass"
+python3 tests/browser/junction-drive.py --url "$base" --car r8 --circuit desert --layout grand --width 1280 --hz 15 --early-turn --runs main shortcuts --reload-ghost --output "$out/mesa-fork"
+python3 tests/browser/junction-drive.py --url "$base" --car r8 --circuit city --layout grand --width 1280 --hz 15 --early-turn --runs main shortcuts --reload-ghost --output "$out/scale"
+python3 tests/browser/junction-drive.py --url "$base" --car 930 --circuit city --layout grand --weather rain --quality standard --width 1280 --early-turn --runs race --output "$out/traffic"
+python3 tests/browser/junction-drive.py --url "$base" --car r8 --circuit alpine --weather dynamic --forecast 2 --driver --quality standard --early-turn --live --runs shortcuts --output "$out/pass-live"
+```
+
+`--runs race` 在压缩轨迹内保存三辆对手的实际分路和过门状态。`--early-turn` 只改变测试手柄的前瞻和目标速度。最后一条使用真实 rAF，不拍摄截图。以下短测在隔离页面内修改一次发车站位，从岔口前静止起步，不产生有效圈速。键盘测试采用固定秒数的按下和释放，计时窗口由浏览器实时驱动。
+
+```sh
+python3 tests/browser/fork-keys.py --url "$base" --output "$out/keys"
+python3 tests/browser/endurance.py --url "$base" --car r8 --circuit alpine --grid-m 645 --seconds 42 --feedback yaw --speed 103 --width 1440 --quality standard --sound --output "$out/pass.json"
+python3 tests/browser/endurance.py --url "$base" --car r8 --circuit desert --layout grand --grid-m 5470 --seconds 32 --feedback yaw --speed 103 --width 1440 --quality high --sound --output "$out/rim.json"
+python3 tests/browser/endurance.py --url "$base" --car r8 --circuit city --layout grand --weather rain --grid-m 1840 --seconds 31 --feedback yaw --speed 103 --width 1440 --quality low --sound --output "$out/quay.json"
 ```

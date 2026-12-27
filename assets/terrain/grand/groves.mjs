@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../../src/world/solid-trunks.mjs';
 // Original Ligurian woodland geometry and placement. Visual reference:
 // https://www.donnamoderna.com/green/trekking-liguria (photograph only).
 // Two bark finishes reuse process-colour from the CC0 Pine Tree 01 bark
@@ -234,6 +235,7 @@ export async function growValley({T,root,track,ground,low=false}){
    }
    const tree=trees[0];
    mesh.name='Acquedotto / '+species[tree.kind].label+' / '+surface;
+   if(surface==='bark')registerTrunks(mesh);
    mesh.receiveShadow=true;mesh.castShadow=!low&&tree.tier===0;
    mesh.computeBoundingSphere();parent.add(mesh);
   }

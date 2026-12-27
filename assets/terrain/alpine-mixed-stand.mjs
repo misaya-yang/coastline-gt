@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {seeded95} from './natural-cuts.mjs';
 import {lightFoliage} from '../../src/render/foliage-light.mjs';
@@ -145,6 +146,7 @@ export async function installAlpineMixedStand(T,parent,{track,surface,datum,land
       tint.setHex(tree.color);mesh.setColorAt(i,tint);
     }
     mesh.name=part?'Alpine broadleaf / parted crowns':'Alpine broadleaf / rooted stems';
+    if(!part)registerTrunks(mesh,null,high[index]);
     mesh.receiveShadow=true;
     if(part)mesh.customDepthMaterial=depth;
     mesh.computeBoundingSphere();group.add(mesh);draws.push({mesh,index});

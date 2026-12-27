@@ -1,9 +1,11 @@
+import {registerTrunks} from '../../../src/world/solid-trunks.mjs';
 // Woodland compartments above the eastern cut and along the west return.
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from '../coastal-scans.mjs';
 import {forestStemIndex} from '../forest-habitat.mjs';
 import {shadeHarunaCanopy} from '../haruna-cedar.mjs';
 import {noteCanopy} from '../../../src/render/ground-cover.mjs';
 import {lightFoliage} from '../../../src/render/foliage-light.mjs';
+import {standTransitions} from '../../../src/world/stand-transition.mjs';
 import {clearHarunaPlanting} from './reserves.mjs';
 import {harunaDrainageClear} from '../haruna-drainage.mjs';
 import {loadHarunaBroadleaf,loadHarunaNeedles,tintHarunaShoots} from './models.mjs';
@@ -314,7 +316,7 @@ function materials(T,maps,low,day,wet){
 // bucket used to promote both banks to full detail whenever one tree
 // approached the car. Bin each tree once by distance to its own crown.
 // The paired bark and foliage draws share their instance transforms.
-export function drawStand(T,root,sites,forms,mats,low){
+export function drawStand(T,root,sites,forms,mats,low,transitions=standTransitions(T)){
  const kind=sites[0].kind;
  const reach=kind===3?93:(low?134:179);
  const wood=mats[kind<2?0:2],leaf=mats[kind<2?1:3];
@@ -327,13 +329,14 @@ export function drawStand(T,root,sites,forms,mats,low){
   const h=scale[1];
   return {x,z,y:y+h*.56,small:h<4.8,radius:Math.max(scale[0],h)*.79+2.6,
    matrix:origin.matrix.clone(),stem:new T.Color(stemColors[kind]).multiplyScalar(tint),
-   leaves:new T.Color(sprigColors[kind]).multiplyScalar(tint),tier:-1};
+   leaves:new T.Color(sprigColors[kind]).multiplyScalar(tint),mask:0};
  });
  const bins=forms.map((parts,tier)=>{
   if(low&&!tier)return null;
   const bole=new T.InstancedMesh(parts[0],wood,rows.length);
   const crown=new T.InstancedMesh(parts[1],leaf,rows.length);
   bole.name='Haruna / '+tags[kind]+' rooted bole';
+  if(tier===(low?1:0))registerTrunks(bole,rows);
   crown.name='Haruna / '+tags[kind]+' living crown';
   crown.instanceMatrix=bole.instanceMatrix;
   for(const m of [bole,crown]){
@@ -347,30 +350,35 @@ export function drawStand(T,root,sites,forms,mats,low){
    root.add(m);
   }
   if(tier&&!low)bole.userData.skyOccluders=crown.userData.skyOccluders=rows.map(r=>r.matrix);
-  return {bole,crown,count:0};
+  return {bole,crown,count:0,bands:transitions.bind([bole,crown])};
  });
  const sphere=new T.Sphere();
  return (p,view)=>{
+  transitions.prepare(p);
   let dirty=false;
   for(const r of rows){
    const d2=(p.x-r.x)**2+(p.z-r.z)**2;
-   const limit=r.small?(r.tier===0?21:17):r.tier===0?39:34;
-   let tier=-1;
+   let mask=0;
    if(d2<(reach+r.radius)**2){
     sphere.center.set(r.x,r.y,r.z);
     sphere.radius=r.radius+3;
     // Keep nearby shadow casters and glossy reflection surroundings even
     // behind the chase camera. Only farther trees use the view frustum.
-    if(d2<43*43||!view||view.intersectsSphere(sphere))tier=low||d2>limit*limit?1:0;
+    if(d2<43*43||!view||view.intersectsSphere(sphere)){
+     if(!low&&d2<(r.small?25:43)**2)mask|=1;
+     if(low||d2>(r.small?14:31)**2)mask|=2;
+    }
    }
-   dirty ||= r.tier!==tier;
-   r.tier=tier;
+   dirty ||= r.mask!==mask;
+   r.mask=mask;
   }
   if(!dirty)return;
   for(const bin of bins)if(bin)bin.count=0;
-  for(const r of rows){
-   if(r.tier<0)continue;
-   const b=bins[r.tier],slot=b.count++;
+  for(const r of rows)for(let tier=0;tier<2;tier++){
+   if(!(r.mask&(1<<tier)))continue;
+   const b=bins[tier],slot=b.count++,a=r.small?16:33,z=r.small?23:41;
+   if(tier)b.bands.setXYZW(slot,low?0:a,low?0:z,.87*reach,reach+r.radius-2);
+   else b.bands.setXYZW(slot,0,0,a,z);
    b.bole.setMatrixAt(slot,r.matrix);
    b.bole.setColorAt(slot,r.stem);
    b.crown.setColorAt(slot,r.leaves);
@@ -387,6 +395,9 @@ export function drawStand(T,root,sites,forms,mats,low){
     m.instanceColor.needsUpdate=true;
    }
    if(count){
+    bin.bands.clearUpdateRanges();
+    bin.bands.addUpdateRange(0,4*count);
+    bin.bands.needsUpdate=true;
     bole.instanceMatrix.clearUpdateRanges();
     bole.instanceMatrix.addUpdateRange(0,16*count);
     bole.instanceMatrix.needsUpdate=true;
@@ -414,6 +425,7 @@ export function installHarunaWoodlandCloses(T,parent,{track,ground,datum,stems=[
   low?null:coastalTexture(T,'woodland-v98/fir-sprays-normal.webp',false),
  ]);
  const stands=[],batches=[],last=new T.Vector3(Infinity,Infinity,Infinity);
+ const transitions=standTransitions(T);
  const view=new T.Frustum(),clip=new T.Matrix4(),look=new T.Quaternion();
  const object=new T.Object3D(),tint=new T.Color(),point=new T.Vector3();
  const up=new T.Vector3(0,1,0),normal=new T.Vector3(),rotation=new T.Quaternion();
@@ -448,6 +460,7 @@ export function installHarunaWoodlandCloses(T,parent,{track,ground,datum,stems=[
  function update(camera){
   const p=camera?.position;
   if(!p)return;
+  transitions.prepare(camera);
   previous=camera;
   if(last.distanceToSquared(p)<4&&(!camera.quaternion||look.angleTo(camera.quaternion)<.042))return;
   last.copy(p);
@@ -472,7 +485,7 @@ export function installHarunaWoodlandCloses(T,parent,{track,ground,datum,stems=[
    const sites=plan.positions.filter(t=>t.kind===k);
    if(!sites.length)continue;
    const forms=[high,far].map(t=>[t[k*2],t[k*2+1]]);
-   stands.push(drawStand(T,root,sites,forms,mats,low));
+   stands.push(drawStand(T,root,sites,forms,mats,low,transitions));
   }
   for(const site of [...plan.stone,...plan.duff]){
    const key=Math.floor(site.s/112)*8+site.kind;

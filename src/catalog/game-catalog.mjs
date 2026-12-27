@@ -1,3 +1,5 @@
+import {routeSuffix} from '../race/route-records.mjs';
+import {regionalForks} from '../../assets/track/choices/index.mjs';
 import {grandRoute} from '../../assets/track/grand-routes.mjs';
 import {weatherSlot} from '../weather/weather-profile.mjs';
 // Packaged game content: static data, validated references, and local factories.
@@ -106,14 +108,15 @@ export function createCatalog(data){
   car(value=defaultCarId){return find(byCar,value,'car');},
   circuit(value=defaultCircuitId){return find(byCircuit,value,'circuit');},
   event(value=defaultEventId){return find(byEvent,value,'event');},
-  recordKey({eventId=defaultEventId,carId=defaultCarId,handling='polished',weather='clear',weatherSeed,layout,tuned=false,advanced=false,wheelDynamics=false}={}){
+  recordKey({eventId=defaultEventId,carId=defaultCarId,handling='polished',weather='clear',weatherSeed,layout,via,tuned=false,advanced=false,wheelDynamics=false}={}){
    const car=find(byCar,carId,'car'),event=find(byEvent,eventId,'event');
    const original=['polished','grip-v96'].includes(handling)&&event.mode==='time-trial'?persistedKeys.get(event.id).get(car.id):undefined;
    const base=original&&handling==='grip-v96'?original+':grip-v96':original;
    const route=base&&layout==='grand'&&grandRoute(event.circuitId)?base+':grand-v1':base;
    const equipped=route&&tuned?route+':workshop-v1':route;
    const slot=equipped&&wheelDynamics?equipped+':wheel-v1':equipped&&advanced?equipped+':grip-advanced':equipped;
-   const climate=weatherSlot(weather,weatherSeed);return slot&&climate!=='clear'?slot+':'+climate:slot;
+   const climate=weatherSlot(weather,weatherSeed),baseKey=slot&&climate!=='clear'?slot+':'+climate:slot;
+   return baseKey&&via?.length?baseKey+routeSuffix(regionalForks(event.circuitId,layout),via):baseKey;
   }
  });
 }

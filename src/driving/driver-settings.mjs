@@ -22,6 +22,7 @@ export function installPaddles(doc,manual){
  paddle('−','降挡',-1);paddle('+','升挡',1);
  doc.querySelector('.touch-pad')?.appendChild(group);
  return {
+  dispose(){group.remove();},
   reset(){edge=last=0;},
   press(code){if(code==='KeyE')edge=1;if(code==='KeyQ')edge=-1;},
   poll(button,active){

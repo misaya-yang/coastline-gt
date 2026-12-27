@@ -233,6 +233,7 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
  }
  function bindContactShadow(paint){paintContactShadow=paint;return hubs;}
  const pitch={x:0,v:0},roll={x:0,v:0},heave={x:0,v:0};
+ const stroke=.14;
  const planes={height:0,grade:0,bank:0,slope:0,cross:0,valid:false};
  let rolling=false,brakeBlend=0,lockBlend=0,phase=0,phaseSpeed=0,last=null,steer=0;
  let impactTime=1,impactPower=0,impactSign=0;
@@ -257,6 +258,28 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
    h=clamp(h,y-.94,y+.94);wheel.contact=h;total+=h;
    if(dz>0)front+=h;else rear+=h;
    if(dx>0)left+=h;else right+=h;
+  }
+  // A tyre hanging off an apron can extend to its rebound stop, but it
+  // cannot pull the other three tyres through the concrete. Fit the body
+  // to the supported triangle. Keep the real contact for wheel travel.
+  if(grounded&&s.onCourse===false&&!s.airborne){
+   let low=Infinity,next=Infinity,corner;
+   for(const wheel of hubs){
+    const h=wheel.contact;
+    if(h<low){next=low;low=h;corner=wheel;}
+    else next=Math.min(next,h);
+   }
+   if(next-low>2*stroke){
+    const [dx,,dz]=corner.c.xyz;
+    const adjacent=(dz>0?front:rear)+(dx>0?left:right)-2*low;
+    // On a plane, the sums across the diagonals agree. A steep incline
+    // alone has no residual, even when its lowest tyre is far below centre.
+    const gap=clamp(2*adjacent-total,0,next-low);
+    const lift=gap*smooth(2*stroke,4*stroke,gap);
+    total+=lift;
+    if(dz>0)front+=lift;else rear+=lift;
+    if(dx>0)left+=lift;else right+=lift;
+   }
   }
   planes.height=total*.25;
   planes.slope=clamp((front-rear)/(2*wheelBase),-.68,.68);planes.cross=clamp((left-right)/(4*halfTrack),-.56,.56);
@@ -337,7 +360,7 @@ export async function createCar(T,scene,{track=null,model='930',progressive=fals
    const planeY=axlePlaneY+pitchCos*bankSin*offX+pitchSin*offZ;
    const planeX=bankCos*offX,planeZ=pitchCos*offZ-pitchSin*bankSin*offX;
    const contactY=w.contact+planes.cross*(planeX-offX)+planes.slope*(planeZ-offZ);
-   const lift=clamp((contactY-planeY)/contactJac,-.14,.14);
+   const lift=clamp((contactY-planeY)/contactJac,-stroke,stroke);
    w.lastContact=snap?lift:damp(w.lastContact,lift,surfaceRate+14,dt);
    loc.position.y=c.r+w.lastContact;
    // Ackermann: positive steering points −X, with more lock on the inner tyre.

@@ -110,16 +110,23 @@ export function createAkinaHeadlamps(T,root,weather,halfSpacing,model){
  const map=beamCookie(T);
  // Approximate projector types fitted to these vehicles. Players may
  // drive classic warm halogen lamps or a modern, cooler HID/LED pair.
- const vintage=model==='930'||model==='f40';
- const lampColor=vintage?0xffebd2:model==='gtr'||model==='r8'?0xf8f6ef:0xf0f5fc;
+ function setCar(id,spacing){
+  halfSpacing=spacing;
+  const vintage=id==='930'||id==='f40';
+  for(const light of lights){
+   light.color.setHex(vintage?0xffebd2:id==='gtr'||id==='r8'?0xf8f6ef:0xf0f5fc);
+   light.intensity=vintage?318:415;
+  }
+ }
  const lights=[1,-1].map(side=>{
   // Aim luminous flux at the near-to-middle horizon. Foreground stays
   // lower in the angular distribution to avoid a small overexposed patch.
-  const light=new T.SpotLight(lampColor,vintage?318:415,range,angle,.59,1.08);
+  const light=new T.SpotLight(0xffffff,1,range,angle,.59,1.08);
   light.castShadow=false;light.map=map;light.shadow.camera.near=.34;light.shadow.focus=1.;
   light.name=side>0?'Player / left dipped headlamp':'Player / right dipped headlamp';
   root.add(light,light.target);return light;
  });
+ setCar(model,halfSpacing);
  const scatter=weather==='fog'?fogScatter(T):null;
  if(scatter)root.add(scatter.mesh);
  const direction=new T.Vector3(),steered=new T.Vector3();
@@ -140,7 +147,7 @@ export function createAkinaHeadlamps(T,root,weather,halfSpacing,model){
   }
   return direction;
  }
- return {lights,map,range,aim,
+ return {lights,map,range,aim,setCar,
   scatterVisible:()=>!!scatter?.mesh.visible,
   reduce(value){if(scatter)scatter.mesh.visible=!value;},
   dispose(){map.dispose();if(scatter){scatter.mesh.geometry.dispose();scatter.mesh.material.dispose();}}

@@ -4,7 +4,9 @@
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 const mix=(a,b,t)=>a+t*(b-a);
 const directions={
- front:[1.04,.148,.98],rear:[-.98,.18,-1.08],
+ // Stay on the same flank when cutting between the two three-quarter
+ // views. An almost 180-degree pan used to whip through a narrow end view.
+ front:[1.04,.148,.98],rear:[.98,.18,-1.08],
  side:[1,.092,.009],sideRight:[-1,.092,.009],
  rim:[1,.134,.32],hood:[.06,1.22,.78]
 };
@@ -91,9 +93,10 @@ export function createStudioCamera(T,camera,orbit,{stage,canvas,subject,invalida
   target.radius=distance;
   const from=new T.Spherical().setFromVector3(near.subVectors(camera.position,orbit.target));
   const delta=target.theta-from.theta;
-  target.theta=from.theta+Math.atan2(Math.sin(delta),Math.cos(delta));
+  const travel=Math.atan2(Math.sin(delta),Math.cos(delta));
+  target.theta=from.theta+travel;
   animation={from,target,aim:centre.clone(),start:orbit.target.clone(),time:performance.now(),
-   duration:immediate||!item||reduced.matches?0:Math.min(690,330+Math.abs(delta)*90),
+   duration:immediate||!item||reduced.matches?0:Math.min(860,350+Math.abs(travel)*160),
    fov0:camera.fov,fov,x:dx+.5-rect.x,y:dy+.5-rect.y,x0:shiftX,y0:shiftY};
   advance(performance.now());invalidate();
  }
@@ -122,5 +125,5 @@ export function createStudioCamera(T,camera,orbit,{stage,canvas,subject,invalida
   camera.position.setFromSpherical(angles).add(orbit.target);
   invalidate();
  }
- return {move,advance,interrupt,joystick,limitDistance};
+ return {move,advance,interrupt,joystick,limitDistance,get moving(){return animation!==null;}};
 }

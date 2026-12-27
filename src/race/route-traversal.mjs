@@ -5,6 +5,20 @@ export function createTraversal(track,start){
  let prior=null,station=start;
  const delta=(a,b)=>{const v=Math.abs(a-b)%track.length;return Math.min(v,track.length-v);};
  function reset(s){prior=null;station=s;}
+ // A flared rail end leaves a triangular opening beyond the joined decks.
+ // Only on an actual edge change, locate the crossing between samples. A
+ // shared gravel shoulder is driveable, bare ground between two fills is
+ // not a junction. A rejected step must stay rejected as the car moves on.
+ function crossesDeck(car,branchId){
+  let lo=0,hi=1;
+  for(let i=0;i<6;i++){
+   const t=(lo+hi)*.5;
+   const p=track.project(prior.x+(car.x-prior.x)*t,prior.z+(car.z-prior.z)*t);
+   if(Math.abs(p.lateral)>p.width+1.95)return false;
+   if(p.branchId===branchId)hi=t;else lo=t;
+  }
+  return true;
+ }
  function advance(car,dt){
   if(![car.x,car.z,car.s,car.lateral].every(Number.isFinite))return false;
   const hit=track.project(car.x,car.z);
@@ -22,6 +36,7 @@ export function createTraversal(track,start){
     const edge=road||prior.road,d=road?hit.branchS:prior.d,m=road?station:hit.s;
     if(!edge.mouths.some(q=>m>=q.lo-step&&m<=q.hi+step&&
        (q.atEnd?edge.length-d:d)<=q.d+step))return false;
+    if(track.retainMainDynamics&&!crossesDeck(car,hit.branchId))return false;
    }else if((road?Math.abs(hit.branchS-prior.d):delta(station,hit.s))>2*step)return false;
   }
   station=hit.s;

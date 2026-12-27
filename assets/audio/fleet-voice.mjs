@@ -69,12 +69,13 @@ export function modelBankWave(ctx,voice,b){
 export function mountFleetPCM(ctx,output,profile){
  const {url,sampleRate,anchors}=profile;
  const smooth=t=>{const x=clamp(t,0,1);return x*x*(3-2*x);};
- let status='unloaded',disposed=false,nodes=[];
+ let status='unloaded',disposed=false,nodes=[],request;
  async function start(){
   if(status!=='unloaded')return;
   status='loading';
   try{
-   const response=await fetch(url);
+   request=new AbortController();
+   const response=await fetch(url,{signal:request.signal});
    if(!response.ok)throw Error('missing engine capture');
    const bytes=await response.arrayBuffer();
    if(disposed||ctx.state==='closed')return;
@@ -113,5 +114,5 @@ export function mountFleetPCM(ctx,output,profile){
   for(const {source,level} of nodes){try{source.stop();}catch{}source.disconnect();level.disconnect();}
   nodes=[];
  }
- return {start,update,dispose(){disposed=true;status='disposed';clear();},get status(){return status;}};
+ return {start,update,dispose(){disposed=true;request?.abort();status='disposed';clear();},get status(){return status;}};
 }

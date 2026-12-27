@@ -385,7 +385,7 @@ function bind(T,material,track,profile,kind,grain,low,repairs,field){
  const bars=shoulder?null:gorgeBars(track);
  const profileValues={
   regionalBinder:{value:new T.Vector3(...profile.binder)},
-  regionalSeed:{value:profile.seed},regionalRoadWidth:{value:track.width},
+  regionalSeed:{value:profile.seed},regionalRoadWidth:{value:material.userData.forkHalfWidth??track.width},
   regionalSurface:{value:profile.surface},
   regionalProfile:{value:new T.Vector4(profile.stone*scales[0],profile.crack*scales[1],profile.rubber,profile.edge)}
  };

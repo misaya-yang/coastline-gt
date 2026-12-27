@@ -45,7 +45,6 @@ export function createTyreContact(model, axle, spec, workshop) {
   const rearArm = spec.wheelbase * axle.frontMass;
   const radiusOfGyrationSq = (.43 * spec.wheelbase) ** 2 * axle.inertia;
   const trackWidth = 1.64 * spec.half;
-  const brakeBias = workshop?.brakeBias??clamp(axle.frontMass + .20, .58, .76);
   const rearPeakAngle = peakAngle * 1.08;
   let frontSlip = 0, rearSlip = 0;
   const contact = {};
@@ -58,7 +57,8 @@ export function createTyreContact(model, axle, spec, workshop) {
   }
   reset();
   return {reset, step(h, speed, beta, yawRate, steer, previousLat, frontLoad, frontDrive,
-    thrust, serviceBrake, lock, lateralCapacity, longCapacity, groundLoad) {
+      thrust, serviceBrake, lock, lateralCapacity, longCapacity, groundLoad,
+      brakeBias=workshop?.brakeBias??clamp(axle.frontMass+.20,.58,.76)) {
     const cosBeta = Math.cos(beta), sinBeta = Math.sin(beta), cosSteer = Math.cos(steer);
     const forward = Math.max(4.3, speed * cosBeta);
     const side = -speed * sinBeta;

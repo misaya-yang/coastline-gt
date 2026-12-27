@@ -123,7 +123,7 @@ export function createNightLighting(T,scene,track,{terrain,weather='clear',footp
  let disposed=false,reduced=!!reducedEffects,fixtures=[],roads=[],hidden=[],bindings=[],patched=new Set(),roadRows=new Map(),activeRetro=[];
  const root=new T.Group();root.name='Practical light rig';scene.add(root);
  const model=footprint?.model,len=footprint?.length||4.64,wid=footprint?.width||1.90;
- const [hy,hz,rx,rz]=optics[model]||[.61,len*.427,wid*.34,-len*.458];
+ let [hy,hz,rx,rz]=optics[model]||[.61,len*.427,wid*.34,-len*.458];
  const mountainLamps=mountain?createAkinaHeadlamps(T,root,weather,wid*.335,model):null;
  const cookie=mountainLamps?null:beamPattern(T,false);
  const lamp=mountainLamps?null:new T.SpotLight(0xf8f4e5,night?373:urban?218:147,60,.665,.71,1.18);
@@ -280,7 +280,17 @@ export function createNightLighting(T,scene,track,{terrain,weather='clear',footp
  const fogProjectors={origin:U.ntOrigin,axis:U.ntAxis,side:projectorSide,spacing:{value:wid*.335}};
  const rainProjectors=mountainLamps&&(wet||weather==='dynamic')?{...fogProjectors,profile:{value:mountainLamps.map},tint:{value:mountainLamps.lights[0].color},flux:{value:mountainLamps.lights[0].intensity/654}}:null;
  const start=track.sample?.(0);if(start)update(start);
- return {update,refresh,fogProjectors,rainProjectors,setReducedEffects(v){reduced=!!v;glows.visible=fixtures.length>0&&!reduced;tail.visible=tailValid&&!airborne&&!reduced;mountainLamps?.reduce(reduced||airborne);},
+ function setFootprint(f){
+  // Keep the road bake and the volume pass. They share these uniform objects.
+  const spacing=f.width*.335;
+  [hy,hz,rx,rz]=optics[f.model]||[.61,f.length*.427,f.width*.34,-f.length*.458];
+  tail.material.uniforms.ntRear.value.x=tail.scale.x=rx*4;
+  tailSrf=null;
+  fogProjectors.spacing.value=spacing;
+  mountainLamps?.setCar(f.model,spacing);
+  if(rainProjectors)rainProjectors.flux.value=mountainLamps.lights[0].intensity/654;
+ }
+ return {update,refresh,fogProjectors,rainProjectors,setFootprint,setReducedEffects(v){reduced=!!v;glows.visible=fixtures.length>0&&!reduced;tail.visible=tailValid&&!airborne&&!reduced;mountainLamps?.reduce(reduced||airborne);},
   stats(){const scatter=mountainLamps?.scatterVisible()??false;return {active:true,lights:mountainLamps?2:1,range:mountainLamps?.range??lamp.distance,shadow:false,fixtures:fixtures.map(h=>[h.x,h.y,h.z]),fixtureCount:fixtures.length,bakedReceivers:roads.length,retro:activeRetro.slice(),glow:glows.visible,tail:tail.visible,tailPower:tail.material.uniforms.ntBrake.value,reduced,scatter,extraDraws:Number(glows.visible)+Number(tail.visible)+Number(scatter),legacyDisabled:hidden.length};},
   dispose(){if(disposed)return;disposed=true;for(const rem of bindings.reverse())rem();for(const row of roadRows.values())restoreRow(row);for(const h of hidden)h.o.visible=h.v;
    cookie?.dispose();mountainLamps?.dispose();glows.geometry.dispose();glows.material.dispose();tail.geometry.dispose();tail.material.dispose();root.removeFromParent();}};

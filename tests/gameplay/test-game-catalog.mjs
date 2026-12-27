@@ -125,7 +125,8 @@ assert.deepEqual(reads,c.cars.map(e=>c.recordKey({carId:e.id})));
 const brokenPack=await mkdtemp(resolve(tmpdir(),'coast-catalog-fallback-'));
 let warned=false;
 try{
- for(const f of ['assets/terrain/coastal-scans.mjs','src/vehicles/car.mjs','src/vehicles/tyre-flex.mjs','src/driving/vehicle-specs.mjs','src/race/race.mjs','src/race/route-traversal.mjs','src/race/practice.mjs','src/world/track.mjs','src/world/branch-roads.mjs','src/world/road-network.mjs','src/world/roadside-posts.mjs','src/catalog/game-catalog.mjs','src/weather/weather-profile.mjs','src/world/road-scans.mjs','src/driving/barrier-contact.mjs'])
+ for(const f of ['src/world/stand-transition.mjs','src/render/sun-shadow.mjs',
+    'assets/terrain/coastal-scans.mjs','src/vehicles/car.mjs','src/vehicles/tyre-flex.mjs','src/driving/vehicle-specs.mjs','src/race/race.mjs','src/race/route-traversal.mjs','src/race/route-records.mjs','assets/track/choices/index.mjs','assets/track/choices/alpine.mjs','assets/track/choices/desert.mjs','assets/track/choices/city.mjs','src/race/practice.mjs','src/world/track.mjs','src/world/branch-roads.mjs','src/world/fork-pavement.mjs','src/world/road-network.mjs','src/world/roadside-posts.mjs','src/catalog/game-catalog.mjs','src/weather/weather-profile.mjs','src/world/road-scans.mjs','src/driving/barrier-contact.mjs'])
   await cp(archiveURL(f,root),resolve(brokenPack,archivePath(f,root)));
  await symlink(fileURLToPath(archiveURL('vendor',root)),resolve(brokenPack,'vendor'),'dir');
  await cp(archiveURL('assets/track',root),resolve(brokenPack,archivePath('assets/track',root)),{recursive:true});

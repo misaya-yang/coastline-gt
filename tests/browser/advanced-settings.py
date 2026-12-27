@@ -96,8 +96,8 @@ def run(browser, args, name):
         else:
             assert not state.get('wheels'),state
         if touch:
-            pixels=state['drawingBuffer'][0]*state['drawingBuffer'][1]
-            assert state['targetHz']==30 and 1280*720<=pixels<=1920*1080,state
+            assert state['targetHz']==30,state
+            assert state['resolution']=='fixed' and state['drawingBuffer']==[1920,1080],state
         else:
             assert state['resolution']=='fixed' and state['drawingBuffer']==[1920,1080],state
 
@@ -134,13 +134,16 @@ def run(browser, args, name):
         tap('#pauseBtn')
         tap('#pauseMenuBtn')
         tap('#garageLink')
-        expect(page.locator('#garage-stage')).to_have_attribute('data-model','f40',timeout=45000)
-        page.locator('#garage-lineup .car-card').filter(has_text='R8 V10').click()
-        page.locator('#garage-circuit').select_option('alpine')
-        back=parse_qs(urlsplit(page.locator('#garage-drive').get_attribute('href')).query)
+        garage=page.frame_locator('#gtStudio')
+        expect(garage.locator('#garage-stage')).to_have_attribute('data-model','f40',timeout=45000)
+        garage.locator('#garage-lineup .car-card').filter(has_text='R8 V10').click()
+        garage.locator('#garage-circuit').select_option('alpine')
+        back=parse_qs(urlsplit(garage.locator('#garage-drive').get_attribute('href')).query)
         assert back==dict(expected,car=['r8'],circuit=['alpine']),back
         if args.grip=='wheel':
-            tap('#garage-drive')
+            link=garage.locator('#garage-drive')
+            (link.tap if touch else link.click)()
+            page.wait_for_url(lambda url:'circuit=alpine' in url)
             returned=ready()
             assert returned['circuitId']=='alpine' and returned['carModel']=='r8' and returned['assists']==ASSISTS and returned['grip']=='wheel',returned
             tap('#setupBtn')

@@ -1,3 +1,5 @@
+import {roadAhead} from '../world/road-network.mjs';
+
 // Arena-style compliant 2D contact for the optional four-car race.
 // Four oriented axes test the actual rectangular vehicle footprints; never
 // use one fat circle, which would penalize clean side-by-side passes.
@@ -44,7 +46,9 @@ export function freeRecovery(track,s,lo,hi,states,{horizon=.86,halfWidth=.85,hal
  const length=track.length;
  const active=states.filter(q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.z)&&Number.isFinite(q.yaw));
  const sweeps=active.map(q=>{
-  const route=track.project(q.x,q.z),base=track.sample(route.s);
+  // Equal standings on different roads need not imply overlapping cars.
+  // Trace the occupied carriageway up to and through the actual merge.
+  const route=track.project(q.x,q.z),base=roadAhead(track,route,0);
   const yawDiff=q.yaw-base.yaw;
   const vx=Number.isFinite(q.vx)?q.vx:Math.sin(q.yaw)*(Number(q.speed)||0);
   const vz=Number.isFinite(q.vz)?q.vz:Math.cos(q.yaw)*(Number(q.speed)||0);
@@ -53,7 +57,7 @@ export function freeRecovery(track,s,lo,hi,states,{horizon=.86,halfWidth=.85,hal
   return Array.from({length:Math.max(1,Math.ceil(horizon/.06))+1},(_,i)=>{
    if(!i)return q;
    const t=horizon*i/(Math.max(1,Math.ceil(horizon/.06)));
-   const a=track.sample(wrap(route.s+along*t,length));
+   const a=route.branchId?roadAhead(track,route,along*t):track.sample(wrap(route.s+along*t,length));
    const side=route.lateral+clamp(lateralV*t,-2.8,2.8);
    return {x:a.x+Math.cos(a.yaw)*side,z:a.z-Math.sin(a.yaw)*side,yaw:a.yaw+yawDiff,halfWidth:q.halfWidth,halfLength:q.halfLength};
   });

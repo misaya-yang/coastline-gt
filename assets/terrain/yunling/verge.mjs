@@ -127,15 +127,24 @@ async function installFans(T,group,options){
    sites.push({x,y:p.y-width*(.15+.10*pitch),z,width,angle:tau*r(),id:Math.floor(4*r()),color:.76+.38*r()});
   }
  }
- const meshes=assets.map(a=>{
+ const meshes=assets.map((a,id)=>{
   const mesh=new T.InstancedMesh(a.geometry,shared,72);
   mesh.name='Yunling / glacial cobbles';
+  // The draw buffer only contains the camera's current prefix. Supply the
+  // settled population (including the branch roads) to the contact grid.
+  mesh.userData.rockTransforms=visit=>{
+   for(const s of sites)if(id===s.id)visit(place(s));
+  };
   mesh.receiveShadow=true;mesh.castShadow=!low;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;
   mesh.count=0;mesh.visible=false;mesh.userData.skyOccluder=false;group.add(mesh);
   return mesh;
  });
  const pose=new T.Object3D(),tone=new T.Color();
+ function place(s){
+  pose.position.set(s.x,s.y,s.z);pose.rotation.y=s.angle;pose.scale.setScalar(s.width);pose.updateMatrix();
+  return pose.matrix;
+ }
  let px=Infinity,pz=Infinity;
  return camera=>{
   const {x,z}=camera.position;
@@ -146,8 +155,7 @@ async function installFans(T,group,options){
    const d=(x-s.x)**2+(z-s.z)**2;
    if(d>(Math.min(125,45+s.width*43)*(low?.68:1))**2)continue;
    const m=meshes[s.id];if(m.count>=72)continue;
-   pose.position.set(s.x,s.y,s.z);pose.rotation.y=s.angle;pose.scale.setScalar(s.width);pose.updateMatrix();
-   m.setMatrixAt(m.count,pose.matrix);m.setColorAt(m.count++,tone.setScalar(s.color));
+   m.setMatrixAt(m.count,place(s));m.setColorAt(m.count++,tone.setScalar(s.color));
   }
   for(const o of meshes){
    o.visible=o.count>0;

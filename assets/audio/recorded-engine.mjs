@@ -89,12 +89,13 @@ export function mountRecordedEngine(ctx,to,profile,{baseline=false}={}){
   if(mid){mid.gain.value=-1.1;low.connect(mid);mid.connect(body);body.connect(high);high.connect(to);}
   else{low.connect(body);body.connect(to);}
   const nodes=[];
-  let status='unloaded',sources=[],disposed=false;
+  let status='unloaded',sources=[],disposed=false,request;
   async function start(){
     if(status!=='unloaded')return;
     status='loading';
     try{
-      const response=await fetch(profile.url);
+      request=new AbortController();
+      const response=await fetch(profile.url,{signal:request.signal});
       if(!response.ok)throw new Error('Engine PCM was not found');
       const bytes=await response.arrayBuffer();
       if(disposed||ctx.state==='closed')return;
@@ -153,7 +154,7 @@ export function mountRecordedEngine(ctx,to,profile,{baseline=false}={}){
       }
     },
     dispose(){
-      disposed=true;status='disposed';stopSources();body.disconnect();low.disconnect();mid?.disconnect();high?.disconnect();
+      disposed=true;request?.abort();status='disposed';stopSources();body.disconnect();low.disconnect();mid?.disconnect();high?.disconnect();
     },
     get status(){return status;}
   };

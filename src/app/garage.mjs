@@ -1,11 +1,13 @@
 import {fittedSpecs,savedSetup} from '../presentation/workshop-specs.mjs';
 import {onWorldExit,releaseWorld} from '../render/lifetime.mjs';
+import {softwareRenderer} from '../render/targets.mjs';
 import {bindGaragePad} from '../presentation/menu-pad.mjs';
 import {createStudioCamera} from '../presentation/studio-camera.mjs';
 import {createShowroomCache,retireShowroomCar,requireShowroomCar} from '../../assets/lighting/garage-cache.mjs';
 import {CAR_CHARACTER, ROUTE_DETAIL} from '../catalog/tour-profile.mjs';
 import * as T from 'three';
 import {readSelection,selectionHref,fillOptions,routeLayout} from './selection.mjs';
+import {connectStudio} from './garage-bridge.mjs';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GAME_CATALOG as catalog,GAME_PROVIDERS as providers} from '../catalog/game-catalog.mjs';
 import {createShowroomStudio} from '../../assets/lighting/studio/showroom.mjs';
@@ -21,6 +23,7 @@ const status=document.querySelector('#garage-status');
 const picker=document.querySelector('#garage-car');
 const spin=document.querySelector('#garage-spin');
 const doc=document;
+const studioReady=doc.defaultView&&connectStudio(doc.defaultView);
 const cars=catalog.cars,tracks=catalog.circuits;
 const stage=doc.getElementById('garage-stage'),lineup=doc.getElementById('garage-lineup');
 const routePicker=doc.querySelector('#garage-circuit'),buttons=[...doc.querySelectorAll('[data-view]')];
@@ -28,7 +31,7 @@ const layoutPicker=doc.querySelector('#garage-layout'),layoutGroup=doc.querySele
 const badge=doc.querySelector('#studio-badge'),camLabel=doc.querySelector('#cam-readout');
 const offline=doc.querySelector('#offline-view'),offlineImage=doc.querySelector('#offline-image'),empty=doc.querySelector('#no-preview');
 const initial=readSelection(catalog,location.search),selection={...initial};
-let active=null,offlineMode=false,view='front',generation=0,controller=null,deviceLost=false;
+let active=null,offlineMode=false,view='front',generation=0,controller=null,deviceLost=false,presented=false;
 const workshopButton=doc.getElementById('garage-workshop'),host=doc.getElementById('workshop');
 const parked=new WeakMap();
 let editor,noticeTimer,restoring;
@@ -40,20 +43,35 @@ function warnWorkshop(e,fallback=false){
  noticeTimer=setTimeout(()=>{notice.hidden=true;},4600);
  console.warn('Workshop',e);
 }
+const powerMass=spec=>Math.round(1000*spec.kw/spec.kg);
 function cardDrive(car,info){
- const card=carCards[cars.indexOf(car)],drive=info?.layout??statsFor(car).layout;
- card.querySelector('.car-card-drive').textContent=drive;
- card.setAttribute('aria-label',car.label+'，'+drive+(info?'，改装':''));
+ const card=carCards[cars.indexOf(car)],stats=info??statsFor(car);
+ card.querySelector('.car-card-drive').textContent=stats.layout;
+ card.querySelector('.car-card-ratio').textContent=powerMass(stats)+' kW/t';
+ card.setAttribute('aria-label',car.label+'，'+stats.layout+'，'+powerMass(stats)+' kW/t'+(info?'，已调校':''));
+}
+function showPerformance(stats,fitted=false){
+ doc.getElementById('garage-power-source').textContent=fitted?'曲线峰值':'原厂功率';
+ doc.getElementById('garage-power').textContent=stats.kw;
+ doc.getElementById('garage-weight').textContent=stats.kg;
+ doc.getElementById('garage-redline').textContent=stats.red;
+ doc.getElementById('garage-ratio').textContent=powerMass(stats);
 }
 function specs(perf){
  const info=fittedSpecs(selection.carId,perf);
  cardDrive(catalog.car(selection.carId),info);
  workshopButton.querySelector('span').textContent=info?'改装工坊 · 已调校':'改装工坊';
  if(!info)return;
- doc.getElementById('garage-power').textContent=info.kw;
- doc.getElementById('garage-weight').textContent=info.kg;
- doc.getElementById('garage-redline').textContent=info.red;
+ showPerformance(info,true);
  doc.getElementById('garageDriveProfile').textContent=info.engine+' / '+info.layout+' · 改装';
+ // A conversion can change both driven axles and the engine. Do not keep
+ // the factory tip (e.g. managing rear traction on an AWD conversion).
+ const tire={street:'公路胎',rally:'拉力胎',drift:'漂移胎',track:'赛道胎',stock:'原厂胎'}[perf.tires];
+ const tip=perf.tires==='track'?'湿地抓地力较低，雨中提前制动':
+  perf.tires==='rally'?'砂石抓地更强，柏油弯前留出余量':
+  perf.tires==='drift'?'侧滑更容易，车尾滑开后及时反打':
+  info.layout==='AWD'?'四轮分担驱动力，过弯心后渐加油门':'后轮承担驱动力，出弯随回正补油';
+ doc.getElementById('garageCharacter').textContent=tire+' · '+tip;
 }
 function exposeEditor(open){
  doc.body.classList.toggle('workshop-open',open);
@@ -99,10 +117,16 @@ function createCarCard(car){
  const caption=doc.createElement('span');
  caption.className='car-card-caption';
  const name=doc.createElement('span');
- name.className='car-card-name';name.textContent=car.shortLabel;
+ // Keep just the model in the selector. The full identity stays in the
+ // heading, native picker and accessible label, even on a narrow phone.
+ name.className='car-card-name';
+ name.textContent=car.id==='svj'?car.shortLabel.split(' · ').at(-1):car.shortLabel.split(/ · | \(/)[0];
+ card.title=car.label;
  const drive=doc.createElement('span');
  drive.className='car-card-drive';drive.textContent=statsFor(car).layout;
- caption.appendChild(name);caption.appendChild(drive);
+ const ratio=doc.createElement('span');
+ ratio.className='car-card-ratio';ratio.textContent=powerMass(statsFor(car))+' kW/t';
+ caption.appendChild(name);caption.appendChild(drive);caption.appendChild(ratio);
  card.appendChild(caption);
  card.setAttribute('aria-label',car.label+'，'+drive.textContent);
  card.addEventListener('click',()=>selectCar(car.id));
@@ -124,9 +148,7 @@ function label(){
  if(drivetrain)drivetrain.textContent=info?info.engine+' / '+info.layout:'';
  if(character)character.textContent=info?.character??'';
  doc.querySelector('#garage-index').textContent='CAR '+fmt(index+1)+' / '+fmt(cars.length);
- doc.getElementById('garage-power').textContent=stats.kw;
- doc.getElementById('garage-weight').textContent=stats.kg;
- doc.getElementById('garage-redline').textContent=stats.red;
+ showPerformance(stats);
  carCards.forEach((card,i)=>card.setAttribute('aria-pressed',String(i===index)));
 }
 function updateDriveLinks(){
@@ -137,13 +159,25 @@ function updateRoute(){
  const alternate=routeLayout(circuitId,'grand',scene)?grandRoute(circuitId):null;
  selection.layout=routeLayout(circuitId,selection.layout,scene);
  layoutGroup.hidden=!alternate;
+ let branchesOn='';
  if(alternate)fillOptions(doc,layoutPicker,[{id:'classic',label:'经典线'},{id:'grand',label:'长线'}],
-   entry=>entry.label+' · '+formatDistance(routeArt(circuitId,entry.id).length),selection.layout??'classic');
+   entry=>{
+     const art=routeArt(circuitId,entry.id),count=art.branches.filter(b=>!b.deadEnd).length;
+     if(count)branchesOn=entry.label+'有 '+count+' 条捷径';
+     return entry.label+' '+formatDistance(art.length);
+   },selection.layout??'classic');
  const art=routeArt(circuitId,selection.layout),detail=ROUTE_DETAIL[circuitId];
  const routeName=selection.layout==='grand'?alternate.localName:null;
  const forks=art.branches.filter(b=>!b.deadEnd),spurs=art.branches.filter(b=>b.deadEnd);
+ // Landscape phones hide the long caption. Leave the version and distance
+ // untruncated in the native picker, with the route choice on its own label.
+ const heading=routePicker.labels?.[0];
+ if(heading){
+   const turn=forks.length===1?(forks[0].side>0?'左岔':'右岔')+' '+forks[0].gain:branchesOn;
+   heading.textContent='试驾赛道'+(turn?' · '+turn:'');
+ }
  const captions=art.branches.length?[
-  routeName??'主路 '+formatDistance(art.length),forks.length+' 条捷径',art.gravelFork?'柏油 / 砂石':detail.surface]:
+  routeName??'主路 '+formatDistance(art.length),forks.length+' 条捷径',art.gravelFork?'柏油 / 砂石':forks[0]?.material??detail.surface]:
   [alternate?routeName:formatDistance(art.length),detail.surface,detail.difficulty].filter(Boolean);
  if(circuitId==='akina')captions.push(selection.time==='day'?'白天':'夜间');
  doc.getElementById('garage-route-forks').setAttribute('d',forks.map(b=>b.trace).join(''));
@@ -158,14 +192,19 @@ function updateRoute(){
 }
 fillOptions(doc,picker,cars,e=>e.label,selection.carId);
 function fillRoutes(){
- fillOptions(doc,routePicker,tracks,e=>e.id==='akina'?'秋名山':e.id==='desert'&&selection.scene==='mesa'?'赤岩峡谷':e.localName,selection.circuitId);
+ // The surface and time of day already have their own route caption.
+ fillOptions(doc,routePicker,tracks,e=>e.id==='desert'&&selection.scene==='mesa'?'赤岩峡谷':e.localName.split(' · ')[0],selection.circuitId);
 }
 fillRoutes();
 label();
 updateRoute();
 function remember(){
- // Replacing the current garage entry preserves the Back button as “leave garage”.
- try{history.replaceState(history.state,'',selectionHref(catalog,selection,'garage'));}catch{}
+ // On extensionless hosts keep the incoming /garage bookmark. Local static
+ // builds still use /garage.html. Neither form should add a history step.
+ try{
+  const next=selectionHref(catalog,selection,'garage');
+  history.replaceState(history.state,'',location.pathname?.endsWith('/garage')?next.slice(next.indexOf('?')):next);
+ }catch{}
 }
 function noteCamera(){
  const names={front:'前 45°',side:'左侧',sideRight:'右侧',rim:'轮圈',hood:'车头',rear:'后 45°',orbit:'自由视角'};
@@ -176,15 +215,18 @@ function noteCamera(){
 function loadStill(item,face,serial,offlineOnly){
  const url=item.preview?.[face];
  empty.hidden=true;
- offlineImage.hidden=true;
+ // Keep the previous, already decoded angle until its replacement is ready.
+ // Never carry the previous model's plate across a change of vehicle.
+ if(offlineImage.dataset.car!==item.id)offlineImage.hidden=true;
  if(!url){empty.hidden=!offlineOnly;return;}
  const img=new Image();
  img.onload=()=>{
    if(serial!==generation)return;
+   offlineImage.dataset.car=item.id;
    offlineImage.src=url;offlineImage.alt=item.shortLabel+(face==='rear'?' · 车尾':' · 车头')+'预览';
    offlineImage.hidden=false;
  };
- img.onerror=()=>{if(serial===generation)empty.hidden=!offlineOnly;};
+ img.onerror=()=>{if(serial===generation){offlineImage.hidden=true;empty.hidden=!offlineOnly;}};
  img.src=url;
 }
 function plate(){
@@ -201,6 +243,7 @@ function fallback(message){
  offlineMode=true;controller?.setCar(null);controller?.pauseSpin();spin.disabled=true;canvas.hidden=true;offline.hidden=false;
  stage.dataset.model='';
  status.textContent=message;doc.querySelector('#garage-retry').hidden=!controller||deviceLost;plate();
+ studioReady?.();
 }
 async function showCar(){
  workshopButton.disabled=true;
@@ -210,14 +253,15 @@ async function showCar(){
  offlineMode=false;offline.hidden=true;canvas.hidden=false;spin.disabled=true;
  doc.querySelector('#garage-retry').hidden=true;
  buttons.forEach(b=>b.disabled=true);
+ const shot=['side','sideRight','rear'].includes(view)?view:'front';
  if(active)active.visible=false;active=null;controller.setCar(null);
  stage.dataset.model='';
  badge.textContent='加载 3D';doc.querySelector('#gesture-note').textContent='拖动旋转 · 双指或滚轮缩放';
- status.textContent='正在加载 '+obj.shortLabel+'…';controller.frame('front');
+ status.textContent='正在加载 '+obj.shortLabel+'…';controller.pauseSpin();
  const stillTimer=setTimeout(()=>{
-   if(serial!==generation||!obj.preview)return;
+   if(presented||serial!==generation||!obj.preview)return;
    offline.hidden=false;
-   loadStill(obj,'front',serial,false);
+   loadStill(obj,shot==='rear'?'rear':'front',serial,false);
  },160);
  try{
    const priorEdit=restoring;
@@ -234,9 +278,10 @@ async function showCar(){
     const bounds=new T.Box3().setFromObject(root,true);
     if(!bounds.isEmpty())root.userData.showroomBounds=bounds;
    }
-   active=root;root.visible=true;controller.setCar(root);controller.resize();controller.frame('front',true);
+   active=root;root.visible=true;controller.setCar(root);controller.resize();controller.frame(shot,true);
    const current=()=>serial===generation&&!deviceLost&&!offlineMode;
    if(!await controller.present(root,current)||!current())return;
+   presented=true;
    status.textContent='';
    offline.hidden=true;
    badge.textContent='实时 3D';
@@ -244,6 +289,7 @@ async function showCar(){
    buttons.forEach(b=>b.disabled=false);
    stage.dataset.model=obj.id;
    specs(entry.performance);workshopButton.disabled=false;
+   studioReady?.();
  }catch(error){
    if(serial!==generation)return;
    console.warn('Vehicle preview failed:',obj.id,error.message);
@@ -289,12 +335,14 @@ for(const b of buttons)b.addEventListener('click',()=>{
 });
 spin.addEventListener('click',()=>controller?.toggleSpin());
 async function run(){
-  const renderer=new T.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
+  const saving=selection.quality==='low'||selection.quality==='eco';
+  const renderer=new T.WebGLRenderer({canvas, antialias:true, powerPreference:saving?'low-power':'high-performance'});
   renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.06;
   const scene=new T.Scene();
-  const small=matchMedia('(pointer: coarse)').matches||renderer.capabilities.maxTextureSize<4096;
+  const software=softwareRenderer(renderer.getContext());
+  const small=software||saving||matchMedia('(pointer: coarse)').matches||renderer.capabilities.maxTextureSize<4096;
   const studio=createShowroomStudio(T,renderer,scene,()=>new T.PMREMGenerator(renderer),{small});
   function setStudioExposure(){scene.environmentIntensity=.83;}
   setStudioExposure();
@@ -332,7 +380,7 @@ async function run(){
    if(!canvas.clientWidth||!canvas.clientHeight)return;
    const w=canvas.clientWidth,h=canvas.clientHeight;if(lastW===w&&lastH===h)return;
    lastW=w;lastH=h;
-   const pixels=small?960000:3686400;
+   const pixels=software?640*360:small?960000:3686400;
    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2,Math.sqrt(pixels/(w*h))));
    renderer.setSize(w,h,false);
    camera.aspect=w/h;camera.updateProjectionMatrix();
@@ -410,11 +458,11 @@ async function run(){
    if(button)button.click();else frame(next);
   };
   const unbindPad=bindGaragePad({workshop:host,advance:stepCar,look:cycleCamera,move:controller.joystick});
-  window.__coastStudioState=()=>({car:active?.userData.model,retained:models.retained,
+  window.__coastStudioState=()=>({car:active?.userData.model,retained:models.retained,view,traveling:lens.moving,
     gpuMemory:{...renderer.info.memory,programs:renderer.info.programs?.length},
     drawingBuffer:[canvas.width,canvas.height]});
   onWorldExit(window,()=>!!editor,()=>{
-   offlineMode=true;
+   offlineMode=true;generation++;
    firstPaint?.(false);firstPaint=null;
    if(loop)cancelAnimationFrame(loop);
    unbindPad();observer.disconnect();orbit.dispose();editor?.dispose();

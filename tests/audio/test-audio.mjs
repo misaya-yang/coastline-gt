@@ -20,7 +20,7 @@ class Node{
  connect(to){assert.ok(to);this.links.push(to);return to}disconnect(){this.links=[]}
  setPeriodicWave(p){this.wave=p}
  start(t=0,off=0){assert.ok(!this.started);assert.ok(finite(t)&&finite(off)&&off>=0);this.started=true}
- stop(t=0){assert.ok(this.started);assert.ok(finite(t));this.stopped=true;if(this.onended)this.onended()}
+ stop(t=0){assert.ok(this.started);assert.ok(finite(t));this.stopped=true;if(this.onended&&!this.ctx.deferEnd)this.onended()}
 }
 class Context{
  constructor(){observations.ctx++;observations.c=this;this.sampleRate=32000;this.currentTime=0;this.state='suspended';this.nodes=[];this.destination=new Node(this,'destination')}
@@ -75,6 +75,30 @@ step({gear:-1,speed:-3,surface:'grass'});step({gear:'R',speed:-10,surface:'grave
 const t=bank[0].frequency.events.length;a.pause(true);step({rpm:5500});assert.equal(bank[0].frequency.events.length,t);
 await new Promise(r=>setTimeout(r,204));assert.equal(c.state,'suspended','paused tab suspends audio after anti-click fade');
 a.pause(false);assert.equal(c.state,'running');
+// A fresh countdown can reuse the same graph as a paused high-speed run.
+for(let i=0;i<45;i++)step({rpm:7200,speed:44,gear:3,throttle:1,impact:.68});
+a.pause(true);c.currentTime+=.2;a.pause(false);await a.start();
+assert.equal(master.gain.value,0,'wait for live telemetry before reopening a previously loaded engine');
+const resumed=sources().length;
+step({rpm:7100,speed:43,gear:3,impact:.57});
+assert.ok(master.gain.value>0);
+assert.equal(sources().length,resumed,'a decaying impact is not a new collision when resuming');
+a.pause(true);c.currentTime+=.2;a.pause(false);await a.start();
+step();
+const idleLope=19*(.61*Math.sin(c.currentTime*5.6)+.39*Math.sin(c.currentTime*8.87));
+assert.equal(bank[0].frequency.value,(d.rpm+idleLope)/120,'restart goes directly to grid RPM, not a sweep from the old run');
+a.mute(true);a.mute(false);await a.start();step({rpm:5700,speed:27,gear:2,throttle:.83});
+assert.equal(bank[0].frequency.value,5700/120,'unmuting follows the current speed without a stale run-up');
+// This context normally completes scheduled stops immediately. Keep just
+// these two sources alive so reset occurs before the end of the impact.
+c.deferEnd=true;
+assert(a.hit({severity:.72,material:'rail'}));
+const tail=sources().slice(-2).map(source=>source.links[0].gain);
+a.cue('reset');
+assert(tail.every(param=>param.events.at(-1).op==='target'&&param.value===0),
+  'recovering while a rail impact rings fades out the strike and thud');
+step({rpm:2300,speed:0,gear:1});
+assert.equal(bank[0].frequency.value,2300/120,'practice retry also refreshes the engine without a pause');
 a.dispose();assert.equal(c.state,'closed');
 console.log('Audio passed: gesture-only init; stereo V12 banks order/rpm & load; upshift/lift; impact dedup; result cue; mute, suspend/resume & disposal; invalid and reverse state.');
 const dry=createAudio({model:'gt3',arcade:true,weather:'clear'});await dry.start();const dryCtx=observations.c;
@@ -140,6 +164,7 @@ console.log('Fleet audio: rpm-locked power and overrun, hood perspective, redlin
 // compressor layer when an induction kit supplies the pressure signal.
 class SampleContext extends Context {
  createBufferSource(){return this.n('source',['playbackRate']);}
+ createBuffer(k,l,r){return {...super.createBuffer(k,l,r),duration:l/r};}
  async decodeAudioData(){
   const sampleRate=12000,length=sampleRate*24;
   const data=new Float32Array(length).fill(.075);
@@ -181,6 +206,26 @@ try{
  assert.ok(Math.abs(cut.gain.events.at(-1).t-now-swapped.performance.shiftDuration)<1e-8);
  const event=swapped.ctx.nodes.filter(n=>n.kind==='source'&&n.loop!==true).at(-1);
  assert.equal(event.playbackRate.value,1.29);
+ const vehicle={...track,x:0,y:0,z:0,vx:0,vz:38,yaw:0};
+ const closeCar={id:'mira',state:{...vehicle,x:-3,z:-8,model:'r8',vz:46}};
+ const downloaded=urls.length,existing=swapped.ctx.nodes.length;
+ const bankLoops=swapped.ctx.nodes.filter(n=>n.loop&&!n.stopped);
+ swapped.audio.update(vehicle,1/60,0,[closeCar]);
+ const mid=BANKS.r8.mid;
+ const reused=swapped.ctx.nodes.slice(existing).find(n=>n.loop&&
+  bankLoops.some(loaded=>loaded.buffer===n.buffer)&&n.playbackRate.value>vehicle.rpm/mid.rpm);
+ assert(reused&&Math.abs(reused.buffer.duration-(mid.end-mid.start-.04))<.04,
+  'matching donor texture uses an independent Doppler clock and no second allocation');
+ closeCar.state.model='f40';
+ swapped.audio.update(vehicle,1/60,0,[closeCar]);
+ assert(reused.stopped,'the host body model does not inherit the swapped donor sound');
+ assert.equal(urls.length,downloaded,'no additional engine bank for traffic');
+ swapped.audio.pause(true);
+ assert(event.stopped,'a suspended shift must not play into the next grid countdown');
+ swapped.ctx.currentTime+=.2;swapped.audio.pause(false);await swapped.audio.start();
+ swapped.audio.update({...d,rpm:BANKS.r8.idle.rpm});
+ const idle=bankLoops.find(n=>n.playbackRate&&n.links[0]?.gain?.value>0);
+ assert(idle&&idle.playbackRate.value===1,'a restarted swap uses the idle recording at its native pitch');
  swapped.audio.dispose();
 
  const turboKit=await readAudio({...donorSetup,intake:'turbo'});
@@ -208,3 +253,75 @@ try{
  globalThis.fetch=originalFetch;
 }
 console.log('Workshop audio: exact donor, lazy shared compressor, measured gearbox cut and no synthetic engine fallback PASS');
+
+// Use the same public update path as the race. +x is on the driver's left
+// for a car pointing down +z. Race station deliberately wraps at the start.
+const traffic=createAudio({model:'f40',arcade:true,low:true});
+await traffic.start();
+const mix=observations.c;
+const airFilter=mix.nodes.find(n=>n.type==='highpass'&&n.frequency.value===102).links[0];
+const airLevel=airFilter.links[0].gain;
+const rollLevel=mix.nodes.find(n=>n.type==='bandpass'&&n.frequency.value===255).links[0].gain;
+const wind=(speed,view,airborne=false)=>{
+ traffic.setView(view);mix.currentTime+=.1;
+ traffic.update({...drive,speed,airborne},.1);
+ return {level:airLevel.value,band:airFilter.frequency.value,tyres:rollLevel.value};
+};
+const urban=wind(18,'chase'),fast=wind(62,'chase'),inside=wind(62,'cockpit'),jump=wind(62,'chase',true);
+assert(fast.level>urban.level*3&&fast.band>urban.band*2,'wind builds and broadens at speed');
+assert(inside.level<fast.level&&inside.band<fast.band*.6,'glass absorbs the upper wind band');
+assert(jump.level===fast.level&&jump.tyres===0&&fast.tyres>0,'airborne wind stays up while the tyres lift');
+const player={...drive,model:'f40',x:0,y:6,z:0,yaw:0,roadYaw:0,vx:0,vz:15,speed:15,s:3};
+const opponent={...player,model:'amggt',x:-3,z:-10,vz:38,speed:38,s:2449,rpm:4560};
+const competitors=[{id:'mira',state:opponent,race:{state:{done:false}}}];
+const advance=(entries=competitors)=>{
+ mix.currentTime+=1/60;traffic.update(player,1/60,0,entries);
+};
+advance(null);
+const first=mix.nodes.length;
+opponent.y=120;advance();assert.equal(mix.nodes.length,first,'a distant road above the car is not the same space');
+opponent.y=6;advance();
+const added=mix.nodes.slice(first),engine=added.filter(n=>n.kind==='osc');
+const pan=added.find(n=>n.kind==='pan');
+const position=added.find(n=>n.kind==='gain'&&n.links.includes(pan));
+assert(engine.length&&pan.pan.value>0,'behind-right exhaust in the right channel');
+const cycle=opponent.rpm/120;
+assert(engine.every(n=>n.frequency.value>cycle),'approaching source raises the firing rate');
+const rearLevel=position.gain.value;
+opponent.z=0;advance();
+assert(pan.pan.value>.8&&position.gain.value>rearLevel&&engine.every(n=>n.frequency.value===cycle),
+ 'the pass is loudest at the side with no shift at zero radial speed');
+opponent.z=10;advance();
+assert(engine.every(n=>n.frequency.value<cycle),'departing source lowers the firing rate');
+opponent.x=3;opponent.vz=15;advance();
+assert(pan.pan.value<0&&engine.every(n=>n.frequency.value===cycle),'matched velocities do not produce Doppler');
+const exterior=position.gain.value;
+traffic.setView('cockpit');advance();assert(position.gain.value<exterior*.7);
+for(let i=0;i<90;i++)advance();
+assert.equal(mix.nodes.length,first+added.length,'steady driving reuses the voice');
+competitors[0].race.state.done=true;advance();
+assert(added.filter(n=>n.started).every(n=>n.stopped&&!n.links.length),'all finished driver sources released');
+competitors[0].race.state.done=false;advance();
+traffic.pause(true);
+assert(mix.nodes.slice(first).filter(n=>n.started).every(n=>n.stopped),'paused cars leave no continuing pass');
+traffic.pause(false);advance();advance(null);
+assert(mix.nodes.slice(first).filter(n=>n.started).every(n=>n.stopped),'switch from grid to solo');
+const beforeRail=mix.nodes.length;
+player.lateral=-5;player.impactMaterial='rail';advance(null);
+player.railContact=-1;player.vz=0;advance(null);
+assert.equal(mix.nodes.length,beforeRail,'nearness, impact history or stopped contact do not scrape');
+player.vz=15;advance(null);
+const rail=mix.nodes.slice(beforeRail),scrapes=rail.filter(n=>n.loop);
+assert(scrapes.length&&rail.some(n=>n.kind==='pan'&&n.pan.value>.5),'right rail excites a right-hand scrape');
+for(let i=0;i<120;i++){player.railContact=i%4?-1:0;advance(null);}
+assert.equal(mix.nodes.length,beforeRail+rail.length,'short gaps between beam contacts do not restart loops');
+player.railContact=0;for(let i=0;i<18;i++)advance(null);
+assert(scrapes.every(n=>n.stopped&&!n.links.length),'scrape stops after leaving the beam');
+player.railContact=1;advance();traffic.cue('reset');
+assert(mix.nodes.slice(first).filter(n=>n.started).every(n=>n.stopped),'recovery clears traffic and steel');
+advance();traffic.mute(true);
+assert(mix.nodes.slice(first).filter(n=>n.started).every(n=>n.stopped),'mute clears spatial sources');
+traffic.mute(false);advance();traffic.dispose();
+assert(mix.nodes.slice(first).filter(n=>n.started).every(n=>n.stopped&&!n.links.length));
+assert.equal(mix.state,'closed');
+console.log('Relative velocity and stereo passing, signed sustained rail contact, gates, restart and cleanup PASS');

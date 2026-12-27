@@ -1,3 +1,4 @@
+import {registerTrunks} from '../../src/world/solid-trunks.mjs';
 import {canLoadCoastal,coastalTexture,decodeCoastalGeometry} from './coastal-scans.mjs';
 import {seeded95} from './natural-cuts.mjs';
 import {lightFoliage} from '../../src/render/foliage-light.mjs';
@@ -325,6 +326,7 @@ function populateForestBelts(T,parent,sites,far,near,wood,leaves,shadeDepth,low)
       const trunk=new T.InstancedMesh(parts[0],wood,cells.length);
       const crown=new T.InstancedMesh(parts[1],leaves[kind],cells.length);
       trunk.name='Slope groves / grounded trunks';
+      if(tier===(low?1:0))registerTrunks(trunk,sky);
       crown.name='Slope groves / spaced needle clusters';
       crown.customDepthMaterial=shadeDepth[kind];
       crown.instanceMatrix=trunk.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -455,6 +457,7 @@ export function installAlpineValleyStand(T,parent,{track,ground,datum,landmarks,
       const [bark,needles]=far[kind][variation].geometry;
       const trunk=new T.Mesh(bark,wood),crown=new T.Mesh(needles,leaves[kind]);
       trunk.name='Alpine conifer / wood and roots';
+      registerTrunks(trunk,null,kits.near[kind][variation].geometry[0]);
       crown.name='Alpine conifer / needle whorls';
       crown.customDepthMaterial=needleDepth[kind];
       trunk.receiveShadow=crown.receiveShadow=true;

@@ -5,12 +5,12 @@ const mix=(a,b,t)=>a+(b-a)*t;
 // Dry-stacked local stone on the uphill side of the ridge and the downhill
 // edge of the south return. Set the foundations to the rendered triangle
 // surface so the courses stay buried in the shoulder as the road bends.
-export function buildAlpineRetaining(T,parent,material,sections,{at,clearance,low}){
+export function buildAlpineRetaining(T,parent,material,sections,{at,clearance,low,minimumClearance=4.2}){
  for(const {name,start,end,side,setback,height} of sections){
-  const positions=[],colors=[],uv=[],indices=[];
+  const positions=[],colors=[],uv=[],indices=[],wallFaces=[];
   const random=seeded95(Math.round(start*91));
   function face(points,luma){
-   if(points.some(([x,,z])=>clearance(x,z)<4.2))return;
+   if(points.some(([x,,z])=>clearance(x,z)<minimumClearance))return;
    const index=positions.length/3;
    for(const [x,y,z] of points){
     positions.push(x,y,z);uv.push((x-z)*.33,y*.45);colors.push(luma*.87,luma*.86,luma*.80);
@@ -31,7 +31,9 @@ export function buildAlpineRetaining(T,parent,material,sections,{at,clearance,lo
   const pitch=low?4.0:2.4;
   for(let s=start;s<end;s+=pitch){
    const e=Math.min(s+pitch,end);
+   const j=positions.length/3;
    face([masonry(s,0,.15),masonry(e,0,.15),masonry(e,1,.15),masonry(s,1,.15)],.43);
+   if(positions.length>j*3)wallFaces.push(j,j+1,j+3,j+2);
    face([masonry(s,1,-.09),masonry(e,1,-.09),masonry(e,.95,.63),masonry(s,.95,.63)],.86);
    face([masonry(s,.95,.63),masonry(e,.95,.63),masonry(e,0,.63),masonry(s,0,.63)],.51);
   }
@@ -64,6 +66,7 @@ export function buildAlpineRetaining(T,parent,material,sections,{at,clearance,lo
   geometry.setIndex(indices);
   geometry.computeVertexNormals();geometry.computeBoundingSphere();
   geometry.userData.alpineRetaining={start,end,side,courses};
+  geometry.userData.wallFaces=new Uint32Array(wallFaces);
   const wall=new T.Mesh(geometry,material);
   wall.name=name;wall.receiveShadow=true;
   parent.add(wall);

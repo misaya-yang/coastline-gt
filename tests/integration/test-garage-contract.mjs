@@ -35,6 +35,8 @@ class Element{
 for(const [,id] of html.matchAll(/ id="([^"]+)"/g))ids.set(id,new Element(id));
 for(const view of ['front','side','rear']){const e=new Element('angle-'+view);e.dataset.view=view;angles.push(e);}
 const el=id=>ids.get(id),doc={getElementById:el,querySelector:s=>el(s.slice(1)),querySelectorAll:s=>s==='[data-view]'?angles:[],createElement:()=>new Element('option')};
+const heading=new Element('label');
+el('garage-circuit').labels=[heading];
 const imageLoads=[];const history={state:null,replaced:[],replaceState(_,title,url){this.replaced.push(url);}};
 const source=mjs.replace(/^import [^\n]+;$/gm,'');
 const vm={document:doc,URLSearchParams,console:{warn(){}},history,location:{search:'?car=f40&circuit=forest'},catalog,readSelection,selectionHref,fillOptions,routeLayout,CAR_CHARACTER,ROUTE_DETAIL,VEHICLE_DYNAMICS,routeArt,formatDistance,grandRoute,
@@ -53,11 +55,18 @@ for(const car of catalog.cars)for(const circuit of catalog.circuits){
  assert.equal(el('garageDriveProfile').textContent,CAR_CHARACTER[car.id].engine+' / '+CAR_CHARACTER[car.id].layout);
  const stats=VEHICLE_DYNAMICS[car.physicsModel];
  assert.deepEqual(['garage-power','garage-weight','garage-redline'].map(id=>Number(el(id).textContent)),[stats.kw,stats.kg,stats.red]);
+ assert.equal(Number(el('garage-ratio').textContent),Math.round(stats.kw*1000/stats.kg));
  const survey=routeArt(circuit.id);
  assert.equal(el('garage-route-path').getAttribute('d'),survey.mini);
  assert.equal(el('garage-route-forks').getAttribute('d'),survey.branches.filter(b=>!b.deadEnd).map(b=>b.trace).join(''));
  assert.equal(el('garage-route-spurs').getAttribute('d'),survey.branches.filter(b=>b.deadEnd).map(b=>b.trace).join(''));
- assert.equal(survey.branches.length,circuit.id==='yunling'?4:0);
+ assert.equal(survey.branches.length,({yunling:4,alpine:2})[circuit.id]??0);
+ if(circuit.id==='alpine'){
+  assert.match(el('garage-route-info').textContent,/2 条捷径.*砂石/);
+  assert.match(heading.textContent,/经典线.*2 条捷径/);
+  assert.equal(el('garage-layout').children[0].textContent,'经典线 '+formatDistance(survey.length));
+  assert.doesNotMatch(el('garage-layout').children[1].textContent,/捷径/);
+ }
  assert.deepEqual(cards.filter(card=>card.getAttribute('aria-pressed')==='true'),[cards[catalog.cars.indexOf(car)]]);
  for(const id of ['garage-home','garage-back','garage-drive'])assert.equal(el(id).href,selectionHref(catalog,{carId:car.id,circuitId:circuit.id}));
  assert.equal(history.replaced.at(-1),selectionHref(catalog,{carId:car.id,circuitId:circuit.id},'garage'));
@@ -79,9 +88,13 @@ const startRoute=el('garage-circuit'),layoutControl=el('garage-layout');
 startRoute.value='city';startRoute.fire('change');
 assert.equal(el('garage-layout-group').hidden,false);
 const grandArt=routeArt('city','grand');
-assert.equal(layoutControl.children[1].textContent,'长线 · '+formatDistance(grandArt.length));
+assert.equal(layoutControl.children[1].textContent,'长线 '+formatDistance(grandArt.length));
+assert.match(heading.textContent,/长线.*1 条捷径/);
 layoutControl.value='grand';layoutControl.fire('change');
 assert.equal(el('garage-route-path').getAttribute('d'),grandArt.mini);
+assert.equal(el('garage-route-forks').getAttribute('d'),grandArt.branches[0].trace);
+assert.match(el('garage-route-info').textContent,/1 条捷径.*旧柏油/);
+assert.equal(heading.textContent,'试驾赛道 · 右岔 '+grandArt.branches[0].gain);
 assert.notEqual(el('garage-route-path').getAttribute('d'),routeArt('city').mini);
 for(const id of ['garage-home','garage-back','garage-drive'])assert.match(el(id).href,/layout=grand/);
 assert.match(history.replaced.at(-1),/layout=grand/);
@@ -103,4 +116,14 @@ layoutControl.value='grand';layoutControl.fire('change');
 startRoute.value='yunling';startRoute.fire('change');
 assert.equal(el('garage-layout-group').hidden,true);
 assert.doesNotMatch(el('garage-drive').href,/layout=grand/);
+vm.location.pathname='/game/garage';
+startRoute.value='bayin';startRoute.fire('change');
+assert.equal(history.replaced.at(-1),'?car=chiron&circuit=bayin','an extensionless bookmark keeps its pathname');
+el('garage-car').value='f40';el('garage-car').fire('change');
+angles[0].fire('click');imageLoads.at(-1).onload();
+angles[2].fire('click');
+assert.equal(el('offline-image').hidden,false,'a pending angle retains the decoded view of the same model');
+assert.equal(el('offline-image').src,catalog.car('f40').preview.front);
+imageLoads.at(-1).onload();
+assert.equal(el('offline-image').src,catalog.car('f40').preview.rear);
 console.log('PASS garage: real controller with WebGL disabled, 64 deep links/back actions, stale/failing preview never shows another vehicle, offline angle badges and controls.');

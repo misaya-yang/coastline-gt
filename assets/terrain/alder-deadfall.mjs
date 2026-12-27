@@ -154,6 +154,7 @@ export function mountAlderDeadfall(T,group,rows,surface,low,track){
     const mesh=new T.InstancedMesh(geometry,form.material,baked.length);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.name='Alder Creek / photographed decomposing bole '+form.type+' tier '+tier;
+    if(!tier)mesh.userData.logTransforms=visit=>{for(const row of baked)visit(row.matrix);};
     mesh.frustumCulled=false;mesh.castShadow=!low&&tier===0;mesh.receiveShadow=true;mesh.visible=false;mesh.count=0;
     mesh.userData.mesaDetail=!!tier;
     group.add(mesh);

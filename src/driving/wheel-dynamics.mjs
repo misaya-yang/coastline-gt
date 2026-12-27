@@ -40,15 +40,22 @@ export function createWheelDynamics(track,{mass,wheelbase,trackWidth,cg,frontMas
   const materialAt=track.surfaceType;
   const pavement=surfaceFor('asphalt');
   const width=track.width??6.2;
+  const footprintReach=Math.hypot(halfTrack,Math.max(frontArm,-rearArm))+.30;
 
   function readGround(state){
     const angle=state.yaw-state.roadYaw;
     const sin=Math.sin(angle),cos=Math.cos(angle);
     const worldSin=Math.sin(state.yaw),worldCos=Math.cos(state.yaw);
+    // Preserve the established footprint on uninterrupted pavement. Only a
+    // branch or a footprint reaching its mouth needs four world projections.
+    const junction=track.branches&&(!track.retainMainDynamics||state.branchId||
+      Math.abs(state.lateral)+footprintReach>width&&
+      track.inJunction(state.s,Math.sign(state.lateral)));
     for(const p of patches){
       // A straddling axle can have two tyres already on the shortcut.
       // Resolve the patch in world space on networks only.
-      const hit=track.branches?track.project(state.x+p.z*worldSin+p.x*worldCos,state.z+p.z*worldCos-p.x*worldSin):null;
+      const world=junction?track.project(state.x+p.z*worldSin+p.x*worldCos,state.z+p.z*worldCos-p.x*worldSin):null;
+      const hit=track.retainMainDynamics&&!state.branchId&&!world?.branchId?null:world;
       const edge=hit?.branchId?track.branchById.get(hit.branchId):null;
       const s=hit?hit.s:state.s+p.z*cos-p.x*sin;
       const lateral=hit?hit.lateral:state.lateral+p.x*cos+p.z*sin;
@@ -136,7 +143,7 @@ export function createWheelDynamics(track,{mass,wheelbase,trackWidth,cg,frontMas
       loadSum+=p.load;
     }
 
-    let longForce=0,latForce=0,yawMoment=0,frontReserve=0,rearReserve=0,frontLimit=0,rearLimit=0;
+    let longForce=0,latForce=0,yawMoment=0,brakePower=0,frontReserve=0,rearReserve=0,frontLimit=0,rearLimit=0;
     let frontLock=0,rearLock=0,wheelspin=0,absActive=false,tcsActive=false,espActive=false;
     const normalized=loadSum>0?vertical/loadSum:0;
     for(let i=0;i<patches.length;i++){
@@ -212,6 +219,9 @@ export function createWheelDynamics(track,{mass,wheelbase,trackWidth,cg,frontMas
           espActive||=selective>mass*.024;
         }
         const free=oldRim+tyreDt*accelerated*p.traction*driveDirection/rimMass;
+        // Service pad work follows the disc's rotation and actual ABS
+        // pressure. A locked tyre may slide fast while its rotor is still.
+        brakePower+=Math.abs(oldRim)*service*p.pressure;
         const brake=service*p.pressure+hand+engineDrag+selective;
         // Use a stop-limited brake impulse; the rotor cannot reverse independently.
         const delta=free-Math.sign(free)*Math.min(Math.abs(free),tyreDt*brake/rimMass)-rolling;
@@ -265,6 +275,7 @@ export function createWheelDynamics(track,{mass,wheelbase,trackWidth,cg,frontMas
     const velocitySine=Math.sin(beta),velocityCosine=Math.cos(beta);
     const lateralForce=latForce/mass-G*bank;
     result.longAccel=longForce/mass*velocityCosine-lateralForce*velocitySine;
+    result.brakePower=brakePower/(mass*substeps);
     result.lateralAccel=longForce/mass*velocitySine+lateralForce*velocityCosine;
     result.yawAccel=yawMoment/yawInertia;
     result.frontSlip=.5*(wheels[0].slipAngle+wheels[1].slipAngle);

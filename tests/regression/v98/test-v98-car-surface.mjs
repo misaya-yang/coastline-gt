@@ -92,4 +92,38 @@ for(const [x,y] of [[626,457],[639,465],[614,471],[649,476],[599,487],[681,494],
  const hit=ray.intersectObjects(shell.children,false)[0];
  assert.ok(paint.includes(hit?.object)&&hit.point.z<-1.5,'painted rear panel must intercept its rear ray');
 }
-console.log('PASS car surface: wheel footprint and steer, curved road projection through a crest, stop lamp separation, R8 panel coverage');
+// One front tyre rolls past the raised apron while the other three
+// remain on hard ground. A hanging tyre cannot pull down the whole rig.
+const apron={width:6.2,project:(x,z)=>({s:z,lateral:x}),surfaceY:()=>0};
+const level={x:24,y:3.56,z:0,yaw:0,speed:0,onCourse:false};
+for(const model of ['f40','gtr','930','chiron','r8','svj','amggt','gt3']){
+ const vehicle=model==='f40'?car:model==='gtr'?gtr:await createCar(T,new T.Scene(),{model});
+ assert.equal(vehicle.model,model);
+ assert.ok(!vehicle.fallback);
+ const wheels=vehicle.bindContactShadow(null);
+ vehicle.setTrack(apron);
+ for(const corner of wheels){
+  const [side,,axle]=corner.c.xyz;
+  apron.groundY=(x,z)=>3.56+((x-24)*side>0&&z*axle>0?-1.70:z*axle>0?-.16:.06);
+  vehicle.update(level,0);
+  vehicle.root.updateMatrixWorld(true);
+  for(const w of wheels){
+   const centre=w.loc.getWorldPosition(new T.Vector3());
+   const clearance=centre.y-w.c.r-apron.groundY(centre.x,centre.z);
+   if(w===corner){
+    assert.ok(clearance>1,'the hanging wheel stays attached to its suspension');
+    assert.ok(w.lastContact<-.1&&w.lastContact>=-.14,'respect the rebound stop');
+   }else assert.ok(Math.abs(clearance)<.005,model+' supported wheel clearance '+clearance);
+  }
+ }
+ // A steep plane with a low corner but no unsupported tyre must match
+ // the same four-point fit on either side of the course boundary.
+ apron.groundY=(x,z)=>level.y+.23*(x-24)-.27*z;
+ vehicle.update({...level,onCourse:true},0);
+ vehicle.roadPlane.updateMatrix();
+ const expected=vehicle.roadPlane.matrix.clone();
+ vehicle.update(level,0);
+ vehicle.roadPlane.updateMatrix();
+ assert.deepEqual(vehicle.roadPlane.matrix.elements,expected.elements);
+}
+console.log('PASS car surface: wheel footprint, crest, brake lamps, R8 rear cover, unsupported tyre and banked ground across the fleet');

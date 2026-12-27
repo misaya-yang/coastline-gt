@@ -1,0 +1,150 @@
+/* Tour entry and the score slip live inside the existing route and finish sheets. */
+:is(#tourBtn,#tourResult) {
+  display:flex;align-items:center;width:100%;min-width:0;gap:10px;min-height:38px;
+  margin-top:9px;padding:5px 10px;text-align:left;line-height:1.2;
+  font-size:13px;background:#171913b8;border-block:1px solid var(--rule);
+}
+:is(#tourBtn,#tourResult)>strong { color:var(--accent);font-weight:660;white-space:nowrap }
+:is(#tourBtn,#tourResult)>b { font:600 17px/1.2 var(--type);white-space:nowrap }
+:is(#tourBtn,#tourResult)>span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft) }
+:is(#tourBtn,#tourResult)>i { font:500 19px/1 var(--ui);margin-left:auto;color:var(--accent) }
+#tourResult { min-height:44px;margin-block:10px 14px;background:#f6b8580d }
+
+.tour-dialog {
+  --tb-line:#ede4d02a;
+  color:var(--paper);background:#161815;pointer-events:auto;padding:0;margin:auto;
+  width:min(1010px,100vw - max(44px,env(safe-area-inset-left) + env(safe-area-inset-right) + 16px));
+  max-width:none;max-height:calc(100dvh - 38px);border:none;overflow:hidden;
+  font:500 14px/1.4 var(--ui);font-variant-numeric:tabular-nums;
+}
+.tour-dialog[open] { display:flex;flex-direction:column;animation:arrive .22s var(--ease) both }
+.tour-dialog::backdrop { background:#0a0c09a8 }
+.tour-dialog :is(button,nav) { min-width:0 }
+.tour-dialog button:focus-visible { outline:2px solid var(--accent);outline-offset:-3px }
+.tb-head,.tb-footer,.tb-task,.tb-stop,.tb-stage,.tb-progress,.tb-ticks {
+  display:flex;align-items:center;
+}
+.tb-head,.tb-footer { gap:18px;padding:14px 27px;flex:none }
+.tb-head { border-bottom:1px solid var(--tb-line) }
+.tb-head h2 { margin:0;font-size:24px;letter-spacing:.02em;white-space:nowrap }
+.tb-grade { color:var(--accent);font-size:14px }
+.tb-close { min-height:44px;padding:0 7px;color:var(--soft) }
+.tb-progress { margin-left:auto;gap:6px }
+.tb-progress b { font:italic 650 24px/1 var(--type);white-space:nowrap }
+.tb-progress b+b,.tb-progress span+b { margin-left:13px }
+.tb-progress span { font-size:12px;color:var(--muted);white-space:nowrap }
+.tb-main { display:grid;grid-template-columns:27.5% minmax(0,1fr);min-height:0;overflow:hidden }
+.tb-stops,.tb-details { overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c8b99c63 transparent }
+.tb-stops { display:flex;flex-direction:column;background:#10120f;padding:8px 0 }
+.tb-stop { width:100%;gap:18px;min-height:50px;flex:1 0 auto;padding:0 clamp(14px,2.4vw,25px);text-align:left;color:var(--soft) }
+.tb-stop strong { font-weight:550;white-space:nowrap }
+.tb-number,.tb-tag,.tb-stamp b { font:600 16px/1 var(--type);letter-spacing:.06em }
+.tb-number { color:var(--muted) }
+.tb-ticks { gap:3px;transform:skewX(-17deg);margin-left:auto }
+.tb-ticks i { display:block;width:5px;height:13px;background:#464a40 }
+.tb-ticks i[data-done=yes] { background:var(--accent) }
+.tb-stop[aria-pressed=true] { color:var(--ink);background:var(--paper) }
+.tb-stop[aria-pressed=true] .tb-number { color:var(--ink) }
+.tb-stop[aria-pressed=true] .tb-ticks i { background:#c6c2b9 }
+.tb-stop[aria-pressed=true] .tb-ticks i[data-done=yes] { background:#a16200 }
+.tb-details { display:flex;flex-direction:column;min-width:0 }
+.tb-stage {
+  justify-content:space-between;flex:1 0 auto;padding:16px clamp(16px,3vw,37px);
+  background:linear-gradient(120deg,#252823,#1c1e1a);border-bottom:1px solid var(--tb-line);
+}
+.tb-tag { font-size:14px;color:var(--route-ink);letter-spacing:.15em }
+.tb-lead h3 { font:740 clamp(27px,3vw,42px)/1.15 var(--ui);margin:7px 0 11px;letter-spacing:.02em }
+.tb-lead p { font-size:13px;color:var(--soft);margin:0 }
+.tb-route { flex:0 0 38%;display:flex;justify-content:center }
+.tb-route svg { width:100%;height:114px;overflow:visible }
+.tb-list { flex:none }
+.tb-task { width:100%;padding:12px clamp(16px,3vw,37px);text-align:left;gap:20px;min-height:84px;border-top:1px solid var(--tb-line) }
+.tb-task:first-child { border:none }
+.tb-medal { color:#e3a476;font-weight:750;transform:skewX(-6deg);font-size:18px }
+.tb-task:nth-child(2) .tb-medal { color:#d0dae1 }
+.tb-task:nth-child(3) .tb-medal { color:#ffd276 }
+.tb-task-copy { display:flex;flex-direction:column;gap:4px }
+.tb-task-copy strong { font-size:18px;font-weight:620 }
+.tb-task-copy span { color:var(--muted);font-size:13px }
+.tb-task[aria-pressed=true] { background:#f1dba415 }
+.tb-task[aria-pressed=true] .tb-task-copy strong { color:#ffd18a }
+.tb-stamp { color:var(--accent);font-size:12px;margin-left:auto;white-space:nowrap;text-align:right }
+.tb-stamp b { display:block;color:var(--paper);font-size:18px;letter-spacing:.02em;margin-top:3px }
+.tb-task[data-done=yes] .tb-stamp { color:#bee4b4 }
+.tb-hint { flex:none;padding:10px clamp(16px,3vw,37px);border-top:1px solid var(--tb-line);color:var(--soft);font-size:13px }
+.tb-footer { justify-content:space-between;border-top:1px solid var(--tb-line);padding-block:19px }
+.tb-notes strong,.tb-notes span { display:block }
+.tb-notes strong { font-size:14px;font-weight:600 }
+.tb-notes span { margin-top:4px;color:var(--muted);font-size:12px }
+.tb-go { min-height:48px;flex:0 0 auto;padding:0 25px;font-weight:690;font-size:16px;white-space:pre }
+.tb-go:focus-visible { outline-color:var(--ink)!important }
+@media(hover:hover) {
+  .tb-close:hover { color:var(--accent) }
+  :is(#tourBtn,#tourResult):hover,.tb-stop[aria-pressed=false]:hover,.tb-task:hover { background-color:#3b392f }
+}
+@media (max-width:820px),(max-height:560px) {
+  .tour-dialog {
+    width:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+    height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));max-height:none;
+    margin:auto env(safe-area-inset-right) auto env(safe-area-inset-left);
+  }
+  .tb-head,.tb-footer { padding:6px 14px;gap:12px }
+  .tb-head h2 { font-size:20px }
+  .tb-progress b { font-size:20px }
+  .tb-main { flex:1 }
+  .tb-stop { padding-inline:13px;gap:10px;min-height:44px;font-size:13px }
+  .tb-task { min-height:60px;padding:7px 16px;gap:12px }
+  .tb-task-copy strong { font-size:15px }
+  .tb-task-copy span { font-size:12px }
+  .tb-stage { padding:9px 16px }
+  .tb-go { padding-inline:16px;font-size:14px;min-height:44px }
+  .tb-notes strong { font-size:13px }
+  .tb-notes span { margin-top:1px }
+  .tb-route svg { height:82px }
+  .tb-hint { padding:6px 16px;font-size:12px }
+  :is(#tourBtn,#tourResult) { font-size:12px;gap:7px;margin-block:4px;min-height:36px }
+}
+@media(max-height:560px) {
+  .tb-head { padding-block:1px }
+  .tb-lead h3 { font-size:clamp(21px,10dvh - 16px,36px);margin:0 0 4px }
+  .tb-tag { display:none }
+  .tb-route svg { height:clamp(53px,55dvh - 161px,145px) }
+  .tb-stage { padding-block:4px }
+  .tb-task-copy { gap:2px }
+  .tb-task { min-height:clamp(49px,14.4dvh,65px);padding-block:5px }
+  .tb-hint { font-size:11px;padding-block:4px }
+  .tb-task-copy strong { font-size:14px }
+  .tb-task-copy span,.tb-lead p,.tb-notes span { font-size:11px }
+  .tb-footer { padding-block:4px }
+  #tourResult { order:1;margin-block:3px }
+}
+@media(max-width:680px) {
+  .tb-ticks { gap:2px }
+  .tb-ticks i { width:4px;height:10px }
+  .tb-stop { padding-inline:9px;gap:7px }
+  .tb-task { padding-inline:12px;gap:9px }
+  .tb-stamp { font-size:11px }
+  .tb-stamp b { font-size:14px }
+  .tb-route { flex-basis:31% }
+}
+@media(max-width:560px) {
+  .tb-main { display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain }
+  .tb-head { gap:8px;padding-inline:12px }
+  .tb-head h2 { font-size:17px }
+  .tb-grade { display:none }
+  .tb-progress { gap:4px }
+  .tb-progress span+b { margin-left:4px }
+  .tb-close { padding-inline:2px }
+  .tb-stops { flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:1px 4px;padding:5px }
+  .tb-lead h3 { font-size:clamp(22px,6.6vw,34px) }
+  .tb-details { overflow:visible;flex:1 0 auto }
+  .tb-task { min-height:clamp(56px,10dvh,90px) }
+  .tb-hint { padding-block:clamp(6px,1.5dvh,14px);font-size:12px }
+  .tb-footer { flex-direction:column;align-items:stretch;gap:8px;padding-bottom:10px }
+  .tb-stamp:empty { display:none }
+  .tb-task-copy span { font-size:11px }
+  .tb-route { flex-basis:35% }
+  .tb-route svg { height:clamp(58px,11dvh,100px) }
+  .tb-lead p { font-size:11px }
+}
+@media(prefers-reduced-motion:reduce) { .tour-dialog[open] { animation:none } }

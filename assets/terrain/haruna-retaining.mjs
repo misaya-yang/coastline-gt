@@ -60,13 +60,14 @@ function wallMesh(T, buffers) {
   geo.setAttribute('color', new T.Float32BufferAttribute(buffers.c, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(buffers.uv, 2));
   geo.setIndex(buffers.i);
+  if (buffers.wallFaces) geo.userData.wallFaces = new Uint32Array(buffers.wallFaces);
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return geo;
 }
 
 function retainingGeometry(T, plan, surface) {
-  const rock = { p: [], c: [], uv: [], i: [] }, core = { p: [], c: [], uv: [], i: [] };
+  const rock = { p: [], c: [], uv: [], i: [] }, core = { p: [], c: [], uv: [], i: [], wallFaces: [] };
   const ironwork = { p: [], c: [], uv: [], i: [] };
   const fill = { p: [], c: [], uv: [], i: [] };
   const stonePalette = [0xc3c5b4, 0xb9bcae, 0xcbc4b5, 0xaab3a7, 0xb7baa7, 0xbab6a6].map(n => new T.Color(n));
@@ -115,6 +116,8 @@ function retainingGeometry(T, plan, surface) {
   });
   for (let i = 1; i < bins.length; i++) {
     const a = bins[i - 1], b = bins[i];
+    const first = core.p.length / 3;
+    core.wallFaces.push(first, first+1, first+3, first+2);
     const stains = s => .87 + .18 * Math.sin(s * .153) + .08 * Math.sin(s * 1.58);
     for (let j = 1; j < 4; j++) {
       add(core, [a.core[j - 1], b.core[j - 1], b.core[j], a.core[j]], a.s, j === 1 ? mortar : concrete,

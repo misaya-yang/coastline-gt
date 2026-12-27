@@ -12,14 +12,19 @@ export const CAR_CHARACTER=Object.freeze({
 });
 export const ROUTE_CHARACTER=Object.freeze({
  ginestre:{tag:'LIGURIA / COAST',note:'海风、岩壁与临海弯道。注意连续弯和背光。',accent:'#edba85'},
- alpine:{tag:'ALPINE / PASS',note:'针峰山口，高落差与陡坡制动。',accent:'#bdd6ec'},
- desert:{tag:'MESA / CANYON',note:'开阔台地、砂石路肩与长直线。',accent:'#e6a26d'},
- city:{tag:'PORT / NIGHT',note:'港区灯光、街道拐角与窄边界。',accent:'#7fbcf2'},
+ alpine:{tag:'ALPINE / PASS',note:'两条捷径都在左侧。旧石坎上坡要保速，融雪便道下坡前先减速。',accent:'#bdd6ec'},
+ desert:{tag:'MESA / CANYON',note:'开阔台地、砂石路肩与长直线。',grandNote:'主路绕上岩台，左岔下切赭岩棚道。进砂石急弯前先在柏油路上减速。',accent:'#e6a26d'},
+ city:{tag:'PORT / NIGHT',note:'港区灯光、街道拐角与窄边界。',grandNote:'过北码头后，主路绕货场。右岔穿过保税区地磅，过第一个弯时给反向弯留足空间。',accent:'#7fbcf2'},
  forest:{tag:'ALDER / TIMBER',note:'密林隧道般的视野、连续转向与地形起伏。',accent:'#a9d4a0'},
  akina:{tag:'AKINA / TOUGE',note:'从山顶连续折返下坡，留意弯内排水渠。',accent:'#dbcaef'},
  bayin:{tag:'BAYANBULAK / RALLY',note:'天山草原、河谷、砂石和峡谷；根据路面调整刹车和油门。',accent:'#dcb77c'},
  yunling:{tag:'YUNLING / TRAVERSE',note:'白线沿主路翻越风垭。青线是捷径，红色尽头的望雪台需原路返回。',accent:'#9bd4bd'}
 });
+
+export function routeNote(id,grand){
+ const character=ROUTE_CHARACTER[id];
+ return grand?(character?.grandNote??grand.note):character?.note??'';
+}
 
 // Driver-facing guidance along the authored line. Distances and height
 // differences come from the runtime road rather than these descriptions.

@@ -35,10 +35,15 @@ export function routeArt(circuitId,layout){
   if(cache.has(key))return cache.get(key);
   const track=createTrack({CatmullRomCurve3,Vector3},null,{circuitId,layout});
   const outlinePoints=Array.from({length:241},(_,i)=>track.sample(track.length*i/240));
-  const forks=junctions(track).map(({id,name,road,length,gain,deadEnd,colour,material,width,side,elevationChange})=>{
+  const forks=junctions(track).map(({id,name,road,length,gain,deadEnd,colour,material,width,side,elevationChange,technique})=>{
     const count=Math.max(24,Math.ceil(length/12));
-    const points=Array.from({length:count+1},(_,i)=>road.sample(length*i/count));
-    return {id,name,points,deadEnd,colour,material,width,side,gain,elevationChange};
+    // Horizontal coordinates in the elevation strip follow race order.
+    // At both ends the shortcut must meet the same main-road station.
+    const points=Array.from({length:count+1},(_,i)=>{
+      const s=length*i/count;
+      return {...road.sample(s),station:road.progressAt(s)};
+    });
+    return {id,name,points,deadEnd,colour,material,width,side,gain,elevationChange,technique};
   });
   const mapPoints=outlinePoints.concat(...forks.map(f=>f.points));
   const range=(axis,list=mapPoints)=>[Math.min(...list.map(p=>p[axis])),Math.max(...list.map(p=>p[axis]))];
@@ -51,17 +56,24 @@ export function routeArt(circuitId,layout){
   const [low,high]=range('y',outlinePoints),rise=high-low;
   const outline=path(outlinePoints.map(project),.23)+'Z';
   const mini=path(outlinePoints.map(project),.65)+'Z';
-  const profile=path(outlinePoints.map(({y},i)=>[i*220/240,44-(y-low)*39/Math.max(1,rise)]),.25);
+  const [bottom,top]=range('y');
+  const grade=(s,y)=>[s*220/track.length,44-(y-bottom)*39/Math.max(1,top-bottom)];
+  const profile=path(outlinePoints.map(({y},i)=>grade(track.length*i/240,y)),.25);
   const badgeAvoid=forks.length?mapPoints.map(project):null;
   const branches=forks.map(({points,...data})=>{
     const xy=points.map(project),[x,y]=xy.at(-1);
     // The marked terminus remains recognisable even on the small garage map.
     const cap=data.deadEnd?'M'+point([x-1.8,y-1.8])+'l3.6 3.6m0 -3.6l-3.6 3.6':'';
     const centre=xy[Math.floor(xy.length/2)];
-    return Object.freeze({...data,trace:path(xy,.18)+cap,centre,marker:insetMarker(centre,80,44,9.5,badgeAvoid)});
+    const profile=data.deadEnd?null:path(points.map(({y,station})=>grade(station,y)),.12);
+    return Object.freeze({...data,trace:path(xy,.18)+cap,profile,centre,marker:insetMarker(centre,80,44,9.5,badgeAvoid)});
   });
   const width=(rotate?dZ:dX)*scale+13,height=(rotate?dX:dZ)*scale+13;
-  const bounds=[80-width*.5,44-height*.5,width,height].map(number).join(' ');
+  // The nearest clear badge position can be outside the road's bounds,
+  // especially in the western hook of the mesa. Keep the entire number.
+  const w=Math.max(width*.5,...branches.map(b=>Math.abs(b.marker[0]-80)+5.5));
+  const h=Math.max(height*.5,...branches.map(b=>Math.abs(b.marker[1]-44)+5.5));
+  const bounds=[80-w,44-h,2*w,2*h].map(number).join(' ');
   const gravelFork=track.branches?.some(road=>/gravel/i.test(road.surface))??false;
   const result=Object.freeze({gravelFork,bounds,length:track.length,rise,outline,mini,branches:Object.freeze(branches),profile,start:project(outlinePoints[0]),cps:track.checkpoints.map(s=>project(track.sample(s)))});
   cache.set(key,result);
@@ -101,6 +113,10 @@ export function elevationGlyph(doc,art){
   const svg=element(doc,'svg',{viewBox:'0 0 220 49','aria-hidden':'true',focusable:'false'});
   svg.appendChild(element(doc,'path',{d:'M0 5H220M0 25H220M0 45H220',class:'tour-datum'}));
   svg.appendChild(element(doc,'path',{d:art.profile+'V50H0Z',class:'tour-grade'}));
+  for(const b of art.branches)if(b.profile){
+    svg.appendChild(element(doc,'path',{d:b.profile,fill:'none',stroke:b.colour,'stroke-width':2.2,
+      'stroke-linecap':'round','stroke-linejoin':'round','data-branch':b.id}));
+  }
   return svg;
 }
 
@@ -116,8 +132,8 @@ export function branchLegend(doc,host,entries,showGrade=false){
     row.setAttribute('style','--branch-ink:'+e.colour);
     title.textContent=(i+1)+(e.side>0?' ↖ ':' ↗ ')+e.name;
     const delta=e.elevationChange;
-    const climb=showGrade&&delta?' · '+(delta<0?'净降 ':'净升 ')+Math.abs(delta)+' m':'';
-    surface.textContent=e.material+' · '+e.width.toFixed(1)+' m 宽'+climb;
+    const note=showGrade&&delta?(delta<0?'净降 ':'净升 ')+Math.abs(delta)+' m':e.technique;
+    surface.textContent=e.material+' · '+e.width.toFixed(1)+' m 宽'+(note?' · '+note:'');
     value.textContent=e.deadEnd?'不通 · 折返':e.gain;
     row.append(title,surface,value);host.appendChild(row);
   }

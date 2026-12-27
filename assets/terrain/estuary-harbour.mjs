@@ -371,7 +371,7 @@ export function buildEstuaryHarbour({T,place,attach,ground,track}){
   for(const [x,z,yaw,w,d,h,color,style] of [
     [943,-315,.04,35,58,13.8,0x7e8885,1],[960,-404,.03,42,78,10.67,0x89887f,0],
     [840,793,-.94,69,31,12.8,0x7c8e88,0],[880,705,-.12,78,45,12.0,0x8e9287,1],
-    [766,686,-1.03,52,34,11.5,0x809197,1],[919,564,2.89,80,41,11.7,0x969b8c,0],
+    [805,668,-1.16,49,29,11.5,0x809197,1],[919,564,2.89,80,41,11.7,0x969b8c,0],
     [842,403,1.34,67,49,14.3,0x889a92,1],[962,355,.54,47,29,9.0,0x808f91,0],
     [730,-535,-1.54,59,31,13.3,0x7b8b87,1],[674,-668,-1.29,72,41,12.7,0x9a9b8e,0],
     [491,-626,2.74,64,44,13.5,0x87948a,1],[482,-755,2.95,58,32,11.9,0x98978e,0],
@@ -400,11 +400,11 @@ export function buildEstuaryHarbour({T,place,attach,ground,track}){
     place('Outer industrial lots / overhead trunk headers',[x,z],yaw,(k,detail)=>productRow(k,{depth:d,detail}),
       {range:790,near:110});
   }
-  for(const [x,z,yaw] of [[784,578,-.49],[830,558,1.44],[677,-578,-1.67],[378,-847,2.54],
+  for(const [x,z,yaw] of [[806,578,-1.41],[830,558,1.44],[677,-578,-1.67],[378,-847,2.54],
     [-100,-841,2.90],[-184,-619,-1.12],[34,-617,2.73],[182,-583,1.52]]){
     place('Access court / security and vehicle processing',[x,z],yaw,k=>serviceGate(k,true),{range:575,silhouette:true});
   }
-  for(const [x,z,s] of [[774,772,-1],[790,586,1],[931,501,1],[844,385,1],[684,-631,1],[480,-785,1],
+  for(const [x,z,s] of [[812,756,1],[793,594,1],[931,501,1],[844,385,1],[684,-631,1],[480,-785,1],
     [338,-977,1],[61,-953,-1],[-145,-915,1],[-25,-602,1],[193,-574,-1]]){
     place('Transfer court / parked outbound trailers',[x,z],0,(k,detail,y)=>truckApron(k,{detail,side:s,x,z,y,ground}),
       {range:575,near:100});
